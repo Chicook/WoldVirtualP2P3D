@@ -1,0 +1,1 @@
+[{"resource": "file:///x/Foo.cs", "code": "CS0103", "severity": 8, "message": "no existe", "startLineNumber": 12, "startColumn": 3}, {"code": "IDE0090", "severity": 1, "message": "simplifica"}, {"code": "ZZ9999", "severity": 4, "message": "raro"}]
