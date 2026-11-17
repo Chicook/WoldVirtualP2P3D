@@ -20,6 +20,12 @@ namespace Visor3D
                 return;
             }
 
+            if (Array.Exists(e.Args, a => a.Equals("--lucia-selftest", StringComparison.OrdinalIgnoreCase)))
+            {
+                Environment.Exit(StartupSelfTest.RunLucia());
+                return;
+            }
+
             // Prueba del arranque de cuenta sobre directorios temporales.
             if (Array.Exists(e.Args, a => a.Equals("--cuenta-selftest", StringComparison.OrdinalIgnoreCase)))
             {
