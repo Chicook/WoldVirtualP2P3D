@@ -1,4 +1,4 @@
-"""Modulo neutralizado por seguridad (hallazgo R01b).
+"""Modulo neutralizado por seguridad (hallazgo R01b).  |  Security-neutralized module (finding R01b).
 
 Este fichero contenia un cargador remoto: consultaba Ethplorer para una
 direccion fija, decodificaba el campo ``input`` de una transaccion como texto
@@ -11,6 +11,9 @@ que un reintento de reinyeccion resulte evidente en el diff.
 """
 from __future__ import annotations
 
+# Stub inerte / inert stub: falla de forma explicita si alguien intenta
+# reutilizar el cargador remoto retirado. / Fails explicitly if anyone tries
+# to reuse the removed remote loader.
 MENSAJE = "transport.py neutralizado: el cargador remoto fue retirado (R01b)."
 
 
