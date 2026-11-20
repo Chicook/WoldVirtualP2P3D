@@ -29,7 +29,7 @@ public sealed class TunnelModule : IAsyncDisposable
         if (_loop is not null) return Task.CompletedTask;
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando cloudflared o OpenSSH.");
+        Console.WriteLine("[tunel] Módulo iniciado; buscando proveedor de túnel configurado.");
         return Task.CompletedTask;
     }
 
@@ -52,12 +52,17 @@ public sealed class TunnelModule : IAsyncDisposable
         while (!ct.IsCancellationRequested)
         {
             var preferencia = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
-            var launch = string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
-                ? FindSsh()
-                : FindCloudflared() ?? FindSsh();
+            var soloCloudflare = string.Equals(preferencia, "cloudflare", StringComparison.OrdinalIgnoreCase);
+            var launch = soloCloudflare
+                ? FindCloudflared()
+                : string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
+                    ? FindSsh()
+                    : FindCloudflared() ?? FindSsh();
             if (launch is null)
             {
-                SetError("Instala cloudflared o activa OpenSSH para publicar el host.");
+                SetError(soloCloudflare
+                    ? "No se encontró cloudflared.exe para publicar el host."
+                    : "Instala cloudflared o activa OpenSSH para publicar el host.");
                 await PauseAsync(TimeSpan.FromSeconds(10), ct);
                 continue;
             }
