@@ -30,6 +30,11 @@ Visor autónomo **C# / WPF (.NET 8)** que embebe **Godot 4.7.2** y el mundo 3D, 
 |:---:|:---:|:---:|
 | **Construcción** · pincel Playa | **Prims y edición** · cubo, esfera, cilindro, cono y toro | **Isla ajena** · solo lectura |
 
+Nuevo canal de Telegram: https://t.me/WoldVirtualP2P3D
+
+<img width="814" height="878" alt="Screenshot_2026-11-22-02-53-00-313-edit_org telegram messenger" src="https://github.com/user-attachments/assets/64b8cea3-921d-4526-8c4b-7e070a9227fd" />
+
+
 > **Línea publicada:** la release v2.9.6 se publicó para probar la conexión DAO entre usuarios y declara como pendiente la validación entre dos equipos distintos. **Línea de esta rama:** `DevChatGPTIA` contiene módulos del visor y el proyecto de mundo Godot, además de una vista previa DAO 2.9.3 separada. Son fuentes distintas; consulta el [mapa de línea base](VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_DOC/Desarrollo/MAPA_LINEA_BASE_DEVCHATGPTIA.md) antes de compilar o corregir una ruta. La información detallada de versiones anteriores en esta guía es histórica y no certifica el estado de `DevChatGPTIA`.
 
 ## Índice
