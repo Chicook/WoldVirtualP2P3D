@@ -1,18 +1,29 @@
 extends Node3D
-## Alta de ciudadano dentro de la Isla Única LucIA.
+## ES: Alta de ciudadano dentro de la Isla Única LucIA.
+##     Recorre el alta completa con el espacio real de la DAO:
+##       1. Despacho de LucIA: el nuevo jugador aparece frente al escritorio.
+##       2. Plaza de registro: camina a las cuatro estaciones cardinales y las sella.
+##       3. Carrusel: la DAO muestra el carrusel de avatares y el jugador elige uno.
+##       4. Bienvenida: LucIA recibe al nuevo ciudadano en el metaverso.
+##       5. Espejo: cinemática del avatar elegido caminando al podio, donde el
+##          editor de aspecto lo personaliza dentro de la DAO, sin sala aparte.
+##       6. Portal: la cámara pasa a su espalda, el jugador toma el mando y cruza el
+##          portal; ahí nace su isla y `Boot` monta el mundo.
+##     Durante el alta sólo existen la DAO y su mar: las islas de jugador aparecen
+##     cuando el portal registra la isla, nunca antes.
 ##
-## Recorre el alta completa con el espacio real de la DAO:
-##   1. Despacho de LucIA: el nuevo jugador aparece frente al escritorio.
-##   2. Plaza de registro: camina a las cuatro estaciones cardinales y las sella.
-##   3. Carrusel: la DAO muestra el carrusel de avatares y el jugador elige uno.
-##   4. Bienvenida: LucIA recibe al nuevo ciudadano en el metaverso.
-##   5. Espejo: cinemática del avatar elegido caminando al podio, donde el
-##      editor de aspecto lo personaliza dentro de la DAO, sin sala aparte.
-##   6. Portal: la cámara pasa a su espalda, el jugador toma el mando y cruza el
-##      portal; ahí nace su isla y `Boot` monta el mundo.
-##
-## Durante el alta sólo existen la DAO y su mar: las islas de jugador aparecen
-## cuando el portal registra la isla, nunca antes.
+## EN: Citizen onboarding inside the Unique Island LucIA (DAO).
+##     Walks through the full registration inside the real DAO space:
+##       1. LucIA's office: the new player spawns in front of the desk.
+##       2. Registration plaza: walks to the four cardinal stations and seals them.
+##       3. Carousel: the DAO displays the avatar carousel and the player picks one.
+##       4. Welcome: LucIA greets the new citizen in the metaverse.
+##       5. Mirror: cinematic of the chosen avatar walking to the podium, where the
+##          appearance editor customizes it inside the DAO (no separate room).
+##       6. Portal: camera moves behind the player, who takes control and crosses
+##          the portal; their island is born there and `Boot` mounts the world.
+##     During onboarding only the DAO and its sea exist: player islands appear
+##     only when the portal registers the island, never before.
 
 signal fase_cambiada(fase: StringName)
 signal onboarding_completado(avatar_scene: String)
