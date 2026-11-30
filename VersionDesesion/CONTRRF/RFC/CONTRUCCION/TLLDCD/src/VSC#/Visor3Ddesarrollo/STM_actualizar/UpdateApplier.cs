@@ -83,7 +83,7 @@ namespace Visor3D.Update
         /// lo que basta con reintentar hasta que el .exe quede desbloqueado.
         /// La espera se hace por PID (preciso) y no por nombre de imagen.
         /// </summary>
-        private static string ConstruirScript(string exeActual, string nuevoExe, int pid)
+        internal static string ConstruirScript(string exeActual, string nuevoExe, int pid)
         {
             string exeDir = Path.GetDirectoryName(exeActual) ?? ".";
 
