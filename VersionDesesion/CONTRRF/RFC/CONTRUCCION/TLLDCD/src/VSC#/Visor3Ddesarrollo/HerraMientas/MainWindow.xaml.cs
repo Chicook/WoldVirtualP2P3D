@@ -2050,6 +2050,12 @@ namespace Visor3D
             return resultado;
         }
 
+        /// <summary>
+        /// ES: Devuelve la URL pública activa del relay WebNodo (o cadena vacía si no hay túnel).
+        /// EN: Returns the active public WebNodo relay URL (or empty string if no tunnel is active).
+        /// </summary>
+        private string GuardarWebNodoRelay() => App.WebNodo.PublicTunnelUrl ?? "";
+
         private void GuardarP2PSessionConfig()
         {
             try
@@ -4223,6 +4229,7 @@ namespace Visor3D
                 return;
             }
 
+            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             try
             {
                 VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; proveedores SSH desactivados.");
@@ -4969,7 +4976,8 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// ES: Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// EN: Writes the validation result to validacion_resultado.json for Godot to read.
         /// </summary>
         private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {
@@ -4977,6 +4985,10 @@ namespace Visor3D
             {
                 if (string.IsNullOrEmpty(_rutaDatosGodot))
                     return;
+
+                string urlFinal = exito ? (App.WebNodo.PublicTunnelUrl ?? "") : "";
+                string modoGlobal = !string.IsNullOrWhiteSpace(urlFinal) ? "online" : "local";
+                bool esDegradado = exito && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
                 var datos = new

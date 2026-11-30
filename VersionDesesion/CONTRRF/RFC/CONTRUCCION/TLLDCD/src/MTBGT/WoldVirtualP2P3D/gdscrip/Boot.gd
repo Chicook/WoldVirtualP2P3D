@@ -1,15 +1,25 @@
 extends Node3D
-## Arranque del metaverso (demo local, discusión #86):
-## 0. RECEPCIÓN EN LA DAO: LucIA recibe en su despacho. Allí se crea la cuenta
-##    (un bloque = un hash) o se saluda al que ya la tiene en este PC. No hay
-##    contraseña, ni semilla, ni validación de túnel.
-## 1. ALTA EN LA DAO: el ciudadano recorre el despacho de LucIA, la plaza
-##    de registro, el carrusel, el espejo del avatar y el portal.      [solo alta]
-## 2. Ventana de carga hasta que aparece MI isla, ya registrada por el portal.
-## 3. Se cierra la carga y queda el mundo jugable en su isla.
+## ES: Arranque del metaverso (demo local, discusión #86):
+##     0. RECEPCIÓN EN LA DAO: LucIA recibe en su despacho. Allí se crea la cuenta
+##        (un bloque = un hash) o se saluda al que ya la tiene en este PC. No hay
+##        contraseña, ni semilla, ni validación de túnel.
+##     1. ALTA EN LA DAO: el ciudadano recorre el despacho de LucIA, la plaza
+##        de registro, el carrusel, el espejo del avatar y el portal.   [solo alta]
+##     2. Ventana de carga hasta que aparece MI isla, ya registrada por el portal.
+##     3. Se cierra la carga y queda el mundo jugable en su isla.
+##     Si ya hay cuenta (user://cuenta.json) y avatar (user://registro.cfg),
+##     se entra directamente a la isla sin pasar por recepción ni alta.
 ##
-## Si ya hay cuenta (user://cuenta.json) y avatar (user://registro.cfg),
-## se entra directamente a la isla sin pasar por recepción ni alta.
+## EN: Metaverse bootstrapper (local demo, discussion #86):
+##     0. DAO RECEPTION: LucIA greets the user in her office. The account is created
+##        there (one block = one hash) or returning users on this PC are welcomed.
+##        No password, seed phrase, or tunnel validation is required.
+##     1. DAO ONBOARDING: the citizen walks through LucIA's office, the registration
+##        plaza, avatar carousel, mirror editor, and portal.         [first-time only]
+##     2. Loading overlay until MY island (registered by the portal) is ready.
+##     3. Loading closes and the playable world opens on the user's island.
+##     If an account (user://cuenta.json) and avatar (user://registro.cfg) already
+##     exist, the user enters their island directly, skipping reception/onboarding.
 
 const ONBOARDING_SCENE: PackedScene = preload("res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn")
 const CARRUSEL_SCENE: PackedScene = preload("res://avatares/CarruselAvatares.tscn")
