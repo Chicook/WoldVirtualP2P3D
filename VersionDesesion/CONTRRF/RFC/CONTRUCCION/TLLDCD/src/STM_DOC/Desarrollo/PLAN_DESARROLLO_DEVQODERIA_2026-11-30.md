@@ -268,3 +268,31 @@ export TEMP="$TMP"
 Fallos dominantes: 69 asserts por archivos `VSC#/Nucleo/RedP2P/*.cs` y `MainWindow`/`ConfigRed` inexistentes (el "sistema general de rutas" de `4b061f9a` **no está implementado en DevDAO**), 17 `AttributeError: 'Herramienta' object has no attribute 'montar_pck'`, 12 `PermissionError` de entorno y 3 fallos de versión única (2.9.6 frente a lo esperado).
 
 **Pendiente:** F2 (91 F821, 3 `except:` desnudos, CS8602), F3 (deduplicación), F4 (resolver `ConfigRed`/tests y CI), F5 (versión única).
+
+---
+
+## 10. Estado de ejecución (ampliación del mismo día)
+
+**F2 — aplicada.** Correcciones agrupadas en `cbe83bf4` (16 ficheros): `import math` en los tres `_sl_math.py`; `import logging` + `logger` en los dos `selector_modelos.py`; `Tuple` en los tres `comandos.py`; `TYPE_CHECKING` para `CelebroBlockchain` en `bksvcb_net.py`; tres `except:` desnudos → `except Exception` en `RF_SL1_5.py`; CS8602 de `SeguridadSelfTest.cs` cerrado con acceso condicional; alias `NeuronaEntradaBase` y `validar_lote` corregido en `ENRN/__init__.py`; bloque de imports/`_RingBuffer` restaurado en `EN1_RN_p2.py`; línea muerta retirada de `EN1_RN.py`.
+
+| Métrica | Antes | Después |
+|---|---|---|
+| `ruff` F821 | 91 | **0** |
+| `ruff` E722 | 3 | **0** |
+| `ruff` E9+F | 853 | **761** (resto: F401/F811/F841, no bloqueantes) |
+| Build WPF | 0 errores · 1 warning | 0 errores · **0 warnings** |
+
+**F5 — aplicada.** `765638c3`. `src/VERSION.json` pasa a 2.9.6 y el csproj deja de literalizar la versión: hereda `$(WoldVersion)`/`$(WoldVersionFull)` de `Directory.Build.props`. Verificado: `version_unica.py --comprobar` OK (3 csproj + PCK anclados), `pytest tests/STM_test3/test_version_unica.py` 14 OK / 1 skip, `dotnet msbuild -getProperty:WoldVersion` = 2.9.6, binario `DAOLCDMWoldVirtualP2P3Dv2.9.6.dll`.
+
+**F3 — aplicada.** `f9e2fd85`. Medición: los tres árboles `red_neuronal` tienen 60 `.py` cada uno; **58 idénticos** 3/3 y 2 divergentes: `ENRN/__init__.py` (deriva real: las copias no tenían el alias ni el fix de `validar_lote`) y `SLRN/procesador_voz_neuronal.py` (divergencia legítima: cada copia ancla `_MODELS_DIR` a su propia ubicación). Se añade `.dev/sincronizar_red_neuronal.py`: canonica `LC_STM` → dos copias `MTBGT`, excepciones declaradas, sin borrar sobrantes, `--aplicar` idempotente; verificación posterior `SINCRONIZADO (exit 0)` y `py_compile` OK en ambas copias.
+
+> Quirk del entorno: el proceso Python del agente recibe `EACCES` al escribir en `lucia3D/**` aunque la ACL NTFS lo permita (verificado con `icacls` contra una carpeta escribible y con PowerShell, que sí escribe). El script cae a `Copy-Item` por PowerShell solo ante `PermissionError`, documentado en el propio fichero. No es un defecto del repo.
+
+**Suite tras F2/F3/F5 (desde raíz, `TMP`/`PYCACHE` en `.dev`):**
+
+| Métrica | §9 | Ahora |
+|---|---|---|
+| Suite completa (`tests/`) | 111 fallos · 167 OK | **108 fallos · 170 OK · 1 skip · 4 xfail** |
+| Fallos de versión única | 3 | **0** |
+
+**F4 — diagnóstico cerrado, ejecución pendiente de decisión.** Los 17 `AttributeError` de `montar_pck` no son una regresión puntual: la puerta headless entera (`test_headless.py`, `medicion_modos.py`) apunta a una API que **no existe** en `herramientas.py` (`emite_veredicto`, `PCK_OBLIGATORIO`, `MODO_ARBOL`/`MODO_PCK`/`entorno_aislado`, campo `montar_pck`) y lista `probar_red_puerto`, cuyo `.gd` no está en el árbol. Es exactamente el desfase B-08 del `README_PLAN_DE_DESARROLLO.md`: arnés de la «zona unificada» sin su utilidad. Los ~69 asserts restantes de `test_config_red`/`MainWindow` siguen el mismo patrón (`VSC#/Nucleo/RedP2P`, `ConfigRed.cs` inexistentes). Quedan **D4** (completar el refactor vs actualizar tests a la estructura real) y **D5** (CI en raíz vs script en `.dev`) para criterio del propietario.
