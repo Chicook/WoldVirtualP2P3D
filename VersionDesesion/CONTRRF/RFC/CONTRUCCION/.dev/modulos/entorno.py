@@ -132,136 +132,25 @@ def configurar_variables_entorno() -> Dict[str, str]:
 
 
 def traer_pytest_ini() -> bool:
-    """Trae pytest.ini desde la raíz del repositorio hacia .dev/pytest.ini con salvaguardas Zero-Trust."""
-    ini_raiz = (REPO_ROOT / "pytest.ini").resolve()
-    ini_dev = DEV_PYTEST_INI.resolve()
-
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(ini_raiz) and asegurar_ruta_en_repositorio(ini_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de pytest.ini inválida o fuera del repositorio.")
-
-    contenido_canonico = (
-        "[pytest]\n"
-        "cache_dir = .pytest_cache\n"
-        "testpaths = tests ../TLLDCD/src/tests ../STM_RFC/STM_RFPRMN/tests\n"
-        "pythonpath = ../TLLDCD/src ../STM_RFC/STM_RFPRMN ../../../../.. .\n"
-        "python_files = test_*.py\n"
-        "python_classes = Test*\n"
-        "python_functions = test_*\n"
-    )
-
-    movido = False
-    if ini_raiz.is_file():
-        # Salvaguarda: Verificar que no sea un enlace simbólico que apunte fuera
-        if ini_raiz.is_symlink():
-            try:
-                ini_raiz.unlink()
-                movido = True
-            except Exception as err:
-                print(f"[AVISO] Error al eliminar symlink pytest.ini: {err}")
-        else:
-            try:
-                ini_dev.write_text(contenido_canonico, encoding="utf-8")
-                ini_raiz.unlink()
-                movido = True
-                print(f"[OK] pytest.ini traído a: {ini_dev}")
-                print(f"[OK] Archivo suelto eliminado de la raíz: {ini_raiz}")
-            except Exception as err:
-                print(f"[AVISO] Error al mover pytest.ini de raíz a .dev: {err}")
-    elif not ini_dev.is_file():
-        ini_dev.write_text(contenido_canonico, encoding="utf-8")
-        movido = True
-        print(f"[OK] pytest.ini inicializado en: {ini_dev}")
-
-    return movido
+    """Trae pytest.ini desde la raíz del repositorio hacia .dev/pytest.ini."""
+    return _rts().traer_pytest_ini()
 
 
-def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz: bool = False) -> Dict[str, Any]:
-    """Centraliza los workflows de CI/CD en .dev/.github y elimina la carpeta suelta de la raíz.
+def sincronizar_github_workflows(eliminar_de_raiz: bool = False, exportar_a_raiz: bool = True) -> Dict[str, Any]:
+    """Actualiza <raíz>/.github desde los canónicos de .dev/.github/workflows.
 
-    Salvaguarda la filosofía del proyecto: toda configuración de desarrollo,
-    archivos .yml y dependencias se alojan estrictamente en .dev (.dev/.github).
-    Si exportar_a_raiz=True, permite desplegarlos temporalmente en la raíz para CI remoto.
-    Por defecto, asegura que todo esté guardado en .dev y elimina la carpeta .github de la raíz.
+    Por defecto despliega en la raíz (único lugar que GitHub Actions descubre)
+    y conserva la carpeta; ``eliminar_de_raiz`` queda como modo legado explícito.
     """
-    DEV_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
-
-    resultado: Dict[str, Any] = {
-        "canonicos": [],
-        "eliminados_de_raiz": False,
-        "exportados_a_raiz": False,
-        "errores": [],
-    }
-
-    # 1. Absorber y asegurar cualquier workflow de la raíz hacia .dev/.github
-    if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
-        for ruta_raiz in REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
-            destino_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
-            if not destino_dev.exists() or ruta_raiz.stat().st_mtime > destino_dev.stat().st_mtime:
-                try:
-                    shutil.copy2(ruta_raiz, destino_dev)
-                    resultado["canonicos"].append(destino_dev.name)
-                except Exception as err:
-                    resultado["errores"].append(f"Error al absorber {ruta_raiz.name} hacia .dev: {err}")
-            else:
-                resultado["canonicos"].append(destino_dev.name)
-
-    # Registrar todos los workflows canónicos presentes en .dev
-    for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
-        resultado["canonicos"].append(ruta_dev.name)
-
-    # 2. Manejo de la carpeta en la raíz del repositorio
-    if exportar_a_raiz:
-        REPO_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
-        for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
-            destino_raiz = REPO_GITHUB_WORKFLOWS_DIR / ruta_dev.name
-            try:
-                shutil.copy2(ruta_dev, destino_raiz)
-            except Exception as err:
-                resultado["errores"].append(f"Error al exportar {ruta_dev.name} a raíz: {err}")
-        resultado["exportados_a_raiz"] = True
-    elif eliminar_de_raiz and REPO_GITHUB_DIR.is_dir():
-        # Verificar que todos los workflows de raíz estén respaldados en .dev antes de borrar
-        archivos_raiz = list(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")) if REPO_GITHUB_WORKFLOWS_DIR.is_dir() else []
-        seguro_para_borrar = True
-        for arch in archivos_raiz:
-            if not (DEV_GITHUB_WORKFLOWS_DIR / arch.name).is_file():
-                seguro_para_borrar = False
-                resultado["errores"].append(f"No se borra .github de raíz: {arch.name} no está en .dev")
-                break
-        if seguro_para_borrar:
-            try:
-                shutil.rmtree(REPO_GITHUB_DIR)
-                resultado["eliminados_de_raiz"] = True
-            except Exception as err:
-                resultado["errores"].append(f"Error al eliminar .github de la raíz: {err}")
-
-    # Deduplicar
-    resultado["canonicos"] = sorted(list(set(resultado["canonicos"])))
-    return resultado
+    return _rts().sincronizar_github_workflows(
+        eliminar_de_raiz=eliminar_de_raiz,
+        exportar_a_raiz=exportar_a_raiz,
+    )
 
 
 def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
     """Detecta archivos .yml, configuraciones o artefactos de desarrollo fuera de .dev."""
-    desperdigados = []
-    patrones_sospechosos = ["*.yml", "*.yaml", "pytest.ini", "tox.ini", ".ruff.toml"]
-
-    dirs_a_revisar = [
-        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "TLLDCD" / "src",
-        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "STM_RFC",
-    ]
-    for d in dirs_a_revisar:
-        if not d.is_dir():
-            continue
-        for patron in patrones_sospechosos:
-            for arch in d.rglob(patron):
-                rel = str(arch.relative_to(REPO_ROOT))
-                desperdigados.append({
-                    "archivo": rel,
-                    "tipo": patron,
-                    "sugerencia": "Reubicar en .dev o gestionar desde gestor_entorno.py",
-                })
-    return desperdigados
+    return _rts().buscar_archivos_dev_desperdigados()
 
 
 def actualizar_vscode_config() -> Path:
@@ -348,38 +237,8 @@ def actualizar_vscode_config() -> Path:
 
 
 def limpiar_cache_raiz() -> bool:
-    """Si se generó algún .pytest_cache o .ruff_cache en la raíz, lo limpia con salvaguardas Zero Trust."""
-    borrado = False
-    directorios_permitidos = {".pytest_cache", ".ruff_cache"}
-
-    for nombre in directorios_permitidos:
-        cache_raiz = (REPO_ROOT / nombre).resolve()
-
-        # Salvaguardas críticas:
-        # 1. El nombre debe ser estrictamente uno de los directorios de caché permitidos
-        if cache_raiz.name not in directorios_permitidos:
-            continue
-        # 2. Debe ser hijo directo de REPO_ROOT (nunca REPO_ROOT ni directorios superiores)
-        if cache_raiz.parent != REPO_ROOT.resolve():
-            continue
-        # 3. Validar contención en repositorio
-        if not asegurar_ruta_en_repositorio(cache_raiz):
-            continue
-
-        if cache_raiz.is_symlink():
-            try:
-                cache_raiz.unlink()
-                borrado = True
-            except Exception as err:
-                print(f"[AVISO SEGURIDAD] Error al desvincular symlink de caché {cache_raiz}: {err}")
-        elif cache_raiz.is_dir():
-            try:
-                shutil.rmtree(cache_raiz)
-                borrado = True
-            except Exception as err:
-                print(f"[AVISO SEGURIDAD] Error al limpiar caché {cache_raiz}: {err}")
-
-    return borrado
+    """Si se generó algún .pytest_cache o .ruff_cache en la raíz, lo limpia con salvaguardas."""
+    return _rts().limpiar_cache_raiz()
 
 
 def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
