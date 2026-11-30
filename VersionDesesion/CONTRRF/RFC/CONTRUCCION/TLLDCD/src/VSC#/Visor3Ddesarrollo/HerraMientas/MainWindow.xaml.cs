@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -2048,6 +2049,39 @@ namespace Visor3D
             }
             catch { }
             return resultado;
+        }
+
+        private string GuardarWebNodoRelay()
+        {
+            string dir = Path.Combine(TestUserDataDir, "user");
+            Directory.CreateDirectory(dir);
+            string ruta = Path.Combine(dir, "webnodo_relay.json");
+            string temporal = ruta + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(temporal, JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    invitacion = App.WebNodo.TokenInvitacion,
+                    chat_enabled = App.WebNodo.ChatEnabled,
+                    chat_port = App.WebNodo.ChatLocalPort
+                }));
+                File.Move(temporal, ruta, true);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[WebNodo] No se pudo guardar el estado del relay: {ex.Message}");
+            }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[WebNodo] No se pudo guardar el estado del relay: {ex.Message}");
+            }
+            finally
+            {
+                try { if (File.Exists(temporal)) File.Delete(temporal); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return ruta;
         }
 
         private void GuardarP2PSessionConfig()
@@ -4202,6 +4236,7 @@ namespace Visor3D
         // ═══════════════════════════════════════════════════════════
         private async Task EstablecerTunelEfimeroAsync()
         {
+            var fallosProveedor = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
             if (_tunnelProcess != null && !_tunnelProcess.HasExited && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
             {
@@ -4979,6 +5014,11 @@ namespace Visor3D
                     return;
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
+                string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
+                    ? _urlPublica
+                    : (App.WebNodo.PublicTunnelUrl ?? (_p2pServicio != null ? _p2pServicio.UrlPublicaPropia : null) ?? "");
+                bool esDegradado = _p2pServicio != null && _p2pServicio.Tunel.EsModoDegradado;
+                string modoGlobal = esDegradado ? "Modo degradado (SSH gratuito)" : "Cloudflare Túnel";
                 var datos = new
                 {
                     exito = exito,
