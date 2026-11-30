@@ -29,11 +29,16 @@ def rts():
     return modulo
 
 
+def _canonico(dev: Path) -> Path:
+    """Directorio canónico de workflows: junto al subsistema que los gestiona."""
+    return dev / "SubSistemaRTS" / ".github" / "workflows"
+
+
 def _sandbox(tmp_path: Path) -> tuple[Path, Path]:
     """Crea una raíz mínima con la jerarquía canónica y devuelve (raíz, .dev)."""
     raiz = tmp_path / "repo"
     dev = raiz / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / ".dev"
-    (dev / ".github" / "workflows").mkdir(parents=True)
+    _canonico(dev).mkdir(parents=True)
     (raiz / ".github" / "workflows").mkdir(parents=True)
     (raiz / "VersionDesesion").mkdir(exist_ok=True)
     for nombre in (".gitignore", ".gitattributes", "LICENSE", "README.md", "README_EN.md"):
@@ -110,7 +115,7 @@ def test_reubicar_conflicto_no_sobrescribe_salvo_forzar(rts, tmp_path):
 
 def test_github_verificar_desplegar_y_detectar_desfase(rts, tmp_path):
     raiz, dev = _sandbox(tmp_path)
-    (dev / ".github" / "workflows" / "ci.yml").write_text("canonico\n", encoding="utf-8")
+    (_canonico(dev) / "ci.yml").write_text("canonico\n", encoding="utf-8")
 
     verif = rts.verificar_github(raiz)
     assert verif["canonicos"] == ["ci.yml"]
@@ -132,7 +137,7 @@ def test_github_verificar_desplegar_y_detectar_desfase(rts, tmp_path):
 
 def test_github_absorbe_respaldo_y_conserva_la_raiz(rts, tmp_path):
     raiz, dev = _sandbox(tmp_path)
-    canonico = dev / ".github" / "workflows" / "ci.yml"
+    canonico = _canonico(dev) / "ci.yml"
     canonico.write_text("viejo\n", encoding="utf-8")
     os.utime(canonico, (1_000_000, 1_000_000))
     raiz_ci = raiz / ".github" / "workflows" / "ci.yml"
@@ -158,7 +163,7 @@ def test_github_eliminacion_legado_absorbe_antes_de_borrar(rts, tmp_path):
     res = rts.sincronizar_github_workflows(eliminar_de_raiz=True, exportar_a_raiz=False, raiz=raiz)
 
     assert res["absorbidos"] == ["solo-raiz.yml"]
-    assert (dev / ".github" / "workflows" / "solo-raiz.yml").read_text(encoding="utf-8") == "x\n"
+    assert (_canonico(dev) / "solo-raiz.yml").read_text(encoding="utf-8") == "x\n"
     assert res["eliminados_de_raiz"] is True
     assert not (raiz / ".github").exists()
 

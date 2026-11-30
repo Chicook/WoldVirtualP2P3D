@@ -10,11 +10,11 @@ dispersa en ``modulos/entorno.py``:
   van a ``.dev/tmp`` y el resto a ``.dev/Reubicados``.
 - Traer ``pytest.ini`` de la raíz a ``.dev/pytest.ini``.
 - Limpiar ``.pytest_cache`` / ``.ruff_cache`` sueltas en la raíz.
-- Actualizar la carpeta ``.github`` de la raíz desde los canónicos de
-  ``.dev/.github/workflows``. GitHub Actions solo descubre
-  ``<raíz>/.github/workflows``: la raíz se despliega siempre y los canónicos
-  viven en ``.dev`` (los workflows sueltos de la raíz se absorben como respaldo,
-  nunca se borra la carpeta de la raíz por defecto).
+- Actualizar la carpeta ``.github`` de la raíz desde los canónicos que viven
+  junto a este subsistema, en ``.dev/SubSistemaRTS/.github/workflows``.
+  GitHub Actions solo descubre ``<raíz>/.github/workflows``: la raíz se
+  despliega siempre y los workflows se absorben como respaldo, nunca se borra
+  la carpeta de la raíz por defecto.
 
 Jerarquía: este fichero vive en
 ``<raíz>/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/SubSistemaRTS/`` y deriva
@@ -242,13 +242,13 @@ def limpiar_cache_raiz(raiz: Optional[Path] = None) -> bool:
 
 
 def _workflows(raiz: Optional[Path]) -> Tuple[Path, Path, Path]:
-    """Devuelve (raíz, .dev/.github/workflows, raíz/.github/workflows)."""
+    """Devuelve (raíz, .dev/SubSistemaRTS/.github/workflows, raíz/.github/workflows)."""
     raiz, dev = _resolver(raiz)
-    return raiz, dev / ".github" / "workflows", raiz / ".github" / "workflows"
+    return raiz, dev / "SubSistemaRTS" / ".github" / "workflows", raiz / ".github" / "workflows"
 
 
 def verificar_github(raiz: Optional[Path] = None) -> Dict[str, Any]:
-    """Compara los workflows canónicos de .dev con los desplegados en la raíz."""
+    """Compara los workflows canónicos del subsistema con los desplegados en la raíz."""
     _, dev_wf, raiz_wf = _workflows(raiz)
     resultado: Dict[str, Any] = {
         "canonicos": [],
@@ -278,13 +278,13 @@ def sincronizar_github_workflows(
     exportar_a_raiz: bool = True,
     raiz: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Actualiza <raíz>/.github desde los canónicos de .dev/.github/workflows.
+    """Actualiza <raíz>/.github desde los canónicos de .dev/SubSistemaRTS/.github/workflows.
 
-    - Absorbe como respaldo los workflows sueltos de la raíz hacia .dev.
+    - Absorbe como respaldo los workflows sueltos de la raíz hacia el subsistema.
     - Con ``exportar_a_raiz=True`` (por defecto) despliega los canónicos en la
       raíz, que es el único lugar donde GitHub Actions los descubre.
     - ``eliminar_de_raiz`` queda como modo legado explícito: solo borra la
-      carpeta de la raíz si todos sus workflows están respaldados en .dev.
+      carpeta de la raíz si todos sus workflows están respaldados en el subsistema.
     """
     raiz, dev_wf, raiz_wf = _workflows(raiz)
     dev_wf.mkdir(parents=True, exist_ok=True)
@@ -363,7 +363,7 @@ def _imprimir_estado(informe: Dict[str, Any]) -> None:
     for item in desp:
         print(f"    - {item['archivo']} ({item['tipo']})")
     gh = informe["github"]
-    print(f"  Workflows .dev  : {', '.join(gh['canonicos']) if gh['canonicos'] else 'Ninguno'}")
+    print(f"  Workflows canónicos: {', '.join(gh['canonicos']) if gh['canonicos'] else 'Ninguno'}")
     print(f"  Desplegados     : {', '.join(gh['desplegados']) if gh['desplegados'] else 'Ninguno'}")
     if gh["faltantes"]:
         print(f"  FALTAN en raíz  : {', '.join(gh['faltantes'])}")
@@ -434,7 +434,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             eliminar_de_raiz=args.accion == "limpiar",
         )
         print("=" * 76)
-        print("  ACTUALIZACIÓN DE .github (canónicos en .dev/.github/workflows)")
+        print("  ACTUALIZACIÓN DE .github (canónicos en .dev/SubSistemaRTS/.github/workflows)")
         print("=" * 76)
         print(f"  Canónicos   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         print(f"  Absorbidos  : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")

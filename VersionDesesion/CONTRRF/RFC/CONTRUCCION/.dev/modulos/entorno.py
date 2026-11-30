@@ -137,7 +137,7 @@ def traer_pytest_ini() -> bool:
 
 
 def sincronizar_github_workflows(eliminar_de_raiz: bool = False, exportar_a_raiz: bool = True) -> Dict[str, Any]:
-    """Actualiza <raíz>/.github desde los canónicos de .dev/.github/workflows.
+    """Actualiza <raíz>/.github desde los canónicos de .dev/SubSistemaRTS/.github/workflows.
 
     Por defecto despliega en la raíz (único lugar que GitHub Actions descubre)
     y conserva la carpeta; ``eliminar_de_raiz`` queda como modo legado explícito.

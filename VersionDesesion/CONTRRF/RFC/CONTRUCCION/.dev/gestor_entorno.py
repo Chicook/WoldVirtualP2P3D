@@ -154,7 +154,7 @@ def mostrar_informe() -> None:
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
-        ("Workflows CI (.dev/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
+        ("Workflows CI (.dev/SubSistemaRTS/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
         ("Escena Visor WoldVirtual3DP2P", ESCENA_CANONICA_VISOR, ESCENA_CANONICA_VISOR.is_file()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -293,7 +293,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         res_gh = sincronizar_github_workflows()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/.github).")
+        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/SubSistemaRTS/.github).")
         mostrar_informe()
         return 0
 
@@ -422,12 +422,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif sub in ("github", "workflows"):
         accion = argv[1].lower() if len(argv) > 1 else "desplegar"
         print("=" * 76)
-        print("  ACTUALIZACIÓN DE WORKFLOWS GITHUB (.dev canónico -> raíz desplegada)")
+        print("  ACTUALIZACIÓN DE WORKFLOWS GITHUB (.dev/SubSistemaRTS canónico -> raíz desplegada)")
         print("=" * 76)
         print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
         if accion in ("verificar", "estado"):
             res = verificar_github()
-            print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+            print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
             print(f"Desplegados en raíz: {', '.join(res['desplegados']) if res['desplegados'] else 'Ninguno'}")
             if res["faltantes"]:
                 print(f"[AVISO] Faltan en la raíz: {', '.join(res['faltantes'])}")
@@ -439,7 +439,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         eliminar = accion in ("limpiar", "borrar-raiz")
         exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar", "sincronizar") and not eliminar
         res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
-        print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+        print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         if res["absorbidos"]:
             print(f"[OK] Absorbidos desde la raíz: {', '.join(res['absorbidos'])}")
         if res["exportados"]:
