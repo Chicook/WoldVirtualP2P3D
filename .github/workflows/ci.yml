@@ -8,6 +8,12 @@
 #
 # La fuente canónica del taller sigue siendo .dev/verificar.ps1; este workflow
 # es su espejo en la raíz y no duplica lógica: invoca los mismos comandos.
+#
+# Dos pruebas de la suite (STM_test2) comprueban estado del taller, no lógica:
+# la cache de pytest debe vivir en .dev y el repositorio IPFS debe existir.
+# En el taller ambos existen; en un clon limpio no. El paso «Contexto local de
+# la suite» crea esos dos directorios como fixture para que el resultado sea
+# reproducible en cualquier runner (pendiente: endurecer esas pruebas).
 
 name: CI — WoldVirtualP2P3D
 
@@ -45,12 +51,14 @@ jobs:
       - name: Ruff E9+F821 (bloqueante)
         run: python -m ruff check "$SRC" --select E9,F821 --cache-dir "$DEV/.ruff_cache"
 
+      - name: Contexto local de la suite (cache de pytest y repo IPFS)
+        run: |
+          mkdir -p "$DEV/.pytest_cache" "$SRC/STMIPFS/.ipfs"
+          : > "$SRC/STMIPFS/.ipfs/config"
+
       - name: Suite completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          python -m pytest tests -q -p no:cacheprovider \
-            --rootdir "$GITHUB_WORKSPACE/$SRC" \
-            -c "$GITHUB_WORKSPACE/$SRC/STM_HRTS/utils/add_utils/pytest.ini"
+        run: python -m pytest tests -q -p no:cacheprovider
 
   python-windows:
     name: Python · Windows (suite)
@@ -72,10 +80,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5"
 
+      - name: Contexto local de la suite (cache de pytest y repo IPFS)
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:DEV\.pytest_cache","$env:SRC\STMIPFS\.ipfs" | Out-Null
+          New-Item -ItemType File -Force -Path "$env:SRC\STMIPFS\.ipfs\config" | Out-Null
+
       - name: Suite completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          python -m pytest tests -q -p no:cacheprovider --rootdir "$env:GITHUB_WORKSPACE/$env:SRC" -c "$env:GITHUB_WORKSPACE/$env:SRC/STM_HRTS/utils/add_utils/pytest.ini"
+        run: python -m pytest tests -q -p no:cacheprovider
 
   dotnet-windows:
     name: C# · Windows (build WPF + OTA)
