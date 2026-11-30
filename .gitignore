@@ -305,6 +305,11 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
+# Los cachés Python nunca deben quedar en la raíz ni dispersos en fuentes.
+/.pytest_cache/
+/.ruff_cache/
+**/.pytest_cache/
+**/.ruff_cache/
 *.log
 
 # Proyecto de construcción generado en tiempo de ejecución (ISLA3D del usuario)
