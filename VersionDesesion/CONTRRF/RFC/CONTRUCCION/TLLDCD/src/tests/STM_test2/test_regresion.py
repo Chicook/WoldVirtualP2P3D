@@ -96,9 +96,10 @@ def test_vault_pbkdf2_determinista_opcional():
 
 
 def test_config_pytest_unica_en_raiz():
-    """pytest.ini viaja con el paquete, en STM_HRTS/utils/add_utils/."""
+    """pytest.ini viaja con el paquete; la cache se centraliza en .dev."""
     from STM_HRTS.utils.add_utils.rutas import (
         ADD_UTILS_DIR,
+        DEV_DIR,
         PYTEST_CACHE,
         PYTEST_INI,
         STM_HRTS_DIR,
@@ -114,11 +115,11 @@ def test_config_pytest_unica_en_raiz():
     assert not (STM_HRTS_DIR / "pytest.ini").exists(), (
         "No debe duplicarse pytest.ini en STM_HRTS/"
     )
-    assert PYTEST_CACHE == ADD_UTILS_DIR / "STM_HRTS" / ".pytest_cache", (
-        "La cache de pytest debe vivir junto al paquete (add_utils/STM_HRTS/)"
+    assert str(PYTEST_CACHE).startswith(str(DEV_DIR)), (
+        f"La cache de pytest se centraliza en .dev, no en {PYTEST_CACHE}"
     )
-    assert "STM_HRTS" in PYTEST_INI.read_text(encoding="utf-8"), (
-        "pytest.ini debe redirigir la cache a STM_HRTS/"
+    assert ".dev" in PYTEST_INI.read_text(encoding="utf-8"), (
+        "pytest.ini debe redirigir la cache a .dev"
     )
 
 
