@@ -1,7 +1,9 @@
 # CI raíz de WoldVirtualP2P3D.
 #
 # GitHub Actions solo descubre workflows en <raíz>/.github/workflows; el
-# canónico vive en CONTRUCCION/.dev/SubSistemaRTS/.github y se despliega aquí.
+# canónico vive en CONTRRF/RFC/CONTRUCCION/.dev/SubSistemaRTS/.github y la raíz
+# queda limpia por defecto. Para que Actions ejecute, desplegar explícitamente
+# con `python .dev/gestor_entorno.py github desplegar`.
 # Este fichero reproduce las puertas de .dev/verificar.ps1 (ruff E9+F821,
 # pytest, build WPF) y añade las dos validaciones que la review del PR #174
 # exigía: Linux (ubuntu) y las pruebas OTA del visor (dotnet test).

@@ -213,7 +213,7 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [desplegar|verificar] (Actualiza .github raíz desde .dev)")
+    print("    python gestor_entorno.py github [sincronizar|desplegar|verificar] (Consolida .github en .dev; despliegue a raíz solo explícito)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
@@ -420,9 +420,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "desplegar"
+        accion = argv[1].lower() if len(argv) > 1 else "sincronizar"
         print("=" * 76)
-        print("  ACTUALIZACIÓN DE WORKFLOWS GITHUB (.dev/SubSistemaRTS canónico -> raíz desplegada)")
+        print("  GESTIÓN DE WORKFLOWS GITHUB (canónico en .dev/SubSistemaRTS; raíz limpia por defecto)")
         print("=" * 76)
         print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
         if accion in ("verificar", "estado"):
@@ -430,14 +430,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
             print(f"Desplegados en raíz: {', '.join(res['desplegados']) if res['desplegados'] else 'Ninguno'}")
             if res["faltantes"]:
-                print(f"[AVISO] Faltan en la raíz: {', '.join(res['faltantes'])}")
+                print(f"[INFO] Solo en .dev (raíz limpia): {', '.join(res['faltantes'])}")
             if res["desactualizados"]:
                 print(f"[AVISO] Desactualizados: {', '.join(res['desactualizados'])}")
             for e in res["errores"]:
                 print(f"[ERROR] {e}")
             return 1 if (res["faltantes"] or res["desactualizados"] or res["errores"]) else 0
-        eliminar = accion in ("limpiar", "borrar-raiz")
-        exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar", "sincronizar") and not eliminar
+        exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar")
+        eliminar = not exportar
         res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
         print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         if res["absorbidos"]:
@@ -445,7 +445,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if res["exportados"]:
             print(f"[OK] Desplegados en {REPO_ROOT / '.github' / 'workflows'}: {', '.join(res['exportados'])}")
         if res["eliminados_de_raiz"]:
-            print("[OK] Carpeta .github eliminada de la raíz (modo legado explícito).")
+            print("[OK] Raíz limpia: carpeta .github eliminada tras absorber sus workflows.")
         if res["errores"]:
             for e in res["errores"]:
                 print(f"[ERROR] {e}")
