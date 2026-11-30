@@ -240,3 +240,31 @@ export TEMP="$TMP"
 ---
 
 *Preparado para el seguimiento del desarrollo de `DevQoderIA`. Las fases F0–F1 desbloquean todo lo demás; no iniciar F2 sin F0 cerrada.*
+
+---
+
+## 9. Estado de ejecución (2026-11-30, tras alinear)
+
+**F0 — cumplida (por rebase).** La rama ya contenía el commit de este plan, así que el avance rápido puro no era posible; se rebasó sobre `origin/DevDAO` (`26ebbfdb`). Estado: `0` detrás, 4 commits propios encima. El worktree quedó saneado.
+
+**Hallazgo nuevo P0 — DevDAO no compilaba.** La edición de v2.9.6 eliminó `GuardarWebNodoRelay()`, la declaración de `fallosProveedor` y las locales `urlFinal`/`esDegradado`/`modoGlobal` de `MainWindow.xaml.cs` dejando sus usos: **12 errores CS0103**. Reparado en `3f3afe15` adaptado a la API vigente (`P2PTunnelManager.EsModoDegradado`; `WebNodoService` ya no expone `IsDegradedMode`). Build WPF: **0 errores, 1 warning (CS8602)**.
+
+**D2 — aplicada.** `utils/session.py` eliminado y su import retirado de `__main__.py`; el paquete `STM_HRTS.STM_DEF` importa y compila.
+
+**F1 — aplicada (parcial).** Espejo `STM_CH/pycache` purgado (819 `.pyc`, todos regenerables); `.gitignore` cubre `.dev/CS/`, `.dev/rebuild287/`, `.dev/CopiaDeReferencia/` y el espejo de bytecode. La raíz del repositorio no recibe artefactos del agente.
+
+**Raíz del repositorio.** La base de DevDAO trajo (PR #169) 7 elementos en la raíz: `Csharp C#`, `Gdscript`, `Js`, `Future monitoring structure`, `PROMPT_TUNELES_SSH_INESTABLES.md`, `PROMPT_SSH_TUNNELS_UNSTABLE_EN.md` y `WoldVirtualP2P3D_Security_Review_EN_ES_2026-11-16.md`. Son contenido de terceros: **no se movieron**; se propone reubicarlos como parte del debate de merge (docs → `STM_DOC`, copias → `.dev/CopiaDeReferencia`).
+
+**Verificación post-alineación:**
+
+| Métrica | Resultado |
+|---|---|
+| Importaciones clave | 8/8 OK |
+| `ruff` F821 | 91 (sin cambio; la base DevDAO no los corrige) |
+| `ruff` E9+F | 853 |
+| Suite completa (`tests/`) | 111 fallos · 167 OK · 1 skip · 4 xfail |
+| Compilación WPF | 0 errores · 1 warning |
+
+Fallos dominantes: 69 asserts por archivos `VSC#/Nucleo/RedP2P/*.cs` y `MainWindow`/`ConfigRed` inexistentes (el "sistema general de rutas" de `4b061f9a` **no está implementado en DevDAO**), 17 `AttributeError: 'Herramienta' object has no attribute 'montar_pck'`, 12 `PermissionError` de entorno y 3 fallos de versión única (2.9.6 frente a lo esperado).
+
+**Pendiente:** F2 (91 F821, 3 `except:` desnudos, CS8602), F3 (deduplicación), F4 (resolver `ConfigRed`/tests y CI), F5 (versión única).
