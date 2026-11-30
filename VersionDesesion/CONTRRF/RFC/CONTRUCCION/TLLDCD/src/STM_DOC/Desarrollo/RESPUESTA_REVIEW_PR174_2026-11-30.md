@@ -20,6 +20,8 @@ Es un **espejo declarado** de `.dev/verificar.ps1`, no una segunda fuente: invoc
 
 **Primer run real** (`addDev`, run 46428569652): el job `dotnet-windows` pasó (build + 75 pruebas OTA); los jobs de Python fallaron por **dos pruebas preexistentes que asertan estado del taller, no lógica**: `test_config_pytest_unica_en_raiz` (exige que exista `.dev/.pytest_cache`) y `test_ipfs_deteccion_resiliente` (exige un repo `STMIPFS/.ipfs` inicializado). Linux y Windows fallaron exactamente igual; el resto de la suite coincidió (181 pasadas / 72 xfailed en ambos). Se añadió un paso «Contexto local de la suite» que crea esos dos directorios como fixture; el comando de pytest quedó idéntico al de `verificar.ps1` (`pytest tests -q -p no:cacheprovider`). Endurecer esas dos pruebas para que no dependan del estado de la máquina queda como deuda.
 
+**Segundo run (run 46429462487, commit `d39eb3a0`): verde completo** — `python-linux`, `python-windows` y `dotnet-windows` en `success`.
+
 **Límites declarados:** el motor Godot no existe en los runners, así que la puerta headless se omite (`pytest.skip`, no se falsea) y los casos que exigen PCK también se omiten; el PCK real sigue pendiente (DQ-3 en #176).
 
 ## 2. Build C# y verificación OTA
@@ -72,7 +74,7 @@ Checklist de merge del PR #174:
 - [x] Build de Windows reproducido + pruebas OTA de hashes, descargas y extracción.
 - [x] Auditoría del cargador retirado con test de regresión.
 - [x] D1–D7 registradas (D1 y D6 abiertas a confirmación/debate).
-- [ ] Primer run verde en GitHub Actions (se completa con el push de esta rama).
+- [x] Primer run verde en GitHub Actions (run 46429462487: Linux, Windows y C# en `success`).
 - [ ] Validación con motor Godot y PCK 2.9.6 reales (requiere binario; sigue abierto).
 - [ ] Portar este CI y los tests al PR #174 / resolver CG-5 en `test_gestor_rutas.py`.
 
