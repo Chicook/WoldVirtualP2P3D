@@ -1,20 +1,21 @@
 """Módulo de Configuración de Entorno y Variables del Sistema (.dev)
 Centraliza la preparación de variables de entorno, configuración de VS Code y Pytest.
+
+La higiene del árbol (reubicar sueltos de la raíz, traer pytest.ini, limpiar
+cachés y actualizar .github) vive en ``.dev/SubSistemaRTS/ReubicacionDRTSTM.py``;
+aquí se mantienen fachadas con las mismas firmas para no romper llamadores.
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .rutas import (
     DEV_DIR,
-    DEV_GITHUB_DIR,
-    DEV_GITHUB_WORKFLOWS_DIR,
     DEV_PYTEST_INI,
     PRY_DIR,
     PYCACHE_DIR,
@@ -22,8 +23,6 @@ from .rutas import (
     PYTHON_DIR,
     PYTHON_EXE,
     PYTHONW_EXE,
-    REPO_GITHUB_DIR,
-    REPO_GITHUB_WORKFLOWS_DIR,
     REPO_ROOT,
     RFC_DIR,
     RUFF_CACHE_DIR,
@@ -33,8 +32,18 @@ from .rutas import (
     VENV_PYTHON,
     VENV_PYTHONW,
     VSCODE_DIR,
-    asegurar_ruta_en_repositorio,
 )
+
+_SUBSISTEMA_RTS = DEV_DIR / "SubSistemaRTS"
+
+
+def _rts():
+    """Carga perezosa del subsistema RTS (evita el ciclo de importación con este módulo)."""
+    if str(_SUBSISTEMA_RTS) not in sys.path:
+        sys.path.insert(0, str(_SUBSISTEMA_RTS))
+    import ReubicacionDRTSTM  # noqa: E402  (depende del sys.path anterior)
+
+    return ReubicacionDRTSTM
 
 
 def obtener_python_activo(estricto: bool = False) -> Path:
