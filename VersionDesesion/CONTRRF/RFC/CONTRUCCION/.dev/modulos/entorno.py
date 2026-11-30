@@ -153,6 +153,11 @@ def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
     return _rts().buscar_archivos_dev_desperdigados()
 
 
+def verificar_github() -> Dict[str, Any]:
+    """Compara los workflows canónicos de .dev con los desplegados en la raíz."""
+    return _rts().verificar_github()
+
+
 def actualizar_vscode_config() -> Path:
     """Actualiza .dev/.vscode/settings.json y launch.json con rutas portables dinámicas."""
     VSCODE_DIR.mkdir(parents=True, exist_ok=True)

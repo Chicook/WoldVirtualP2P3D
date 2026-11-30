@@ -93,6 +93,7 @@ from modulos import (  # noqa: E402
     reiniciar_lucia,
     sincronizar_github_workflows,
     traer_pytest_ini,
+    verificar_github,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
     verificar_fijacion_escena,
@@ -212,7 +213,7 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [sinc|estado] (Gestiona y centraliza .github en .dev)")
+    print("    python gestor_entorno.py github [desplegar|verificar] (Actualiza .github raíz desde .dev)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
@@ -419,26 +420,37 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "centralizar"
+        accion = argv[1].lower() if len(argv) > 1 else "desplegar"
         print("=" * 76)
-        print("  GESTIÓN Y CENTRALIZACIÓN DE WORKFLOWS GITHUB ACTIONS (.dev/.github)")
+        print("  ACTUALIZACIÓN DE WORKFLOWS GITHUB (.dev canónico -> raíz desplegada)")
         print("=" * 76)
-        exportar = accion in ("desplegar-ci", "exportar", "desplegar")
-        eliminar = not exportar and accion in ("centralizar", "sincronizar", "limpiar", "borrar-raiz")
-        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
         print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
+        if accion in ("verificar", "estado"):
+            res = verificar_github()
+            print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+            print(f"Desplegados en raíz: {', '.join(res['desplegados']) if res['desplegados'] else 'Ninguno'}")
+            if res["faltantes"]:
+                print(f"[AVISO] Faltan en la raíz: {', '.join(res['faltantes'])}")
+            if res["desactualizados"]:
+                print(f"[AVISO] Desactualizados: {', '.join(res['desactualizados'])}")
+            for e in res["errores"]:
+                print(f"[ERROR] {e}")
+            return 1 if (res["faltantes"] or res["desactualizados"] or res["errores"]) else 0
+        eliminar = accion in ("limpiar", "borrar-raiz")
+        exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar", "sincronizar") and not eliminar
+        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
         print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+        if res["absorbidos"]:
+            print(f"[OK] Absorbidos desde la raíz: {', '.join(res['absorbidos'])}")
+        if res["exportados"]:
+            print(f"[OK] Desplegados en {REPO_ROOT / '.github' / 'workflows'}: {', '.join(res['exportados'])}")
         if res["eliminados_de_raiz"]:
-            print("[OK] Carpeta .github eliminada de la raíz del repositorio (confinada en .dev).")
-        elif res["exportados_a_raiz"]:
-            print(f"[OK] Workflows desplegados temporalmente en {REPO_ROOT / '.github' / 'workflows'} para CI.")
-        else:
-            print(f"Estado en raíz     : {'Presente' if (REPO_ROOT / '.github').is_dir() else 'Limpia (sin .github en raíz)'}")
+            print("[OK] Carpeta .github eliminada de la raíz (modo legado explícito).")
         if res["errores"]:
             for e in res["errores"]:
                 print(f"[ERROR] {e}")
             return 1
-        print("[OK] Centralización de GitHub Actions completada.")
+        print("[OK] Workflows de GitHub Actions actualizados.")
         return 0
 
     elif sub in ("escena", "escena-visor", "escena_visor", "fijacion"):
