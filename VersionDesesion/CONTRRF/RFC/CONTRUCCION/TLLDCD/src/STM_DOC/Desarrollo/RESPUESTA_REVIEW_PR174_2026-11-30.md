@@ -18,6 +18,8 @@ La review pide cuatro cosas antes de aprobar: (1) validación automatizada repro
 
 Es un **espejo declarado** de `.dev/verificar.ps1`, no una segunda fuente: invoca los mismos comandos y añade Linux y las pruebas OTA. `.dev/.github/workflows` sigue siendo andamiaje local y no se toca.
 
+**Primer run real** (`addDev`, run 46428569652): el job `dotnet-windows` pasó (build + 75 pruebas OTA); los jobs de Python fallaron por **dos pruebas preexistentes que asertan estado del taller, no lógica**: `test_config_pytest_unica_en_raiz` (exige que exista `.dev/.pytest_cache`) y `test_ipfs_deteccion_resiliente` (exige un repo `STMIPFS/.ipfs` inicializado). Linux y Windows fallaron exactamente igual; el resto de la suite coincidió (181 pasadas / 72 xfailed en ambos). Se añadió un paso «Contexto local de la suite» que crea esos dos directorios como fixture; el comando de pytest quedó idéntico al de `verificar.ps1` (`pytest tests -q -p no:cacheprovider`). Endurecer esas dos pruebas para que no dependan del estado de la máquina queda como deuda.
+
 **Límites declarados:** el motor Godot no existe en los runners, así que la puerta headless se omite (`pytest.skip`, no se falsea) y los casos que exigen PCK también se omiten; el PCK real sigue pendiente (DQ-3 en #176).
 
 ## 2. Build C# y verificación OTA
@@ -41,7 +43,7 @@ dotnet test VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesar
 
 ## 3. Validación cruzada y auditoría del cargador retirado
 
-- **Windows/Linux:** Windows se valida en local; Linux **solo puede validarse en GitHub Actions** (esta máquina no tiene WSL ni Docker). El job `python-linux` es la evidencia; hasta el primer push no hay resultado, y se declara así.
+- **Windows/Linux:** Windows se valida en local (suite completa: 194 pasadas, 0 fallos); Linux solo puede validarse en GitHub Actions (esta máquina no tiene WSL ni Docker). El primer run de Actions ya ejecutó la suite en Ubuntu y en Windows: ambos coincidieron en todo salvo las dos pruebas de estado del taller descritas en la sección 1, ya cubiertas con fixtures. El run verde del commit corregido es la evidencia definitiva.
 - **Gestor de rutas del PR:** sus 7 tests no están en esta rama. Al portar este CI (o al mergear) correrán en ambos runners; queda anotado el conflicto CG-5 (necesitan `.dev` en `sys.path`) para resolverlo en el puerto.
 - **Auditoría de `session.py`:** barrido completo de `STM_HRTS/STM_DEF` y de todo `src/`:
   - 0 referencias a `STM_DEF.utils.session`, `utils import session` o `from .session import`.
