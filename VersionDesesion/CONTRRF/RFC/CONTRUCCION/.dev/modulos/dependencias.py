@@ -93,7 +93,7 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
 
 
 def obtener_version_python_dev() -> Dict[str, Any]:
-    """Inspecciona y valida el intérprete Python canónico en .dev/.python (Python 3.15+)."""
+    """Inspecciona y valida el intérprete canónico .dev/.python (Python 3.15.2)."""
     if not PYTHON_EXE.is_file():
         return {
             "disponible": False,
@@ -110,7 +110,7 @@ def obtener_version_python_dev() -> Dict[str, Any]:
             check=False,
         )
         ver_str = (res.stdout or res.stderr).strip()
-        es_315 = "3.15" in ver_str
+        es_315 = ver_str == "Python 3.15.2"
         return {
             "disponible": True,
             "version": ver_str,

@@ -1,7 +1,6 @@
 {
     "python.defaultInterpreterPath": "${workspaceFolder}/.python/python.exe",
     "python.pythonPath": "${workspaceFolder}/.python/python.exe",
-    "python-envs.defaultEnvManager": "ms-python.python:system",
     "python.analysis.extraPaths": [
         "${workspaceFolder}/../TLLDCD/src",
         "${workspaceFolder}/../STM_RFC/STM_RFPRMN",
@@ -28,6 +27,7 @@
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
         "PYTEST_CACHE_DIR": "${workspaceFolder}/.pytest_cache",
         "RUFF_CACHE_DIR": "${workspaceFolder}/.ruff_cache",
+        "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache",
         "RFPRMN_RFC_DIR": "${workspaceFolder}/..",
         "RFPRMN_PRY_DIR": "${workspaceFolder}/../../../../SistemaPrincipal/PRY"
     }

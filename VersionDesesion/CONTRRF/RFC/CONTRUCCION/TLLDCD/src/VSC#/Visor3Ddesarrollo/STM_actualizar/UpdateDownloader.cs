@@ -88,6 +88,13 @@ namespace Visor3D.Update
                 }
 
                 string nombre = string.IsNullOrWhiteSpace(release.AssetName) ? "update.exe" : release.AssetName!;
+                if (!string.Equals(Path.GetFileName(nombre), nombre, StringComparison.Ordinal) ||
+                    !nombre.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                    nombre.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                {
+                    LastError = "El nombre del binario de actualización no es válido.";
+                    return false;
+                }
                 string destino = Path.Combine(PendingDir, nombre);
                 string temporal = destino + ".part";
 
