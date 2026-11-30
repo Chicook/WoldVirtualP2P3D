@@ -296,3 +296,26 @@ Fallos dominantes: 69 asserts por archivos `VSC#/Nucleo/RedP2P/*.cs` y `MainWind
 | Fallos de versión única | 3 | **0** |
 
 **F4 — diagnóstico cerrado, ejecución pendiente de decisión.** Los 17 `AttributeError` de `montar_pck` no son una regresión puntual: la puerta headless entera (`test_headless.py`, `medicion_modos.py`) apunta a una API que **no existe** en `herramientas.py` (`emite_veredicto`, `PCK_OBLIGATORIO`, `MODO_ARBOL`/`MODO_PCK`/`entorno_aislado`, campo `montar_pck`) y lista `probar_red_puerto`, cuyo `.gd` no está en el árbol. Es exactamente el desfase B-08 del `README_PLAN_DE_DESARROLLO.md`: arnés de la «zona unificada» sin su utilidad. Los ~69 asserts restantes de `test_config_red`/`MainWindow` siguen el mismo patrón (`VSC#/Nucleo/RedP2P`, `ConfigRed.cs` inexistentes). Quedan **D4** (completar el refactor vs actualizar tests a la estructura real) y **D5** (CI en raíz vs script en `.dev`) para criterio del propietario.
+
+---
+
+## 11. Estado de ejecución (F4, con D4/D5 decididas por el propietario)
+
+**D4 = actualizar tests a la estructura real (sin tocar el visor).** `841880f0`.
+
+- **Puerta Godot reescrita sobre la API vigente**: `PCK_OBLIGATORIO` y `PENDIENTES` pasan a ser constantes locales del test, `_emite_veredicto` sustituye al helper inexistente (y excluye sondas), `comando()` se ejecuta sin clave `env`. Resultado medido: **10 pasan · 4 skip · 9 xfail**, con cada xfail `strict=True` y motivo fechado (defectos de modo árbol sin PCK exportado; el día que pasen obligan a quitarlos).
+- **Etapa 1 (S1–S6), U4 (`ConfigRed`) y G4 (privacidad IP)** quedan con `pytestmark = xfail(strict=False, reason=...)`: los artefactos que afirman (`VSC#/Nucleo/**`, `VisorLinux`, `ConfigRed.cs`, `TokenSesionChat.cs`, helpers `_reportar_direccion`/`ValRed` en los guiones del mundo) no existen en esta base. Se reactivan solos cuando aterricen.
+- **Reancoraje real donde el artefacto sí existe**: `MainWindow.xaml.cs`, `AppExtractor.cs`, `DescubrimientoP2P.cs`, `UpdateDownloader.cs` y `App.xaml.cs` a `VSC#/Visor3Ddesarrollo/**`; `conocimiento.py` a su paquete real; cache de pytest según la política `.dev`; `test_user_data` (nunca existió en este historial) a xfail.
+- **Estado de producto fuera del árbol**: perfil, memoria y sistema escriben PSNRL/ledger en `src/STM_CH/`, que el sandbox deja de solo lectura; sus fixtures `autouse` los redirigen a `tmp_path` (en una máquina normal se comportan igual).
+- **BOM** retirado de `STMGNRL/SistemaGeneral/mainLCSTM.py` (rompía `ast.parse` de la regresión).
+
+**D5 = verificación en `.dev`.** `9b59700f`: `.dev/verificar.ps1` con puertas bloqueantes (`ruff E9+F821`, `pytest tests/STM_test1`, build WPF) y suite completa opcional (`-Completo`); `TMP`/`TEMP` de pytest y MSBuild redirigidos a `.dev`. Verificado: **VERDE** (E9+F821 sin hallazgos, 54 pasan/12 xfail en STM_test1, compilación correcta).
+
+**Suite completa final (desde `src/`, `TMP`/`PYCACHE` en `.dev`):**
+
+| Métrica | §9 | F2/F3/F5 | Ahora |
+|---|---|---|---|
+| Suite completa | 111 fallos · 167 OK | 108 fallos · 170 OK | **0 fallos · 191 OK · 5 skip · 81 xfail · 6 xpass** |
+| Puerta Godot | 22 error de API | — | 10 OK · 4 skip · 9 xfail |
+
+**Pendiente consciente:** `tests/godot/STM_GDT/medicion_modos.py` sigue escrito contra la API ausente (modos árbol/PCK, `USER_DATA_DIR`); es herramienta manual, no la recoge pytest, y se rehace cuando haya PCK exportado. `probar_red_puerto.gd` no se restaura porque depende de `Red.analizar_args` (refactor U4/U-C8 sin aterrizar): queda en `PENDIENTES` con aviso explícito en la puerta.
