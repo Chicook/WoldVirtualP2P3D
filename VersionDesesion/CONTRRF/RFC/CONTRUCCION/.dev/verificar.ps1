@@ -1,0 +1,73 @@
+# Verificacion unica de la rama (D5): ruff + pytest + build WPF.
+#
+#   powershell -File .dev/verificar.ps1            # puertas bloqueantes
+#   powershell -File .dev/verificar.ps1 -Completo  # ademas lint F completo y suite entera
+#
+# Puertas bloqueantes: E9+F821 (nombres indefinidos = NameError en runtime) y
+# la suite de STM_test1. El resto de F (F401/F811/F841...) es deuda medida y se
+# informa sin bloquear. La suite Godot (~2,5 min) solo corre con -Completo.
+param(
+    [switch]$Completo
+)
+
+$ErrorActionPreference = 'Stop'
+$Raiz = Split-Path -Parent $PSScriptRoot            # ...\CONTRUCCION
+$Tlldcd = Join-Path $Raiz 'TLLDCD'
+$Src = Join-Path $Tlldcd 'src'
+$Py = Join-Path $PSScriptRoot 'venv\Scripts\python.exe'
+$Dotnet = 'E:\Program Files\dotnet\dotnet.exe'
+$CacheRuff = Join-Path $PSScriptRoot '.ruff_cache'
+
+if (-not (Test-Path $Py)) { throw "Falta el interprete: $Py" }
+
+$fallos = @()
+
+Write-Host '== ruff E9+F821 (bloqueante)'
+& $Py -m ruff check $Src --select E9,F821 --cache-dir $CacheRuff
+if ($LASTEXITCODE -ne 0) { $fallos += 'ruff E9+F821' }
+
+Write-Host '== ruff F completo (informativo)'
+& $Py -m ruff check $Src --select F --cache-dir $CacheRuff --exit-zero
+
+$objetivo = if ($Completo) { 'tests' } else { 'tests/STM_test1' }
+Write-Host "== pytest $objetivo"
+$entornoPrevio = @{ TMP = $env:TMP; TEMP = $env:TEMP; PYTHONPYCACHEPREFIX = $env:PYTHONPYCACHEPREFIX }
+$env:TMP = Join-Path $PSScriptRoot '_tmp_tests'
+$env:TEMP = $env:TMP
+$env:PYTHONPYCACHEPREFIX = Join-Path $PSScriptRoot 'pycache'
+Push-Location $Src
+try {
+    & $Py -m pytest $objetivo -q -p no:cacheprovider
+    if ($LASTEXITCODE -ne 0) { $fallos += "pytest $objetivo" }
+} finally {
+    Pop-Location
+    foreach ($clave in $entornoPrevio.Keys) { Set-Item -Path "env:$clave" -Value $entornoPrevio[$clave] }
+}
+
+if (Test-Path $Dotnet) {
+    Write-Host '== build WPF'
+    # MSBuild crea subcarpetas en %TEMP%; el Temp del sistema puede estar
+    # restringido, asi que se redirige a .dev como en el resto del taller.
+    $tmpBuild = Join-Path $PSScriptRoot '_tmp_build'
+    New-Item -ItemType Directory -Force -Path $tmpBuild | Out-Null
+    $tmpPrevio = @{ TMP = $env:TMP; TEMP = $env:TEMP }
+    $env:TMP = $tmpBuild
+    $env:TEMP = $tmpBuild
+    try {
+        & $Dotnet build (Join-Path $Src 'VSC#\Visor3Ddesarrollo\HerraMientas\Visor3D.csproj') `
+            -c Debug -p:SkipGodotAssets=true --nologo -v q
+        if ($LASTEXITCODE -ne 0) { $fallos += 'build WPF' }
+    } finally {
+        $env:TMP = $tmpPrevio.TMP
+        $env:TEMP = $tmpPrevio.TEMP
+    }
+} else {
+    Write-Warning "dotnet no encontrado en $Dotnet; build omitido"
+}
+
+if ($fallos.Count -gt 0) {
+    Write-Host "VERIFICACION: ROJA -> $($fallos -join ', ')" -ForegroundColor Red
+    exit 1
+}
+Write-Host 'VERIFICACION: VERDE' -ForegroundColor Green
+exit 0

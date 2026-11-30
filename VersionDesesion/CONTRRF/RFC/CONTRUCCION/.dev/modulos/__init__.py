@@ -28,6 +28,7 @@ from .entorno import (
     obtener_pythonw_activo,
     sincronizar_github_workflows,
     traer_pytest_ini,
+    verificar_github,
 )
 from .lucia_mgr import (
     detener_lucia,
@@ -191,6 +192,7 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
+    "verificar_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
