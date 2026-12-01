@@ -26,7 +26,7 @@ window/stretch/aspect="expand"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/constructor_isla/plugin.cfg")
+enabled=PackedStringArray("res://addons/constructor_isla/plugin.cfg", "res://addons/phantom_camera/plugin.cfg")
 
 [input]
 

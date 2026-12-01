@@ -27,16 +27,23 @@ extends Node3D
 ## [EN] Amplitude of subtle cinematic breathing in static shots (meters).
 @export var amplitud_respiracion: float = 0.025
 
+## [ES] Ruta oficial del script PhantomCameraHost del addon Phantom Camera.
+## [EN] Official path to the PhantomCameraHost script from the Phantom Camera addon.
+const PHANTOM_HOST_SCRIPT_PATH: String = "res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd"
+
 var camara: Camera3D
 var cam_pos: Node3D
 var cam_meta: Node3D
+var phantom_host: Node = null
 
 var _tween: Tween
 var _tiempo: float = 0.0
 
 
-## [ES] Inicializa los nodos de posición, foco y la Camera3D activa.
-## [EN] Initializes position/target anchor nodes and the active Camera3D.
+## [ES] Inicializa los nodos de posición, foco, la Camera3D activa y adjunta
+##      PhantomCameraHost según la documentación oficial cuando el addon está instalado.
+## [EN] Initializes position/target anchor nodes, the active Camera3D, and attaches
+##      PhantomCameraHost per official documentation when the addon is installed.
 func _ready() -> void:
 	cam_pos = Node3D.new()
 	cam_pos.name = "CamPos"
@@ -51,7 +58,25 @@ func _ready() -> void:
 	camara.fov = fov_defecto
 	camara.far = far_defecto
 	add_child(camara)
+	_adjuntar_phantom_host()
 	camara.current = true
+
+
+## [ES] Adjunta un PhantomCameraHost como hijo de Camera3D para permitir transiciones
+##      con nodos PhantomCamera3D en escenas de recepción, espejo y carrusel.
+## [EN] Attaches a PhantomCameraHost child to Camera3D to enable transitions with
+##      PhantomCamera3D nodes in reception, mirror, and carousel scenes.
+func _adjuntar_phantom_host() -> void:
+	if camara == null or not ResourceLoader.exists(PHANTOM_HOST_SCRIPT_PATH):
+		return
+	var host_script: Script = ResourceLoader.load(PHANTOM_HOST_SCRIPT_PATH) as Script
+	if host_script == null:
+		return
+	var host: Node = Node.new()
+	host.name = "PhantomCameraHost"
+	host.set_script(host_script)
+	camara.add_child(host)
+	phantom_host = host
 
 
 ## [ES] Actualiza posición, seguimiento amortiguado y micro-respiración cada frame.
