@@ -118,15 +118,36 @@ class _ServidorNDJSON:
         try:
             conn.settimeout(10.0)
             datos = bytearray()
+            excedido = False
             while b"\n" not in datos:
                 chunk = conn.recv(4096)
                 if not chunk:
                     break
                 datos.extend(chunk)
                 if len(datos) > self.max_payload:
+                    excedido = True
                     break
 
+            if excedido:
+                self._responder(
+                    conn,
+                    {
+                        "ok": False,
+                        "motivo": f"payload excede MAX_PAYLOAD ({self.max_payload} bytes) / payload exceeds MAX_PAYLOAD",
+                    },
+                )
+                return
+
             linea = datos.split(b"\n")[0].strip()
+            if len(linea) > self.max_payload:
+                self._responder(
+                    conn,
+                    {
+                        "ok": False,
+                        "motivo": f"payload excede MAX_PAYLOAD ({self.max_payload} bytes) / payload exceeds MAX_PAYLOAD",
+                    },
+                )
+                return
             if not linea:
                 return
 

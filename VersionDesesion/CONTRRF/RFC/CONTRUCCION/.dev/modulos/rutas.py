@@ -23,13 +23,40 @@ VERSION_DIR: Path = CONTRRF_DIR.parent
 REPO_ROOT: Path = VERSION_DIR.parent
 
 # --- Subdirectorios de .dev ---
-PYTHON_DIR: Path = DEV_DIR / ".python"
-PYTHON_EXE: Path = PYTHON_DIR / "python.exe"
-PYTHONW_EXE: Path = PYTHON_DIR / "pythonw.exe"
+def resolver_interpretes_dev(dev_dir: Path, es_windows: bool | None = None) -> dict[str, Path]:
+    """Resuelve las rutas de los intérpretes Python y venv dentro de `.dev`
+    según la plataforma objetivo (Windows o POSIX/Linux).
+    """
+    win = (os.name == "nt") if es_windows is None else es_windows
+    python_dir = dev_dir / ".python"
+    venv_dir = dev_dir / "venv"
+    if win:
+        return {
+            "python_dir": python_dir,
+            "python_exe": python_dir / "python.exe",
+            "pythonw_exe": python_dir / "pythonw.exe",
+            "venv_dir": venv_dir,
+            "venv_python": venv_dir / "Scripts" / "python.exe",
+            "venv_pythonw": venv_dir / "Scripts" / "pythonw.exe",
+        }
+    return {
+        "python_dir": python_dir,
+        "python_exe": python_dir / "bin" / "python3",
+        "pythonw_exe": python_dir / "bin" / "python3",
+        "venv_dir": venv_dir,
+        "venv_python": venv_dir / "bin" / "python",
+        "venv_pythonw": venv_dir / "bin" / "python",
+    }
 
-VENV_DIR: Path = DEV_DIR / "venv"
-VENV_PYTHON: Path = VENV_DIR / "Scripts" / "python.exe"
-VENV_PYTHONW: Path = VENV_DIR / "Scripts" / "pythonw.exe"
+
+_INTERPRETES_DEV = resolver_interpretes_dev(DEV_DIR)
+PYTHON_DIR: Path = _INTERPRETES_DEV["python_dir"]
+PYTHON_EXE: Path = _INTERPRETES_DEV["python_exe"]
+PYTHONW_EXE: Path = _INTERPRETES_DEV["pythonw_exe"]
+
+VENV_DIR: Path = _INTERPRETES_DEV["venv_dir"]
+VENV_PYTHON: Path = _INTERPRETES_DEV["venv_python"]
+VENV_PYTHONW: Path = _INTERPRETES_DEV["venv_pythonw"]
 
 PYTEST_CACHE_DIR: Path = DEV_DIR / ".pytest_cache"
 RUFF_CACHE_DIR: Path = DEV_DIR / ".ruff_cache"
