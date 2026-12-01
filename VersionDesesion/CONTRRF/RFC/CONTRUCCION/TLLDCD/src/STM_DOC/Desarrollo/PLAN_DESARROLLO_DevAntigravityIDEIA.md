@@ -168,7 +168,7 @@ Durante la ejecución y verificación de las Fases 1 y 2 sobre `DevAntigravityID
 | **DT-03** | `TLLDCD/src/MTBGT/WoldVirtualP2P3D/lucia3D/IslaUnicaLucIA/CelebroInternoLucia/LucIAprc.py:1580` | `DeprecationWarning: datetime.datetime.utcnow() is deprecated` en Python 3.15.2. | Baja | **[RESUELTA]** Sustituido por `datetime.now(timezone.utc).isoformat()`. |
 | **DT-04** | `TLLDCD/src/VSC#/Visor3Ddesarrollo/Seguridad/SeguridadSesionUnica/SeguridadSelfTest.cs:248` | Warning de compilación `CS8602: Desreferencia de una referencia posiblemente NULL`. | Baja | **[RESUELTA]** Operador null-conditional `estadoProc?.`. |
 | **DT-05** | `.dev/gestor_entorno.py` y `.dev/modulos/visor_mgr.py` | Aún pendientes de sincronizar con el HEAD `a8bbea1b` del PR #174 (`github desplegar|exportar|desplegar-ci`, descubrimiento `DAOLCDMWoldVirtualP2P3Dv*.dll` y `ci.yml` en Python `3.15.2`). | Media | Completar en Fase 0 tras el merge oficial del PR #174 en `DevDAO`. |
-| **DT-06** | `.dev/CopiaDeReferencia/` y `__pycache__` residuales | Carpeta local sin rastrear en `.dev/` y `__pycache__` antiguos en `.dev/modulos/` y `.dev/tests/`. | Baja | Añadir `.dev/CopiaDeReferencia/` a `.gitignore` (o retirarla) y limpiar `__pycache__` fuera de `.dev/pycache/`. |
+| **DT-06** | `.dev/CopiaDeReferencia/` y `__pycache__` residuales | Carpeta local sin rastrear en `.dev/` y `__pycache__` antiguos en `.dev/modulos/` y `.dev/tests/`. | Baja | **[RESUELTA]** Ignorada `CopiaDeReferencia/` en `.gitignore` y eliminados `__pycache__` residuales fuera de `.dev/pycache/`. |
 
 ---
 
