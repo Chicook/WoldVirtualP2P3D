@@ -112,15 +112,32 @@ def verificar_fijacion_escena() -> Dict[str, Any]:
     }
 
 
+def descubrir_dll_visor() -> Path:
+    """Descubre dinámicamente el ensamblado compilado del visor por patrón
+    ``DAOLCDMWoldVirtualP2P3Dv*.dll`` (fallback a ``VISOR_OUTPUT_DLL``).
+    """
+    bin_dir = VISOR_HERRAMIENTAS_DIR / "bin"
+    if bin_dir.is_dir():
+        candidatos = sorted(
+            bin_dir.rglob("DAOLCDMWoldVirtualP2P3Dv*.dll"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if candidatos:
+            return candidatos[0]
+    return VISOR_OUTPUT_DLL
+
+
 def estado_visor() -> Dict[str, Any]:
     """Devuelve un informe del estado del proyecto Visor3D."""
     dotnet_ok, version_dotnet = comprobar_dotnet()
 
-    dll_existe = VISOR_OUTPUT_DLL.is_file()
+    ruta_dll = descubrir_dll_visor()
+    dll_existe = ruta_dll.is_file()
     dll_mod_time = None
     if dll_existe:
         try:
-            dll_mod_time = time.ctime(VISOR_OUTPUT_DLL.stat().st_mtime)
+            dll_mod_time = time.ctime(ruta_dll.stat().st_mtime)
         except Exception:
             pass
 
@@ -130,7 +147,7 @@ def estado_visor() -> Dict[str, Any]:
         "csproj_existe": VISOR_CSPROJ.is_file(),
         "ruta_csproj": str(VISOR_CSPROJ),
         "dll_compilada": dll_existe,
-        "ruta_dll": str(VISOR_OUTPUT_DLL),
+        "ruta_dll": str(ruta_dll),
         "dll_fecha_mod": dll_mod_time,
         "godot_proy_existe": GODOT_PROJECT_FILE.is_file(),
         "ruta_godot_proy": str(GODOT_PROY_DIR),
