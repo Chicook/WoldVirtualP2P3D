@@ -24,6 +24,7 @@ from .rutas import (
     VISOR_BASE_DIR,
     VISOR_CSPROJ,
     VISOR_HERRAMIENTAS_DIR,
+    VISOR_OUTPUT_DIR,
     VISOR_OUTPUT_DLL,
     VISOR_OUTPUT_EXE,
     localizar_dotnet,
@@ -116,11 +117,13 @@ def estado_visor() -> Dict[str, Any]:
     """Devuelve un informe del estado del proyecto Visor3D."""
     dotnet_ok, version_dotnet = comprobar_dotnet()
 
-    dll_existe = VISOR_OUTPUT_DLL.is_file()
+    dlls = tuple(path for path in VISOR_OUTPUT_DIR.glob("DAOLCDMWoldVirtualP2P3Dv*.dll") if path.is_file())
+    dll = max(dlls, key=lambda path: path.stat().st_mtime) if dlls else None
+    dll_existe = dll is not None
     dll_mod_time = None
     if dll_existe:
         try:
-            dll_mod_time = time.ctime(VISOR_OUTPUT_DLL.stat().st_mtime)
+            dll_mod_time = time.ctime(dll.stat().st_mtime)
         except Exception:
             pass
 
@@ -130,7 +133,7 @@ def estado_visor() -> Dict[str, Any]:
         "csproj_existe": VISOR_CSPROJ.is_file(),
         "ruta_csproj": str(VISOR_CSPROJ),
         "dll_compilada": dll_existe,
-        "ruta_dll": str(VISOR_OUTPUT_DLL),
+        "ruta_dll": str(dll or VISOR_OUTPUT_DLL),
         "dll_fecha_mod": dll_mod_time,
         "godot_proy_existe": GODOT_PROJECT_FILE.is_file(),
         "ruta_godot_proy": str(GODOT_PROY_DIR),
@@ -190,6 +193,7 @@ def reconstruir_visor(
             "build",
             str(VISOR_CSPROJ),
             "-c", configuracion,
+            "/p:SkipGodotAssets=true",
         ]
 
     try:

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Visor3D.Update
@@ -34,22 +35,50 @@ namespace Visor3D.Update
             {
                 if (!File.Exists(StateFile)) return false;
 
-                // Sólo se aplica si el estado lo indica explícitamente.
+                // Sólo se aplica si el estado lo indica explícitamente y sus datos
+                // identifican el mismo binario verificado que dejó la descarga.
+                string nombreAsset;
+                string hashEsperado;
+                long tamanoEsperado;
                 using (var doc = JsonDocument.Parse(File.ReadAllText(StateFile)))
                 {
                     if (!doc.RootElement.TryGetProperty("apply", out var apply) || !apply.GetBoolean())
                         return false;
+                    if (!doc.RootElement.TryGetProperty("asset", out var asset))
+                        return false;
+                    nombreAsset = asset.GetString() ?? "";
+                    if (string.IsNullOrWhiteSpace(nombreAsset) ||
+                        !string.Equals(Path.GetFileName(nombreAsset), nombreAsset, StringComparison.Ordinal) ||
+                        !nombreAsset.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                        nombreAsset.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        return false;
+                    if (!doc.RootElement.TryGetProperty("sha256", out var hash))
+                        return false;
+                    hashEsperado = hash.GetString() ?? "";
+                    if (hashEsperado.Length != 64)
+                        return false;
+                    foreach (char digito in hashEsperado)
+                        if (!Uri.IsHexDigit(digito)) return false;
+                    if (!doc.RootElement.TryGetProperty("size", out var size) || !size.TryGetInt64(out tamanoEsperado) || tamanoEsperado <= 0)
+                        return false;
                 }
 
                 if (!Directory.Exists(PendingDir)) return false;
+                string pendingRoot = Path.GetFullPath(PendingDir);
+                string nuevoExe = Path.GetFullPath(Path.Combine(pendingRoot, nombreAsset));
+                string pendingPrefix = Path.EndsInDirectorySeparator(pendingRoot)
+                    ? pendingRoot
+                    : pendingRoot + Path.DirectorySeparatorChar;
+                if (!nuevoExe.StartsWith(pendingPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(nuevoExe))
+                    return false;
 
-                string? nuevoExe = null;
-                foreach (var f in Directory.GetFiles(PendingDir, "*.exe"))
+                var info = new FileInfo(nuevoExe);
+                if (info.Length != tamanoEsperado) return false;
+                using (var stream = File.OpenRead(nuevoExe))
                 {
-                    nuevoExe = f;
-                    break;
+                    string hashReal = Convert.ToHexString(SHA256.HashData(stream));
+                    if (!hashReal.Equals(hashEsperado, StringComparison.OrdinalIgnoreCase)) return false;
                 }
-                if (nuevoExe == null) return false;
 
                 // Ruta del ejecutable en curso (funciona también en single-file).
                 string exeActual = currentExePath ?? Environment.ProcessPath ?? "";
