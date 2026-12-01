@@ -9,6 +9,7 @@ extends CharacterBody3D
 signal avatar_listo(id: String)
 
 const Catalogo = preload("res://avatares/CatalogoAvatares.gd")
+const MejoraVisual = preload("res://avatares/MejoraVisualAvatar.gd")
 
 enum Estado { IDLE, WALK, RUN, AIR, STRAFE_LEFT, STRAFE_RIGHT }
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 		modelo = _buscar_primer_modelo(self)
 	if modelo != null:
 		_normalizar_modelo()
+		MejoraVisual.aplicar(modelo)
 		_crear_colision()
 	animador = _buscar_animador(self)
 	if animador != null:
