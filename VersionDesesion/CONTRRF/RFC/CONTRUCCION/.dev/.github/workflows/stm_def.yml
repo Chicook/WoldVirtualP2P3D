@@ -1,17 +1,19 @@
-# Puerta de seguridad de STM_DEF — workflow reutilizable (.dev/.github/workflows/stm_def.yml)
-# =========================================================================================
-# Ubicación canónica única: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/
-# Se invoca desde ci.yml mediante:
-#   uses: ./.github/workflows/stm_def.yml
-
+# Puerta de seguridad de STM_DEF — workflow reutilizable
+# =======================================================
+# Copia a la raíz (.github/workflows/stm_def.yml) para que GitHub Actions lo
+# encuentre. Se invoca desde ci.yml con una línea:
+#
+#   jobs:
+#     stm-def:
+#       uses: ./.github/workflows/stm_def.yml
+#
+# Ejecuta `python -m STM_HRTS.STM_DEF puerta`: en un solo punto verifica
+# escaneo estático, integridad del sello y cuarentena, y falla (exit 1) si hay
+# un hallazgo ALTA, un sello manipulado o una cuarentena alterada.
 name: STM_DEF - Puerta de seguridad
 
 on:
   workflow_call:
-
-env:
-  DEV_DIR: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
-  SRC_DIR: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
 
 jobs:
   puerta:
@@ -25,28 +27,28 @@ jobs:
       - name: Checkout repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Python 3.15.2
+      - name: Configurar Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.15.2"
-          allow-prereleases: true
 
-      - name: Crear venv dentro de .dev e instalar dependencias
+      - name: Crear entorno aislado dentro de .dev
+        run: python -m venv "$DEV_DIR/venv"
+
+      - name: Instalar dependencias
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
         run: |
-          python -m venv "$DEV_DIR/venv"
           "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
-          "$DEV_DIR/venv/bin/python" -m pip install -r "$DEV_DIR/requirements.txt" || "$DEV_DIR/venv/bin/python" -m pip install numpy pytest pytest-timeout
+          "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 
       - name: Pruebas del subsistema STM_DEF
-        working-directory: ${{ env.SRC_DIR }}
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$GITHUB_WORKSPACE/$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
             --timeout=60 \
             --tb=short \
-            -p no:cacheprovider \
-            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
+            -c "$DEV_DIR/pytest.ini"
 
       - name: Puerta de seguridad (bloqueante)
-        working-directory: ${{ env.SRC_DIR }}
-        run: "$GITHUB_WORKSPACE/$DEV_DIR/venv/bin/python" -m STM_HRTS.STM_DEF puerta
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: python -m STM_HRTS.STM_DEF puerta

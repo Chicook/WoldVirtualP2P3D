@@ -67,7 +67,9 @@ func _ready() -> void:
 ## [EN] Attaches a PhantomCameraHost child to Camera3D to enable transitions with
 ##      PhantomCamera3D nodes in reception, mirror, and carousel scenes.
 func _adjuntar_phantom_host() -> void:
-	if camara == null or not ResourceLoader.exists(PHANTOM_HOST_SCRIPT_PATH):
+	if camara == null or not has_node("/root/PhantomCameraManager"):
+		return
+	if not ResourceLoader.exists(PHANTOM_HOST_SCRIPT_PATH):
 		return
 	var host_script: Script = ResourceLoader.load(PHANTOM_HOST_SCRIPT_PATH) as Script
 	if host_script == null:

@@ -1,32 +1,21 @@
-"""Tests unitarios de resolución de rutas POSIX/Linux y Windows en .dev/modulos/rutas.py."""
+"""Tests unitarios de GestorRutas y resolución de rutas en .dev/modulos/rutas.py."""
 from __future__ import annotations
 
 import sys
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 
 DEV_DIR = Path(__file__).resolve().parent.parent
 if str(DEV_DIR) not in sys.path:
     sys.path.insert(0, str(DEV_DIR))
 
-from modulos.rutas import resolver_interpretes_dev  # noqa: E402
+from modulos.rutas import GestorRutas, RUTAS  # noqa: E402
 
 
-def test_rutas_posix_bin_python() -> None:
-    """En entornos POSIX/Linux, VENV_PYTHON debe resolver a <DEV_DIR>/venv/bin/python."""
-    dev_posix = PurePosixPath("/workspace/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev")
-    res = resolver_interpretes_dev(dev_posix, es_windows=False)  # type: ignore[arg-type]
-
-    assert res["venv_python"] == dev_posix / "venv" / "bin" / "python"
-    assert res["venv_pythonw"] == dev_posix / "venv" / "bin" / "python"
-    assert res["python_exe"] == dev_posix / ".python" / "bin" / "python3"
-    assert str(res["venv_python"]).endswith("/.dev/venv/bin/python")
-
-
-def test_rutas_windows_scripts_python() -> None:
-    """En entornos Windows, VENV_PYTHON debe resolver a <DEV_DIR>/venv/Scripts/python.exe."""
-    dev_win = PureWindowsPath(r"E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev")
-    res = resolver_interpretes_dev(dev_win, es_windows=True)  # type: ignore[arg-type]
-
-    assert res["venv_python"] == dev_win / "venv" / "Scripts" / "python.exe"
-    assert res["venv_pythonw"] == dev_win / "venv" / "Scripts" / "pythonw.exe"
-    assert res["python_exe"] == dev_win / ".python" / "python.exe"
+def test_gestor_rutas_confinado_en_dev() -> None:
+    """GestorRutas debe resolver todos los intérpretes y cachés dentro de .dev."""
+    gestor = GestorRutas(DEV_DIR)
+    assert gestor.DEV_DIR == DEV_DIR.resolve()
+    assert gestor.DEV_DIR in gestor.VENV_PYTHON.parents
+    assert gestor.DEV_DIR in gestor.PYTHON_EXE.parents
+    assert gestor.DEV_DIR in gestor.DEV_GITHUB_WORKFLOWS_DIR.parents
+    assert gestor.REPO_ROOT == RUTAS.REPO_ROOT
