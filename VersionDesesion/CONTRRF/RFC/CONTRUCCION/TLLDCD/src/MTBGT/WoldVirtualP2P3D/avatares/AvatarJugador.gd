@@ -45,6 +45,7 @@ func _ready() -> void:
 	if modelo != null:
 		_normalizar_modelo()
 		MejoraVisual.aplicar(modelo)
+		MejoraVisual.configurar_spring_bones(modelo)
 		_crear_colision()
 	animador = _buscar_animador(self)
 	if animador != null:
@@ -54,6 +55,16 @@ func _ready() -> void:
 	if es_selector:
 		set_physics_process(false)
 	avatar_listo.emit(avatar_id)
+
+
+## [ES] Configura el seguimiento natural de mirada (LookAtModifier3D) hacia un nodo 3D
+##      (por ejemplo la cámara en el espejo/carrusel o LucIA en la recepción).
+## [EN] Configures natural gaze tracking (LookAtModifier3D) toward a 3D node
+##      (e.g., the mirror/carousel camera or LucIA in reception).
+func establecer_objetivo_mirada(objetivo: Node3D) -> Node:
+	if modelo == null:
+		return null
+	return MejoraVisual.configurar_look_at(modelo, objetivo)
 
 
 func _buscar_primer_modelo(nodo: Node) -> Node3D:
