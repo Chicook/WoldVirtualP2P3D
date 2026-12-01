@@ -21,12 +21,12 @@ extends Node3D
 ##     If an account (user://cuenta.json) and avatar (user://registro.cfg) already
 ##     exist, the user enters their island directly, skipping reception/onboarding.
 
-const ONBOARDING_SCENE: PackedScene = preload("res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn")
-const CARRUSEL_SCENE: PackedScene = preload("res://avatares/CarruselAvatares.tscn")
-const EDITOR_ASPECTO_SCENE: PackedScene = preload("res://avatares/EditorAspecto.tscn")
-const REGISTRO_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/registro.tscn")
-const PORTAL_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/entornodeprueba.tscn")
-const MUNDO_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn")
+const ONBOARDING_PATH: String = "res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn"
+const CARRUSEL_PATH: String = "res://avatares/CarruselAvatares.tscn"
+const EDITOR_ASPECTO_PATH: String = "res://avatares/EditorAspecto.tscn"
+const REGISTRO_PATH: String = "res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/registro.tscn"
+const PORTAL_PATH: String = "res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/entornodeprueba.tscn"
+const MUNDO_PATH: String = "res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn"
 const Sonda = preload("res://gdscrip/Sonda.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Firma = preload("res://gdscrip/AvatarFirma.gd")
@@ -34,6 +34,8 @@ const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Catalogo = preload("res://avatares/CatalogoAvatares.gd")
 
 const URL_AVATAR := "http://127.0.0.1:8545/avatar-original"
+
+var _escenas_cache: Dictionary = {}
 
 var _carrusel: Node3D
 var _editor_aspecto: Node3D
@@ -230,19 +232,46 @@ func _process(delta: float) -> void:
 ## El alta completa se vive dentro de la DAO (despacho, plaza, carrusel, espejo
 ## y portal). Antes de montar el mundo se libera la DAO del alta: la del mundo
 ## es la única copia viva de la isla.
+func _precargar_en_segundo_plano(ruta: String) -> void:
+	if ruta.is_empty() or _escenas_cache.has(ruta):
+		return
+	var estado: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(ruta)
+	if estado == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_request(ruta, "PackedScene")
+
+
+func _cargar_escena(ruta: String) -> PackedScene:
+	if ruta.is_empty():
+		return null
+	if _escenas_cache.has(ruta):
+		return _escenas_cache[ruta] as PackedScene
+	var estado: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(ruta)
+	var escena: PackedScene = null
+	if estado == ResourceLoader.THREAD_LOAD_LOADED:
+		escena = ResourceLoader.load_threaded_get(ruta) as PackedScene
+	else:
+		escena = ResourceLoader.load(ruta, "PackedScene") as PackedScene
+	if escena != null:
+		_escenas_cache[ruta] = escena
+	return escena
+
+
 func _mostrar_onboarding() -> void:
 	if _nick.strip_edges().is_empty():
 		_nick = "Invitado"
-	if ONBOARDING_SCENE == null:
-		_mostrar_carrusel()
-		return
+	_precargar_en_segundo_plano(ONBOARDING_PATH)
 	_mostrar_carga("Preparando la Sede de la DAO")
 	var ocupados: Array = await _sonda.consultar()
+	var onboarding_scene: PackedScene = _cargar_escena(ONBOARDING_PATH)
 	_ocultar_carga()
-	_onboarding = ONBOARDING_SCENE.instantiate() as Node3D
+	if onboarding_scene == null:
+		_mostrar_carrusel()
+		return
+	_onboarding = onboarding_scene.instantiate() as Node3D
 	if _onboarding == null:
 		_mostrar_carrusel()
 		return
+	_precargar_en_segundo_plano(MUNDO_PATH)
 	if _onboarding.has_method("set_nick"):
 		_onboarding.call("set_nick", _nick)
 	if _onboarding.has_method("set_ocupados"):
@@ -326,7 +355,8 @@ func _mostrar_carrusel() -> void:
 	_mostrar_carga("Buscando jugadores en la red")
 	var ocupados: Array = await _sonda.consultar()
 	_ocultar_carga()
-	_carrusel = CARRUSEL_SCENE.instantiate() as Node3D
+	var carrusel_scene: PackedScene = _cargar_escena(CARRUSEL_PATH)
+	_carrusel = carrusel_scene.instantiate() as Node3D
 	if _carrusel.has_method("set_ocupados"):
 		_carrusel.call("set_ocupados", ocupados)
 	if _carrusel.has_method("set_nick"):
@@ -354,7 +384,8 @@ func _on_avatar_confirmed(scene_path: String) -> void:
 
 
 func _mostrar_editor_aspecto(id: String) -> void:
-	_editor_aspecto = EDITOR_ASPECTO_SCENE.instantiate() as Node3D
+	var editor_scene: PackedScene = _cargar_escena(EDITOR_ASPECTO_PATH)
+	_editor_aspecto = editor_scene.instantiate() as Node3D
 	if _editor_aspecto.has_method("set_avatar"):
 		_editor_aspecto.call("set_avatar", id)
 	if _editor_aspecto.has_method("set_nick"):
@@ -371,7 +402,8 @@ func _on_aspecto_confirmado() -> void:
 
 
 func _mostrar_registro() -> void:
-	_registro = REGISTRO_SCENE.instantiate() as Control
+	var registro_scene: PackedScene = _cargar_escena(REGISTRO_PATH)
+	_registro = registro_scene.instantiate() as Control
 	add_child(_registro)
 	_registro.connect("registro_completado", _on_registro_completado)
 	# El nick ya lo fijó la cadena al crear la cuenta: aquí no se vuelve a pedir.
@@ -487,7 +519,9 @@ func _pers_a_json(pers: Dictionary) -> Dictionary:
 
 
 func _mostrar_zona_portal() -> void:
-	_zona_portal = PORTAL_SCENE.instantiate() as Node3D
+	_precargar_en_segundo_plano(MUNDO_PATH)
+	var portal_scene: PackedScene = _cargar_escena(PORTAL_PATH)
+	_zona_portal = portal_scene.instantiate() as Node3D
 	add_child(_zona_portal)
 	if _avatar_scene != "" and _zona_portal.has_method("set_player_avatar"):
 		_zona_portal.set_player_avatar(_avatar_scene)
@@ -512,7 +546,8 @@ func _entrar_a_isla() -> void:
 			_mostrar_aviso(str(resultado.get("error", "Mundo no disponible")))
 			return
 	_sonda.liberar_eco()
-	var mundo: Node3D = MUNDO_SCENE.instantiate() as Node3D
+	var mundo_scene: PackedScene = _cargar_escena(MUNDO_PATH)
+	var mundo: Node3D = mundo_scene.instantiate() as Node3D
 	mundo.name = "ISLA3Dblock"
 	_mundo = mundo
 	mundo.connect("mi_isla_lista", _on_mi_isla_lista)
