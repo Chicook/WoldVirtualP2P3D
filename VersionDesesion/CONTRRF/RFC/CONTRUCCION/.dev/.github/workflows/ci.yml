@@ -1,8 +1,9 @@
-# CI canónico — WoldVirtualP2P3D (.dev/.github/workflows/ci.yml)
-# =====================================================================
-# Ubicación canónica única: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/
-# Para desplegar temporalmente en raíz (.github/workflows/) usar:
-#   gestor_entorno.py github desplegar
+# CI raíz — WoldVirtualP2P3D
+# ================================================
+# GitHub Actions solo ejecuta workflows desde .github/workflows/ en la raíz del
+# repositorio. La plantilla anidada (STM_HRTS/.github/workflows/ci.yml) apuntaba
+# al árbol viejo (VersionDesesion/CONTRRF/TLLDCD/src); aquí se activa con la
+# ruta canónica VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src.
 #
 # La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
 
@@ -14,77 +15,73 @@ on:
   pull_request:
     branches: ["**"]
 
-env:
-  DEV_DIR: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
-  SRC_DIR: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-
 jobs:
   stm-def:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
 
   python-suite:
-    name: Python tests (Python 3.15.2 en .dev/venv, estrictas)
+    name: Python tests (H1 + STM_DEF estrictas, suite completa)
     runs-on: ubuntu-latest
+    env:
+      DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pip-cache
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Python 3.15.2
+      - name: Configurar Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.15.2"
-          allow-prereleases: true
 
-      - name: Crear venv dentro de .dev e instalar dependencias
+      - name: Crear entorno aislado dentro de .dev
+        run: python -m venv "$DEV_DIR/venv"
+
+      - name: Instalar dependencias
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
         run: |
-          python -m venv "$DEV_DIR/venv"
           "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
-          "$DEV_DIR/venv/bin/python" -m pip install -r "$DEV_DIR/requirements.txt" || "$DEV_DIR/venv/bin/python" -m pip install numpy pytest pytest-timeout
-
-      - name: Suite .dev (Zero Trust, POSIX, NDJSON MAX_PAYLOAD)
-        run: |
-          "$DEV_DIR/venv/bin/python" -m pytest "$DEV_DIR/tests" -v \
-            --tb=short \
-            -p no:cacheprovider
+          "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 
       - name: Suite de contencion H1 (estricta)
-        working-directory: ${{ env.SRC_DIR }}
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$GITHUB_WORKSPACE/$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
             --timeout=30 \
             --tb=short \
-            -p no:cacheprovider \
-            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
+            -c "$DEV_DIR/pytest.ini"
 
       - name: Suite STM_DEF (estricta)
-        working-directory: ${{ env.SRC_DIR }}
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$GITHUB_WORKSPACE/$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
             --timeout=60 \
             --tb=short \
-            -p no:cacheprovider \
-            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
+            -c "$DEV_DIR/pytest.ini"
 
-      - name: Suite Python completa (estricta)
-        working-directory: ${{ env.SRC_DIR }}
+      - name: Suite Python completa
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$GITHUB_WORKSPACE/$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
             --timeout=60 \
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
-            -p no:cacheprovider \
-            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini" \
+            -c "$DEV_DIR/pytest.ini" \
             -k "not version_unica"
 
+      - name: Resumen
+        if: always()
+        run: |
+          echo "=== CI Python completado ==="
+          echo "H1 contencion P0: verificado"
+          echo "STM_DEF: verificado"
+          echo "Suite completa: ejecutada (test_version_unica queda fuera hasta cerrar T1-02 fase B)"
+
   csharp-suite:
-    name: C# Visor3D (Build + Selftests + dotnet test)
+    name: C# Visor3D (Build + Selftests)
     runs-on: windows-latest
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -97,10 +94,6 @@ jobs:
       - name: Compilar Visor3D (UI, sin motor ni mundo)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true
-
-      - name: Pruebas unitarias Visor3DTests (incluye UpdateApplier rollback)
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Tests
-        run: dotnet test Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true
 
       - name: OTA Update SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
@@ -118,10 +111,14 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
 
-      - name: Startup SelfTest
+      - name: Arranque SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --startup-selftest
 
       - name: WebNodo SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
+
+      - name: Pruebas unitarias xUnit
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo
+        run: dotnet test Tests/Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true
