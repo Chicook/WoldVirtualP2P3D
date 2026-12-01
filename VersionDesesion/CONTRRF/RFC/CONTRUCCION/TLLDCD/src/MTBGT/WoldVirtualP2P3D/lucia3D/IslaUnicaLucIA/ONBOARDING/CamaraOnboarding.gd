@@ -1,13 +1,30 @@
 class_name CamaraOnboarding
 extends Node3D
-## Controlador modular de cámara cinematográfica para OnboardingDAO.
-## Mejora la cámara existente con amortiguación exponencial independiente de FPS,
-## micro-respiración cinematográfica en planos de diálogo y transiciones cúbicas de FOV.
+## [ES] Controlador modular de cámara cinematográfica para OnboardingDAO.
+##      Mejora la cámara existente con amortiguación exponencial independiente de FPS,
+##      micro-respiración cinematográfica en planos de diálogo y transiciones cúbicas de FOV.
+## [EN] Modular cinematic camera controller for OnboardingDAO.
+##      Upgrades the existing camera with framerate-independent exponential damping,
+##      subtle handheld breathing in dialogue shots, and cubic FOV transitions.
 
+## [ES] Campo de visión vertical por defecto (grados).
+## [EN] Default vertical field of view (degrees).
 @export var fov_defecto: float = 46.0
+
+## [ES] Distancia máxima de renderizado de la cámara.
+## [EN] Camera far clip plane distance.
 @export var far_defecto: float = 3000.0
+
+## [ES] Constante de amortiguación exponencial para la posición de cámara.
+## [EN] Exponential damping constant for camera position.
 @export var suavizado_pos: float = 3.2
+
+## [ES] Constante de amortiguación exponencial para el punto de mira.
+## [EN] Exponential damping constant for the look-at target.
 @export var suavizado_meta: float = 5.0
+
+## [ES] Amplitud de la micro-respiración cinematográfica en planos fijos (metros).
+## [EN] Amplitude of subtle cinematic breathing in static shots (meters).
 @export var amplitud_respiracion: float = 0.025
 
 var camara: Camera3D
@@ -18,6 +35,8 @@ var _tween: Tween
 var _tiempo: float = 0.0
 
 
+## [ES] Inicializa los nodos de posición, foco y la Camera3D activa.
+## [EN] Initializes position/target anchor nodes and the active Camera3D.
 func _ready() -> void:
 	cam_pos = Node3D.new()
 	cam_pos.name = "CamPos"
@@ -35,6 +54,8 @@ func _ready() -> void:
 	camara.current = true
 
 
+## [ES] Actualiza posición, seguimiento amortiguado y micro-respiración cada frame.
+## [EN] Updates position, damped follow tracking, and subtle breathing each frame.
 func actualizar(delta: float, seguir: bool, objetivo: Node3D, offset_seguir: Vector3) -> void:
 	if camara == null or cam_pos == null or cam_meta == null:
 		return
@@ -61,6 +82,8 @@ func actualizar(delta: float, seguir: bool, objetivo: Node3D, offset_seguir: Vec
 		camara.look_at(cam_meta.global_position, Vector3.UP)
 
 
+## [ES] Coloca la cámara inmediatamente en un encuadre exacto y toma el control.
+## [EN] Snaps the camera immediately to an exact framing and makes it current.
 func encuadrar(pos: Vector3, meta: Vector3, fov: float = 46.0) -> void:
 	_detener_tween()
 	cam_pos.global_position = pos
@@ -72,6 +95,8 @@ func encuadrar(pos: Vector3, meta: Vector3, fov: float = 46.0) -> void:
 	camara.current = true
 
 
+## [ES] Realiza una transición cúbica suave de posición, foco y FOV opcional.
+## [EN] Performs a smooth cubic transition of position, look-at target, and optional FOV.
 func tomar_camara(pos: Vector3, meta: Vector3, dur: float, fov: float = -1.0) -> void:
 	_detener_tween()
 	_tween = create_tween()
@@ -82,6 +107,8 @@ func tomar_camara(pos: Vector3, meta: Vector3, dur: float, fov: float = -1.0) ->
 		_tween.tween_property(camara, "fov", fov, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
+## [ES] Detiene cualquier transición activa de cámara.
+## [EN] Stops any active camera transition tween.
 func _detener_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
