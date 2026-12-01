@@ -48,6 +48,16 @@ Antes de tocar una sola línea de código, la refactorización reconoce y preser
 | **`Phantom Camera`** (`ramokz/phantom-camera`) | Se integra dentro de `OnboardingDAO.gd`, `CarruselAvatares.gd` y `EditorAspecto.gd`. | Transiciones cinematográficas suaves de apertura, espejo y seguimiento en tercera persona. |
 | **`SkeletonIK3D`** (nativo Godot 4) | Se añade como componente opcional en `AvatarJugador.gd` sobre el terreno de `TerrenoEditable.gd`. | Pisada realista en pendientes y terreno esculpido. |
 
+### 3.1. Addons Específicos para Animaciones Faciales de LucIA y Movimiento de Avatares
+
+| Categoría | Addon / Herramienta Godot 4 | Integración sobre lo ya existente | Impacto directo |
+| :--- | :--- | :--- | :--- |
+| **Faciales / Lip-Sync de LucIA** | **`Baked Lipsync`** (Rhubarb Lip Sync, `AudioStreamPlayerLipsync3D`) | Se conecta junto a `VozLucIA.gd` y `LuciaBoca.gd` en `ONBOARDING/`. | Convierte diálogos `.wav` de LucIA en pistas de visemas sincronizadas con los *blendshapes* faciales sin IA pesada en tiempo real. |
+| **Faciales / Lip-Sync (Editor)** | **`Rhubarb Lip Sync TPI`** / **`Godot Character Creation Suite (GCCS)`** | Complemento de editor para mapear los 52 *blendshapes* ARKit/VRM en LucIA y avatares. | Expresiones faciales ricas (sonrisa, cejas, parpadeo, vocales) sin escribir curvas a mano. |
+| **Movimiento / Locomotion** | **`AnimationTree` + `BlendSpace2D` + Root Motion** (nativo Godot 4.7) | Evolución directa de `AvatarJugador.gd` y `AnimacionesCompartidas.gd` (reemplazando cortes bruscos de `AnimationPlayer`). | Transiciones fluidas 360° entre *idle*, caminar, correr, *strafe* y giro sin deslizamiento de pies (*foot-sliding*). |
+| **IK de Extremidades y Mirada** | **`EasyIK`** (Godot Asset Library) + **`SkeletonModifier3D`** nativo (FABRIK / TwoBoneIK / CCDIK) | Se adjunta al `Skeleton3D` de `AvatarJugador.gd` y de LucIA (`LuciaPose.gd`). | Brazos, manos y pies naturales con restricciones angulares sin *flip* en escaleras, rampas y gestos de LucIA. |
+| **Librerías de Movimiento** | **Mixamo / RPG Animations GLB** + **Skeleton Retargeting nativo de Godot 4** | Importación directa hacia `AnimacionesCompartidas.gd` para compartir entre los 24 avatares y LucIA. | Repertorio amplio de gestos sociales (saludo, señalar, sentarse, baile, idle natural) sin animar desde cero. |
+
 ---
 
 ## 4. Hoja de Ruta Incremental (5 Fases sobre el Código Actual)
