@@ -12,18 +12,41 @@ import shutil
 from pathlib import Path
 
 
-class GestorRutas:
-    """Calcula las rutas del proyecto a partir de la raíz `.dev`."""
+# --- Subdirectorios de .dev ---
+def resolver_interpretes_dev(dev_dir: Path, es_windows: bool | None = None) -> dict[str, Path]:
+    """Resuelve las rutas de los intérpretes Python y venv dentro de `.dev`
+    según la plataforma objetivo (Windows o POSIX/Linux).
+    """
+    win = (os.name == "nt") if es_windows is None else es_windows
+    python_dir = dev_dir / ".python"
+    venv_dir = dev_dir / "venv"
+    if win:
+        return {
+            "python_dir": python_dir,
+            "python_exe": python_dir / "python.exe",
+            "pythonw_exe": python_dir / "pythonw.exe",
+            "venv_dir": venv_dir,
+            "venv_python": venv_dir / "Scripts" / "python.exe",
+            "venv_pythonw": venv_dir / "Scripts" / "pythonw.exe",
+        }
+    return {
+        "python_dir": python_dir,
+        "python_exe": python_dir / "bin" / "python3",
+        "pythonw_exe": python_dir / "bin" / "python3",
+        "venv_dir": venv_dir,
+        "venv_python": venv_dir / "bin" / "python",
+        "venv_pythonw": venv_dir / "bin" / "python",
+    }
 
-    def __init__(self, dev_dir: Path | str | None = None) -> None:
-        modulo_actual = Path(__file__).resolve().parent
-        self.DEV_DIR = Path(dev_dir).resolve() if dev_dir is not None else modulo_actual.parent.resolve()
-        self.MODULOS_DIR = self.DEV_DIR / "modulos"
-        self.CONTRUCCION_DIR = self.DEV_DIR.parent
-        self.RFC_DIR = self.CONTRUCCION_DIR.parent
-        self.CONTRRF_DIR = self.RFC_DIR.parent
-        self.VERSION_DIR = self.CONTRRF_DIR.parent
-        self.REPO_ROOT = self.VERSION_DIR.parent
+
+_INTERPRETES_DEV = resolver_interpretes_dev(DEV_DIR)
+PYTHON_DIR: Path = _INTERPRETES_DEV["python_dir"]
+PYTHON_EXE: Path = _INTERPRETES_DEV["python_exe"]
+PYTHONW_EXE: Path = _INTERPRETES_DEV["pythonw_exe"]
+
+VENV_DIR: Path = _INTERPRETES_DEV["venv_dir"]
+VENV_PYTHON: Path = _INTERPRETES_DEV["venv_python"]
+VENV_PYTHONW: Path = _INTERPRETES_DEV["venv_pythonw"]
 
         # Runtime y herramientas exclusivos de .dev.
         self.PYTHON_DIR = self.DEV_DIR / ".python"
