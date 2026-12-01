@@ -56,7 +56,7 @@ jobs:
             --timeout=30 \
             --tb=short \
             -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
 
       - name: Suite STM_DEF (estricta)
         working-directory: ${{ env.SRC_DIR }}
@@ -66,7 +66,7 @@ jobs:
             --timeout=60 \
             --tb=short \
             -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
 
       - name: Suite Python completa (estricta)
         working-directory: ${{ env.SRC_DIR }}
@@ -77,7 +77,7 @@ jobs:
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
             -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini \
+            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini" \
             -k "not version_unica"
 
   csharp-suite:

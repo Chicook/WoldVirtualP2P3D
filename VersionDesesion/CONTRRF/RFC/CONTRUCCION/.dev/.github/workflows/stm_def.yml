@@ -41,7 +41,7 @@ jobs:
             --timeout=60 \
             --tb=short \
             -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$GITHUB_WORKSPACE/$DEV_DIR/pytest.ini"
 
       - name: Puerta de seguridad (bloqueante)
         working-directory: ${{ env.SRC_DIR }}
