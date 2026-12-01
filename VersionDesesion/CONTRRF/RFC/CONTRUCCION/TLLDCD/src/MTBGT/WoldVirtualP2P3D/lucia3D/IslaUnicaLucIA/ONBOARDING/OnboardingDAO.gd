@@ -260,19 +260,18 @@ func _crear_jugador() -> void:
 	_jugador = nodo
 
 
+const CamaraOnboardingScript = preload("res://lucia3D/IslaUnicaLucIA/ONBOARDING/CamaraOnboarding.gd")
+
+var _cam_ctrl: Node3D = null
+
+
 func _crear_camara() -> void:
-	_cam_pos = Node3D.new()
-	_cam_pos.name = "CamPos"
-	add_child(_cam_pos)
-	_cam_meta = Node3D.new()
-	_cam_meta.name = "CamMeta"
-	add_child(_cam_meta)
-	_camara = Camera3D.new()
-	_camara.name = "CamaraDAO"
-	_camara.fov = 46.0
-	_camara.far = 3000.0
-	add_child(_camara)
-	_camara.current = true
+	_cam_ctrl = CamaraOnboardingScript.new()
+	_cam_ctrl.name = "CamaraOnboarding"
+	add_child(_cam_ctrl)
+	_cam_pos = _cam_ctrl.cam_pos
+	_cam_meta = _cam_ctrl.cam_meta
+	_camara = _cam_ctrl.camara
 
 
 # ---------------------------------------------------------------------------
@@ -459,42 +458,20 @@ func _process(delta: float) -> void:
 			if not golpe.is_empty():
 				_lucia_anclaje.global_position.y = float(golpe["position"].y)
 
-	if _camara == null or _cam_pos == null or _cam_meta == null:
-		return
-	if _seguir and _jugador != null:
-		var meta := _jugador.global_position + Vector3(0.0, 1.25, 0.0)
-		var destino := _jugador.global_position + _offset_seguir
-		_cam_meta.global_position = _cam_meta.global_position.lerp(meta, clampf(delta * 4.5, 0.0, 1.0))
-		_cam_pos.global_position = _cam_pos.global_position.lerp(destino, clampf(delta * 2.8, 0.0, 1.0))
-	_camara.global_position = _cam_pos.global_position
-	if _camara.global_position.distance_to(_cam_meta.global_position) > 0.05:
-		_camara.look_at(_cam_meta.global_position, Vector3.UP)
+	if _cam_ctrl != null:
+		_cam_ctrl.actualizar(delta, _seguir, _jugador, _offset_seguir)
 
 
 func _encuadrar(pos: Vector3, meta: Vector3, fov := 46.0) -> void:
 	_seguir = false
-	if _tween_camara != null and _tween_camara.is_valid():
-		_tween_camara.kill()
-	_cam_pos.global_position = pos
-	_cam_meta.global_position = meta
-	_camara.fov = fov
-	_camara.global_position = pos
-	_camara.look_at(meta, Vector3.UP)
-	# El carrusel y el editor devuelven su cámara al liberarse; el encuadre de la
-	# cinemática siempre vuelve a tomar el mando.
-	_camara.current = true
+	if _cam_ctrl != null:
+		_cam_ctrl.encuadrar(pos, meta, fov)
 
 
 func _tomar_camara(pos: Vector3, meta: Vector3, dur: float, fov := -1.0) -> void:
 	_seguir = false
-	if _tween_camara != null and _tween_camara.is_valid():
-		_tween_camara.kill()
-	_tween_camara = create_tween()
-	_tween_camara.set_parallel(true)
-	_tween_camara.tween_property(_cam_pos, "global_position", pos, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_tween_camara.tween_property(_cam_meta, "global_position", meta, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if fov > 0.0:
-		_tween_camara.tween_property(_camara, "fov", fov, dur)
+	if _cam_ctrl != null:
+		_cam_ctrl.tomar_camara(pos, meta, dur, fov)
 
 
 func _orientar(hacia: Vector3) -> void:
