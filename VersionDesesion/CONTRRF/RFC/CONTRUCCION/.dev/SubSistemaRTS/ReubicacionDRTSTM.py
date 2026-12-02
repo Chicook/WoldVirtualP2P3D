@@ -434,7 +434,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             eliminar_de_raiz=args.accion == "limpiar",
         )
         print("=" * 76)
-        print("  ACTUALIZACIÓN DE .github (canónicos en .dev/SubSistemaRTS/.github/workflows)")
+        print("  ACTUALIZACIÓN DE .github (canónicos en .dev/.github/workflows)")
         print("=" * 76)
         print(f"  Canónicos   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         print(f"  Absorbidos  : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")
