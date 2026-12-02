@@ -92,9 +92,9 @@ DOCS_REGLAS: Path = SRC_DIR / "STM_DOC" / "Otros_documentos" / "REGLAS_DE_ACTUAL
 
 TESTS_DIR: Path = SRC_DIR / "tests"
 # La config de pytest viaja con el paquete (utils/add_utils/pytest.ini) y su
-# cache canonica vive dentro del propio paquete, en utils/add_utils/STM_HRTS/.
+# cache canonica vive siempre en .dev/.pytest_cache, exista o no al importar.
 PYTEST_INI: Path = ADD_UTILS_DIR / "pytest.ini"
-PYTEST_CACHE: Path = PYTEST_CACHE_DEV if PYTEST_CACHE_DEV.is_dir() else ADD_UTILS_DIR / "STM_HRTS" / ".pytest_cache"
+PYTEST_CACHE: Path = PYTEST_CACHE_DEV
 
 # ---------------------------------------------------- herramientas y runtime
 

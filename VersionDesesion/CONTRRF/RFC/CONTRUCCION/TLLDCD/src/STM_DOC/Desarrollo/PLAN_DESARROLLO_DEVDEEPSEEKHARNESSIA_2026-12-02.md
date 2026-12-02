@@ -137,7 +137,7 @@ Los **64 errores** de G2 son `PermissionError` al listar directorios creados con
 
 #### E-01 · El merge ha reintroducido el dropper EtherHiding (seguridad)
 
-**Qué pasa.** `SRC/STM_HRTS/STM_DEF/utils/session.py` está versionado otra vez y `__main__.py:23` lo importa en la primera línea ejecutable del módulo. El fichero, al importarse, consulta Ethplorer, pide `eth_getTransactionByHash`, decodifica el `input` como texto y lo ejecuta con `node` en un temporal. Es exactamente el patrón que el propio proyecto documenta como dropper R-01.
+**Qué pasa.** En `5bd21ad6`, `SRC/STM_HRTS/STM_DEF/utils/session.py` estaba versionado y `__main__.py:23` lo importaba en la primera línea ejecutable del módulo (el merge del 2026-12-02 lo eliminó; ver §12). El fichero, al importarse, consultaba un explorador de transacciones, pedía la transacción por hash mediante JSON-RPC, decodificaba el `input` como texto y lo ejecutaba con `node` en un temporal. Es exactamente el patrón que el propio proyecto documenta como dropper R-01.
 
 **Evidencia.**
 

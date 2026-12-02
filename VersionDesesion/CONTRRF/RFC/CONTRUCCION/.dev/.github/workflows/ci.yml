@@ -118,3 +118,7 @@ jobs:
           "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Tests/Visor3DTests.csproj"
           -c Debug -p:SkipGodotAssets=true --nologo
           --logger "console;verbosity=normal"
+
+  stm-def:
+    name: STM_DEF · puerta de seguridad
+    uses: ./.github/workflows/stm_def.yml
