@@ -648,7 +648,7 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 
 | Puerta | Antes | Después |
 |---|---|---|
-| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **195 passed · 36 skipped · 72 xfailed · 0 xpassed · 0 failed · 0 errors** |
+| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **206 passed · 16 skipped · 81 xfailed · 0 xpassed · 0 failed · 0 errors** |
 | `ruff E9+F821` | `E902` por antivirus en `test_stm_def.py` | **0 hallazgos** |
 | `python -m STM_HRTS.STM_DEF puerta` | `ModuleNotFoundError: utils` | **PUERTA ABIERTA (exit 0)** |
 | Colisión `Index.html`/`index.html` | 1 grupo | **0** |
@@ -673,16 +673,17 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F4-01** — los 72 `xfail` de módulo pasan a `@pytest.mark.xfail(strict=True)` por prueba, con motivo y fecha; ya no hay `pytestmark` global.
 - **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
 - **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
+- **F4-03** — la puerta Godot ya se ejecuta de verdad: `rutas.binario_godot()` descubre el motor en `Desktop/AreaDeTrabajo` además del escritorio; resultado **10 passed · 4 skipped · 9 xfailed** (2:28). En la suite completa, los casos Godot dejan de ser 22 skips.
 
 **Pendiente**
 
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
-- F4-03 (motor Godot/PCK real en CI) y F4-04 (cobertura con umbral).
+- F4-04 (cobertura con umbral; requiere añadir `coverage`/`pytest-cov`).
 - F6 (identidad de rama y producto).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 
-Los 36 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 22 de Godot (sin motor/PCK) y 3 de rutas/versión. Los 72 `xfail` son deuda visible, estricta y fechada (2026-12-02); ya no hay `xpass` silenciosos.
+Los 16 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 4 de Godot que siguen exigiendo PCK y 1 de versión/rutas. Los 81 `xfail` son deuda visible, estricta y fechada; ya no hay `xpass` silenciosos.
 
 ---
 

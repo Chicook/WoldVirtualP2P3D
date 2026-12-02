@@ -171,6 +171,12 @@ def _candidatos_godot() -> Iterable[Path]:
     if escritorio.is_dir():
         for patron in ("Godot_v*-stable_win64_console.exe", "Godot_v*-stable_win64.exe"):
             yield from sorted(escritorio.glob(patron), reverse=True)
+        # Instalaciones habituales del taller (AreaDeTrabajo, Descargas).
+        for base in (escritorio / "AreaDeTrabajo", Path.home() / "Downloads"):
+            if not base.is_dir():
+                continue
+            for patron in ("Godot_v*-stable_win64_console.exe", "Godot_v*-stable_win64.exe"):
+                yield from sorted(base.glob(patron), reverse=True)
     local_appdata = os.environ.get("LOCALAPPDATA", "")
     if local_appdata:
         runtime_dir = Path(local_appdata) / "WoldVirtualP2P3D" / "runtime"
