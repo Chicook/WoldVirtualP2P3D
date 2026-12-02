@@ -648,7 +648,7 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 
 | Puerta | Antes | Después |
 |---|---|---|
-| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **206 passed · 16 skipped · 81 xfailed · 0 xpassed · 0 failed · 0 errors** |
+| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **214 passed · 16 skipped · 81 xfailed · 0 xpassed · 0 failed · 0 errors** |
 | `ruff E9+F821` | `E902` por antivirus en `test_stm_def.py` | **0 hallazgos** |
 | `python -m STM_HRTS.STM_DEF puerta` | `ModuleNotFoundError: utils` | **PUERTA ABIERTA (exit 0)** |
 | Colisión `Index.html`/`index.html` | 1 grupo | **0** |
@@ -676,12 +676,14 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
 - **F4-03** — la puerta Godot ya se ejecuta de verdad: `rutas.binario_godot()` descubre el motor en `Desktop/AreaDeTrabajo` además del escritorio; resultado **10 passed · 4 skipped · 9 xfailed** (2:28). En la suite completa, los casos Godot dejan de ser 22 skips.
 - **F4-04** — cobertura medida con `coverage`/`pytest-cov`: **29,8 % global** (19.260 sentencias, 13.515 sin cubrir) sobre 10 paquetes Python; umbral **28 %** en `src/.coveragerc`, CI lo aplica en Linux/Windows y `verificar.ps1 -Cobertura` en local.
+- **F6-01** — charter de la rama en `STM_DOC/Desarrollo/CHARTER_DEVDeepSeekHarnessIA_2026-12-02.md`: pista cognitiva + calidad, reglas de PR, sin merges directos ni `xfail` sin fecha.
+- **F6-02** — 8 pruebas del puente LucIA (`tests/STM_test1/test_lucia_puente.py`) con agente falso: detección, ejecución, rechazo, error contenido, autoanálisis y capacidades. Sin Ollama ni red.
 
 **Pendiente**
 
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
-- F6 (identidad de rama y producto).
+- F6-03 (IPFS/E2E de pesos), F6-04 (F9) y F6-06 (backlog 3D).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 
 Los 16 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 4 de Godot que siguen exigiendo PCK y 1 de versión/rutas. Los 81 `xfail` son deuda visible, estricta y fechada; ya no hay `xpass` silenciosos.
