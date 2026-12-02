@@ -663,6 +663,10 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F2-01** — `PYTEST_CACHE` es siempre `.dev/.pytest_cache`; se restauró el `pytest.ini` del paquete.
 - **F3-01** — `verificar.ps1`: suite completa por defecto (`-Rapido` para STM_test1), `dotnet` desde PATH, falla si falta el test de STM_DEF o el SDK.
 - **F5-01** — eliminado el duplicado `Index.html`; el árbol queda limpio en Windows.
+- **F5-02** — el visor legacy `VSC#/Visor3Ddesarrollo/WoldVirtual3DP2P3D/Desarrollo` (40 ficheros) se archivó en `.dev/CopiaDeReferencia/F5_20261202` y se retiró del árbol.
+- **F5-03** — `lucia3D/LcshLucIA` (837 ficheros con su copia de `red_neuronal`) se archivó y retiró; la copia canónica es `lucia3D/GLTF_lucIA`, y `.dev/sincronizar_red_neuronal.py` pasa a vigilar una sola copia (`SINCRONIZADO`).
+- **F5-04** — `version_unica.py` ya no afirma que el PCK está anclado si no existe: informa “PCK ausente en este arbol (ancla no verificable)”. El ancla real sigue pendiente de exportar el PCK.
+- **F5-05** — `Product`, `Title` y `Description` del csproj usan `$(WoldVersion)`; `PROPIEDADES_VERSION` cubre las seis propiedades y el CLI/tests de versión pasan (14 OK, 1 skip).
 - **F4-01** — los 72 `xfail` de módulo pasan a `@pytest.mark.xfail(strict=True)` por prueba, con motivo y fecha; ya no hay `pytestmark` global.
 - **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
 - **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
@@ -672,7 +676,7 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
 - F4-03 (motor Godot/PCK real en CI) y F4-04 (cobertura con umbral).
-- F5-02…F5-08 (duplicados del visor y `lucia3D`, PCK reproducible, `.sln`, LFS, README).
+- F5-06 (`Visor3D.sln` y SDK pinneado), F5-07 (política LFS) y F5-08 (README/enlaces).
 - F6 (identidad de rama y producto).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 
