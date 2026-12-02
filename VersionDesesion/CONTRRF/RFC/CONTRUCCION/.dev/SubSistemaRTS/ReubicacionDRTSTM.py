@@ -11,7 +11,7 @@ dispersa en ``modulos/entorno.py``:
 - Traer ``pytest.ini`` de la raíz a ``.dev/pytest.ini``.
 - Limpiar ``.pytest_cache`` / ``.ruff_cache`` sueltas en la raíz.
 - Actualizar la carpeta ``.github`` de la raíz desde los canónicos que viven
-  junto a este subsistema, en ``.dev/SubSistemaRTS/.github/workflows``.
+  en el entorno ``.dev/.github/workflows``.
   GitHub Actions solo descubre ``<raíz>/.github/workflows``: la raíz se
   despliega siempre y los workflows se absorben como respaldo, nunca se borra
   la carpeta de la raíz por defecto.
@@ -242,9 +242,9 @@ def limpiar_cache_raiz(raiz: Optional[Path] = None) -> bool:
 
 
 def _workflows(raiz: Optional[Path]) -> Tuple[Path, Path, Path]:
-    """Devuelve (raíz, .dev/SubSistemaRTS/.github/workflows, raíz/.github/workflows)."""
+    """Devuelve (raíz, .dev/.github/workflows, raíz/.github/workflows)."""
     raiz, dev = _resolver(raiz)
-    return raiz, dev / "SubSistemaRTS" / ".github" / "workflows", raiz / ".github" / "workflows"
+    return raiz, dev / ".github" / "workflows", raiz / ".github" / "workflows"
 
 
 def verificar_github(raiz: Optional[Path] = None) -> Dict[str, Any]:
@@ -278,7 +278,7 @@ def sincronizar_github_workflows(
     exportar_a_raiz: bool = True,
     raiz: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Actualiza <raíz>/.github desde los canónicos de .dev/SubSistemaRTS/.github/workflows.
+    """Actualiza <raíz>/.github desde los canónicos de .dev/.github/workflows.
 
     - Absorbe como respaldo los workflows sueltos de la raíz hacia el subsistema.
     - Con ``exportar_a_raiz=True`` (por defecto) despliega los canónicos en la

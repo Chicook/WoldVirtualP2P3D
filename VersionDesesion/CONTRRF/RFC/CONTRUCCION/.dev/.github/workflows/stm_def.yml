@@ -1,7 +1,8 @@
 # Puerta de seguridad de STM_DEF — workflow reutilizable
 # =======================================================
-# Copia a la raíz (.github/workflows/stm_def.yml) para que GitHub Actions lo
-# encuentre. Se invoca desde ci.yml con una línea:
+# Canónico en .dev/.github/workflows/stm_def.yml. Se despliega a la raíz
+# (.github/workflows/stm_def.yml) para que GitHub Actions lo descubra.
+# Se invoca desde ci.yml con una línea:
 #
 #   jobs:
 #     stm-def:

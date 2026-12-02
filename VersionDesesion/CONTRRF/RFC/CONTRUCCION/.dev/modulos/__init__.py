@@ -28,7 +28,12 @@ from .entorno import (
     obtener_pythonw_activo,
     traer_pytest_ini,
 )
-from .github_actions import centralizar_workflows_github
+from .github_actions import (
+    centralizar_workflows_github,
+    desplegar_github_workflows,
+    estado_github,
+    sincronizar_github_workflows,
+)
 from .lucia_mgr import (
     detener_lucia,
     estado_lucia,
@@ -204,6 +209,9 @@ __all__ = [
     "limpiar_cache_raiz",
     "ejecutar_pytest",
     "centralizar_workflows_github",
+    "sincronizar_github_workflows",
+    "desplegar_github_workflows",
+    "estado_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
