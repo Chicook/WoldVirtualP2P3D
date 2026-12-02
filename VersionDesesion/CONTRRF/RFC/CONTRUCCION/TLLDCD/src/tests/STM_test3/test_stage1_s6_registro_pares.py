@@ -34,10 +34,6 @@ import pytest
 SRC_DIR = Path(__file__).resolve().parents[2]
 
 # Etapa 1 (Nucleo/VisorLinux) no aterrizo en esta base: README_PLAN_DE_DESARROLLO B-08.
-pytestmark = pytest.mark.xfail(
-    strict=False,
-    reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base",
-)
 P2P_NODO = SRC_DIR / "VSC#" / "Nucleo" / "RedP2P" / "P2PNodo.cs"
 P2P_SERVICIO = SRC_DIR / "VSC#" / "Nucleo" / "RedP2P" / "RedP2PServicio.cs"
 MAINWINDOW = SRC_DIR / "VSC#" / "MainWindow.xaml.cs"
@@ -68,6 +64,7 @@ def _registrar_par() -> str:
     return _cuerpo(_leer(P2P_NODO), "private (int Codigo, string Cuerpo) RegistrarPar")
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_registro_exige_invitacion_antes_de_anadir():
     """(a) La comprobación de la invitación precede a cualquier alta."""
     cuerpo = _registrar_par()
@@ -76,6 +73,7 @@ def test_registro_exige_invitacion_antes_de_anadir():
     assert cuerpo.index("TokenCoincide(invitacion)") < cuerpo.index("Pares.Add")
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_token_coincide_rechaza_vacios():
     """(a) Sin credencial configurada o sin invitación, no hay registro."""
     cuerpo = _cuerpo(_leer(P2P_NODO), "private bool TokenCoincide")
@@ -84,6 +82,7 @@ def test_token_coincide_rechaza_vacios():
     assert "StringComparison.Ordinal" in cuerpo
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_credencial_por_defecto_es_aleatoria():
     """(b) TokenInvitacion nace de RandomNumberGenerator, no de una constante."""
     texto = _leer(P2P_NODO)
@@ -92,6 +91,7 @@ def test_credencial_por_defecto_es_aleatoria():
     assert 'TokenInvitacion { get; set; } =\n            Convert.ToHexString' in texto
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_url_de_par_validada():
     """(c) Solo entran URLs absolutas http/https con host y longitud acotada."""
     cuerpo = _cuerpo(_leer(P2P_NODO), "private static bool EsUrlParValida")
@@ -104,6 +104,7 @@ def test_url_de_par_validada():
     assert registro.index("EsUrlParValida(urlPar)") < registro.index("Pares.Add")
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_tope_duro_de_pares():
     """(d) Con MaxPares lleno, un par nuevo se rechaza con 429."""
     texto = _leer(P2P_NODO)
@@ -116,6 +117,7 @@ def test_tope_duro_de_pares():
     assert cuerpo.index("Pares.Contains") < cuerpo.index("Pares.Count >= MaxPares")
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_limite_de_intentos_por_ip_del_socket():
     """(e) RateLimiter sobre la IP observada, antes de parsear ni admitir."""
     texto = _leer(P2P_NODO)
@@ -127,6 +129,7 @@ def test_limite_de_intentos_por_ip_del_socket():
     assert "RemoteEndPoint" in handler
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_anuncio_saliente_lleva_la_invitacion():
     """(f) El cliente anuncia presentando la invitación del destino."""
     texto = _leer(P2P_NODO)
@@ -139,6 +142,7 @@ def test_anuncio_saliente_lleva_la_invitacion():
     assert "AnunciarseAlParAsync(urlPar, UrlPublicaPropia, tokenInvitacion)" in conectar
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_servicio_e_interfaces_fijan_la_credencial():
     """(f) El nodo recibe la invitación vigente de la sesión en ambos visores."""
     servicio = _leer(P2P_SERVICIO)
@@ -150,6 +154,7 @@ def test_servicio_e_interfaces_fijan_la_credencial():
     assert "red.TokenInvitacion = _portal.TokenInvitacion;" in _leer(RED_LINUX)
 
 
+@pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_descubrimiento_sigue_siendo_publico():
     """(g) /ping y /info no exigen invitación: solo el registro la exige."""
     handler = _cuerpo(_leer(P2P_NODO), "private async Task ProcesarPeticionAsync")

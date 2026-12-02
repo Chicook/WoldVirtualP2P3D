@@ -2051,6 +2051,10 @@ namespace Visor3D
             return resultado;
         }
 
+        /// <summary>
+        /// ES: Guarda el estado del relay WebNodo y devuelve su URL pública activa.
+        /// EN: Persists WebNodo relay state and returns the active public URL.
+        /// </summary>
         private string GuardarWebNodoRelay()
         {
             string dir = Path.Combine(TestUserDataDir, "user");
@@ -2081,7 +2085,7 @@ namespace Visor3D
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
-            return ruta;
+            return App.WebNodo.PublicTunnelUrl ?? "";
         }
 
         private void GuardarP2PSessionConfig()
@@ -5004,7 +5008,8 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// ES: Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// EN: Writes the validation result to validacion_resultado.json for Godot to read.
         /// </summary>
         private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {

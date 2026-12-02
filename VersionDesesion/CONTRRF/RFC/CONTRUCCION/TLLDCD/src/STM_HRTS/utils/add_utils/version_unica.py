@@ -31,7 +31,7 @@ CSPROJ = (
     "Visor3Ddesarrollo/VisorLinux/VisorLinux.csproj",
     "Visor3Ddesarrollo/Tests/Visor3DTests.csproj",
 )
-PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion")
+PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion", "Product", "Title", "Description")
 
 
 def leer() -> Dict[str, Any]:
@@ -197,7 +197,12 @@ def main(argv: list[str]) -> int:
         for problema in problemas:
             print(f"FALLO {problema}")
         return 1
-    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero y el PCK esta anclado")
+    estado_pck = (
+        "PCK presente y anclado"
+        if PCK.is_file()
+        else "PCK ausente en este arbol (ancla no verificable)"
+    )
+    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero; {estado_pck}.")
     return 0
 
 

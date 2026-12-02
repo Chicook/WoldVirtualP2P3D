@@ -26,9 +26,13 @@ from .entorno import (
     limpiar_cache_raiz,
     obtener_python_activo,
     obtener_pythonw_activo,
-    sincronizar_github_workflows,
     traer_pytest_ini,
-    verificar_github,
+)
+from .github_actions import (
+    centralizar_workflows_github,
+    desplegar_github_workflows,
+    estado_github,
+    sincronizar_github_workflows,
 )
 from .lucia_mgr import (
     detener_lucia,
@@ -37,11 +41,14 @@ from .lucia_mgr import (
     reiniciar_lucia,
 )
 from .rutas import (
+    GestorRutas,
+    RUTAS,
     BLOCKCHAIN_DIR,
     BLOCKCHAIN_SCRIPT,
     CONTRRF_DIR,
     CONTRUCCION_DIR,
     DEV_DIR,
+    GESTOR_ENTORNO_PY,
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
@@ -59,7 +66,10 @@ from .rutas import (
     PYTHON_EXE,
     PYTHONW_EXE,
     PYCACHE_DIR,
+    PIP_CACHE_DIR,
     REPO_ROOT,
+    REQUIREMENTS_TXT,
+    DEPENDENCIAS_JSON,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -127,6 +137,8 @@ from .temporales import (
 
 __all__ = [
     # Rutas
+    "GestorRutas",
+    "RUTAS",
     "DEV_DIR",
     "CONTRUCCION_DIR",
     "RFC_DIR",
@@ -135,6 +147,9 @@ __all__ = [
     "REPO_ROOT",
     "PYTHON_DIR",
     "PYTHON_EXE",
+    "GESTOR_ENTORNO_PY",
+    "REQUIREMENTS_TXT",
+    "DEPENDENCIAS_JSON",
     "PYTHONW_EXE",
     "VENV_DIR",
     "VENV_PYTHON",
@@ -142,6 +157,7 @@ __all__ = [
     "PYTEST_CACHE_DIR",
     "RUFF_CACHE_DIR",
     "PYCACHE_DIR",
+    "PIP_CACHE_DIR",
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
@@ -192,7 +208,10 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
-    "verificar_github",
+    "centralizar_workflows_github",
+    "sincronizar_github_workflows",
+    "desplegar_github_workflows",
+    "estado_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",

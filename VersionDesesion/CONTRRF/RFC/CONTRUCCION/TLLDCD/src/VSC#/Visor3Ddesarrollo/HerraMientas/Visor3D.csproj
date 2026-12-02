@@ -22,15 +22,15 @@
     <NoWarn>$(NoWarn);NU1701</NoWarn>
 
     <AssemblyName>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</AssemblyName>
-    <Product>DAOLCDMWoldVirtualP2P3Dv2.9.6</Product>
+    <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
 
     <Version>$(WoldVersion)</Version>
     <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
     <FileVersion>$(WoldVersionFull)</FileVersion>
 
-    <Title>DAOLCDMWoldVirtualP2P3Dv2.9.6</Title>
-    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv2.9.6 (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
+    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
+    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
