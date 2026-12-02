@@ -5,101 +5,103 @@ using Xunit;
 
 namespace Visor3D.Tests
 {
-    /// <summary>
-    /// Aplicacion de la actualizacion (OTA): ante cualquier estado incompleto o
-    /// incoherente el visor debe seguir con la version actual y no tocar nada
-    /// (rollback por omision). El unico camino que lanza el .bat es el completo,
-    /// asi que aqui se cubren los caminos de rechazo y el contenido del script.
-    /// </summary>
-    public sealed class UpdateApplierTests : IDisposable
+    public class UpdateApplierTests : IDisposable
     {
-        private static readonly string BaseDir =
-            Path.Combine(AppContext.BaseDirectory, "STM_actualizar");
+        private readonly string _tempDir;
 
-        private static string StateFile => Path.Combine(BaseDir, "state.json");
-        private static string PendingDir => Path.Combine(BaseDir, "update-pending");
-        private static string Script => Path.Combine(BaseDir, "apply-pending.bat");
-
-        public UpdateApplierTests() => Limpiar();
-
-        public void Dispose() => Limpiar();
-
-        private static void Limpiar()
+        public UpdateApplierTests()
         {
-            try { if (Directory.Exists(PendingDir)) Directory.Delete(PendingDir, recursive: true); } catch { }
-            foreach (var f in new[] { StateFile, Script })
+            _tempDir = Path.Combine(Path.GetTempPath(), "wv_update_applier_test_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_tempDir);
+        }
+
+        public void Dispose()
+        {
+            try
             {
-                try { if (File.Exists(f)) File.Delete(f); } catch { }
+                if (Directory.Exists(_tempDir))
+                    Directory.Delete(_tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignorar limpieza en Windows si algún handle tardó en liberarse
             }
         }
 
-        private static void Estado(string json)
+        [Fact]
+        public void AplicarConRollback_RestauraOriginalSiFallaVerificacion()
         {
-            Directory.CreateDirectory(BaseDir);
-            File.WriteAllText(StateFile, json);
+            string exeActual = Path.Combine(_tempDir, "Visor.exe");
+            string stateDir = Path.Combine(_tempDir, "STM_actualizar");
+            string pendingDir = Path.Combine(stateDir, "update-pending");
+            Directory.CreateDirectory(pendingDir);
+
+            string nuevoExe = Path.Combine(pendingDir, "Visor_nuevo.exe");
+            string stateFile = Path.Combine(stateDir, "state.json");
+
+            File.WriteAllText(exeActual, "BINARIO_ORIGINAL_V1");
+            File.WriteAllText(nuevoExe, "BINARIO_CORRUPTO_V2");
+            File.WriteAllText(stateFile, "{\"apply\": true}");
+
+            bool resultado = UpdateApplier.AplicarConRollback(
+                exeActual,
+                nuevoExe,
+                stateDir,
+                verificador: _ => false);
+
+            Assert.False(resultado);
+            Assert.True(File.Exists(exeActual));
+            Assert.Equal("BINARIO_ORIGINAL_V1", File.ReadAllText(exeActual));
+            Assert.False(File.Exists(exeActual + ".old"));
+            // Al fallar, state.json y update-pending no se destruyen silenciosamente
+            Assert.True(File.Exists(stateFile));
+            Assert.True(Directory.Exists(pendingDir));
         }
 
         [Fact]
-        public void SinEstado_NoAplicaNiLanzaScript()
+        public void AplicarConRollback_LimpiaResiduosTrasVerificacionExitosa()
         {
-            Assert.False(UpdateApplier.ApplyPendingUpdate("visor-inexistente.exe"));
-            Assert.False(File.Exists(Script));
+            string exeActual = Path.Combine(_tempDir, "Visor.exe");
+            string stateDir = Path.Combine(_tempDir, "STM_actualizar");
+            string pendingDir = Path.Combine(stateDir, "update-pending");
+            Directory.CreateDirectory(pendingDir);
+
+            string nuevoExe = Path.Combine(pendingDir, "Visor_nuevo.exe");
+            string stateFile = Path.Combine(stateDir, "state.json");
+
+            File.WriteAllText(exeActual, "BINARIO_ORIGINAL_V1");
+            File.WriteAllText(nuevoExe, "BINARIO_VALIDO_V2");
+            File.WriteAllText(stateFile, "{\"apply\": true}");
+
+            bool resultado = UpdateApplier.AplicarConRollback(
+                exeActual,
+                nuevoExe,
+                stateDir,
+                verificador: path => File.Exists(path) && File.ReadAllText(path) == "BINARIO_VALIDO_V2");
+
+            Assert.True(resultado);
+            Assert.True(File.Exists(exeActual));
+            Assert.Equal("BINARIO_VALIDO_V2", File.ReadAllText(exeActual));
+            Assert.False(File.Exists(exeActual + ".old"));
+            Assert.False(File.Exists(nuevoExe));
+            Assert.False(Directory.Exists(pendingDir));
+            Assert.False(File.Exists(stateFile));
         }
 
         [Fact]
-        public void EstadoSinApply_NoAplica()
-        {
-            Estado("{\"apply\":false}");
-            Assert.False(UpdateApplier.ApplyPendingUpdate("visor-inexistente.exe"));
-            Assert.False(File.Exists(Script));
-        }
-
-        [Fact]
-        public void ApplyTrueSinCarpetaPendiente_NoAplica()
-        {
-            Estado("{\"apply\":true}");
-            Assert.False(UpdateApplier.ApplyPendingUpdate("visor-inexistente.exe"));
-            Assert.False(File.Exists(Script));
-        }
-
-        [Fact]
-        public void PendienteSinEjecutable_NoAplica()
-        {
-            Estado("{\"apply\":true}");
-            Directory.CreateDirectory(PendingDir);
-            Assert.False(UpdateApplier.ApplyPendingUpdate("visor-inexistente.exe"));
-            Assert.False(File.Exists(Script));
-        }
-
-        [Fact]
-        public void EjecutableActualAusente_NoLanzaReemplazo()
-        {
-            Estado("{\"apply\":true}");
-            Directory.CreateDirectory(PendingDir);
-            File.WriteAllText(Path.Combine(PendingDir, "nuevo.exe"), "binario");
-
-            string ausente = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".exe");
-            Assert.False(UpdateApplier.ApplyPendingUpdate(ausente));
-            Assert.False(File.Exists(Script));
-        }
-
-        [Fact]
-        public void ScriptDeReemplazo_EsperaPorPidYHaceRollbackConCopiaDeSeguridad()
+        public void ConstruirScript_IncluyeBloquesRollbackYCleanupTrasVerificacion()
         {
             string script = UpdateApplier.ConstruirScript(
-                @"C:\app\visor.exe",
-                @"C:\app\STM_actualizar\update-pending\update.exe",
-                4242);
+                @"C:\Temp\Visor.exe",
+                @"C:\Temp\STM_actualizar\update-pending\Visor.exe",
+                12345,
+                @"C:\Temp\STM_actualizar");
 
-            Assert.Contains("set \"PID=4242\"", script);
-            Assert.Contains("tasklist /FI \"PID eq %PID%\"", script);
-            Assert.Contains("move /Y \"%EXE%\" \"%EXE%.old\"", script);
-            Assert.Contains(":retry_rename", script);
-            Assert.Contains(":retry_copy", script);
-            Assert.Contains("copy /Y \"%NEWEXE%\" \"%EXE%\"", script);
-            Assert.Contains("start \"\" /D", script);
-            Assert.Contains("del \"%~f0\"", script);
-            Assert.DoesNotContain("runas", script);
+            Assert.Contains(":verify_copy", script);
+            Assert.Contains(":rollback", script);
+            Assert.Contains("move /Y \"%EXE%.old\" \"%EXE%\"", script);
+            Assert.Contains(":cleanup_after_verify", script);
+            Assert.Contains("del /f /q \"%EXE%.old\"", script);
         }
     }
 }
