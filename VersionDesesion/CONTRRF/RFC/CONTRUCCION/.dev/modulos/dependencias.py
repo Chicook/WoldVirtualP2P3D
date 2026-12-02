@@ -70,8 +70,8 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
         return {"disponible": False, "version": "No instalado", "ruta": None}
 
     try:
-        # Fuera de .dev: su global.json fija SDK 8.0.400 y bloquea la consulta
-        # de versión si esa revisión no está instalada.
+        # El pin de SDK vive en src/global.json (minimo 8.0, latestMajor).
+        # Se consulta desde la raiz para no heredar pins de subdirectorios.
         res = subprocess.run(
             [str(dotnet_exe), "--version"],
             cwd=str(REPO_ROOT),

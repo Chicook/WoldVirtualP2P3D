@@ -667,6 +667,9 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F5-03** — `lucia3D/LcshLucIA` (837 ficheros con su copia de `red_neuronal`) se archivó y retiró; la copia canónica es `lucia3D/GLTF_lucIA`, y `.dev/sincronizar_red_neuronal.py` pasa a vigilar una sola copia (`SINCRONIZADO`).
 - **F5-04** — `version_unica.py` ya no afirma que el PCK está anclado si no existe: informa “PCK ausente en este arbol (ancla no verificable)”. El ancla real sigue pendiente de exportar el PCK.
 - **F5-05** — `Product`, `Title` y `Description` del csproj usan `$(WoldVersion)`; `PROPIEDADES_VERSION` cubre las seis propiedades y el CLI/tests de versión pasan (14 OK, 1 skip).
+- **F5-06** — `src/VSC#/Visor3D.sln` creado y validado con `dotnet sln list` (3 proyectos); el pin de SDK se movió de `.dev/global.json` a `src/global.json` con `8.0.100` + `latestMajor`.
+- **F5-07** — política de assets escrita en `STM_DOC/Desarrollo/POLITICA_ASSETS_2026-12-02.md`: umbral 5 MB, LFS como opción futura y prohibición de versionar builds/PCK.
+- **F5-08** — el README ya está en 2.9.6 y los 85 enlaces a `VersionesDeRefuerzo/actualizacion_bfef2dea` resuelven (spot-check del asset).
 - **F4-01** — los 72 `xfail` de módulo pasan a `@pytest.mark.xfail(strict=True)` por prueba, con motivo y fecha; ya no hay `pytestmark` global.
 - **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
 - **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
@@ -676,7 +679,6 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
 - F4-03 (motor Godot/PCK real en CI) y F4-04 (cobertura con umbral).
-- F5-06 (`Visor3D.sln` y SDK pinneado), F5-07 (política LFS) y F5-08 (README/enlaces).
 - F6 (identidad de rama y producto).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 
