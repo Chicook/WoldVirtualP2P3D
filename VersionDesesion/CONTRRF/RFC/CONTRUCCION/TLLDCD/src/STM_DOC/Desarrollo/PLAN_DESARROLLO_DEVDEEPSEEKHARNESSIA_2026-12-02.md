@@ -653,6 +653,7 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 | `python -m STM_HRTS.STM_DEF puerta` | `ModuleNotFoundError: utils` | **PUERTA ABIERTA (exit 0)** |
 | Colisión `Index.html`/`index.html` | 1 grupo | **0** |
 | `.dev/tests` | 23 passed · 1 failed (zero trust) | 23 passed · 1 failed preexistente |
+| Cobertura Python | sin medir | **29,8 % global · umbral 28 %** |
 
 **Cerrado en esta sesión**
 
@@ -674,12 +675,12 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
 - **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
 - **F4-03** — la puerta Godot ya se ejecuta de verdad: `rutas.binario_godot()` descubre el motor en `Desktop/AreaDeTrabajo` además del escritorio; resultado **10 passed · 4 skipped · 9 xfailed** (2:28). En la suite completa, los casos Godot dejan de ser 22 skips.
+- **F4-04** — cobertura medida con `coverage`/`pytest-cov`: **29,8 % global** (19.260 sentencias, 13.515 sin cubrir) sobre 10 paquetes Python; umbral **28 %** en `src/.coveragerc`, CI lo aplica en Linux/Windows y `verificar.ps1 -Cobertura` en local.
 
 **Pendiente**
 
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
-- F4-04 (cobertura con umbral; requiere añadir `coverage`/`pytest-cov`).
 - F6 (identidad de rama y producto).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 

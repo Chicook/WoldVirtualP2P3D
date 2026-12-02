@@ -46,7 +46,7 @@ jobs:
       - name: Dependencias de la suite
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5"
+          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5" "coverage>=7" "pytest-cov>=7"
 
       - name: Ruff E9+F821 (bloqueante)
         run: python -m ruff check "$SRC" --select E9,F821 --cache-dir "$DEV/.ruff_cache"
@@ -58,7 +58,7 @@ jobs:
 
       - name: Suite completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: python -m pytest tests -q -p no:cacheprovider
+        run: python -m pytest tests -q -p no:cacheprovider --cov --cov-report=term --cov-fail-under=28
 
   python-windows:
     name: Python · Windows (suite)
@@ -78,7 +78,7 @@ jobs:
       - name: Dependencias de la suite
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5"
+          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5" "coverage>=7" "pytest-cov>=7"
 
       - name: Contexto local de la suite (cache de pytest y repo IPFS)
         run: |
@@ -87,7 +87,7 @@ jobs:
 
       - name: Suite completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: python -m pytest tests -q -p no:cacheprovider
+        run: python -m pytest tests -q -p no:cacheprovider --cov --cov-report=term --cov-fail-under=28
 
   dotnet-windows:
     name: C# · Windows (build WPF + OTA)
