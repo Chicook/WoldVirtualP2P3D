@@ -644,11 +644,11 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 
 ---
 
-## 14. Estado de ejecución (2026-12-02, tras F1–F3)
+## 14. Estado de ejecución (2026-12-02, tras F1–F4)
 
 | Puerta | Antes | Después |
 |---|---|---|
-| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **189 passed · 36 skipped · 72 xfailed · 6 xpassed · 0 failed · 0 errors** |
+| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **195 passed · 36 skipped · 72 xfailed · 0 xpassed · 0 failed · 0 errors** |
 | `ruff E9+F821` | `E902` por antivirus en `test_stm_def.py` | **0 hallazgos** |
 | `python -m STM_HRTS.STM_DEF puerta` | `ModuleNotFoundError: utils` | **PUERTA ABIERTA (exit 0)** |
 | Colisión `Index.html`/`index.html` | 1 grupo | **0** |
@@ -663,17 +663,20 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **F2-01** — `PYTEST_CACHE` es siempre `.dev/.pytest_cache`; se restauró el `pytest.ini` del paquete.
 - **F3-01** — `verificar.ps1`: suite completa por defecto (`-Rapido` para STM_test1), `dotnet` desde PATH, falla si falta el test de STM_DEF o el SDK.
 - **F5-01** — eliminado el duplicado `Index.html`; el árbol queda limpio en Windows.
+- **F4-01** — los 72 `xfail` de módulo pasan a `@pytest.mark.xfail(strict=True)` por prueba, con motivo y fecha; ya no hay `pytestmark` global.
+- **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
+- **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
 
 **Pendiente**
 
 - F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
 - F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
-- F4 completo (72 `xfail`, 6 `xpass`, puerta Godot real, cobertura).
+- F4-03 (motor Godot/PCK real en CI) y F4-04 (cobertura con umbral).
 - F5-02…F5-08 (duplicados del visor y `lucia3D`, PCK reproducible, `.sln`, LFS, README).
 - F6 (identidad de rama y producto).
 - `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
 
-Los 36 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 22 de Godot (sin motor/PCK) y 3 de rutas/versión. Los 6 `xpass` siguen en `stage1_s4`/`stage1_s5` y son deuda de F4.
+Los 36 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 22 de Godot (sin motor/PCK) y 3 de rutas/versión. Los 72 `xfail` son deuda visible, estricta y fechada (2026-12-02); ya no hay `xpass` silenciosos.
 
 ---
 
