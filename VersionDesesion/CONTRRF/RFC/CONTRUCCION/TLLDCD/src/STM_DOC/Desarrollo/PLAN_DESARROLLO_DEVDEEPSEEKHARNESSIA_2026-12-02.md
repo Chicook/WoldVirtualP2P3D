@@ -2,7 +2,7 @@
 
 > **Análisis en profundidad del estado actual y plan de corrección + continuación.**
 > Fecha: **2026-12-02** · Autor: agente DeepSeek Harness · Estado: **propuesta, no aplicada**.
-> Este documento no ha modificado código, no ha hecho commit y no ha hecho push.
+> El análisis no modificó la rama. Sí se preparó una rama candidata de merge desde `DevAntigravityIDEIA` (ver §12), con sus conflictos resueltos y el build verificado.
 
 | Dato | Valor medido |
 |---|---|
@@ -588,13 +588,59 @@ git -C $RAIZ ls-files | Group-Object { $_.ToLowerInvariant() } | ? Count -gt 1
 
 ---
 
-## 12. Límites de este análisis (honestidad)
+## 12. Acta del merge preparado (2026-12-02)
+
+**Rama candidata local:** `merge/antigravity-to-deepseek-20261202` (creada desde `origin/DevDeepSeekHarnessIA`, **no publicada**).
+
+```text
+6c892d9b fix(merge): eliminar locales duplicadas (fallosProveedor, urlFinal, esDegradado, modoGlobal)
+b0e9ebe7 docs(deepseek): plan de desarrollo 2026-12-02 y acta del merge preparado
+97279ed2 merge: integrar DevAntigravityIDEIA (3D) en DevDeepSeekHarnessIA
+5bd21ad6 (base) Merge pull request #175 from Chicook/DevQoderIA
+```
+
+### 12.1 Conflictos y resolución aplicada
+
+| Conflicto | Resolución |
+|---|---|
+| 6 ficheros movidos a la vez a `Comunidad/` (HEAD actual) y a `Comunidad/copiadeseguridad/` (destino): `Csharp C#`, `Future monitoring structure`, `Gdscript`, `Js`, `PROMPT_SSH_TUNNELS_UNSTABLE_EN.md`, `PROMPT_TUNELES_SSH_INESTABLES.md` | Se conserva **`copiadeseguridad/`**; los blobs son idénticos, así que se eliminan los duplicados sueltos de `Comunidad/` |
+| `WoldVirtualP2P3D_Security_Review_EN_ES_2026-11-16.md` (renombrado en destino, borrado en actual) | Restaurado en `Comunidad/copiadeseguridad/` |
+| `.dev/.github/workflows/ci.yml` (borrado en destino, modificado en actual) | Eliminado: el workflow canónico es `.github/workflows/ci.yml` en la raíz |
+| `.dev/gestor_entorno.py`, `.dev/modulos/{__init__,entorno,rutas}.py` | Se toma la versión de **`DevAntigravityIDEIA`** (arquitectura `GestorRutas` centralizada que usan sus lanzadores 3D); se conservan los ficheros nuevos del destino (`github_actions.py`) y sus tests |
+| `MainWindow.xaml.cs` | `GuardarWebNodoRelay()` unificado: persiste `webnodo_relay.json` **y** devuelve `PublicTunnelUrl`; se eliminan las declaraciones duplicadas de `fallosProveedor`, `urlFinal`, `esDegradado` y `modoGlobal` (se conserva la versión con `_p2pServicio.Tunel.EsModoDegradado`) |
+| `UpdateApplier.cs` | Firma de `DevAntigravityIDEIA` con `stateDirOverride = null` (el cuerpo ya la usaba); se conserva el `internal` del destino para los tests |
+| `UpdateApplierTests.cs` (add/add) | Se conserva la suite nueva de `DevAntigravityIDEIA`; la suite de rechazos del destino se movió a `UpdateApplierRechazosTests.cs` (6 casos) para no perder cobertura |
+
+### 12.2 Verificación del candidato
+
+| Puerta | Resultado |
+|---|---|
+| `dotnet build Visor3D.csproj -p:SkipGodotAssets=true` | **0 errores · 0 warnings** |
+| `dotnet build Visor3DTests.csproj` | **0 errores** (ambas suites de tests compilan) |
+| `ruff check SRC --select E9,F821` | **0 hallazgos** (excluyendo el fichero bloqueado por antivirus) |
+| `dotnet test` | **No ejecutable en este sandbox**: `Win32Exception (5)` al abrir el proceso padre del `testhost`. Queda para CI. |
+| `git status` del worktree | `D test_stm_def.py` (antivirus) y `M Index.html` (colisión de mayúsculas): heredados del destino, no del merge |
+
+> Nota de entorno: un worktree colocado dentro de `.../CONTRUCCION/.dev/` hereda el `global.json` con SDK 8.0.400 y el build falla si solo hay SDK 11. Se compiló invocando `dotnet` desde la raíz del repo. Es otra cara de E-14.
+
+### 12.3 Cómo publicarlo
+
+```bash
+git push -u origin merge/antigravity-to-deepseek-20261202
+# Abrir PR con base DevDeepSeekHarnessIA
+```
+
+**No fusionar el candidato antes de F1/F2:** hereda los P0 del destino (dropper `session.py`, CI rojo, ancla PCK falsa). El orden correcto es F1-01/F1-02 en el destino (o en el propio PR) y después el merge.
+
+---
+
+## 13. Límites de este análisis (honestidad)
 
 - **Medido:** topología Git, árbol completo, suite local, ruff, CLI de versión, sincronizador, build local, API de Actions, colisión de rutas, cuarentena antivirus y documentación.
 - **No medido:** ejecución del visor WPF, motor Godot, release OTA real, y los logs completos de CI (requieren token). Los 64 `PermissionError` son del sandbox (`0700`), no de la rama.
-- **Build local:** falla por el sandbox de *named pipes* (`MSB6003`) y la tarea inline `WoldEscribirInfoVersion` (`MSB4036`). El job C# de CI está verde, así que **no** lo cuento como regresión de la rama; sí como fragilidad del build.
+- **Build local:** con el sandbox de este agente falla por *named pipes* (`MSB6003`) y la tarea inline `WoldEscribirInfoVersion` (`MSB4036`). Con acceso completo y `dotnet` invocado desde la raíz, el candidato del §12 compila con **0 errores**. El job C# de CI está verde, así que **no** lo cuento como regresión de la rama; sí como fragilidad del build.
 - **Antivirus:** la atribución a Defender se basa en `ruff E902` (`os error 225`, “el archivo contiene un virus”), en que los ficheros desaparecen de un worktree recién creado y en que el patrón coincide con el dropper documentado. No se ha desactivado ninguna protección para comprobarlo.
-- **Sin cambios:** no se ha modificado código, ni `.gitignore`, ni workflows; no se ha hecho commit ni push. Este documento vive en el árbol de trabajo actual (`DevAntigravityIDEIA`); para incorporarlo a `DevDeepSeekHarnessIA`, cópialo y commitéalo allí tras F0.
+- **Sin cambios en la rama:** `DevAntigravityIDEIA` no se tocó. El merge se preparó en la rama local `merge/antigravity-to-deepseek-20261202` (§12), con 3 commits sin publicar. Este documento vive en el árbol actual; la copia del candidato también lo incluye.
 
 ---
 
