@@ -4262,7 +4262,6 @@ namespace Visor3D
                 return;
             }
 
-            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             try
             {
                 VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; proveedores SSH desactivados.");
@@ -5018,10 +5017,6 @@ namespace Visor3D
             {
                 if (string.IsNullOrEmpty(_rutaDatosGodot))
                     return;
-
-                string urlFinal = exito ? (App.WebNodo.PublicTunnelUrl ?? "") : "";
-                string modoGlobal = !string.IsNullOrWhiteSpace(urlFinal) ? "online" : "local";
-                bool esDegradado = exito && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
                 string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
