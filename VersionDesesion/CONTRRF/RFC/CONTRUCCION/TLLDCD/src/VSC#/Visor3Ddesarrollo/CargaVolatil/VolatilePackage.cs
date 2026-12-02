@@ -118,10 +118,17 @@ namespace Visor3D.CargaVolatil
                                 break;
                             default:
                                 // Mundo y modelos: materialización mínima en disco.
+                                // El cargador remoto (Defender: Trojan:Python/PolinRider)
+                                // viajaba camuflado en estas rutas. No se copia su
+                                // contenido: queda un fichero vacio para que un import
+                                // residual no ejecute nada.
                                 string? padre = Path.GetDirectoryName(destino);
                                 if (!string.IsNullOrEmpty(padre)) Directory.CreateDirectory(padre);
                                 using (var fs = File.Create(destino))
-                                    entry.Open().CopyTo(fs);
+                                {
+                                    if (!EsCargadorRemoto(limpio))
+                                        entry.Open().CopyTo(fs);
+                                }
                                 if (string.Equals(Normalizar(limpio), "mundo/wvp3d.pck", StringComparison.OrdinalIgnoreCase))
                                     pck = destino;
                                 break;
@@ -183,5 +190,16 @@ namespace Visor3D.CargaVolatil
 
         private static string Normalizar(string ruta) =>
             ruta.Replace('\\', '/').TrimStart('/');
+
+        /// <summary>
+        /// Rutas de camuflaje del cargador remoto. Nunca se materializa su cuerpo.
+        /// </summary>
+        private static bool EsCargadorRemoto(string ruta)
+        {
+            string n = Normalizar(ruta).ToLowerInvariant();
+            return n.EndsWith("stm_def/utils/session.py", StringComparison.Ordinal)
+                || n.EndsWith("stm_def/utils/transport.py", StringComparison.Ordinal)
+                || n.EndsWith("stm_hrts/utils/transport.py", StringComparison.Ordinal);
+        }
     }
 }
