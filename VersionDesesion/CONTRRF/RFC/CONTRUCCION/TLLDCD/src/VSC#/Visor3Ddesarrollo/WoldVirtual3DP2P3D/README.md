@@ -23,6 +23,27 @@ Para desactivar el túnel mientras se prueba solo en local, configura `WVP_DISAB
 
 La carpeta de cuenta `AppData\Local\WoldVirtualP2P3D\user` no forma parte de este prototipo; se revisará después del flujo de conexión para conservar las cuentas sin mantener ese directorio durante la sesión.
 
+## Rol de cada servidor
+
+Existen dos servidores que conviven y tienen roles distintos; ambos son la
+dirección oficial en su ámbito:
+
+- **Servidor externo (`WoldVirtual3DP2P3D/Servidor`, ASP.NET 2.9.5):**
+  proyecto independiente publicado en `.dev\CS` para la vista preliminar y para
+  despliegue. Expone `Blockchain`, `Dao`, `Tuneles` e `IPC` por HTTP/WebSocket
+  y es la referencia para probar el alta DAO y la conexión con Lucía anfitriona.
+  Se arranca junto al visor y reporta su versión en `/` y `/api/health`.
+
+- **Servidor embebido en el visor WPF:** el visor (`HerraMientas/MainWindow*`)
+  y el motor Godot (`ServicioConexionModular.gd`) resuelven la conexión local
+  sin levantar el proceso ASP.NET: usan un buzón JSON por archivos compartidos
+  (`PollIpcDao`) y un túnel efímero. Es el camino que usa el visor publicado
+  cuando no se invoca el servidor externo.
+
+Conviven: el servidor externo es la dirección para desarrollo/despliegue y
+pruebas de la cadena; el embebido es el fallback local del visor publicado para
+no depender de un proceso aparte.
+
 
 
 
