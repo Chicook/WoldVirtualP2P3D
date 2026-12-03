@@ -83,6 +83,8 @@ namespace Visor3D
                     }
                     catch { }
                     if (servicio.IsRunning)
+                        // Proceso auxiliar sin ventana: se mantiene vivo indefinidamente
+                        // sirviendo el portal; aquí no hay operación asíncrona que esperar.
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else
                         Environment.Exit(2);

@@ -3935,6 +3935,8 @@ namespace Visor3D
                 }
                 catch
                 {
+                    // Método estático y síncrono: Clipboard.SetText exige el hilo STA
+                    // del UI, así que no se puede convertir en await sin romper STA.
                     Thread.Sleep(60);
                 }
             }
