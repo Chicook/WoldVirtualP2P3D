@@ -72,7 +72,14 @@ namespace Visor3D.Update
                 // Un intento nuevo invalida el estado anterior: si queda "apply": true
                 // de una descarga vieja, el aplicador podría intentar aplicar un fichero
                 // que ya no existe.
-                try { if (File.Exists(StateFile)) File.Delete(StateFile); } catch { }
+                try
+                {
+                    if (File.Exists(StateFile)) File.Delete(StateFile);
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("UpdateDownloader: no se pudo borrar StateFile", ex);
+                }
 
                 // Comprobación temprana de permisos: mejor fallar aquí que tras 400 MB.
                 string probe = Path.Combine(PendingDir, ".write-test");
@@ -97,7 +104,14 @@ namespace Visor3D.Update
                     if (!string.Equals(f, temporal, StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(f, destino, StringComparison.OrdinalIgnoreCase))
                     {
-                        try { File.Delete(f); } catch { }
+                        try
+                        {
+                            File.Delete(f);
+                        }
+                        catch (Exception ex)
+                        {
+                            VisorLog.Error($"UpdateDownloader: no se pudo borrar {f}", ex);
+                        }
                     }
                 }
 
@@ -125,7 +139,14 @@ namespace Visor3D.Update
                 {
                     // El servidor no soporta rangos (o el fichero cambió): empezar de cero.
                     inicio = 0;
-                    try { File.Delete(temporal); } catch { }
+                    try
+                    {
+                        File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part al reiniciar", ex);
+                    }
                 }
 
                 resp.EnsureSuccessStatusCode();
@@ -160,7 +181,14 @@ namespace Visor3D.Update
                 // Sin digest y longitud esperados no se marca la descarga como buena ni se entra en fase de aplicación.
                 if (string.IsNullOrWhiteSpace(release.Digest))
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try
+                    {
+                        File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part sin digest", ex);
+                    }
                     LastError = "La release no incluye un digest SHA-256 verificable. Descarga rechazada por seguridad.";
                     return false;
                 }
@@ -168,7 +196,14 @@ namespace Visor3D.Update
                 string? hash = CalcularSha256(temporal);
                 if (hash == null)
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try
+                    {
+                        File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part sin hash", ex);
+                    }
                     LastError = "No se pudo calcular el hash SHA-256 del archivo descargado.";
                     return false;
                 }
@@ -179,7 +214,14 @@ namespace Visor3D.Update
 
                 if (!hash.Equals(esperado, StringComparison.OrdinalIgnoreCase))
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try
+                    {
+                        File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part por hash inválido", ex);
+                    }
                     LastError = "El archivo descargado no coincide con el SHA-256 publicado. Descarga descartada.";
                     return false;
                 }

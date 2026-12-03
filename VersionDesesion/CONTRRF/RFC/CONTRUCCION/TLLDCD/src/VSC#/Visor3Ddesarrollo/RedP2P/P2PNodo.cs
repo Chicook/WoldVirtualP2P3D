@@ -69,7 +69,11 @@ namespace Visor3D.RedP2P
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (HttpListenerException) { break; }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("P2PNodo: error en bucle de escucha", ex);
+                    break;
+                }
             }
         }
 
@@ -116,7 +120,10 @@ namespace Visor3D.RedP2P
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("P2PNodo: error procesando /peer", ex);
+                }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
@@ -164,7 +171,14 @@ namespace Visor3D.RedP2P
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { }
+            try
+            {
+                _listener?.Stop();
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PNodo: error al detener listener", ex);
+            }
         }
 
         public void Dispose()
