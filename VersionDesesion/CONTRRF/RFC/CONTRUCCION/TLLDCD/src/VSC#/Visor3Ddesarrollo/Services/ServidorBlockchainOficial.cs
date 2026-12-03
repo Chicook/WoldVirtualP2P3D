@@ -21,7 +21,7 @@ namespace Visor3D.Services
 
         private Process? _proceso;
         private readonly int _puerto;
-        private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+        private readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2));
         private readonly SemaphoreSlim _inicio = new(1, 1);
 
         public bool EstaEnLinea { get; private set; }

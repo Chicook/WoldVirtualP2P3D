@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.Update
 {
@@ -107,10 +108,11 @@ namespace Visor3D.Update
                     inicio = release.AssetSize;
                 }
 
+                // El handler de progreso (si lo hay) es del caller y no se dispone aquí.
+                const string userAgentUpdater = "WoldVirtualP2P3D-Updater/1.1";
                 using var http = customHandler != null
-                    ? new HttpClient(customHandler, disposeHandler: false)
-                    : new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P3D-Updater/1.1");
+                    ? HttpClientesVisor.Crear(TimeSpan.FromMinutes(30), customHandler, userAgentUpdater)
+                    : HttpClientesVisor.Obtener(TimeSpan.FromMinutes(30), userAgentUpdater);
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, release.AssetUrl);
                 if (inicio > 0)
