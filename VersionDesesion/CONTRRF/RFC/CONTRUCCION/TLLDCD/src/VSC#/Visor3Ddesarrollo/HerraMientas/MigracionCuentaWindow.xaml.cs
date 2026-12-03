@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Windows;
 using Microsoft.Win32;
 using Visor3D.Seguridad;
+using Visor3D.Services;
 
 namespace Visor3D
 {
@@ -66,7 +67,7 @@ namespace Visor3D
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(10));
                 var payload = JsonSerializer.Serialize(new { nick = _nick, huella, ubicacion_hash = LeerUbicacionHash() });
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var resp = await http.PostAsync(BksvcbAlta, content);

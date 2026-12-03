@@ -7,6 +7,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -214,7 +215,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 string logPath = Path.Combine(dir, "sesion_unica.log");
                 File.AppendAllText(logPath, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {mensaje}{Environment.NewLine}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("SesionUnicaGuarda: error escribiendo log de auditoría", ex);
+            }
         }
     }
 }

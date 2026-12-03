@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -214,7 +215,10 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error en callback legado", ex);
+                }
             });
         }
 
@@ -231,7 +235,10 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("LucIAValidacion: error escribiendo resultado legado", ex);
+            }
         }
 
         /// <summary>Detiene ambos túneles (isla + DAO) y libera recursos. LucIA es el HOST de los dos.</summary>
@@ -254,12 +261,18 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); } catch { }
-            try { tm?.Detener(); }    catch { }
-            try { tm?.Dispose(); }    catch { }
-            try { tmDao?.Detener(); } catch { }
-            try { tmDao?.Dispose(); } catch { }
-            try { cts?.Dispose(); }   catch { }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error cancelando CTS", ex); }
+            try { tm?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel", ex); }
+            try { tm?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel", ex); }
+            try { tmDao?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel DAO", ex); }
+            try { tmDao?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel DAO", ex); }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing CTS", ex); }
 
             if (fw != null)
             {
@@ -270,7 +283,10 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error disposing watcher", ex);
+                }
             }
 
             // Marcar ambos túneles como inactivos para Godot

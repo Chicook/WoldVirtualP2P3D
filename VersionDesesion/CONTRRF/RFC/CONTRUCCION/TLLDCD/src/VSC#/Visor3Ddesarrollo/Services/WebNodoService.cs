@@ -163,7 +163,14 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { }
+                    try
+                    {
+                        if (File.Exists(temporal)) File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("WebNodo: no se pudo borrar temporal en finally", ex);
+                    }
                 }
             }
         }
@@ -503,9 +510,11 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch { }
+                try { _proxyListener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener", ex); }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener", ex); }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
@@ -538,9 +547,11 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch { }
+                        try { _proxyListener?.Stop(); }
+                        catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener en fallback", ex); }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch { }
+                        try { _listener?.Close(); }
+                        catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener en fallback", ex); }
                         _listener = null;
                     }
                 }
@@ -597,11 +608,15 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch { }
-                try { _proxyListener?.Stop(); } catch { }
+                try { _cts?.Cancel(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cancelar CTS", ex); }
+                try { _proxyListener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener", ex); }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch { }
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener listener", ex); }
+                try { _listener?.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener", ex); }
                 _listener = null;
             }
         }
@@ -701,7 +716,10 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("WebNodo: error en ProxyLoop", ex);
+                }
             }
         }
 
@@ -751,7 +769,14 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { }
+                try
+                {
+                    return File.ReadAllText(pathOnDisk, Encoding.UTF8);
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("WebNodo: error leyendo index.html de disco", ex);
+                }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -765,7 +790,10 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error leyendo index.html embebido", ex);
+            }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -779,7 +807,14 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch { }
+                try
+                {
+                    return File.ReadAllBytes(pathOnDisk);
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("WebNodo: error leyendo metaverso.jpg de disco", ex);
+                }
             }
 
             // 2. Probar recurso embebido
@@ -794,7 +829,10 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error leyendo metaverso.jpg embebido", ex);
+            }
 
             return null;
         }
@@ -990,15 +1028,18 @@ namespace Visor3D.Services
             }
             catch
             {
-                try { ctx.Response.StatusCode = 500; } catch { }
+                try { ctx.Response.StatusCode = 500; }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", ex); }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch { }
+                    try { _descargaUnica.Release(); }
+                    catch (Exception ex) { VisorLog.Error("WebNodo: error liberando semáforo de descarga", ex); }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch { }
+                try { ctx.Response.OutputStream.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error cerrando OutputStream", ex); }
             }
         }
 
@@ -1038,7 +1079,10 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error en rate limiting", ex);
+            }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1091,7 +1135,8 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch { }
+                try { _cts?.Dispose(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error disposing CTS", ex); }
                 _disposed = true;
             }
         }

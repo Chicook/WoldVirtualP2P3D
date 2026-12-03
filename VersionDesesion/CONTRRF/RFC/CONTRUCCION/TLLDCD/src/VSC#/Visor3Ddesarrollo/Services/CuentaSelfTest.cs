@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Visor3D.Seguridad;
@@ -173,7 +174,7 @@ namespace Visor3D.Services
             finally
             {
                 try { if (Directory.Exists(raizBase)) Directory.Delete(raizBase, recursive: true); }
-                catch { }
+                catch (Exception ex) { Debug.WriteLine($"[cuenta-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             salida.AppendLine(fallos == 0
@@ -185,7 +186,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "cuenta-selftest.log"), salida.ToString());
             }
-            catch { }
+            catch (Exception ex) { Debug.WriteLine($"[cuenta-selftest] no se pudo escribir el log: {ex.Message}"); }
             return fallos == 0 ? 0 : 1;
         }
 

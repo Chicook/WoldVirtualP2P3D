@@ -21,7 +21,7 @@ namespace Visor3D.Services
 
         private Process? _proceso;
         private readonly int _puerto;
-        private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+        private readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2));
         private readonly SemaphoreSlim _inicio = new(1, 1);
 
         public bool EstaEnLinea { get; private set; }
@@ -202,7 +202,10 @@ namespace Visor3D.Services
                     _proceso.WaitForExit(3000);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error deteniendo proceso", ex);
+            }
             finally
             {
                 _proceso = null;
@@ -234,7 +237,10 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error limpiando huérfano", ex);
+            }
         }
 
         private static string? BuscarPython()
@@ -287,7 +293,10 @@ namespace Visor3D.Services
                         return salida;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error comprobando python", ex);
+            }
 
             return null;
         }
