@@ -9,6 +9,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -195,7 +196,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ProveedorClaves: error borrando clave antigua", ex);
+            }
 
             // Generar nueva clave ECDSA P-256
             var nuevaClave = ECDsa.Create(ECCurve.NamedCurves.nistP256);
