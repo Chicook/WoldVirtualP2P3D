@@ -18,7 +18,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
     };
     private readonly string _root = Environment.GetEnvironmentVariable("WVP_IPC_DIR") is { Length: > 0 } configured
         ? Path.GetFullPath(configured)
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", "2.9.3", "ipc");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", WoldVirtual.Servidor.VersionInfo.DataDirVersion, "ipc");
     private CancellationTokenSource? _stop;
     private Task? _worker;
 
@@ -107,7 +107,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
         string? Get(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) ? value.GetString() : null;
 
         if (method == "GET" && path == "/api/health")
-            return (200, new { ok = true, version = "2.9.3-preview", blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
+            return (200, new { ok = true, version = WoldVirtual.Servidor.VersionInfo.ProductVersion, blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
         if (method == "GET" && path == "/api/tunnel/status") return (200, tunnel.Estado);
         if (method == "POST" && path == "/api/session/connect")
         {
