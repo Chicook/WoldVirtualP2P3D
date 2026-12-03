@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -137,7 +138,7 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
                 var payload = new StringContent(
                     JsonSerializer.Serialize(new { url = miUrlPublica }),
                     Encoding.UTF8, "application/json");
@@ -153,7 +154,7 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(5));
                 var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
                 return resp.IsSuccessStatusCode;
             }
