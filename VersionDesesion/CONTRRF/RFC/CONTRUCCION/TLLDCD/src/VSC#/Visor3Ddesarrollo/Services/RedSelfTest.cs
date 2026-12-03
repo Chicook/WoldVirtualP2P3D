@@ -50,6 +50,8 @@ namespace Visor3D.Services
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var tarea = DescubrimientoP2P.BuscarEnLanAsync(1500, cts.Token, incluirPropio: true);
+            // Autoprueba síncrona (Run() devuelve un código de salida): se espera
+            // al enlace del socket antes de inyectar la baliza.
             Thread.Sleep(250);
 
             try
