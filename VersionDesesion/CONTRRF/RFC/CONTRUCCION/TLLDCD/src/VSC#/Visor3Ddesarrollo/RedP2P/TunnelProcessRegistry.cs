@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -27,7 +28,14 @@ namespace Visor3D.RedP2P
 
         private static string Archivo(string slot)
         {
-            try { Directory.CreateDirectory(Carpeta); } catch { }
+            try
+            {
+                Directory.CreateDirectory(Carpeta);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error creando carpeta", ex);
+            }
             return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
         }
 
@@ -37,10 +45,20 @@ namespace Visor3D.RedP2P
             try
             {
                 long ticks = 0;
-                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch { }
+                try
+                {
+                    ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks;
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("TunnelProcessRegistry: error obteniendo StartTime de PID", ex);
+                }
                 File.WriteAllText(Archivo(slot), $"{pid}|{ticks}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error persistiendo PID", ex);
+            }
         }
 
         /// <summary>Olvida el PID registrado (tras un cierre limpio).</summary>
@@ -51,7 +69,10 @@ namespace Visor3D.RedP2P
                 string ruta = Archivo(slot);
                 if (File.Exists(ruta)) File.Delete(ruta);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error olvidando PID", ex);
+            }
         }
 
         /// <summary>
@@ -89,7 +110,10 @@ namespace Visor3D.RedP2P
                 viejo.Kill(entireProcessTree: true);
                 Debug.WriteLine($"[Túnel] Proceso huérfano '{nombre}' (PID {pid}) eliminado al arrancar.");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error barriendo huérfano", ex);
+            }
         }
 
         /// <summary>Mata un proceso de túnel de forma defensiva, lo libera y olvida su PID.</summary>
@@ -100,8 +124,15 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { }
-            try { proc?.Dispose(); } catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error matando proceso en MatarYOlvidar", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error disposing proceso en MatarYOlvidar", ex);
+            }
             Olvidar(slot);
         }
     }

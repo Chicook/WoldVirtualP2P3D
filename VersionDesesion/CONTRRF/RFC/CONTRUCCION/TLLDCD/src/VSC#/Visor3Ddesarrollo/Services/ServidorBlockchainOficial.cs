@@ -202,7 +202,10 @@ namespace Visor3D.Services
                     _proceso.WaitForExit(3000);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error deteniendo proceso", ex);
+            }
             finally
             {
                 _proceso = null;
@@ -234,7 +237,10 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error limpiando huérfano", ex);
+            }
         }
 
         private static string? BuscarPython()
@@ -287,7 +293,10 @@ namespace Visor3D.Services
                         return salida;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error comprobando python", ex);
+            }
 
             return null;
         }
