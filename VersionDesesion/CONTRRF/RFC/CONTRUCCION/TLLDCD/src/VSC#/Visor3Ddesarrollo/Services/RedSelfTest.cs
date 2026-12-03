@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -107,7 +108,8 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch { }
+                try { nodo.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[red-selftest] liberacion del nodo fallo: {ex.Message}"); }
             }
         }
 
@@ -124,7 +126,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "red-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex) { Debug.WriteLine($"[red-selftest] no se pudo escribir el log: {ex.Message}"); }
         }
     }
 }
