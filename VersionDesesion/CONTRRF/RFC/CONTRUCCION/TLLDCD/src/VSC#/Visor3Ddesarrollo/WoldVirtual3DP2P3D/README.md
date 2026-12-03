@@ -1,6 +1,6 @@
-# WoldVirtualP2P3D · Vista preliminar 2.9.3
+# WoldVirtualP2P3D · Vista preliminar 2.9.5
 
-Reconstrucción pequeña e independiente para comprobar el alta DAO y la conexión con Lucía anfitriona. No modifica el visor 2.9.2 ni copia sus dependencias a esta carpeta.
+Reconstrucción pequeña e independiente para comprobar el alta DAO y la conexión con Lucía anfitriona. No modifica el visor 2.9.5 ni copia sus dependencias a esta carpeta.
 
 ## Módulos
 
@@ -19,7 +19,7 @@ Desde la raíz del repositorio ejecuta `VersionDesesion\CONTRRF\RFC\CONTRUCCION\
 
 Después de compilar, ejecuta `VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\CS\scripts\Preparar_y_Abrir_Previa.ps1`. El visor arranca el servidor local. La blockchain de prueba se escribe en `.dev\CS\runtime\datos`.
 
-Para desactivar el túnel mientras se prueba solo en local, configura `WVP_DISABLE_TUNNEL=1` antes de abrir. En una instalación publicada, la cadena se conserva en `%LOCALAPPDATA%\WoldVirtualP2P3D\2.9.3`.
+Para desactivar el túnel mientras se prueba solo en local, configura `WVP_DISABLE_TUNNEL=1` antes de abrir. En una instalación publicada, la cadena se conserva en `%LOCALAPPDATA%\WoldVirtualP2P3D\2.9.3`. Ese `2.9.3` es el namespace de datos estable (constante `VersionInfo.DataDirVersion`), no la versión del producto: no cambia al subir el servidor para no dejar huérfanas las cadenas existentes.
 
 La carpeta de cuenta `AppData\Local\WoldVirtualP2P3D\user` no forma parte de este prototipo; se revisará después del flujo de conexión para conservar las cuentas sin mantener ese directorio durante la sesión.
 
