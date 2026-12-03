@@ -157,11 +157,12 @@ git grep -n "catch { }" -- "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/V
 
 ---
 
-## 7. Decisiones pendientes (para cerrar antes de implementar)
+## 7. Decisiones tomadas (registradas durante la implementación)
 
-1. **D1:** ¿`Actualizaciones/` dentro de `src` se mantiene como histórico o se mueve fuera? Recomendación: fuera de `src`.
-2. **D2:** Prioridad de ejecución: estabilidad/seguridad (P0/P1) o refactor de `MainWindow`. Recomendación: P0/P1 primero.
-3. **D3:** Estado del servidor `WoldVirtual3DP2P3D/Servidor` (2.9.3-preview): ¿es la dirección oficial frente al WPF embebido, o conviven?
+1. **D1 · `Actualizaciones/`:** se conserva como histórico dentro de `src` (no se toca). Se añadió `Actualizaciones/README.md` explicando qué es y que lo recomendado a futuro es moverla fuera de `src` y excluirla del guardrail de patrones. Queda fuera de los inventarios de deuda (`catch {}`, etc.).
+2. **D2 · Prioridad:** se ejecutaron primero los P0/P1 (stub IPC, `async void`, `HttpClient`, capturas, `Thread.Sleep`) y después el refactor de `MainWindow` (R-05). Ambas vertientes completadas en esta rama.
+3. **D3 · Rol del servidor:** conviven. El servidor externo `WoldVirtual3DP2P3D/Servidor` (ASP.NET 2.9.5) es la dirección de desarrollo/despliegue y pruebas de la cadena; el servidor embebido en el visor WPF es el fallback local del visor publicado. Documentado en `WoldVirtual3DP2P3D/README.md`.
+4. **D4 · Guardrails y CI:** no se crea `.github/workflows/` en la raíz. Los guardrails de patrones (`async void`, `catch {}`, `new HttpClient`) y la configuración de build/tests quedan centralizados en `VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev` (entorno de desarrollo canónico), que no debe salir de esa ubicación.
 
 ---
 
