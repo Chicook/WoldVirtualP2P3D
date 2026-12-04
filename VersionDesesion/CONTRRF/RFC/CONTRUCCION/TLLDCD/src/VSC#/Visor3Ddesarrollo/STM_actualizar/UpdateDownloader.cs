@@ -86,7 +86,16 @@ namespace Visor3D.Update
                     return false;
                 }
 
-                string nombre = string.IsNullOrWhiteSpace(release.AssetName) ? "update.exe" : release.AssetName!;
+                // El nombre del asset viene del JSON de la release: quedarse solo con el
+                // nombre de fichero evita que un "..\\.." escriba fuera de PendingDir.
+                string nombre = Path.GetFileName(
+                    string.IsNullOrWhiteSpace(release.AssetName) ? "update.exe" : release.AssetName!);
+                if (string.IsNullOrWhiteSpace(nombre) || nombre == "." || nombre == ".." ||
+                    nombre.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                {
+                    LastError = "El nombre del binario de la release no es válido.";
+                    return false;
+                }
                 string destino = Path.Combine(PendingDir, nombre);
                 string temporal = destino + ".part";
 

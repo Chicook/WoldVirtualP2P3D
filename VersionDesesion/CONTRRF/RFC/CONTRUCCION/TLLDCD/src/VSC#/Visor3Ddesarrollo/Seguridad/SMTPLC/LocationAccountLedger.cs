@@ -210,7 +210,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     using var hmac = new HMACSHA256(_hmacSecretKey);
                     byte[] computedHmac = hmac.ComputeHash(payload);
 
-                    if (!storedHmac.SequenceEqual(computedHmac))
+                    if (!CryptographicOperations.FixedTimeEquals(storedHmac, computedHmac))
                     {
                         System.Diagnostics.Debug.WriteLine("[SMTPLC] ADVERTENCIA: La firma HMAC del Ledger de ubicaciones no coincide (posible manipulación).");
                         // En caso de corrupción o manipulación, no cargamos datos inválidos

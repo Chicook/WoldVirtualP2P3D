@@ -7,7 +7,8 @@
 # la suite de STM_test1. El resto de F (F401/F811/F841...) es deuda medida y se
 # informa sin bloquear. La suite Godot (~2,5 min) solo corre con -Completo.
 param(
-    [switch]$Completo
+    [switch]$Completo,
+    [switch]$SinBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,10 @@ $Raiz = Split-Path -Parent $PSScriptRoot            # ...\CONTRUCCION
 $Tlldcd = Join-Path $Raiz 'TLLDCD'
 $Src = Join-Path $Tlldcd 'src'
 $Py = Join-Path $PSScriptRoot 'venv\Scripts\python.exe'
-$Dotnet = 'E:\Program Files\dotnet\dotnet.exe'
+$Dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if (-not $Dotnet -and (Test-Path 'E:\Program Files\dotnet\dotnet.exe')) {
+    $Dotnet = 'E:\Program Files\dotnet\dotnet.exe'
+}
 $CacheRuff = Join-Path $PSScriptRoot '.ruff_cache'
 $PytestIni = Join-Path $PSScriptRoot 'pytest.ini'
 $CachePytest = Join-Path $PSScriptRoot '.pytest_cache'
@@ -49,7 +53,7 @@ try {
     foreach ($clave in $entornoPrevio.Keys) { Set-Item -Path "env:$clave" -Value $entornoPrevio[$clave] }
 }
 
-if (Test-Path $Dotnet) {
+if ($Dotnet -and (Test-Path $Dotnet)) {
     Write-Host '== build WPF'
     # MSBuild crea subcarpetas en %TEMP%; el Temp del sistema puede estar
     # restringido, asi que se redirige a .dev como en el resto del taller.
@@ -59,15 +63,25 @@ if (Test-Path $Dotnet) {
     $env:TMP = $tmpBuild
     $env:TEMP = $tmpBuild
     try {
-        & $Dotnet build (Join-Path $Src 'VSC#\Visor3Ddesarrollo\HerraMientas\Visor3D.csproj') `
-            -c Debug -p:SkipGodotAssets=true --nologo -v q
-        if ($LASTEXITCODE -ne 0) { $fallos += 'build WPF' }
+        # El SDK se resuelve segun el directorio de trabajo: .dev/global.json fija 8.0.400
+        # y desde aqui no hay SDK compatible. Construir desde el proyecto usa el SDK
+        # instalado sin tocar ese pin.
+        Push-Location (Join-Path $Src 'VSC#\Visor3Ddesarrollo\HerraMientas')
+        try {
+            & $Dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true --nologo -v q
+            if ($LASTEXITCODE -ne 0) { $fallos += 'build WPF' }
+        } finally {
+            Pop-Location
+        }
     } finally {
         $env:TMP = $tmpPrevio.TMP
         $env:TEMP = $tmpPrevio.TEMP
     }
+} elseif ($SinBuild) {
+    Write-Host '== build WPF omitido (-SinBuild)'
 } else {
-    Write-Warning "dotnet no encontrado en $Dotnet; build omitido"
+    # Puerta perdida en silencio = verde falso: se declara ROJO salvo -SinBuild explicito.
+    $fallos += 'build WPF (dotnet no encontrado)'
 }
 
 Write-Host '== STM_DEF puerta (bloqueante)'

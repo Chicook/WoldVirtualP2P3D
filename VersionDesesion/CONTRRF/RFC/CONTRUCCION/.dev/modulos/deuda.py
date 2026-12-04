@@ -110,9 +110,11 @@ def _gate_dq7() -> str:
 def _gate_dq8() -> str:
     """DQ-8 (#177): el sincronizador red_neuronal está cableado al verificador."""
     texto = _texto(VERIFICAR_PS1)
-    if "sincronizar_red_neuronal" in texto:
-        return "sincronizador cableado como puerta bloqueante en verificar.ps1"
-    return "sincronizar_red_neuronal no aparece en verificar.ps1"
+    if "sincronizar_red_neuronal" not in texto:
+        return "sincronizar_red_neuronal no aparece en verificar.ps1"
+    if "red_neuronal deriva" not in texto:
+        return "verificar.ps1 invoca el sincronizador pero no propaga su fallo"
+    return "sincronizador cableado como puerta bloqueante en verificar.ps1"
 
 
 def _gate_dt06() -> str:
@@ -123,7 +125,13 @@ def _gate_dt06() -> str:
         return f"falta el guard permanente: {GUARD_RETIRADO.name}"
     if not TEST_STM_DEF.exists():
         return "test_stm_def.py ausente (¿cuarentena de Defender?)"
-    return "guard 3/3 + test_stm_def.py reescrito sin texto de muestra"
+    texto = _texto(TEST_STM_DEF)
+    if "_muestra_historica" not in texto:
+        return "test_stm_def.py ya no recupera la muestra del historial"
+    for literal in ("apiKey=freekey", "eth_getTransactionByHash"):
+        if literal in texto:
+            return f"test_stm_def.py incrusta un literal del dropper: {literal}"
+    return "guard 3/3 + muestra recuperada del historial, sin literales del dropper"
 
 
 # --- comprobaciones medida -----------------------------------------------------
@@ -153,9 +161,11 @@ def _medida_dq9() -> str:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
         return "ruff agotó 180 s"
+    if r.returncode != 0 or "No module named ruff" in (r.stderr or ""):
+        return f"ruff no disponible (exit {r.returncode}): {(r.stderr or '').strip()[:120]}"
     conteos = {codigo: int(n) for n, codigo in re.findall(r"(\d+)\s+(F\d+)\b", r.stdout)}
     if not conteos:
-        return "sin hallazgos F (o ruff no disponible)"
+        return "sin hallazgos F"
     prio = {k: conteos[k] for k in ("F403", "F405") if k in conteos}
     return f"total {sum(map(int, conteos.values()))} | prioridad F403/F405: {prio} | {conteos}"
 
