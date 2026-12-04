@@ -33,7 +33,7 @@ def test_red_gd_propaga_puerto_dinamico():
 
 def test_app_extractor_valida_hashes_e_impide_zip_slip():
     """AppExtractor.cs debe validar SHA-256 del PCK/motor y proteger contra zip slip (H4)."""
-    extractor_cs = SRC_DIR / "VSC#" / "AppExtractor.cs"
+    extractor_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "AppExtractor.cs"
     assert extractor_cs.is_file(), "AppExtractor.cs no encontrado"
     contenido = extractor_cs.read_text(encoding="utf-8")
 
@@ -48,10 +48,18 @@ def test_app_extractor_valida_hashes_e_impide_zip_slip():
 
 
 def test_mainwindow_usa_puerto_dinamico_en_nodos_lan():
-    """MainWindow.xaml.cs debe propagar el puerto descubierto en la baliza LAN (H3)."""
-    main_cs = SRC_DIR / "VSC#" / "MainWindow.xaml.cs"
+    """La clase MainWindow debe propagar el puerto descubierto en la baliza LAN (H3).
+
+    Desde la partición F3 la clase vive en ficheros parciales: los campos en
+    MainWindow.xaml.cs y los métodos en MainWindow.*.cs (Red, Mundo, Chat...).
+    """
+    herra = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas"
+    main_cs = herra / "MainWindow.xaml.cs"
     assert main_cs.is_file(), "MainWindow.xaml.cs no encontrado"
-    contenido = main_cs.read_text(encoding="utf-8")
+
+    contenido = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(herra.glob("MainWindow*.cs"))
+    )
 
     assert "_puertosRedLan" in contenido
     assert "_indiceNodoSeleccionado" in contenido
@@ -60,7 +68,7 @@ def test_mainwindow_usa_puerto_dinamico_en_nodos_lan():
 
 def test_descubrimiento_p2p_captura_puerto_baliza():
     """DescubrimientoP2P.cs debe capturar el puerto si el beacon incluye _WS_ (H3)."""
-    desc_cs = SRC_DIR / "VSC#" / "Services" / "DescubrimientoP2P.cs"
+    desc_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services" / "DescubrimientoP2P.cs"
     assert desc_cs.is_file(), "DescubrimientoP2P.cs no encontrado"
     contenido = desc_cs.read_text(encoding="utf-8")
 

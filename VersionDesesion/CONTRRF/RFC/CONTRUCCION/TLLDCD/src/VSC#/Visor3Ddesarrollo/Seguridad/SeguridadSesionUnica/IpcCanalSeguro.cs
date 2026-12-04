@@ -276,20 +276,11 @@ namespace Visor3D.Seguridad.SesionUnica
 
             try
             {
-                // Anti-replay: rechazar nonce ya visto.
-                if (_noncesUsados.ContainsKey(msg.Nonce))
-                {
-                    Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
-                    return false;
-                }
-
                 var macEsperado = ComputarMacMensaje(msg, secretoSesion);
                 var macRecibido = Convert.FromBase64String(msg.Mac);
 
-                bool valido = CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido);
-
-                if (valido)
-                    _noncesUsados[msg.Nonce] = DateTime.UtcNow;
+                bool valido = CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido) &&
+                              _noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow);
 
                 return valido;
             }
@@ -389,6 +380,12 @@ namespace Visor3D.Seguridad.SesionUnica
                 var respJson = Encoding.UTF8.GetString(respBuffer, 0, respLen);
                 var respuesta = JsonSerializer.Deserialize<RespuestaIpc>(respJson);
                 if (respuesta is null) return null;
+
+                if (!string.Equals(respuesta.Nonce, challenge.Nonce, StringComparison.Ordinal))
+                {
+                    Debug.WriteLine("[IpcCanalSeguro] La respuesta no corresponde al challenge.");
+                    return null;
+                }
 
                 // Verificar MAC de la respuesta.
                 if (!VerificarMacRespuesta(respuesta, secretoSesion))
@@ -563,14 +560,13 @@ namespace Visor3D.Seguridad.SesionUnica
         {
             try
             {
-                var macEsperado = Encoding.UTF8.GetBytes(FirmarRespuesta(resp, secreto));
-                // FirmarRespuesta ya devuelve Base64; comparar contra el campo Mac recibido.
-                var macRecibidoStr  = resp.Mac;
-                var macEsperadoStr  = Convert.ToBase64String(
-                    new HMACSHA256(secreto).ComputeHash(
-                        Encoding.UTF8.GetBytes(resp.Nonce + resp.Ok.ToString() + resp.Payload)));
+                var macRecibido = Convert.FromBase64String(resp.Mac ?? string.Empty);
+                using var hmac = new HMACSHA256(secreto);
+                var macEsperado = hmac.ComputeHash(
+                    Encoding.UTF8.GetBytes(resp.Nonce + resp.Ok.ToString() + resp.Payload));
 
-                return string.Equals(macEsperadoStr, macRecibidoStr, StringComparison.Ordinal);
+                // Tiempo constante: un Equals ordinal filtra el MAC byte a byte.
+                return CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido);
             }
             catch
             {

@@ -1,15 +1,18 @@
 """Módulo de Configuración de Entorno y Variables del Sistema (.dev)
 Centraliza la preparación de variables de entorno, configuración de VS Code y Pytest.
+
+La higiene del árbol (reubicar sueltos de la raíz, traer pytest.ini, limpiar
+cachés y actualizar .github) vive en ``.dev/SubSistemaRTS/ReubicacionDRTSTM.py``;
+aquí se mantienen fachadas con las mismas firmas para no romper llamadores.
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .rutas import (
     DEV_DIR,
@@ -29,8 +32,18 @@ from .rutas import (
     VENV_PYTHON,
     VENV_PYTHONW,
     VSCODE_DIR,
-    asegurar_ruta_en_repositorio,
 )
+
+_SUBSISTEMA_RTS = DEV_DIR / "SubSistemaRTS"
+
+
+def _rts():
+    """Carga perezosa del subsistema RTS (evita el ciclo de importación con este módulo)."""
+    if str(_SUBSISTEMA_RTS) not in sys.path:
+        sys.path.insert(0, str(_SUBSISTEMA_RTS))
+    import ReubicacionDRTSTM  # noqa: E402  (depende del sys.path anterior)
+
+    return ReubicacionDRTSTM
 
 
 def obtener_python_activo(estricto: bool = False) -> Path:
@@ -88,6 +101,7 @@ def configurar_variables_entorno() -> Dict[str, str]:
         "WVP_PYTHON": str(py_activo),
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",  # Evita errores de registro/seguridad en Windows
         "PYTEST_CACHE_DIR": str(PYTEST_CACHE_DIR),
+        "PYTEST_ADDOPTS": f"-o cache_dir={PYTEST_CACHE_DIR} -c {DEV_PYTEST_INI}",
         "RUFF_CACHE_DIR": str(RUFF_CACHE_DIR),
         # Todo bytecode compilado del ecosistema se escribe en .dev/pycache
         "PYTHONPYCACHEPREFIX": str(PYCACHE_DIR),
@@ -118,48 +132,31 @@ def configurar_variables_entorno() -> Dict[str, str]:
 
 
 def traer_pytest_ini() -> bool:
-    """Trae pytest.ini desde la raíz del repositorio hacia .dev/pytest.ini con salvaguardas Zero-Trust."""
-    ini_raiz = (REPO_ROOT / "pytest.ini").resolve()
-    ini_dev = DEV_PYTEST_INI.resolve()
+    """Trae pytest.ini desde la raíz del repositorio hacia .dev/pytest.ini."""
+    return _rts().traer_pytest_ini()
 
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(ini_raiz) and asegurar_ruta_en_repositorio(ini_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de pytest.ini inválida o fuera del repositorio.")
 
-    contenido_canonico = (
-        "[pytest]\n"
-        "cache_dir = .pytest_cache\n"
-        "testpaths = tests ../TLLDCD/src/tests ../STM_RFC/STM_RFPRMN/tests\n"
-        "pythonpath = ../TLLDCD/src ../STM_RFC/STM_RFPRMN ../../../../.. .\n"
-        "python_files = test_*.py\n"
-        "python_classes = Test*\n"
-        "python_functions = test_*\n"
+def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz: bool = False) -> Dict[str, Any]:
+    """Consolida los workflows en .dev/SubSistemaRTS/.github/workflows.
+
+    Por defecto absorbe lo que haya en la raíz y deja ``<raíz>/.github`` limpia;
+    ``exportar_a_raiz=True`` despliega los canónicos para que GitHub Actions los
+    ejecute (acción explícita y temporal).
+    """
+    return _rts().sincronizar_github_workflows(
+        eliminar_de_raiz=eliminar_de_raiz,
+        exportar_a_raiz=exportar_a_raiz,
     )
 
-    movido = False
-    if ini_raiz.is_file():
-        # Salvaguarda: Verificar que no sea un enlace simbólico que apunte fuera
-        if ini_raiz.is_symlink():
-            try:
-                ini_raiz.unlink()
-                movido = True
-            except Exception as err:
-                print(f"[AVISO] Error al eliminar symlink pytest.ini: {err}")
-        else:
-            try:
-                ini_dev.write_text(contenido_canonico, encoding="utf-8")
-                ini_raiz.unlink()
-                movido = True
-                print(f"[OK] pytest.ini traído a: {ini_dev}")
-                print(f"[OK] Archivo suelto eliminado de la raíz: {ini_raiz}")
-            except Exception as err:
-                print(f"[AVISO] Error al mover pytest.ini de raíz a .dev: {err}")
-    elif not ini_dev.is_file():
-        ini_dev.write_text(contenido_canonico, encoding="utf-8")
-        movido = True
-        print(f"[OK] pytest.ini inicializado en: {ini_dev}")
 
-    return movido
+def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
+    """Detecta archivos .yml, configuraciones o artefactos de desarrollo fuera de .dev."""
+    return _rts().buscar_archivos_dev_desperdigados()
+
+
+def verificar_github() -> Dict[str, Any]:
+    """Compara los workflows canónicos de .dev con los desplegados en la raíz."""
+    return _rts().verificar_github()
 
 
 def actualizar_vscode_config() -> Path:
@@ -246,38 +243,8 @@ def actualizar_vscode_config() -> Path:
 
 
 def limpiar_cache_raiz() -> bool:
-    """Si se generó algún .pytest_cache o .ruff_cache en la raíz, lo limpia con salvaguardas Zero Trust."""
-    borrado = False
-    directorios_permitidos = {".pytest_cache", ".ruff_cache"}
-
-    for nombre in directorios_permitidos:
-        cache_raiz = (REPO_ROOT / nombre).resolve()
-
-        # Salvaguardas críticas:
-        # 1. El nombre debe ser estrictamente uno de los directorios de caché permitidos
-        if cache_raiz.name not in directorios_permitidos:
-            continue
-        # 2. Debe ser hijo directo de REPO_ROOT (nunca REPO_ROOT ni directorios superiores)
-        if cache_raiz.parent != REPO_ROOT.resolve():
-            continue
-        # 3. Validar contención en repositorio
-        if not asegurar_ruta_en_repositorio(cache_raiz):
-            continue
-
-        if cache_raiz.is_symlink():
-            try:
-                cache_raiz.unlink()
-                borrado = True
-            except Exception as err:
-                print(f"[AVISO SEGURIDAD] Error al desvincular symlink de caché {cache_raiz}: {err}")
-        elif cache_raiz.is_dir():
-            try:
-                shutil.rmtree(cache_raiz)
-                borrado = True
-            except Exception as err:
-                print(f"[AVISO SEGURIDAD] Error al limpiar caché {cache_raiz}: {err}")
-
-    return borrado
+    """Si se generó algún .pytest_cache o .ruff_cache en la raíz, lo limpia con salvaguardas."""
+    return _rts().limpiar_cache_raiz()
 
 
 def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
@@ -297,7 +264,18 @@ def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
         f"cache_dir={PYTEST_CACHE_DIR}",
     ]
     if args:
-        args_completos.extend(args)
+        for a in args:
+            if not a.startswith("-"):
+                p_dev = DEV_DIR / a
+                p_root = REPO_ROOT / a
+                if p_dev.exists():
+                    args_completos.append(str(p_dev))
+                elif p_root.exists():
+                    args_completos.append(str(p_root))
+                else:
+                    args_completos.append(a)
+            else:
+                args_completos.append(a)
     else:
         args_completos.append(str(DEV_DIR / "tests"))
 

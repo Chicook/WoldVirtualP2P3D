@@ -9,6 +9,7 @@ Centraliza la resolución de rutas de todo el ecosistema:
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -37,6 +38,11 @@ PYCACHE_DIR: Path = DEV_DIR / "pycache"
 IPFS_DIR: Path = DEV_DIR / ".ipfs"
 VSCODE_DIR: Path = DEV_DIR / ".vscode"
 DEV_PYTEST_INI: Path = DEV_DIR / "pytest.ini"
+# Los workflows canónicos viven junto al subsistema que los gestiona.
+DEV_GITHUB_DIR: Path = DEV_DIR / "SubSistemaRTS" / ".github"
+DEV_GITHUB_WORKFLOWS_DIR: Path = DEV_GITHUB_DIR / "workflows"
+REPO_GITHUB_DIR: Path = REPO_ROOT / ".github"
+REPO_GITHUB_WORKFLOWS_DIR: Path = REPO_GITHUB_DIR / "workflows"
 
 # --- Taller y Código Fuente (TLLDCD) ---
 TLLDCD_DIR: Path = CONTRUCCION_DIR / "TLLDCD"
@@ -63,8 +69,14 @@ LUCIA_SCRIPT: Path = LUCIA_DIR / "servidor_lucia.py"
 VISOR_BASE_DIR: Path = TLLDCD_SRC / "VSC#" / "Visor3Ddesarrollo"
 VISOR_HERRAMIENTAS_DIR: Path = VISOR_BASE_DIR / "HerraMientas"
 VISOR_CSPROJ: Path = VISOR_HERRAMIENTAS_DIR / "Visor3D.csproj"
-VISOR_OUTPUT_DLL: Path = VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64" / "LCDMWoldVirtualP2P3Dv2.8.4.dll"
-VISOR_OUTPUT_EXE: Path = VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64" / "LCDMWoldVirtualP2P3Dv2.8.4.exe"
+VISOR_BIN_DIR: Path = VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64"
+# El nombre del ensamblado sigue a VERSION.json (fuente unica de version): fijarlo
+# a una version concreta dejo estado_visor() reportando dll_compilada=False.
+_VERSION_VISOR: str = json.loads(
+    (TLLDCD_SRC / "VERSION.json").read_text(encoding="utf-8")
+)["version"]
+VISOR_OUTPUT_DLL: Path = VISOR_BIN_DIR / f"DAOLCDMWoldVirtualP2P3Dv{_VERSION_VISOR}.dll"
+VISOR_OUTPUT_EXE: Path = VISOR_BIN_DIR / f"DAOLCDMWoldVirtualP2P3Dv{_VERSION_VISOR}.exe"
 
 # Módulos de Seguridad y Sesión Única del Visor
 SEGURIDAD_DIR: Path = VISOR_BASE_DIR / "Seguridad"
@@ -86,6 +98,9 @@ LANZAR_BAT: Path = VISOR_HERRAMIENTAS_DIR / "Lanzar.bat"
 # Motor y Proyecto Godot
 GODOT_PROY_DIR: Path = TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D"
 GODOT_PROJECT_FILE: Path = GODOT_PROY_DIR / "project.godot"
+ESCENA_CANONICA_VISOR: Path = GODOT_PROY_DIR / "WoldVirtual3DP2P.tscn"
+ESCENA_CANONICA_RES: str = "res://WoldVirtual3DP2P.tscn"
+ESCENA_CANONICA_UID: str = "uid://5bh8su08n101"
 
 
 # --- Localización de Herramientas del Sistema ---

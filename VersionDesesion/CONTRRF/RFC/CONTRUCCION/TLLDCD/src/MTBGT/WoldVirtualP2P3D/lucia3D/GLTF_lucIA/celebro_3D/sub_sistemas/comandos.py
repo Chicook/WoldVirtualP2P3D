@@ -6,7 +6,7 @@ nombre -> funcion con ayuda integrada.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, Final, List, Optional
+from typing import Any, Callable, Dict, Final, List, Optional, Tuple
 
 logger: logging.Logger = logging.getLogger("WoldVirtualP2P3D.CMFG.SBSTM")
 

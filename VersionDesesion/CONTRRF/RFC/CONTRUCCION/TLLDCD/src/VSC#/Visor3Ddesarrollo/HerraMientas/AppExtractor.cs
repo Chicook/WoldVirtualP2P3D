@@ -57,7 +57,7 @@ namespace Visor3D
         private static readonly string VersionFile = Path.Combine(RuntimeDir, ".extracted");
 
         public static string GodotExePath =>
-            Path.Combine(RuntimeDir, "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+            Path.Combine(RuntimeDir, "Servidor3D", $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe");
 
         /// <summary>Mundo empaquetado que se pasa a Godot con <c>--main-pack</c>.</summary>
         public static string PckPath => Path.Combine(RuntimeDir, "wvp3d.pck");
@@ -170,7 +170,7 @@ namespace Visor3D
                 string godotEnServidor = GodotExePath;
                 if (!File.Exists(godotEnServidor))
                 {
-                    var found = Directory.GetFiles(servidorDir, "Godot_v4.7.2-stable_win64.exe", SearchOption.AllDirectories);
+                    var found = Directory.GetFiles(servidorDir, $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe", SearchOption.AllDirectories);
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }
@@ -257,7 +257,7 @@ namespace Visor3D
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        private static string? CalcularSha256(string path)
+        internal static string? CalcularSha256(string path)
         {
             try
             {
@@ -271,7 +271,7 @@ namespace Visor3D
             }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName)
+        internal static string ResolverRutaEntrada(string destDir, string entryName)
         {
             string relativePath = entryName.Replace('\\', '/');
             if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))

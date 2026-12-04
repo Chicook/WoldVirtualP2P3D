@@ -41,6 +41,7 @@ class ServicioVigilancia:
         self.callback = callback
         self.alertas: List[Alerta] = []
         self.ciclos = 0
+        self.ultimo_error: Optional[str] = None
         self._hilo: Optional[threading.Thread] = None
         self._parar = threading.Event()
 
@@ -50,6 +51,7 @@ class ServicioVigilancia:
         nuevas = monitor.revisar(resolver=self.resolver)
         nuevas.extend(monitor.procesos_con_c2())
         self.ciclos += 1
+        self.ultimo_error = None
         for alerta in nuevas:
             if self.callback is not None:
                 self.callback(alerta)
@@ -82,7 +84,9 @@ class ServicioVigilancia:
 
     def iniciar(self) -> None:
         """Arranca la vigilancia periodica en un hilo daemon (idempotente)."""
-        if self.activo:
+        if self.activo or self._hilo is not None:
+            # Un detener() previo que no logro cerrar el hilo sigue vigente:
+            # arrancar otro duplicaria la vigilancia.
             return
         self._parar.clear()
         self._hilo = threading.Thread(target=self._bucle, name="STM_DEF-vigilancia", daemon=True)
@@ -93,16 +97,29 @@ class ServicioVigilancia:
         self._parar.set()
         if self._hilo is not None:
             self._hilo.join(timeout=espera)
+            if self._hilo.is_alive():
+                # Si el hilo no murio se conserva la referencia: borrarla haria
+                # que activo() dijera False y un iniciar() posterior duplicara
+                # el bucle de vigilancia.
+                return
             self._hilo = None
 
     def _bucle(self) -> None:
         while not self._parar.is_set():
-            self.paso()
+            try:
+                self.paso()
+            except Exception as exc:  # noqa: BLE001 - el vigilante no puede morir callado
+                self.ultimo_error = f"{type(exc).__name__}: {exc}"
             self._parar.wait(self.intervalo)
 
     def resumen(self) -> Dict[str, object]:
         """Vista serializable del estado del servicio."""
-        return {"activo": self.activo, "ciclos": self.ciclos, "alertas": len(self.alertas)}
+        return {
+            "activo": self.activo,
+            "ciclos": self.ciclos,
+            "alertas": len(self.alertas),
+            "ultimo_error": self.ultimo_error,
+        }
 
 
 __all__ = ["ServicioVigilancia", "CallbackAlerta"]
