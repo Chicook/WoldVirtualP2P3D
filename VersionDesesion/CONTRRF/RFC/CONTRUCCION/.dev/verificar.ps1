@@ -32,6 +32,7 @@ Write-Host '== ruff F completo (informativo)'
 $objetivo = if ($Completo) { 'tests' } else { 'tests/STM_test1' }
 Write-Host "== pytest $objetivo"
 $entornoPrevio = @{ TMP = $env:TMP; TEMP = $env:TEMP; PYTHONPYCACHEPREFIX = $env:PYTHONPYCACHEPREFIX }
+New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '_tmp_tests') | Out-Null
 $env:TMP = Join-Path $PSScriptRoot '_tmp_tests'
 $env:TEMP = $env:TMP
 $env:PYTHONPYCACHEPREFIX = Join-Path $PSScriptRoot 'pycache'
@@ -77,6 +78,20 @@ try {
     Pop-Location
     $env:TMP = $entornoPuerta.TMP
     $env:TEMP = $entornoPuerta.TEMP
+}
+
+Write-Host '== STM_PRESENCIA puerta (bloqueante)'
+$entornoPresencia = @{ TMP = $env:TMP; TEMP = $env:TEMP }
+$env:TMP = Join-Path $PSScriptRoot '_tmp_tests'
+$env:TEMP = $env:TMP
+Push-Location $Src
+try {
+    & $Py -m STM_HRTS.STM_PRESENCIA puerta
+    if ($LASTEXITCODE -ne 0) { $fallos += 'STM_PRESENCIA puerta' }
+} finally {
+    Pop-Location
+    $env:TMP = $entornoPresencia.TMP
+    $env:TEMP = $entornoPresencia.TEMP
 }
 
 Write-Host '== red_neuronal sincronizada (bloqueante, DQ-8)'
