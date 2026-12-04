@@ -297,6 +297,7 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.python/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.pytest_cache/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.ruff_cache/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/deuda_reporte_cs.json
 # A de ir en .dev
 # Salvaguarda: cachés de herramientas que aparezcan sueltas en la raiz
 # (la ubicacion canonica es CONTRUCCION/.dev; gestor_entorno.py sincronizar
