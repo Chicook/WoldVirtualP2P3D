@@ -85,9 +85,6 @@ class DecisionTreeOptimizer(NeuronaMemoriaBase):
         self.pasos += 1
         return salida
 
-    def predict(self, entrada: np.ndarray) -> np.ndarray:
-        return self.forward(entrada)
-
     def compute_loss(self, prediccion: np.ndarray, objetivo: np.ndarray) -> float:
         return float(np.mean((prediccion - objetivo) ** 2))
 
