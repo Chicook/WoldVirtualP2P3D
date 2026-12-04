@@ -65,6 +65,24 @@ if (Test-Path $Dotnet) {
     Write-Warning "dotnet no encontrado en $Dotnet; build omitido"
 }
 
+Write-Host '== STM_DEF puerta (bloqueante)'
+$entornoPuerta = @{ TMP = $env:TMP; TEMP = $env:TEMP }
+$env:TMP = Join-Path $PSScriptRoot '_tmp_tests'
+$env:TEMP = $env:TMP
+Push-Location $Src
+try {
+    & $Py -m STM_HRTS.STM_DEF puerta
+    if ($LASTEXITCODE -ne 0) { $fallos += 'STM_DEF puerta' }
+} finally {
+    Pop-Location
+    $env:TMP = $entornoPuerta.TMP
+    $env:TEMP = $entornoPuerta.TEMP
+}
+
+Write-Host '== red_neuronal sincronizada (bloqueante, DQ-8)'
+& $Py (Join-Path $PSScriptRoot 'sincronizar_red_neuronal.py')
+if ($LASTEXITCODE -ne 0) { $fallos += 'red_neuronal deriva' }
+
 if ($fallos.Count -gt 0) {
     Write-Host "VERIFICACION: ROJA -> $($fallos -join ', ')" -ForegroundColor Red
     exit 1
