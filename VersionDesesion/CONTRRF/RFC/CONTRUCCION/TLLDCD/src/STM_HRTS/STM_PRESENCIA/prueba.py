@@ -125,9 +125,9 @@ def aceptar_prueba(
         ):
             return ResultadoAceptacion(False, RECHAZADA_FIRMA_TESTIGO)
 
-        if cache.contiene(reclamo.nonce, momento):
+        retencion = max(cache.ttl_segundos, 2 * ventana_segundos + 1)
+        if not cache.marcar_si_nuevo(reclamo.nonce, momento, retencion):
             return ResultadoAceptacion(False, RECHAZADA_REPLAY)
-        cache.marcar(reclamo.nonce, momento)
         return ResultadoAceptacion(True, ACEPTADA)
     except Exception:
         return ResultadoAceptacion(False, RECHAZADA_INTERNA)

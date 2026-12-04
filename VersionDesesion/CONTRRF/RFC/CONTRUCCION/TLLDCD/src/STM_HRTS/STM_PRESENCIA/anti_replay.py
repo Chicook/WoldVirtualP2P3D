@@ -1,11 +1,12 @@
 """Cache anti-replay con caducidad para STM_PRESENCIA.
 
-Recuerda los nonces aceptados durante ``ttl_segundos``; un nonce caducado
-puede reaparecer (p. ej. reclamo legitimo retransmitido muy tarde), asi que
-la caducidad se purga de forma perezosa en cada consulta. En memoria, como
-todo el nucleo: el persistence queda para el ledger del visor.
+Recuerda los nonces aceptados durante ``ttl_segundos``; la aceptacion y la
+consulta son atomicas para que dos peticiones concurrentes no admitan la misma
+prueba. La caducidad se purga de forma perezosa en cada consulta.
 """
 from __future__ import annotations
+
+from threading import Lock
 
 
 class CacheAntiReplay:
@@ -13,21 +14,41 @@ class CacheAntiReplay:
         if ttl_segundos <= 0:
             raise ValueError("ttl_segundos debe ser positivo")
         self._ttl = ttl_segundos
-        self._vistos: dict[str, int] = {}  # nonce -> timestamp de aceptacion
+        self._vistos: dict[str, int] = {}  # nonce -> timestamp de caducidad
+        self._lock = Lock()
+
+    @property
+    def ttl_segundos(self) -> int:
+        return self._ttl
 
     def contiene(self, nonce: str, ahora: int) -> bool:
-        self._purga(ahora)
-        return nonce in self._vistos
+        with self._lock:
+            self._purga(ahora)
+            return nonce in self._vistos
 
     def marcar(self, nonce: str, ahora: int) -> None:
-        self._vistos[nonce] = ahora
-        self._purga(ahora)
+        self.marcar_si_nuevo(nonce, ahora)
+
+    def marcar_si_nuevo(
+        self, nonce: str, ahora: int, retencion_segundos: int | None = None
+    ) -> bool:
+        """Marca el nonce y devuelve True solo si no estaba vigente."""
+        retencion = self._ttl if retencion_segundos is None else retencion_segundos
+        if retencion <= 0:
+            raise ValueError("retencion_segundos debe ser positivo")
+        with self._lock:
+            self._purga(ahora)
+            if nonce in self._vistos:
+                return False
+            self._vistos[nonce] = ahora + retencion
+            return True
 
     def _purga(self, ahora: int) -> None:
-        limite = ahora - self._ttl
         self._vistos = {
-            nonce: ts for nonce, ts in self._vistos.items() if ts > limite
+            nonce: caducidad for nonce, caducidad in self._vistos.items()
+            if caducidad > ahora
         }
 
     def __len__(self) -> int:
-        return len(self._vistos)
+        with self._lock:
+            return len(self._vistos)

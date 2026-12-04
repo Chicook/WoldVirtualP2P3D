@@ -23,6 +23,7 @@ from . import (  # noqa: F401  (re-exporta el contrato publico)
 )
 from .prueba import (
     ACEPTADA,
+    RECHAZADA_FIRMA_EMISOR,
     RECHAZADA_FUERA_DE_VENTANA,
     RECHAZADA_NONCE_DEBIL,
     RECHAZADA_REPLAY,
@@ -114,7 +115,7 @@ def cmd_puerta(args: argparse.Namespace) -> int:
         firma_testigo=prueba5.firma_testigo,
     )
     r5 = aceptar_prueba(suplantada, registro5, CacheAntiReplay(), ahora=ahora5)
-    todo_ok &= _chequeo("clave ajena rechazada", not r5.aceptada, r5.motivo)
+    todo_ok &= _chequeo("clave ajena rechazada", not r5.aceptada and r5.motivo == RECHAZADA_FIRMA_EMISOR, r5.motivo)
 
     if todo_ok:
         print("PUERTA: ABIERTA (todas las garantias se ejercitan en verde)")

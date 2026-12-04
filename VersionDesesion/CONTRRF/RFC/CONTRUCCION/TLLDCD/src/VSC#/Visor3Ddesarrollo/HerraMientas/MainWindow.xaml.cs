@@ -4713,6 +4713,14 @@ namespace Visor3D
                         string json = File.ReadAllText(reqFile);
                         var doc = System.Text.Json.JsonDocument.Parse(json);
                         string id     = doc.RootElement.TryGetProperty("id",     out var jId)     ? jId.GetString() ?? "" : "";
+                        string resFile = Path.GetFullPath(Path.Combine(resDir, id + ".res"));
+                        // El id viene de la petición: validar antes de borrar o despachar.
+                        string resDirFull = Path.GetFullPath(resDir) + Path.DirectorySeparatorChar;
+                        if (!resFile.StartsWith(resDirFull, StringComparison.OrdinalIgnoreCase))
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[IpcDao] id de petición rechazado: {id}");
+                            continue;
+                        }
                         string method = doc.RootElement.TryGetProperty("method", out var jMethod) ? jMethod.GetString() ?? "" : "";
                         string path   = doc.RootElement.TryGetProperty("path",   out var jPath)   ? jPath.GetString() ?? "" : "";
                         var    body   = doc.RootElement.TryGetProperty("body",   out var jBody)   ? jBody : default;
@@ -4730,7 +4738,6 @@ namespace Visor3D
                             body = responseBody ?? (object)new { error = "Ruta DAO no reconocida." }
                         });
 
-                        string resFile = Path.Combine(resDir, id + ".res");
                         string tmpFile = resFile + ".tmp";
                         File.WriteAllText(tmpFile, resJson);
                         try

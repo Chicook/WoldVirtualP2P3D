@@ -727,8 +727,25 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    // El cliente cierra la conexion a mitad del puente con normalidad;
+                    // sin traza no se distingue eso de un fallo real del proxy.
+                    VisorLog.Warn($"Puente WebSocket interrumpido: {ex.GetType().Name}: {ex.Message}");
+                }
             }
+        }
+
+        /// <summary>
+        /// Compara dos tokens en tiempo constante. Un Equals ordinal permite
+        /// reconstruir el token byte a byte midiendo los tiempos de respuesta.
+        /// </summary>
+        private static bool TokenValido(string? recibido, string? esperado)
+        {
+            if (recibido is null || esperado is null) return false;
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(recibido),
+                Encoding.UTF8.GetBytes(esperado));
         }
 
         private static int FindBytes(byte[] src, byte[] pattern)
@@ -842,7 +859,7 @@ namespace Visor3D.Services
                     // Sin la invitación de esta sesión no se reenvía nada al motor:
                     // copiar la URL del portal no abre una sesión de metaverso.
                     string? invitacion = req.QueryString["invitacion"];
-                    if (!string.Equals(invitacion, TokenInvitacion, StringComparison.Ordinal))
+                    if (!TokenValido(invitacion, TokenInvitacion))
                     {
                         VisorLog.Warn($"WS rechazado por invitación no válida desde {req.RemoteEndPoint} ({path})");
                         res.StatusCode = 403;
@@ -871,14 +888,12 @@ namespace Visor3D.Services
                     return;
                 }
 
-                // /api/* exige el token de esta sesión (evita llamadas cruzadas desde webs ajenas).
-                // Excepción: /api/p2p-status es la señal de presencia que otro visor consulta
-                // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
-                // que su página ya publica; no expone la API de descarga.
+                // /api/p2p-status es una señal pública de presencia. La URL de
+                // invitación solo se devuelve a quien ya presenta el token válido.
                 bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
                 if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal))
+                    !TokenValido(req.QueryString["token"], _apiToken))
                 {
                     res.StatusCode = 403;
                     var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
@@ -999,14 +1014,14 @@ namespace Visor3D.Services
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
                     string? hostRaiz = req.QueryString["host"];
                     string? invitacionRecibida = req.QueryString["invitacion"];
-                    string invitacion = EsTokenInvitacion(invitacionRecibida)
-                        ? invitacionRecibida!
-                        : TokenInvitacion;
+                    bool puedeInvitar = TokenValido(invitacionRecibida, TokenInvitacion);
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
-                        invitacion_url = ConstruirEnlaceInvitacion(tunnel, hostRaiz, invitacion),
+                        invitacion_url = puedeInvitar
+                            ? ConstruirEnlaceInvitacion(tunnel, hostRaiz, TokenInvitacion)
+                            : "",
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -1020,8 +1035,9 @@ namespace Visor3D.Services
                     res.StatusDescription = "Not Found";
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                VisorLog.Error("Fallo sirviendo la peticion HTTP", ex);
                 try { ctx.Response.StatusCode = 500; } catch { }
             }
             finally
@@ -1032,16 +1048,6 @@ namespace Visor3D.Services
                 }
                 try { ctx.Response.OutputStream.Close(); } catch { }
             }
-        }
-
-        private static bool EsTokenInvitacion(string? token)
-        {
-            if (token == null || token.Length != 32) return false;
-            foreach (char c in token)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-            }
-            return true;
         }
 
         private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)

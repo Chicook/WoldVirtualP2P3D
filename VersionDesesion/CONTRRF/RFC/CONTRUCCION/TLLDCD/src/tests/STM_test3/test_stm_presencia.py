@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -189,6 +191,30 @@ class TestAceptacion:
         cache = CacheAntiReplay()
         assert _aceptar(prueba, registro, cache).aceptada
         r = _aceptar(prueba, registro, cache)
+        assert not r.aceptada and r.motivo == RECHAZADA_REPLAY
+
+    def test_replay_concurrente_solo_se_acepta_una_vez(self, claves, registro):
+        prueba = _prueba(claves)
+        cache = CacheAntiReplay()
+        participantes = 16
+        barrera = Barrier(participantes)
+
+        def aceptar(_):
+            barrera.wait(timeout=10)
+            return _aceptar(prueba, registro, cache)
+
+        with ThreadPoolExecutor(max_workers=participantes) as pool:
+            resultados = list(pool.map(aceptar, range(participantes)))
+
+        assert sum(r.aceptada for r in resultados) == 1
+        assert sum(r.motivo == RECHAZADA_REPLAY for r in resultados) == participantes - 1
+        assert len(cache) == 1
+
+    def test_replay_rechazado_dentro_de_ventana_aunque_ttl_sea_corto(self, claves, registro):
+        prueba = _prueba(claves)
+        cache = CacheAntiReplay(ttl_segundos=1)
+        assert _aceptar(prueba, registro, cache).aceptada
+        r = _aceptar(prueba, registro, cache, ahora=AHORA + 120)
         assert not r.aceptada and r.motivo == RECHAZADA_REPLAY
 
     def test_nonce_distinto_mismo_par_aceptado(self, claves, registro):
