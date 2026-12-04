@@ -17,6 +17,8 @@ $Src = Join-Path $Tlldcd 'src'
 $Py = Join-Path $PSScriptRoot 'venv\Scripts\python.exe'
 $Dotnet = 'E:\Program Files\dotnet\dotnet.exe'
 $CacheRuff = Join-Path $PSScriptRoot '.ruff_cache'
+$PytestIni = Join-Path $PSScriptRoot 'pytest.ini'
+$CachePytest = Join-Path $PSScriptRoot '.pytest_cache'
 
 if (-not (Test-Path $Py)) { throw "Falta el interprete: $Py" }
 
@@ -38,7 +40,9 @@ $env:TEMP = $env:TMP
 $env:PYTHONPYCACHEPREFIX = Join-Path $PSScriptRoot 'pycache'
 Push-Location $Src
 try {
-    & $Py -m pytest $objetivo -q -p no:cacheprovider
+    # DQ-7: provider de cache por defecto; el ini .dev fija cache_dir absoluto
+    # (-o cache_dir) para esquivar la no-normalizacion de pytest 9 (_join_within).
+    & $Py -m pytest $objetivo -q -c $PytestIni -o "cache_dir=$CachePytest"
     if ($LASTEXITCODE -ne 0) { $fallos += "pytest $objetivo" }
 } finally {
     Pop-Location
@@ -97,6 +101,9 @@ try {
 Write-Host '== red_neuronal sincronizada (bloqueante, DQ-8)'
 & $Py (Join-Path $PSScriptRoot 'sincronizar_red_neuronal.py')
 if ($LASTEXITCODE -ne 0) { $fallos += 'red_neuronal deriva' }
+
+Write-Host '== deuda tecnica (informativo, no bloquea)'
+& $Py (Join-Path $PSScriptRoot 'gestor_entorno.py') deuda
 
 if ($fallos.Count -gt 0) {
     Write-Host "VERIFICACION: ROJA -> $($fallos -join ', ')" -ForegroundColor Red
