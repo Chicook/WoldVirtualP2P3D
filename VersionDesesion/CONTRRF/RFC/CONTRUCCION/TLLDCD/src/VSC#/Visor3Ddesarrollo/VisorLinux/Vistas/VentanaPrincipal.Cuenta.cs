@@ -130,41 +130,55 @@ namespace Visor3D.Linux.Vistas
 
         private async void ArchivarRestos()
         {
-            bool seguir = await Dialogo.PreguntarAsync(
-                this, "Archivar restos",
-                "Se moverán los restos de la cuenta y el registro del motor a respaldo_cuenta. ¿Continuar?",
-                "Archivar");
-            if (!seguir) return;
+            try
+            {
+                bool seguir = await Dialogo.PreguntarAsync(
+                    this, "Archivar restos",
+                    "Se moverán los restos de la cuenta y el registro del motor a respaldo_cuenta. ¿Continuar?",
+                    "Archivar");
+                if (!seguir) return;
 
-            bool ok = ReinicioCuenta.EjecutarResetTotal(RutasLinux.Version, null, RutasLinux.GodotUserDir);
-            Estado(ok ? "Restos archivados. Crea la cuenta nueva." : "No se pudo archivar todo; revisa el diagnóstico.", error: !ok);
-            RefrescarCuenta();
+                bool ok = ReinicioCuenta.EjecutarResetTotal(RutasLinux.Version, null, RutasLinux.GodotUserDir);
+                Estado(ok ? "Restos archivados. Crea la cuenta nueva." : "No se pudo archivar todo; revisa el diagnóstico.", error: !ok);
+                RefrescarCuenta();
+            }
+            catch (Exception ex)
+            {
+                Estado($"Error al archivar restos: {ex.Message}", error: true);
+            }
         }
 
         private async void ReiniciarCuenta()
         {
-            bool seguir = await Dialogo.PreguntarAsync(
-                this, "Reiniciar cuenta",
-                "Se archivará la cuenta de este equipo (perfil, credenciales, sello y registro del motor) en respaldo_cuenta " +
-                "y el visor volverá al registro completo. ¿Continuar?",
-                "Reiniciar");
-            if (!seguir) return;
+            try
+            {
+                bool seguir = await Dialogo.PreguntarAsync(
+                    this, "Reiniciar cuenta",
+                    "Se archivará la cuenta de este equipo (perfil, credenciales, sello y registro del motor) en respaldo_cuenta " +
+                    "y el visor volverá al registro completo. ¿Continuar?",
+                    "Reiniciar");
+                if (!seguir) return;
 
-            bool ok = ReinicioCuenta.EjecutarSiProcede(
-                "manual-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), null, RutasLinux.GodotUserDir);
+                bool ok = ReinicioCuenta.EjecutarSiProcede(
+                    "manual-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), null, RutasLinux.GodotUserDir);
 
-            _dentro = false;
-            _nick = "";
-            _uuid = "";
-            DetenerChat();
-            DetenerRedP2P();
-            _txtUsuario.Text = "Sin sesión";
-            _txtUsuario.Foreground = Interfaz.Suave;
-            _txtSesion.Text = "Crea la cuenta local para entrar al mundo.";
-            _txtSesion.Foreground = Interfaz.Suave;
+                _dentro = false;
+                _nick = "";
+                _uuid = "";
+                DetenerChat();
+                DetenerRedP2P();
+                _txtUsuario.Text = "Sin sesión";
+                _txtUsuario.Foreground = Interfaz.Suave;
+                _txtSesion.Text = "Crea la cuenta local para entrar al mundo.";
+                _txtSesion.Foreground = Interfaz.Suave;
 
-            Estado(ok ? "Cuenta archivada en respaldo_cuenta." : "No se pudo archivar todo; revisa el diagnóstico.", error: !ok);
-            RefrescarCuenta();
+                Estado(ok ? "Cuenta archivada en respaldo_cuenta." : "No se pudo archivar todo; revisa el diagnóstico.", error: !ok);
+                RefrescarCuenta();
+            }
+            catch (Exception ex)
+            {
+                Estado($"Error al reiniciar cuenta: {ex.Message}", error: true);
+            }
         }
 
         private void GenerarSemilla()

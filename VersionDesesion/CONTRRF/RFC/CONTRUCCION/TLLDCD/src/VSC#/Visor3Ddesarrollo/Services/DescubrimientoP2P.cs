@@ -105,7 +105,7 @@ namespace Visor3D.Services
             if (!TryConstruirEndpoint(url, out string endpoint)) return false;
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
                 string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(json);
                 return doc.RootElement.TryGetProperty("online", out var online)

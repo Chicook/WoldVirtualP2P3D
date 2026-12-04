@@ -166,6 +166,8 @@ namespace Visor3D.CargaVolatil
                         }
                         catch
                         {
+                            // Contexto síncrono de cierre (App.Exit/ProcessExit):
+                            // aquí no se puede esperar con await sin desatender la salida.
                             System.Threading.Thread.Sleep(120);
                         }
                     }

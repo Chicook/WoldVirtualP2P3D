@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.Update
 {
@@ -18,25 +19,19 @@ namespace Visor3D.Update
         private const string Repo = "Chicook/WoldVirtualP2P3D";
 
         // Una única instancia de HttpClient reutilizada (evita agotar sockets).
-        private static readonly HttpClient Client = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(25)
-        };
+        // La fábrica aporta el pool de sockets compartido; el User-Agent propio
+        // es el de la API de GitHub (exige uno de navegador real).
+        private static readonly HttpClient Client = HttpClientesVisor.Obtener(
+            TimeSpan.FromSeconds(25),
+            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
 
         static UpdateChecker()
         {
-            // GitHub EXIGE un User-Agent. Usamos uno de navegador real para
-            // evitar bloqueos/rechazos de la API (403) en IPs compartidas.
-            Client.DefaultRequestHeaders.UserAgent.ParseAdd(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
             Client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
             // Token opcional: sube el límite de 60 a 5000 peticiones/hora.
-            var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
-            if (!string.IsNullOrWhiteSpace(token))
-                Client.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            HttpClientesVisor.AplicarTokenGithub(Client);
         }
 
         /// <summary>
