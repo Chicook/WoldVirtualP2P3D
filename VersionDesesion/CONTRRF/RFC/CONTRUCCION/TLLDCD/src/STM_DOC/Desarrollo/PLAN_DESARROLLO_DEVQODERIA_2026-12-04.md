@@ -88,9 +88,11 @@ como evidencia de auditoría, guard permanente**. Sin reescritura de historia.
 
 ### F1 · Línea base verificable
 
-- [ ] Ejecutar suite completa con `-p no:cacheprovider` y `.dev/verificar.ps1`;
+- [x] Ejecutar suite completa con `-p no:cacheprovider` y `.dev/verificar.ps1`;
       registrar métricas (passed/skipped/xfail/xpassed, cobertura, ruff E9/F821).
-- [ ] Publicar el estado en `STM_DOC/Desarrollo/` como acta del día.
+      Resultado: 156/1/86/0/0 (285,74 s), cobertura 17 %, ruff 0; WPF rojo
+      ambiental declarado en el acta (§5).
+- [x] Publicar el estado en `STM_DOC/Desarrollo/` como acta del día.
 - Criterio: 0 failed, 0 xpassed inesperados; acta commiteada.
 
 ### F2 · Decisión CI y layout `.github` (D4 vs #183)
@@ -126,8 +128,10 @@ como evidencia de auditoría, guard permanente**. Sin reescritura de historia.
 
 ### F4 · Calidad de tests y estático (DQ-1, DQ-2, DQ-9, #183 P1)
 
-- [ ] Triage de los 81 xfail no estrictos: implementar Stage 1/U4/G4 o retirar
-      con fecha y issue hijo (decisión por módulo, no en bloque).
+- [x] Triage de los 81 xfail no estrictos: **hecho en s4/s5** (commit
+      `a7ab37a9`): 6 contratos ya aterrizados pasan sin marca; xfail por test
+      solo en los 19 pendientes. Resto de módulos: decisión por módulo
+      pendiente (implementar Stage 1/U4/G4 o retirar con fecha).
 - [ ] Re-medir los 12 defectos Godot con PCK exportado (depende de F3/DQ-3).
 - [ ] Atacar F403/F405 (6 `import *`) primero; luego F401/F811 por tandas.
 - [ ] Cobertura por paquete con baseline versionado (propuesta de mínimos).
