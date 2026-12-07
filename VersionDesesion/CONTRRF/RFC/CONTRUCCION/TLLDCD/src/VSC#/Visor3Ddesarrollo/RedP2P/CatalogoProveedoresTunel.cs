@@ -58,7 +58,8 @@ namespace Visor3D.RedP2P
         public const string ClaveServeo = "serveo.net";
 
         // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
-        private const string ArgsCloudflare =
+        /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
+        public const string ArgsCloudflare =
             "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
 
         // OpenSSH: sin verificación de host (túnel efímero; riesgo MITM aceptado y documentado),
@@ -67,7 +68,8 @@ namespace Visor3D.RedP2P
             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 " +
             "-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
 
-        private const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
+        /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
+        public const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
         private const string PatronLocalhostRun = @"https?://[\w\-]+\.lhr\.life";
         // serveo.net excluye el host del panel web (console.serveo.net).
         private const string PatronServeo = @"https?://(?!console\b)[\w\-]+\.serveo\.net|https?://[\w\-]+\.serveousercontent\.com";
