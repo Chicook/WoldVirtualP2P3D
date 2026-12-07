@@ -820,7 +820,7 @@ namespace Visor3D
             }
         }
 
-        private async void EntrarAlMetaverso()
+        private async Task EntrarAlMetaverso()
         {
             try
             {
