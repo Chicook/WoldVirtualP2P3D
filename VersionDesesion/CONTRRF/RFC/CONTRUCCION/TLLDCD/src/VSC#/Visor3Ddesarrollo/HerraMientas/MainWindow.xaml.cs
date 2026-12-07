@@ -169,7 +169,7 @@ namespace Visor3D
             BtnOficinaAvatar.Click += (s, e) => AbrirOficinaConAvatar();
             BtnInvitarLucia.Click += (s, e) => InvitarLuciaIsla();
             BtnConstruir.Click += (s, e) => AbrirConstructorGodot();
-            BtnUsarConstruccion.Click += (s, e) => UsarConstruccionEnIsla();
+            BtnUsarConstruccion.Click += (s, e) => _ = UsarConstruccionEnIsla();
             BtnCerrarConstructor.Click += (s, e) => CerrarConstructorGodot();
             BtnImportarCuenta.Click += (s, e) => ImportarCuentaDialogo();
             BtnVolverLucia.Click += (s, e) => VolverALuciaRecepcion();
@@ -295,6 +295,18 @@ namespace Visor3D
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await CargarVentanaPrincipalAsync();
+            }
+            catch (Exception ex)
+            {
+                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
+            }
+        }
+
+        private async Task CargarVentanaPrincipalAsync()
         {
             // Lo primero: quitar la pantalla antigua antes de cualquier await.
             PanelBienvenida.Visibility = Visibility.Collapsed;
@@ -705,6 +717,7 @@ namespace Visor3D
 
                 IniciarGodotMain();
                 _ = EstablecerTunelEfimeroAsync();
+                _ = IniciarP2P(usuario);
                 string uuid = ObtenerUuidDelPerfil(usuario);
                 _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
                 IniciarP2P(usuario);
@@ -1491,7 +1504,7 @@ namespace Visor3D
 
                 IniciarGodotMain();
                 _ = EstablecerTunelEfimeroAsync();
-                IniciarP2P(user);
+                _ = IniciarP2P(user);
                 if (string.IsNullOrWhiteSpace(uuid)) uuid = ObtenerUuidDelPerfil(user);
                 IniciarChatSesion(user, uuid);
             }
@@ -2131,7 +2144,7 @@ namespace Visor3D
             }
         }
 
-        private async void IniciarP2P(string user)
+        private async Task IniciarP2P(string user)
         {
             try
             {
@@ -3805,21 +3818,30 @@ namespace Visor3D
             BtnConectarAmigo.Content = "⏳ Validando...";
             BtnConectarAmigo.IsEnabled = false;
 
-            bool responde = await DescubrimientoP2P.SondearAsync(destino);
-            BtnConectarAmigo.Content = "🔗 Validar conexión";
-            BtnConectarAmigo.IsEnabled = true;
+            try
+            {
+                bool responde = await DescubrimientoP2P.SondearAsync(destino);
+                BtnConectarAmigo.Content = "🔗 Validar conexión";
+                BtnConectarAmigo.IsEnabled = true;
 
-            if (responde)
-            {
-                MessageBox.Show(
-                    "✔ Conexión validada: la sesión de LucIA responde.\nYa puedes iniciar sesión para entrar al mundo.",
-                    "Conexión validada", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (responde)
+                {
+                    MessageBox.Show(
+                        "✔ Conexión validada: la sesión de LucIA responde.\nYa puedes iniciar sesión para entrar al mundo.",
+                        "Conexión validada", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "No se pudo validar la conexión con el destino de la sesión.\nAsegúrate de que LucIA esté en línea y el túnel esté activo.",
+                        "Sin conexión", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                MessageBox.Show(
-                    "No se pudo validar la conexión con el destino de la sesión.\nAsegúrate de que LucIA esté en línea y el túnel esté activo.",
-                    "Sin conexión", MessageBoxButton.OK, MessageBoxImage.Warning);
+                BtnConectarAmigo.Content = "🔗 Validar conexión";
+                BtnConectarAmigo.IsEnabled = true;
+                Log($"[ConectarAmigo] Error al validar la conexión: {ex.Message}");
             }
         }
 
