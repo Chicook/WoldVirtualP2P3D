@@ -1,0 +1,187 @@
+"""STM_QA: subsistema de calidad preventiva (mitad Python).
+
+Verifica que el catalogo unico se carga, que las reglas de convencion detectan
+sus antipatrones (``new HttpClient`` directo, ``catch`` vacio sin documentar,
+``async void`` sin ``try``), que la ingesta normaliza los volcados de VS Code y
+que la puerta bloquea ante regresiones. Comprueba tambien la paridad con la
+mitad C# del subsistema (mismos subcomandos, mismo catalogo).
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SRC_DIR = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(SRC_DIR))
+
+from STM_HRTS.STM_QA import __main__ as consola  # noqa: E402
+from STM_HRTS.STM_QA import catalogo as mod_catalogo  # noqa: E402
+from STM_HRTS.STM_QA import escaneo, ingesta  # noqa: E402
+from STM_HRTS.STM_QA.motor import MotorCalidad  # noqa: E402
+from STM_HRTS.utils.add_utils import rutas  # noqa: E402
+
+
+# ------------------------------------------------------------------ catalogo
+def test_catalogo_se_carga_y_es_coherente():
+    cat = mod_catalogo.get_catalogo()
+    assert cat.version
+    assert len(cat.reglas) >= 3
+    assert len(cat.diagnosticos) >= 20
+    ids = [r.id for r in cat.reglas]
+    assert len(ids) == len(set(ids)), f"reglas duplicadas: {ids}"
+    codigos = [d.codigo for d in cat.diagnosticos]
+    assert len(codigos) == len(set(codigos)), f"codigos duplicados: {codigos}"
+    for regla in cat.reglas:
+        if regla.patron:
+            assert cat.patron_compilado(regla.id) is not None
+
+
+def test_catalogo_es_fuente_unica_de_las_dos_mitades():
+    assert mod_catalogo.get_catalogo().ruta == rutas.STM_QA_CATALOGO
+    # La mitad C# declara el mismo fichero como catalogo por defecto.
+    texto = (rutas.STM_QA_CSHARP / "Catalogo.cs").read_text(encoding="utf-8")
+    assert "catalogo.json" in texto
+
+
+def test_paridad_cli_python_csharp():
+    programa = (rutas.STM_QA_CSHARP / "Program.cs").read_text(encoding="utf-8")
+    for orden in ("catalogo", "escanear", "ingesta", "puerta", "informe", "estado"):
+        assert f'"{orden}"' in programa, f"la consola C# no ofrece '{orden}'"
+
+
+# ------------------------------------------------------------------- escaneo
+def test_escaneo_detecta_httpclient_directo(tmp_path):
+    (tmp_path / "Mal.cs").write_text("var cliente = new HttpClient();\n", encoding="utf-8")
+    hallazgos = escaneo.escanear_arbol([tmp_path])
+    assert [h.id for h in hallazgos] == ["QA-HTTPCLIENTE-DIRECTO"]
+    assert hallazgos[0].severidad == "ALTA"
+    assert hallazgos[0].preventivo
+
+
+def test_escaneo_no_delata_la_fabrica_de_httpclient(tmp_path):
+    (tmp_path / "HttpClientFactory.cs").write_text(
+        "var cliente = new HttpClient();\n", encoding="utf-8"
+    )
+    assert escaneo.escanear_arbol([tmp_path]) == []
+
+
+def test_catch_vacio_solo_sin_comentario(tmp_path):
+    sin_doc = tmp_path / "SinDoc.cs"
+    sin_doc.write_text("try { A(); } catch (Exception) { }\n", encoding="utf-8")
+    con_doc = tmp_path / "ConDoc.cs"
+    con_doc.write_text(
+        "try { A(); } catch (Exception) { /* intencional: limpieza best-effort */ }\n",
+        encoding="utf-8",
+    )
+    assert any(h.id == "QA-CATCH-VACIO" for h in escaneo.analizar_fichero(sin_doc))
+    assert not any(h.id == "QA-CATCH-VACIO" for h in escaneo.analizar_fichero(con_doc))
+
+
+def test_async_void_sin_try(tmp_path):
+    malo = tmp_path / "Evento.cs"
+    malo.write_text("async void OnClick(object s, EventArgs e) { Hacer(); }\n", encoding="utf-8")
+    bueno = tmp_path / "EventoOk.cs"
+    bueno.write_text(
+        "async void OnClick(object s, EventArgs e) { try { Hacer(); } catch { /* intencional: no reentrar */ } }\n",
+        encoding="utf-8",
+    )
+    assert any(h.id == "QA-ASYNC-VOID" for h in escaneo.analizar_fichero(malo))
+    assert not any(h.id == "QA-ASYNC-VOID" for h in escaneo.analizar_fichero(bueno))
+
+
+# ------------------------------------------------------------------- ingesta
+def test_ingesta_normaliza_severidades_y_catalogos(tmp_path):
+    volcado = tmp_path / "diag.json"
+    volcado.write_text(
+        json.dumps([
+            {"resource": "file:///x/Foo.cs", "code": "CS0103", "severity": 8,
+             "message": "no existe", "startLineNumber": 12, "startColumn": 3},
+            {"code": "IDE0090", "severity": 1, "message": "simplifica"},
+            {"code": "ZZ9999", "severity": 4, "message": "raro"},
+        ]),
+        encoding="utf-8",
+    )
+    diagnosticos = ingesta.cargar_diagnosticos(volcado)
+    assert len(diagnosticos) == 3
+    por_codigo = {d.codigo: d for d in diagnosticos}
+    assert por_codigo["CS0103"].severidad == "ALTA"
+    assert por_codigo["CS0103"].linea == 12
+    assert por_codigo["CS0103"].conocido is True
+    assert por_codigo["CS0103"].preventivo
+    assert por_codigo["IDE0090"].severidad == "INFO"
+    assert por_codigo["ZZ9999"].conocido is False
+    resumen = ingesta.resumen(diagnosticos)
+    assert resumen["total"] == 3
+    assert resumen["no_catalogados"] == {"ZZ9999": 1}
+
+
+# -------------------------------------------------------------------- puerta
+def test_puerta_bloquea_ante_convencion_grave(tmp_path):
+    (tmp_path / "Mal.cs").write_text("var cliente = new HttpClient();\n", encoding="utf-8")
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is True
+    assert resultado["puntos"] >= 40
+    assert resultado["motivos"]
+
+
+def test_puerta_abierta_en_arbol_limpio(tmp_path):
+    (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is False
+    assert resultado["puntos"] == 0
+    assert resultado["veredicto"] == "LIMPIO"
+
+
+# ---------------------------------------------------------------------- CLI
+def test_cli_catalogo_json(capsys):
+    assert consola.main(["catalogo", "--json"]) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos["version"]
+    assert datos["reglas"]
+    assert datos["diagnosticos"]
+
+
+def test_cli_escanear_arbol_limpio(tmp_path, capsys):
+    (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
+    assert consola.main(["escanear", "--rutas", str(tmp_path)]) == 0
+    assert "0 hallazgos" in capsys.readouterr().out
+
+
+def test_cli_puerta_abierta(tmp_path, capsys):
+    (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
+    assert consola.main(["puerta", "--rutas", str(tmp_path)]) == 0
+    assert "ABIERTA" in capsys.readouterr().out
+
+
+def test_cli_ingesta_volcado(tmp_path, capsys):
+    volcado = tmp_path / "diag.json"
+    volcado.write_text(
+        json.dumps([{"code": "CS0103", "severity": 8, "message": "x"}]),
+        encoding="utf-8",
+    )
+    assert consola.main(["ingesta", str(volcado)]) == 1
+    assert "CS0103" in capsys.readouterr().out
+
+
+def test_cli_orden_desconocida():
+    with pytest.raises(SystemExit) as excinfo:
+        consola.main(["no-existe"])
+    assert excinfo.value.code == 2
+
+
+# --------------------------------------------------------------------- rutas
+def test_rutas_declaran_stm_qa():
+    assert rutas.STM_QA_CATALOGO.is_file()
+    assert rutas.STM_QA_CSPROJ.is_file()
+    nombres = [n for n, _ in rutas.RUTAS_CLAVE]
+    assert "catalogo STM_QA" in nombres
+    assert "consola STM_QA" in nombres
+
+
+def test_manifiesto_declara_consola_qa():
+    from STM_HRTS.utils.add_utils.registro_hrts import RegistroHRTS
+
+    assert RegistroHRTS().scripts().get("stm-qa") == "STM_HRTS.STM_QA.__main__:main"
