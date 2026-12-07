@@ -15,5 +15,6 @@
          Solo dependen de la BCL, por lo que se compilan dentro de este ensamblado. -->
     <Compile Include="..\..\RedP2P\CatalogoProveedoresTunel.cs" />
     <Compile Include="..\..\RedP2P\TunnelProcessRegistry.cs" />
+    <Compile Include="..\..\RedP2P\TunelLog.cs" />
   </ItemGroup>
 </Project>

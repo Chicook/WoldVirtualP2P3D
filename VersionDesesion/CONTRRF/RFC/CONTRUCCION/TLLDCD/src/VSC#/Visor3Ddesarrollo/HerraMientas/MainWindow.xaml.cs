@@ -4416,7 +4416,7 @@ namespace Visor3D
                         string pubUrl = res.Url;
                         Dispatcher.Invoke(() =>
                         {
-                            TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                            TxtEstadoP2P.Text = "🌍 Túnel público (Cloudflare)";
                             App.WebNodo.PublicTunnelUrl = pubUrl;
                             GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
                             MostrarEnlacePublico(pubUrl);
@@ -4464,7 +4464,8 @@ namespace Visor3D
                         string pubUrl = res.Url;
                         Dispatcher.Invoke(() =>
                         {
-                            TxtEstadoP2P.Text = $"🌍 Túnel público ({c.Name})";
+                            // Modo degradado: los proveedores SSH gratuitos son menos estables que Cloudflare.
+                            TxtEstadoP2P.Text = $"🟡 Modo degradado · SSH gratuito ({c.Name})";
                             App.WebNodo.PublicTunnelUrl = pubUrl;
                             GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
                             MostrarEnlacePublico(pubUrl);
@@ -4487,13 +4488,14 @@ namespace Visor3D
                         ? "No se recibió respuesta de cloudflared ni de los proveedores SSH."
                         : string.Join(" · ", fallosProveedor.Select(kv => $"{kv.Key}: {kv.Value}"));
                     _ultimoErrorTunelPublico = detalle;
+                    TunelLog.Error($"[tunel-webnodo] Sin túnel: {detalle}");
                     TxtEstadoP2P.Text = $"🔴 Túnel no disponible: {detalle}";
                 });
             }
             catch (Exception ex)
             {
                 _ultimoErrorTunelPublico = ex.Message;
-                System.Diagnostics.Debug.WriteLine($"[Tunel] Error: {ex.Message}");
+                TunelLog.Error($"[tunel-webnodo] Error: {ex.Message}");
             }
         }
 

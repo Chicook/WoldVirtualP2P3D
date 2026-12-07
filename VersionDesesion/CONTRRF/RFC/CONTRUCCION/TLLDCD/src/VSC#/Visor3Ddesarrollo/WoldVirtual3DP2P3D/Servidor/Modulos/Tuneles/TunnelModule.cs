@@ -42,7 +42,7 @@ public sealed class TunnelModule : IAsyncDisposable
         TunnelProcessRegistry.BarrerHuerfano(_slot);
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando proveedores (cloudflared/OpenSSH).");
+        TunelLog.Info("[tunel] Módulo iniciado; buscando proveedores (cloudflared/OpenSSH).");
         return Task.CompletedTask;
     }
 
@@ -112,7 +112,7 @@ public sealed class TunnelModule : IAsyncDisposable
                     TunnelProcessRegistry.Persistir(_slot, process.Id);
                     // Turno liberado en cuanto la URL está publicada.
                     turno?.Dispose(); turno = null;
-                    Console.WriteLine($"[tunel] Host público disponible: {url}");
+                    TunelLog.Info($"[tunel] Host público disponible ({cand.Nombre}): {url}");
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
