@@ -23,20 +23,8 @@ namespace Visor3D.RedP2P
     /// </summary>
     public class P2PTunnelManager : IDisposable
     {
-        private const int TimeoutUrlMs = 25_000;      // tiempo máximo esperando la URL pública
         private const int BackoffMaxSeg = 30;         // tope del backoff entre reconexiones
         private const string SlotHeredado = "p2p";    // slot de versiones anteriores (migración)
-
-        /// <summary>Proveedores SSH de respaldo si Cloudflare no está disponible.</summary>
-        private static readonly (string Nombre, string Args, string Patron)[] CandidatosSsh =
-        {
-            ("localhost.run",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} nokey@localhost.run",
-             @"https?://[^\s]+\.lhr\.life[^\s]*"),
-            ("serveo.net",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} serveo.net",
-             @"https?://[^\s]+\.serveo\.net[^\s]*")
-        };
 
         private readonly object _sync = new();
         private readonly string _slot;             // identificador del PID persistido (uno por puerto)
@@ -126,15 +114,15 @@ namespace Visor3D.RedP2P
 
             while (!token.IsCancellationRequested && QuiereActivo())
             {
-                var candidatos = ObtenerCandidatos();
-                var cand = candidatos[idx % candidatos.Length];
+                // Catálogo único de proveedores: mismo orden y parámetros que el resto de motores.
+                var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
+                var cand = candidatos[idx % candidatos.Count];
                 idx++;
 
                 bool establecido = false;
                 try
                 {
-                    establecido = await EjecutarIntentoAsync(cand.Nombre, cand.Args, cand.Patron, token)
-                        .ConfigureAwait(false);
+                    establecido = await EjecutarIntentoAsync(cand, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
@@ -151,7 +139,9 @@ namespace Visor3D.RedP2P
 
                 // Tras una sesión que funcionó, reiniciamos el contador; si falló, incrementamos.
                 intento = establecido ? 1 : intento + 1;
-                int espera = (int)Math.Min(BackoffMaxSeg, Math.Pow(2, Math.Min(intento, 5)));
+                int baseEspera = (int)Math.Min(BackoffMaxSeg, Math.Pow(2, Math.Min(intento, 5)));
+                // Jitter ±20 %: evita que varias instancias reconecten en sincronía (H-06).
+                int espera = CatalogoProveedoresTunel.ConJitter(baseEspera);
                 Reintentando?.Invoke(intento, espera);
 
                 try
@@ -163,25 +153,23 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
-        /// Ejecuta un intento de túnel con un host concreto. Devuelve <c>true</c> si llegó a
-        /// publicar la URL (el túnel estuvo operativo, aunque luego se cayera).
+        /// Ejecuta un intento de túnel con un proveedor concreto del catálogo. Devuelve
+        /// <c>true</c> si llegó a publicar la URL (el túnel estuvo operativo, aunque luego se cayera).
         /// </summary>
-        private async Task<bool> EjecutarIntentoAsync(string nombre, string argsPlantilla, string patron, CancellationToken token)
+        private async Task<bool> EjecutarIntentoAsync(ProveedorTunel cand, CancellationToken token)
         {
-            var proveedor = ObtenerProveedor(nombre);
-            if (proveedor is null)
+            if (string.IsNullOrWhiteSpace(cand.Ejecutable))
             {
-                string error = nombre == "Cloudflare Quick Tunnel"
+                RegistrarFallo(cand.EsCloudflare
                     ? "No encuentro cloudflared.exe. Revisa CLOUDFLARED_EXE en el lanzador de vista previa."
-                    : "No encuentro el cliente OpenSSH (ssh.exe).";
-                RegistrarFallo(error);
+                    : "No encuentro el cliente OpenSSH (ssh.exe).");
                 return false;
             }
 
             var psi = new ProcessStartInfo
             {
-                FileName = proveedor,
-                Arguments = string.Format(argsPlantilla, PuertoLocal),
+                FileName = cand.Ejecutable,
+                Arguments = string.Format(cand.PlantillaArgs, PuertoLocal),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -189,12 +177,18 @@ namespace Visor3D.RedP2P
             };
 
             Process? proc = null;
+            IDisposable? turno = null;
             var tcsUrl = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var regex = new Regex(patron, RegexOptions.Compiled | RegexOptions.IgnoreCase);
+            var regex = new Regex(cand.PatronUrl, RegexOptions.Compiled | RegexOptions.IgnoreCase);
             var ultimasLineas = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
             try
             {
+                // Turno por proveedor: serializa los intentos del mismo proveedor para no chocar
+                // con el límite 1-túnel/IP (p. ej. localhost.run) entre varias instancias.
+                turno = await CatalogoProveedoresTunel.AdquirirTurnoAsync(
+                    cand.Clave, TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
+
                 proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
                 void Escanear(string? linea)
@@ -223,17 +217,19 @@ namespace Visor3D.RedP2P
                 // Observar la tarea para evitar UnobservedTaskException si el proceso se libera antes.
                 _ = esperaExit.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
 
-                var esperaTimeout = Task.Delay(TimeoutUrlMs, token);
+                var esperaTimeout = Task.Delay(cand.TimeoutMs, token);
                 var ganador = await Task.WhenAny(tcsUrl.Task, esperaExit, esperaTimeout).ConfigureAwait(false);
 
                 if (ganador == tcsUrl.Task && tcsUrl.Task.Status == TaskStatus.RanToCompletion)
                 {
                     string url = tcsUrl.Task.Result;
                     lock (_sync) _urlPublica = url;
-                    Debug.WriteLine($"[P2PTunnel] Túnel activo ({nombre}): {url}");
+                    Debug.WriteLine($"[P2PTunnel] Túnel activo ({cand.Nombre}): {url}");
                     UrlObtenida?.Invoke(url);
 
-                    // Mantener el proceso vivo hasta que muera o se solicite detener.
+                    // El túnel ya está publicado: liberar el turno del proveedor y mantener el
+                    // proceso vivo hasta que muera o se solicite detener.
+                    turno?.Dispose(); turno = null;
                     await esperaExit.ConfigureAwait(false);
                     return true;
                 }
@@ -242,13 +238,14 @@ namespace Visor3D.RedP2P
                 if (string.IsNullOrWhiteSpace(detalle))
                     detalle = ganador == esperaExit
                         ? $"El proceso terminó sin publicar una URL (código {(proc.HasExited ? proc.ExitCode.ToString() : "desconocido")})."
-                        : $"No publicó URL en {TimeoutUrlMs / 1000} s.";
-                RegistrarFallo($"{nombre}: {detalle}");
+                        : $"No publicó URL en {cand.TimeoutMs / 1000} s.";
+                RegistrarFallo($"{cand.Nombre}: {detalle}");
 
                 return false;
             }
             finally
             {
+                turno?.Dispose();
                 MatarProceso(proc);
                 lock (_sync)
                 {
@@ -258,45 +255,10 @@ namespace Visor3D.RedP2P
             }
         }
 
-        private static (string Nombre, string Args, string Patron)[] ObtenerCandidatos()
-        {
-            string preferencia = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER") ?? "";
-            var cloudflare = ("Cloudflare Quick Tunnel",
-                "tunnel --no-autoupdate --url http://127.0.0.1:{0}",
-                @"https://[a-z0-9-]+\.trycloudflare\.com");
-            var ssh = CandidatosSsh;
-
-            if (preferencia.Equals("cloudflare", StringComparison.OrdinalIgnoreCase))
-                return new[] { cloudflare }.Concat(ssh).ToArray();
-            if (preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase))
-                return ssh;
-            return (EncontrarCloudflared() is not null ? new[] { cloudflare } : Array.Empty<(string, string, string)>())
-                .Concat(ssh).ToArray();
-        }
-
         private void RegistrarFallo(string detalle)
         {
             lock (_sync) _ultimoFallo = detalle;
             FalloConexion?.Invoke(detalle);
-        }
-
-        private static string? ObtenerProveedor(string nombre)
-        {
-            if (nombre == "Cloudflare Quick Tunnel") return EncontrarCloudflared();
-            string ssh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "OpenSSH", "ssh.exe");
-            return File.Exists(ssh) ? ssh : "ssh";
-        }
-
-        private static string? EncontrarCloudflared()
-        {
-            string? configurado = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
-            string[] candidatos =
-            [
-                configurado ?? "",
-                Path.Combine(AppContext.BaseDirectory, "cloudflared.exe"),
-                "cloudflared"
-            ];
-            return candidatos.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && (p == "cloudflared" || File.Exists(p)));
         }
 
         /// <summary>Mata y libera un proceso de túnel de forma defensiva.</summary>
