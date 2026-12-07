@@ -55,6 +55,8 @@ from modulos import (  # noqa: E402
     STM_RFC_DIR,
     TLLDCD_DIR,
     TLLDCD_SRC,
+    TRAE_DIR,
+    TRAE_RAIZ,
     VENV_DIR,
     VENV_PYTHON,
     VENV_PYTHONW,
@@ -88,6 +90,7 @@ from modulos import (  # noqa: E402
     reiniciar_lucia,
     traer_github_config,
     traer_pytest_ini,
+    traer_trae_config,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
     asegurar_ruta_en_repositorio,
@@ -145,6 +148,7 @@ def mostrar_informe() -> None:
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
         ("Config GitHub (.dev/.github)", GITHUB_DIR, (GITHUB_DIR / "workflows").is_dir()),
+        ("Config Trae (.dev/.trae)", TRAE_DIR, TRAE_DIR.is_dir()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -200,6 +204,7 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py blockchain [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py lucia [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py traer-github         (Trae .github de la raíz a .dev/.github)")
+    print("    python gestor_entorno.py traer-trae           (Trae .trae de la raíz a .dev/.trae)")
     print("    python gestor_entorno.py todo                 (Sincroniza, inicia servicios y compila)")
     print("    python gestor_entorno.py pytest               (Ejecuta suite de pruebas)")
     print("=" * 76)
@@ -222,6 +227,7 @@ def comando_todo() -> int:
     configurar_variables_entorno()
     traer_pytest_ini()
     traer_github_config()
+    traer_trae_config()
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -265,6 +271,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         configurar_variables_entorno()
         traer_pytest_ini()
         traer_github_config()
+        traer_trae_config()
         actualizar_vscode_config()
         limpiar_cache_raiz()
         print("[OK] Entorno sincronizado y variables aplicadas.")
@@ -391,6 +398,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     elif sub in ("traer-github", "traer_github"):
         traer_github_config()
+        return 0
+
+    elif sub in ("traer-trae", "traer_trae"):
+        traer_trae_config()
         return 0
 
     elif sub == "vscode":

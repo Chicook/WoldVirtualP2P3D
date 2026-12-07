@@ -27,6 +27,7 @@ from .entorno import (
     obtener_pythonw_activo,
     traer_github_config,
     traer_pytest_ini,
+    traer_trae_config,
 )
 from .lucia_mgr import (
     detener_lucia,
@@ -65,6 +66,8 @@ from .rutas import (
     STM_RFC_DIR,
     TLLDCD_DIR,
     TLLDCD_SRC,
+    TRAE_DIR,
+    TRAE_RAIZ,
     VENV_DIR,
     VENV_PYTHON,
     VENV_PYTHONW,
@@ -137,6 +140,8 @@ __all__ = [
     "DEV_PYTEST_INI",
     "GITHUB_DIR",
     "GITHUB_RAIZ",
+    "TRAE_DIR",
+    "TRAE_RAIZ",
     "TLLDCD_DIR",
     "TLLDCD_SRC",
     "STM_RFC_DIR",
@@ -182,6 +187,7 @@ __all__ = [
     "configurar_variables_entorno",
     "traer_pytest_ini",
     "traer_github_config",
+    "traer_trae_config",
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",

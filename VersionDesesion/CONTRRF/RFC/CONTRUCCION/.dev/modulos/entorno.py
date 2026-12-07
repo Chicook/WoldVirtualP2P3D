@@ -26,6 +26,8 @@ from .rutas import (
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
     TLLDCD_SRC,
+    TRAE_DIR,
+    TRAE_RAIZ,
     VENV_DIR,
     VENV_PYTHON,
     VENV_PYTHONW,
@@ -212,6 +214,56 @@ def traer_github_config() -> bool:
     return movido
 
 
+def traer_trae_config() -> bool:
+    """Trae la configuración .trae (reglas del asistente) desde la raíz del repositorio hacia .dev/.trae.
+
+    Trae lee las reglas del asistente desde la carpeta raíz del workspace. Para
+    mantener limpia la raíz del repositorio y centralizar la configuración en .dev
+    (igual que .vscode, .github o pytest.ini), esta carpeta se conserva como
+    configuración canónica dentro de .dev. Aplica salvaguardas Zero-Trust:
+    validación de contención estricta y rechazo de enlaces simbólicos.
+    """
+    trae_raiz = TRAE_RAIZ
+    trae_dev = TRAE_DIR
+
+    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
+    if not (asegurar_ruta_en_repositorio(trae_raiz) and asegurar_ruta_en_repositorio(trae_dev)):
+        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .trae inválida o fuera del repositorio.")
+
+    movido = False
+
+    if trae_raiz.is_symlink():
+        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
+        try:
+            trae_raiz.unlink()
+            movido = True
+            print(f"[OK] Enlace simbólico .trae eliminado de la raíz: {trae_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al eliminar symlink .trae: {err}")
+        return movido
+
+    if trae_raiz.is_dir():
+        try:
+            if trae_dev.exists():
+                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
+                shutil.copytree(trae_raiz, trae_dev, dirs_exist_ok=True)
+                shutil.rmtree(trae_raiz)
+            else:
+                trae_dev.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(trae_raiz), str(trae_dev))
+            movido = True
+            print(f"[OK] .trae traído a: {trae_dev}")
+            print(f"[OK] Copia suelta eliminada de la raíz: {trae_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al mover .trae de raíz a .dev: {err}")
+    elif not trae_dev.is_dir():
+        trae_dev.mkdir(parents=True, exist_ok=True)
+        movido = True
+        print(f"[OK] .trae inicializado en: {trae_dev}")
+
+    return movido
+
+
 def actualizar_vscode_config() -> Path:
     """Actualiza .dev/.vscode/settings.json y launch.json con rutas portables dinámicas."""
     VSCODE_DIR.mkdir(parents=True, exist_ok=True)
@@ -241,6 +293,12 @@ def actualizar_vscode_config() -> Path:
             "-c", "${workspaceFolder}/pytest.ini",
             "-o", "cache_dir=${workspaceFolder}/.pytest_cache",
         ],
+        # Motor C# (Roslyn) para el visor WPF. El workspace se ancla en .dev, pero
+        # la solución vive en el árbol de fuentes del visor; se apunta a la .sln
+        # para que el servidor de lenguaje cargue el modelo de proyecto completo
+        # (incluidos los <Compile Include> de módulos hermanos) y no reporte
+        # falsos positivos CS0103/CS0234 por tipos que sí existen en disco.
+        "dotnet.defaultSolution": "${workspaceFolder}/../TLLDCD/src/VSC#/Visor3Ddesarrollo/Visor3D.sln",
         "terminal.integrated.env.windows": {
             "PYTHONHOME": "${workspaceFolder}/.python",
             "WVP_PYTHON": "${workspaceFolder}/.python/python.exe",
