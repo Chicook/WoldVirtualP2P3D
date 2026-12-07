@@ -179,8 +179,8 @@
       "id": "QA-CATCH-VACIO",
       "categoria": "convencion",
       "severidad": "MEDIA",
-      "descripcion": "Bloque catch vacio sin marca de intencion",
-      "preventivo": "Documenta el catch vacio con /* intencional: ... */ o maneja/loguea la excepcion.",
+      "descripcion": "Bloque catch vacio sin ningun comentario que declare la intencion",
+      "preventivo": "Documenta el catch vacio (cualquier comentario que explique la omision, p. ej. /* intencional: ... */) o maneja/loguea la excepcion.",
       "extensiones": [".cs"],
       "excluir": []
     },
