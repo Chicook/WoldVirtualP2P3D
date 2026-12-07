@@ -6,6 +6,8 @@
 # ruta canónica VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src.
 #
 # La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
+# La puerta de calidad preventiva (job stm-qa) reutiliza
+# .github/workflows/stm_qa.yml.
 
 name: CI – WoldVirtualP2P3D
 
@@ -19,6 +21,10 @@ jobs:
   stm-def:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
+
+  stm-qa:
+    name: STM_QA – Puerta de calidad preventiva
+    uses: ./.github/workflows/stm_qa.yml
 
   python-suite:
     name: Python tests (H1 + STM_DEF estrictas, suite completa)
