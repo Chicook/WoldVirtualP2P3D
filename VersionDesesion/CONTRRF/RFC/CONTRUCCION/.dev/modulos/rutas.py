@@ -37,6 +37,8 @@ PYCACHE_DIR: Path = DEV_DIR / "pycache"
 IPFS_DIR: Path = DEV_DIR / ".ipfs"
 VSCODE_DIR: Path = DEV_DIR / ".vscode"
 DEV_PYTEST_INI: Path = DEV_DIR / "pytest.ini"
+GITHUB_DIR: Path = DEV_DIR / ".github"
+GITHUB_RAIZ: Path = REPO_ROOT / ".github"
 
 # --- Taller y Código Fuente (TLLDCD) ---
 TLLDCD_DIR: Path = CONTRUCCION_DIR / "TLLDCD"
@@ -138,6 +140,7 @@ def validar_frontera_carpetas() -> tuple[bool, list[str]]:
         ("RFC_DIR", RFC_DIR),
         ("CONTRUCCION_DIR", CONTRUCCION_DIR),
         ("DEV_DIR", DEV_DIR),
+        ("GITHUB_DIR", GITHUB_DIR),
         ("PYTHON_DIR", PYTHON_DIR),
         ("VENV_DIR", VENV_DIR),
         ("TLLDCD_DIR", TLLDCD_DIR),
