@@ -11,5 +11,9 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Modulos\**\*.cs" />
+    <!-- Lógica de túneles compartida con el visor (una sola copia, hallazgo H-08).
+         Solo dependen de la BCL, por lo que se compilan dentro de este ensamblado. -->
+    <Compile Include="..\..\RedP2P\CatalogoProveedoresTunel.cs" />
+    <Compile Include="..\..\RedP2P\TunnelProcessRegistry.cs" />
   </ItemGroup>
 </Project>
