@@ -1,9 +1,17 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Visor3D.RedP2P;
 
 namespace WoldVirtual.Servidor.Modulos.Tuneles;
 
-/// <summary>Publica el servidor local con un túnel saliente efímero opcional.</summary>
+/// <summary>
+/// Publica el servidor local con un túnel saliente efímero opcional.
+///
+/// Delega en <see cref="CatalogoProveedoresTunel"/> la lista de proveedores, sus argumentos,
+/// el patrón de URL y el tiempo de espera (una sola fuente de verdad compartida con el visor,
+/// hallazgo H-08). Persiste el PID del proceso de túnel con <see cref="TunnelProcessRegistry"/>
+/// para poder eliminar un huérfano si el servidor cae sin cierre limpio (efimeridad).
+/// </summary>
 public sealed class TunnelModule : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -13,6 +21,7 @@ public sealed class TunnelModule : IAsyncDisposable
     private string? _publicUrl;
     private string _provider = "ninguno";
     private string? _error;
+    private string _slot = "servidor";
 
     public object Estado
     {
@@ -27,9 +36,13 @@ public sealed class TunnelModule : IAsyncDisposable
             return Task.CompletedTask;
         }
         if (_loop is not null) return Task.CompletedTask;
+        // Slot por instancia (puerto): evita colisiones entre varios servidores y permite el barrido selectivo.
+        _slot = $"servidor-{localPort}";
+        // Mata cualquier proceso de túnel huérfano dejado por una ejecución anterior del servidor.
+        TunnelProcessRegistry.BarrerHuerfano(_slot);
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando cloudflared o OpenSSH.");
+        Console.WriteLine("[tunel] Módulo iniciado; buscando proveedores (cloudflared/OpenSSH).");
         return Task.CompletedTask;
     }
 
@@ -39,7 +52,8 @@ public sealed class TunnelModule : IAsyncDisposable
         try { _stop.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel; parada best-effort */ }
+        // Mata el árbol del proceso y olvida su PID (cierre limpio: no debe quedar huérfano).
+        TunnelProcessRegistry.MatarYOlvidar(_slot, process);
         if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { /* intencional: espera acotada del bucle; tiempo agotado tolerable */ } }
         _stop.Dispose(); _stop = null; _loop = null;
     }
@@ -49,39 +63,55 @@ public sealed class TunnelModule : IAsyncDisposable
     private async Task RunLoopAsync(int port, CancellationToken ct)
     {
         var delay = TimeSpan.FromSeconds(4);
+        int idx = 0;
         while (!ct.IsCancellationRequested)
         {
-            var preferencia = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
-            var launch = string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
-                ? FindSsh()
-                : FindCloudflared() ?? FindSsh();
-            if (launch is null)
+            var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
+            if (candidatos.Count == 0)
             {
                 SetError("Instala cloudflared o activa OpenSSH para publicar el host.");
-                await PauseAsync(TimeSpan.FromSeconds(10), ct);
+                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
+                delay = SiguienteBackoff(delay);
                 continue;
             }
 
+            var cand = candidatos[idx++ % candidatos.Count];
+            if (string.IsNullOrWhiteSpace(cand.Ejecutable))
+            {
+                SetError($"El proveedor {cand.Nombre} no tiene ejecutable disponible.");
+                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
+                delay = SiguienteBackoff(delay);
+                continue;
+            }
+
+            IDisposable? turno = null;
             try
             {
+                // Turno por proveedor: serializa los intentos para no chocar con el límite 1-túnel/IP.
+                turno = await CatalogoProveedoresTunel.AdquirirTurnoAsync(cand.Clave, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+
                 var urlSource = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-                var start = new ProcessStartInfo(launch.Value.File) { UseShellExecute = false, CreateNoWindow = true };
-                foreach (var arg in launch.Value.Args(port)) start.ArgumentList.Add(arg);
+                var start = new ProcessStartInfo(cand.Ejecutable!) { UseShellExecute = false, CreateNoWindow = true };
+                start.Arguments = string.Format(cand.PlantillaArgs, port);
                 start.RedirectStandardOutput = true;
                 start.RedirectStandardError = true;
                 var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-                process.OutputDataReceived += (_, e) => Scan(e.Data, urlSource);
-                process.ErrorDataReceived += (_, e) => Scan(e.Data, urlSource);
+                process.OutputDataReceived += (_, e) => Scan(e.Data, cand.PatronUrl, urlSource);
+                process.ErrorDataReceived += (_, e) => Scan(e.Data, cand.PatronUrl, urlSource);
                 if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar el cliente de túnel.");
                 process.BeginOutputReadLine(); process.BeginErrorReadLine();
-                lock (_gate) { _process = process; _provider = launch.Value.Name; _error = null; _publicUrl = null; }
+                lock (_gate) { _process = process; _provider = cand.Nombre; _error = null; _publicUrl = null; }
 
-                var timeout = Task.Delay(TimeSpan.FromSeconds(35), ct);
+                var timeout = Task.Delay(cand.TimeoutMs, ct);
                 var completed = await Task.WhenAny(urlSource.Task, process.WaitForExitAsync(ct), timeout);
                 if (completed == urlSource.Task)
                 {
                     var url = await urlSource.Task;
                     lock (_gate) _publicUrl = url;
+                    // Persistir el PID mientras el túnel está vivo (permite barrer el huérfano tras un crash).
+                    TunnelProcessRegistry.Persistir(_slot, process.Id);
+                    // Turno liberado en cuanto la URL está publicada.
+                    turno?.Dispose(); turno = null;
                     Console.WriteLine($"[tunel] Host público disponible: {url}");
                     await process.WaitForExitAsync(ct);
                 }
@@ -89,40 +119,33 @@ public sealed class TunnelModule : IAsyncDisposable
                 try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel tras reintento; best-effort */ }
                 process.Dispose();
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
-                await PauseAsync(delay, ct);
-                delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 1.5));
+                TunnelProcessRegistry.Olvidar(_slot);
+                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
+                delay = SiguienteBackoff(delay);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
                 SetError(ex.Message);
-                await PauseAsync(delay, ct);
-                delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 1.5));
+                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
+                delay = SiguienteBackoff(delay);
+            }
+            finally
+            {
+                turno?.Dispose();
             }
         }
     }
 
-    private static void Scan(string? line, TaskCompletionSource<string> source)
+    /// <summary>Calcula el siguiente backoff exponencial (máx. 30 s); el jitter se aplica al pausar.</summary>
+    private static TimeSpan SiguienteBackoff(TimeSpan actual)
+        => TimeSpan.FromSeconds(Math.Min(30, actual.TotalSeconds * 1.5));
+
+    private static void Scan(string? line, string patron, TaskCompletionSource<string> source)
     {
         if (string.IsNullOrWhiteSpace(line) || source.Task.IsCompleted) return;
-        var url = Regex.Match(line, @"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
-        if (!url.Success) url = Regex.Match(line, @"https?://[a-z0-9-]+\.lhr\.life", RegexOptions.IgnoreCase);
+        var url = Regex.Match(line, patron, RegexOptions.IgnoreCase);
         if (url.Success) source.TrySetResult(url.Value.TrimEnd('/'));
-    }
-
-    private static (string Name, string File, Func<int, string[]> Args)? FindCloudflared()
-    {
-        var env = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
-        var candidates = new[] { env, Path.Combine(AppContext.BaseDirectory, "cloudflared.exe"), "cloudflared" };
-        var found = candidates.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && (File.Exists(path) || path == "cloudflared"));
-        return found is null ? null : ("Cloudflare Quick Tunnel", found, port => ["tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{port}"]);
-    }
-
-    private static (string Name, string File, Func<int, string[]> Args)? FindSsh()
-    {
-        var ssh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "OpenSSH", "ssh.exe");
-        if (!File.Exists(ssh)) ssh = "ssh";
-        return ("OpenSSH localhost.run", ssh, port => ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ServerAliveInterval=30", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes", "-R", $"80:localhost:{port}", "nokey@localhost.run"]);
     }
 
     private void SetError(string value) { lock (_gate) { _error = value; _publicUrl = null; } }
