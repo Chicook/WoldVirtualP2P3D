@@ -259,7 +259,13 @@ namespace Visor3D.Services.P2PIPFS
             string zipPath = Path.Combine(baseIpfs, "kubo-" + Guid.NewGuid().ToString("N") + ".zip.download");
             string? staging = null;
 
-            try
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(10));
+            LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
+
+            var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
+            response.EnsureSuccessStatusCode();
+
+            await using (var fs = File.Create(zipPath))
             {
                 using var http = HttpClientesVisor.Obtener(
                     TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
@@ -391,7 +397,7 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task<bool> WaitForApiAsync(int maxAttempts, CancellationToken token)
         {
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(3));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
 
             for (int i = 0; i < maxAttempts; i++)
             {

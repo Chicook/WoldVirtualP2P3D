@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -81,11 +80,7 @@ namespace Visor3D.Services.P2PIPFS
         private HttpListener             _listener;
         private CancellationTokenSource? _cts;
         private readonly string          _repoPath;
-        private static readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromMinutes(20));
-        private static readonly HttpClient _httpGateway = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromMinutes(5));
-        private const long MaxCloudflaredBytes = 200L * 1024 * 1024;
-        private const long MinCloudflaredBytes = 512L * 1024;
-        private int _proxyAtendiendo;
+        private static readonly HttpClient _http = Visor3D.Services.HttpClientFactory.Crear();
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
@@ -369,8 +364,8 @@ namespace Visor3D.Services.P2PIPFS
             try
             {
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = HttpClientesVisor.Obtener(
-                    TimeSpan.FromMinutes(3), userAgent: "WoldVirtualP2P/1.0");
+                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
+                dl.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
 
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
                 if (!resp.IsSuccessStatusCode)
@@ -575,9 +570,8 @@ namespace Visor3D.Services.P2PIPFS
             LogStatus("­ƒöì Verificando pasarelas IPFS libres de bloqueo ISP...");
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            using var httpClient = HttpClientesVisor.Obtener(
-                TimeSpan.FromSeconds(4),
-                userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+            using var httpClient = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(4));
+            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
             var testTasks = new List<Task<(string gw, bool reachable)>>();
 
@@ -634,9 +628,8 @@ namespace Visor3D.Services.P2PIPFS
 
             Task.Run(async () =>
             {
-                using var client = HttpClientesVisor.Obtener(
-                    TimeSpan.FromSeconds(25),
-                    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+                using var client = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(25));
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
                 LogStatus("­ƒôí Enrutando contenido con pasarelas IPFS p├║blicas...");
                 

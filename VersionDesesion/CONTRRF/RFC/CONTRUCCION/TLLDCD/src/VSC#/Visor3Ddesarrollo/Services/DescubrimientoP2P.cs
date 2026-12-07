@@ -109,10 +109,9 @@ namespace Visor3D.Services
             if (!TryConstruirEndpoint(url, out string endpoint)) return false;
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
-                string json = await HttpClientesVisor.ObtenerTextoAcotado(
-                    http, endpoint, LimitesEntrada.MaxCuerpoPresencia, ct).ConfigureAwait(false);
-                using var doc = LimitesEntrada.ParsearJson(json, LimitesEntrada.MaxCuerpoPresencia);
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(6));
+                string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
                 return doc.RootElement.TryGetProperty("online", out var online)
                        && online.ValueKind == JsonValueKind.True;
             }
