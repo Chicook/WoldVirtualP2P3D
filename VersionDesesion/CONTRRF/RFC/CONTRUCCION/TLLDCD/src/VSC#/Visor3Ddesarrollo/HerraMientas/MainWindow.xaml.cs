@@ -4404,9 +4404,9 @@ namespace Visor3D
                     System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
                     var res = await TryRunProcessTunnelAsync(
                         cfExe,
-                        $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
-                        @"https://[\w\-]+\.trycloudflare\.com",
-                        12000,
+                        string.Format(CatalogoProveedoresTunel.ArgsCloudflare, webPort),
+                        CatalogoProveedoresTunel.PatronCloudflare,
+                        CatalogoProveedoresTunel.TimeoutCloudflareMs,
                         CancellationToken.None,
                         detalle => fallosProveedor["Cloudflare"] = detalle);
                     if (res != null && !string.IsNullOrEmpty(res.Url))
@@ -4438,20 +4438,24 @@ namespace Visor3D
                 }
 
                 // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
-                {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
+                // Proveedores SSH desde el catálogo único.
+                var candidates = CatalogoProveedoresTunel.ObtenerCandidatos()
+                    .Where(c => !c.EsCloudflare && !string.IsNullOrWhiteSpace(c.Ejecutable))
+                    .Select(c => new
+                    {
+                        Name = c.Nombre,
+                        Exe = c.Ejecutable!,
+                        Args = string.Format(c.PlantillaArgs, webPort),
+                        Pat = c.PatronUrl,
+                        Timeout = c.TimeoutMs
+                    })
+                    .ToArray();
 
                 foreach (var c in candidates)
                 {
                     System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
                     var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, CancellationToken.None,
+                        c.Exe, c.Args, c.Pat, c.Timeout, CancellationToken.None,
                         detalle => fallosProveedor[c.Name] = detalle);
                     if (res != null && !string.IsNullOrEmpty(res.Url))
                     {
@@ -4550,6 +4554,10 @@ namespace Visor3D
 
         private async Task<string?> BuscarODescargarCloudflaredAsync(CancellationToken token)
         {
+            // Catálogo único: búsqueda en las ubicaciones habituales (evita copias divergentes de la lista).
+            string? catalogo = CatalogoProveedoresTunel.ResolverCloudflared();
+            if (catalogo is not null) return catalogo;
+
             string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string appBase = AppDomain.CurrentDomain.BaseDirectory;
