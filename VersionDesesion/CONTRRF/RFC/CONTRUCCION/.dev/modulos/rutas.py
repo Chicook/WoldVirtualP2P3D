@@ -39,6 +39,9 @@ VSCODE_DIR: Path = DEV_DIR / ".vscode"
 DEV_PYTEST_INI: Path = DEV_DIR / "pytest.ini"
 GITHUB_DIR: Path = DEV_DIR / ".github"
 GITHUB_RAIZ: Path = REPO_ROOT / ".github"
+# .dev es la raíz canónica del workspace de Trae: sus reglas viven aquí, no en la raíz del repo.
+TRAE_DIR: Path = DEV_DIR / ".trae"
+TRAE_RAIZ: Path = REPO_ROOT / ".trae"
 
 # --- Taller y Código Fuente (TLLDCD) ---
 TLLDCD_DIR: Path = CONTRUCCION_DIR / "TLLDCD"

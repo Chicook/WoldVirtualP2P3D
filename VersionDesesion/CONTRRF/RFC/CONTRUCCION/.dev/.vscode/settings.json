@@ -22,12 +22,14 @@
         "-o",
         "cache_dir=${workspaceFolder}/.pytest_cache"
     ],
+    "dotnet.defaultSolution": "${workspaceFolder}/../TLLDCD/src/VSC#/Visor3Ddesarrollo/Visor3D.sln",
     "terminal.integrated.env.windows": {
         "PYTHONHOME": "${workspaceFolder}/.python",
         "WVP_PYTHON": "${workspaceFolder}/.python/python.exe",
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
         "PYTEST_CACHE_DIR": "${workspaceFolder}/.pytest_cache",
         "RUFF_CACHE_DIR": "${workspaceFolder}/.ruff_cache",
+        "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache",
         "RFPRMN_RFC_DIR": "${workspaceFolder}/..",
         "RFPRMN_PRY_DIR": "${workspaceFolder}/../../../../SistemaPrincipal/PRY"
     }
