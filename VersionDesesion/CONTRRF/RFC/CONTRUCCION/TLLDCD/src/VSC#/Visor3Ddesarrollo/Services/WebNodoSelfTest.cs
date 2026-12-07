@@ -126,8 +126,8 @@ namespace Visor3D.Services
                 if (!nodo.IsRunning) return;
 
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
-                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-                    { Timeout = TimeSpan.FromSeconds(15) };
+                using var http = Visor3D.Services.HttpClientFactory
+                    .CrearSinRedireccion(TimeSpan.FromSeconds(15));
 
                 int sinToken = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", sinToken == 403, $"HTTP {sinToken}");

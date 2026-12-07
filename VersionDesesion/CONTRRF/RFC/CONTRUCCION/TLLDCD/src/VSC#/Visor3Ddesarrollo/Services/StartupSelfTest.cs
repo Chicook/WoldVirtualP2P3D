@@ -328,7 +328,7 @@ namespace Visor3D.Services
                       nodo.IsRunning ? $"http://localhost:{nodo.ActivePort}/" : nodo.StartError ?? "sin detalle");
                 if (!nodo.IsRunning) return;
 
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(20));
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
 
                 string html = http.GetStringAsync(baseUrl + "/").GetAwaiter().GetResult();

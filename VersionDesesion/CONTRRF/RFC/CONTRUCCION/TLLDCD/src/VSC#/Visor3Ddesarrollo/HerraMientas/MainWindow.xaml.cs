@@ -4536,7 +4536,7 @@ namespace Visor3D
                 string downloadTarget = Path.Combine(localAppDataWold, "cloudflared.exe");
 
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
                 dl.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
                 if (resp.IsSuccessStatusCode)

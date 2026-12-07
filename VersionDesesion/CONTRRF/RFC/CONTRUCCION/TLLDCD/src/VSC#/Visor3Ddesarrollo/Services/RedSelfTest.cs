@@ -95,7 +95,7 @@ namespace Visor3D.Services
                 bool presencia = DescubrimientoP2P.ConsultarNodoAsync(baseUrl).GetAwaiter().GetResult();
                 check("/api/p2p-status sin token (presencia)", presencia, baseUrl);
 
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(10));
                 int codigo = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", codigo == 403, $"HTTP {codigo}");
             }
