@@ -80,7 +80,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch { }
+            catch { /* intencional: el fallo implica TBS/TPM no disponible */ }
             return false;
         }
 

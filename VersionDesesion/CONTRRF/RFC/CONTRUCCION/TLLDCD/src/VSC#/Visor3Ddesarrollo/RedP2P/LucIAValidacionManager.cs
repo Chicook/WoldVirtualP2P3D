@@ -214,7 +214,7 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch { }
+                catch { /* intencional: notificacion diferida best-effort; se ignora */ }
             });
         }
 
@@ -231,7 +231,7 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch { }
+            catch { /* intencional: escritura del resultado best-effort */ }
         }
 
         /// <summary>Detiene ambos túneles (isla + DAO) y libera recursos. LucIA es el HOST de los dos.</summary>
@@ -254,12 +254,12 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); } catch { }
-            try { tm?.Detener(); }    catch { }
-            try { tm?.Dispose(); }    catch { }
-            try { tmDao?.Detener(); } catch { }
-            try { tmDao?.Dispose(); } catch { }
-            try { cts?.Dispose(); }   catch { }
+            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
+            try { tm?.Detener(); }    catch { /* intencional: parada de tunel best-effort */ }
+            try { tm?.Dispose(); }    catch { /* intencional: dispose defensivo del gestor */ }
+            try { tmDao?.Detener(); } catch { /* intencional: parada de tunel DAO best-effort */ }
+            try { tmDao?.Dispose(); } catch { /* intencional: dispose defensivo del gestor DAO */ }
+            try { cts?.Dispose(); }   catch { /* intencional: dispose defensivo del CTS */ }
 
             if (fw != null)
             {
@@ -270,7 +270,7 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch { }
+                catch { /* intencional: limpieza best-effort del FileSystemWatcher */ }
             }
 
             // Marcar ambos túneles como inactivos para Godot

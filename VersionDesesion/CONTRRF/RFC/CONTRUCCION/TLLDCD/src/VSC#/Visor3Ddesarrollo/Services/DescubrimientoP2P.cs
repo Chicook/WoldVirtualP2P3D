@@ -58,7 +58,7 @@ namespace Visor3D.Services
                 foreach (var ip in Dns.GetHostAddresses(Dns.GetHostName()))
                     if (ip.AddressFamily == AddressFamily.InterNetwork) propias.Add(ip.ToString());
             }
-            catch { }
+            catch { /* intencional: resolución DNS opcional; solo añade IPs propias */ }
 
             udp.Client.ReceiveTimeout = 200;
             var fin = DateTime.UtcNow.AddMilliseconds(Math.Max(300, timeoutMs));

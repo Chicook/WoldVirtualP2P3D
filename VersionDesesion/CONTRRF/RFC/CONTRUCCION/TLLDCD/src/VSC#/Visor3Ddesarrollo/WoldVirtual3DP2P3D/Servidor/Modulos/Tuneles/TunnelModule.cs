@@ -36,11 +36,11 @@ public sealed class TunnelModule : IAsyncDisposable
     public async Task DetenerAsync()
     {
         if (_stop is null) return;
-        try { _stop.Cancel(); } catch { }
+        try { _stop.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { }
-        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { } }
+        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel; parada best-effort */ }
+        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { /* intencional: espera acotada del bucle; tiempo agotado tolerable */ } }
         _stop.Dispose(); _stop = null; _loop = null;
     }
 
@@ -86,7 +86,7 @@ public sealed class TunnelModule : IAsyncDisposable
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel tras reintento; best-effort */ }
                 process.Dispose();
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
                 await PauseAsync(delay, ct);
@@ -126,7 +126,7 @@ public sealed class TunnelModule : IAsyncDisposable
     }
 
     private void SetError(string value) { lock (_gate) { _error = value; _publicUrl = null; } }
-    private static async Task PauseAsync(TimeSpan delay, CancellationToken ct) { try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { } }
+    private static async Task PauseAsync(TimeSpan delay, CancellationToken ct) { try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { /* intencional: pausa cancelada; es el camino normal de salida */ } }
 }
 
 public static class TunnelEndpoints

@@ -118,29 +118,29 @@ namespace Visor3D.Services.P2PIPFS
             // Detener proxy TCP
             if (_proxyListener != null)
             {
-                try { _proxyListener.Stop(); } catch { }
+                try { _proxyListener.Stop(); } catch { /* intencional: parada del proxy best-effort */ }
                 _proxyListener = null;
             }
 
             // Matar t├║mel SSH ÔÇö cuando muere, la URL p├║blica deja de funcionar (dise├▒o intencional)
             if (_tunnelProcess != null)
             {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { }
-                try { _tunnelProcess.Dispose(); }                    catch { }
+                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+                try { _tunnelProcess.Dispose(); }                    catch { /* intencional: dispose defensivo del proceso */ }
                 _tunnelProcess = null;
             }
 
             if (_listener?.IsListening == true)
-                try { _listener.Stop(); _listener.Close(); } catch { }
+                try { _listener.Stop(); _listener.Close(); } catch { /* intencional: cierre del listener best-effort */ }
 
             if (_ipfsManager != null)
             {
-                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { }
+                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { /* intencional: parada/limpieza de IPFS best-effort */ }
                 _ipfsManager = null;
             }
 
             if (File.Exists(ZipPath))
-                try { File.Delete(ZipPath); } catch { }
+                try { File.Delete(ZipPath); } catch { /* intencional: borrado del zip temporal best-effort */ }
 
             LogStatus("ÔÅ╣ Nodo P2P apagado.");
         }
@@ -290,7 +290,7 @@ namespace Visor3D.Services.P2PIPFS
                         return loc;
                     }
                 }
-                catch { }
+                catch { /* intencional: candidato no ejecutable; se prueba el siguiente */ }
             }
 
             // ÔöÇÔöÇ 2. No encontrado ÔåÆ descargar autom├íticamente ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -363,7 +363,7 @@ namespace Visor3D.Services.P2PIPFS
                         Encoding.UTF8);
 
                     string? landingCid = await _ipfsPublisher.PublishDirectoryAsync(tempDir, token);
-                    try { Directory.Delete(tempDir, true); } catch { }
+                    try { Directory.Delete(tempDir, true); } catch { /* intencional: borrado del directorio temporal best-effort */ }
 
                     if (!string.IsNullOrEmpty(landingCid))
                     {
@@ -706,7 +706,7 @@ namespace Visor3D.Services.P2PIPFS
                              pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response);
                     else                                    await ServeLandingAsync(ctx.Response);
 
-                    try { ctx.Response.OutputStream.Close(); } catch { }
+                    try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre del stream de respuesta best-effort */ }
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (Exception ex) { Debug.WriteLine($"[HTTP] {ex.Message}"); }

@@ -300,8 +300,8 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { }
-            try { proc?.Dispose(); } catch { }
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
         }
 
         private bool QuiereActivo()
@@ -326,9 +326,9 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
             MatarProceso(proc);
-            try { cts?.Dispose(); } catch { }
+            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
             TunnelProcessRegistry.Olvidar(Slot);
         }
 

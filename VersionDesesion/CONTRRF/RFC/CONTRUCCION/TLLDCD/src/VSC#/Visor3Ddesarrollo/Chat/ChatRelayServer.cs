@@ -56,7 +56,7 @@ namespace Visor3D.Chat
                         Log?.Invoke($"Chat: relay escuchando en 0.0.0.0:{p}");
                         return true;
                     }
-                    catch (SocketException) { }
+                    catch (SocketException) { /* intencional: puerto ocupado; se prueba el siguiente */ }
                 }
 
                 Log?.Invoke("Chat: no se pudo abrir ningún puerto para el relay (8920-8929).");
@@ -79,11 +79,11 @@ namespace Visor3D.Chat
                 _listener = null;
             }
 
-            try { cts?.Cancel(); } catch { }
-            try { listener?.Stop(); } catch { }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
+            try { listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
             foreach (var c in clientes)
             {
-                try { c.Tcp.Close(); } catch { }
+                try { c.Tcp.Close(); } catch { /* intencional: cierre defensivo del socket del cliente */ }
             }
             cts?.Dispose();
         }
@@ -666,7 +666,7 @@ namespace Visor3D.Chat
             }
             finally
             {
-                try { c.SendLock.Release(); } catch { }
+                try { c.SendLock.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
             }
         }
 
@@ -775,7 +775,7 @@ namespace Visor3D.Chat
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
             }
-            catch { }
+            catch { /* intencional: respuesta HTTP best-effort; cliente ya desconectado */ }
         }
 
         private sealed class Marco
