@@ -105,7 +105,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch { }
+                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
             }
         }
 
@@ -122,7 +122,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "red-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
         }
     }
 }

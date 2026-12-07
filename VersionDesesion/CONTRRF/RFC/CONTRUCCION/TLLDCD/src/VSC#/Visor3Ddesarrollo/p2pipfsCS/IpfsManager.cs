@@ -151,7 +151,7 @@ namespace Visor3D.Services.P2PIPFS
             }
             catch (OperationCanceledException)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+                try { proc.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort tras timeout del comando */ }
                 throw new TimeoutException($"El comando 'ipfs {args}' super├│ el tiempo l├¡mite de {timeoutMs}ms.");
             }
         }
@@ -196,10 +196,10 @@ namespace Visor3D.Services.P2PIPFS
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(2000);
                     }
-                    catch { }
+                    catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
                 }
             }
-            catch { }
+            catch { /* intencional: enumeracion/kill de procesos best-effort */ }
         }
 
         private void CleanStaleLocks()
@@ -221,7 +221,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch { }
+            catch { /* intencional: limpieza de locks obsoletos best-effort */ }
         }
 
         private async Task DownloadKuboAsync(CancellationToken token)

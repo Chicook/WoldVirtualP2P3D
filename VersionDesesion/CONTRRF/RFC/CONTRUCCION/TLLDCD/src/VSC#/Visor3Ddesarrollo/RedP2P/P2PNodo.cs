@@ -68,7 +68,7 @@ namespace Visor3D.RedP2P
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (HttpListenerException) { break; }
-                catch { }
+                catch { /* intencional: error de escucha transitorio; el bucle continua */ }
             }
         }
 
@@ -115,7 +115,7 @@ namespace Visor3D.RedP2P
                         }
                     }
                 }
-                catch { }
+                catch { /* intencional: cuerpo JSON invalido; se ignora el par */ }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
@@ -163,7 +163,7 @@ namespace Visor3D.RedP2P
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { }
+            try { _listener?.Stop(); } catch { /* intencional: parada del listener best-effort */ }
         }
 
         public void Dispose()

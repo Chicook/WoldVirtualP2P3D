@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -97,7 +97,7 @@ namespace Visor3D.Linux
                 proceso.Exited += (_, _) =>
                 {
                     int codigo = -1;
-                    try { codigo = proceso.ExitCode; } catch { }
+                    try { codigo = proceso.ExitCode; } catch { /* intencional: leer código de salida; cae a -1 */ }
                     Salida?.Invoke($"[motor] proceso terminado (código {codigo}).");
                     Terminado?.Invoke(codigo);
                 };

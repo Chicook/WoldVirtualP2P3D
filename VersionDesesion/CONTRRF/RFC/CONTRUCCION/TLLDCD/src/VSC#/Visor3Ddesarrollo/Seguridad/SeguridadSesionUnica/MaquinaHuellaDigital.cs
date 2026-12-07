@@ -110,7 +110,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     Marshal.FreeHGlobal(buffer);
                 }
             }
-            catch { }
+            catch { /* intencional: tabla SMBIOS no disponible; se degrada a null */ }
             return null;
         }
 
@@ -144,7 +144,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { }
+                catch { /* intencional: fallback WMI best-effort de placa base */ }
             }
 
             try
@@ -157,7 +157,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     break;
                 }
             }
-            catch { }
+            catch { /* intencional: WMI de CPU opcional; se ignora el fallo */ }
 
             if (string.IsNullOrEmpty(bios))
             {
@@ -170,7 +170,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { }
+                catch { /* intencional: fallback WMI best-effort de BIOS */ }
             }
 
             try
@@ -183,7 +183,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     break;
                 }
             }
-            catch { }
+            catch { /* intencional: WMI de disco opcional; se ignora el fallo */ }
 
             try
             {
@@ -191,7 +191,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
                 machineGuid = key?.GetValue("MachineGuid")?.ToString() ?? "";
             }
-            catch { }
+            catch { /* intencional: lectura de registro opcional; cae a MachineName */ }
 
             if (string.IsNullOrWhiteSpace(machineGuid))
                 machineGuid = Environment.MachineName;

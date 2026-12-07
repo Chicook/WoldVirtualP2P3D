@@ -163,7 +163,7 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { }
+                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { /* intencional: borrado del temporal; limpieza best-effort */ }
                 }
             }
         }
@@ -503,9 +503,9 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch { }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada previa best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Close(); } catch { /* intencional: cierre previo best-effort del listener */ }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
@@ -538,9 +538,9 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch { }
+                        try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort tras fallo de enlace */ }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch { }
+                        try { _listener?.Close(); } catch { /* intencional: cierre best-effort tras fallo de enlace */ }
                         _listener = null;
                     }
                 }
@@ -597,11 +597,11 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch { }
-                try { _proxyListener?.Stop(); } catch { }
+                try { _cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token de parada */ }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch { }
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
+                try { _listener?.Close(); } catch { /* intencional: cierre best-effort del listener */ }
                 _listener = null;
             }
         }
@@ -701,7 +701,7 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch { /* intencional: fallo de una conexión proxy; se descarta y sigue */ }
             }
         }
 
@@ -751,7 +751,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { }
+                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { /* intencional: lectura de index.html; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -765,7 +765,7 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch { }
+            catch { /* intencional: recurso embebido opcional; si falla se usa HTML inline */ }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -779,7 +779,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch { }
+                try { return File.ReadAllBytes(pathOnDisk); } catch { /* intencional: lectura de metaverso.jpg; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido
@@ -794,7 +794,7 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch { }
+            catch { /* intencional: recurso embebido opcional; si falla se devuelve null */ }
 
             return null;
         }
@@ -990,15 +990,15 @@ namespace Visor3D.Services
             }
             catch
             {
-                try { ctx.Response.StatusCode = 500; } catch { }
+                try { ctx.Response.StatusCode = 500; } catch { /* intencional: fijar estado 500 best-effort; la respuesta ya falló */ }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch { }
+                    try { _descargaUnica.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch { }
+                try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre defensivo del flujo de salida */ }
             }
         }
 
@@ -1038,7 +1038,7 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch { }
+            catch { /* intencional: respuesta 429 best-effort; el cliente pudo desconectarse */ }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1091,7 +1091,7 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch { }
+                try { _cts?.Dispose(); } catch { /* intencional: liberación defensiva del token */ }
                 _disposed = true;
             }
         }

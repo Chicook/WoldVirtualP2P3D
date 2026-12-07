@@ -65,7 +65,7 @@ namespace Visor3D.Chat
             string carpeta = carpetaBase ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WoldVirtualP2P3D", "user");
-            try { Directory.CreateDirectory(carpeta); } catch { }
+            try { Directory.CreateDirectory(carpeta); } catch { /* intencional: creación best-effort de carpeta */ }
 
             string ruta = Path.Combine(carpeta, "friends_" + SanearArchivo(dueno) + ".json");
             FriendsData datos = new();
@@ -77,7 +77,7 @@ namespace Visor3D.Chat
                     if (leido != null) datos = leido;
                 }
             }
-            catch { }
+            catch { /* intencional: lista ausente o corrupta; se usa por defecto */ }
 
             datos.Owner = dueno;
             datos.Friends ??= new List<FriendRecord>();

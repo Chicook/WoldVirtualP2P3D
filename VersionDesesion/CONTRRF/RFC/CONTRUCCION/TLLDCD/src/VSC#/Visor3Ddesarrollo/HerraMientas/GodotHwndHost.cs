@@ -183,7 +183,7 @@ namespace Visor3D
                 if (cuantos > 0)
                     PostMessage(_childHwnd, WM_CHAR, (IntPtr)buffer[0], lParam);
             }
-            catch { }
+            catch { /* intencional: reenvío de tecla; si falla se ignora */ }
         }
 
         /// <summary>Devuelve true si <paramref name="child"/> es descendiente de <paramref name="parent"/>.</summary>
@@ -319,8 +319,8 @@ namespace Visor3D
                             using var parent = Process.GetProcessById(parentId);
                             if (!parent.HasExited) continue;
                         }
-                        catch (ArgumentException) { }
-                        catch (InvalidOperationException) { }
+                        catch (ArgumentException) { /* intencional: el proceso padre ya no existe */ }
+                        catch (InvalidOperationException) { /* intencional: proceso padre finalizado; no es huérfano */ }
                     }
 
                     try
@@ -352,7 +352,7 @@ namespace Visor3D
                     if (!proceso.WaitForExit(2000))
                         Console.WriteLine($"[GodotHwndHost] El motor {proceso.Id} no confirmó la salida en 2 s.");
                 }
-                catch { }
+                catch { /* intencional: esperar salida del hijo; no crítico */ }
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
@@ -463,7 +463,7 @@ namespace Visor3D
                         _godotProcess.Exited += (_, _) =>
                         {
                             if (_parando) return;
-                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { }
+                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { /* intencional: notificar salida del motor; best-effort */ }
                         };
                     }
                     catch { /* si no se puede observar el proceso, seguimos igual */ }
@@ -623,7 +623,7 @@ namespace Visor3D
                     AttachThreadInput(wpfThread, godotThread, true);
                 }
             }
-            catch { }
+            catch { /* intencional: acoplar hilos de entrada; no crítico */ }
         }
 
         public void ActivateGodotFocus()
@@ -635,7 +635,7 @@ namespace Visor3D
                 SetFocus(_childHwnd);
                 SetActiveWindow(_childHwnd);
             }
-            catch { }
+            catch { /* intencional: dar foco al motor; no crítico */ }
         }
 
         // ──────────────────────────────────────────────────────────────
@@ -750,7 +750,7 @@ namespace Visor3D
                     _godotProcess = null;
                 }
             }
-            catch { }
+            catch { /* intencional: parada del motor; best-effort */ }
         }
 
         // ──────────────────────────────────────────────────────────────

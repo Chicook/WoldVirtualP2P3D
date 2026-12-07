@@ -75,7 +75,7 @@ namespace Visor3D
                                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                                 $"EX|{ex.GetType().Name}|{ex.Message}");
                         }
-                        catch { }
+                        catch { /* intencional: fallo al escribir diagnóstico; no crítico */ }
                         Environment.Exit(3);
                     }
                     try
@@ -84,7 +84,7 @@ namespace Visor3D
                             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                             $"{servicio.IsRunning}|{servicio.ActivePort}|{servicio.StartError}");
                     }
-                    catch { }
+                    catch { /* intencional: fallo al escribir estado; no crítico */ }
                     if (servicio.IsRunning)
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else

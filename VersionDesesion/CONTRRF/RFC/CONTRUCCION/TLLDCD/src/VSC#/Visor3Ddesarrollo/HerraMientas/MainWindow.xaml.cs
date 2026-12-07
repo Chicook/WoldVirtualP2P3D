@@ -143,14 +143,14 @@ namespace Visor3D
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
-                try { _constructorHost?.StopGodot(); } catch { }
+                try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
                 _godotHostMain?.StopGodot();
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
-                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
+                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { /* intencional: terminar proceso auxiliar; best-effort */ }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -398,7 +398,7 @@ namespace Visor3D
                 File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
                 Console.WriteLine($"[Updater] {message}");
             }
-            catch { }
+            catch { /* intencional: fallo al escribir log; no crítico */ }
         }
 
         /// <summary>
@@ -421,7 +421,7 @@ namespace Visor3D
                 var v = asm.GetName().Version;
                 if (v != null) return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { }
+            catch { /* intencional: lectura de versión; cae a 0.0.0 */ }
             return "0.0.0";
         }
 
@@ -1202,7 +1202,7 @@ namespace Visor3D
                 // El plugin ya no autoguarda (evita parpadeos al editar shaders),
                 // así que hay que pedirle la escena siempre. Exigir antes que
                 // isla_construida.tscn existiera bloqueaba el primer guardado.
-                try { File.Delete(flag); } catch { }
+                try { File.Delete(flag); } catch { /* intencional: borrar flag previo; best-effort */ }
                 File.WriteAllText(solicitud, "1");
 
                 bool listo = false;
@@ -1220,7 +1220,7 @@ namespace Visor3D
 
                 // El flag contiene la ruta user:// de la escena recién guardada.
                 string guardada = "";
-                try { guardada = File.ReadAllText(flag).Trim(); } catch { }
+                try { guardada = File.ReadAllText(flag).Trim(); } catch { /* intencional: leer escena guardada; vacío si falla */ }
                 const string prefijoUser = "user://";
                 if (guardada.StartsWith(prefijoUser, StringComparison.OrdinalIgnoreCase))
                     guardada = Path.Combine(ruta, guardada.Substring(prefijoUser.Length));
@@ -1247,12 +1247,12 @@ namespace Visor3D
 
         private void CerrarConstructorGodot()
         {
-            try { _constructorHost?.StopGodot(); } catch { }
+            try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
             _constructorHost = null;
             ContenedorEditor.Child = null;
             PanelConstructorEditor.Visibility = Visibility.Collapsed;
             ContenedorGodotMain.Visibility = Visibility.Visible;
-            try { _godotHostMain?.ActivateGodotFocus(); } catch { }
+            try { _godotHostMain?.ActivateGodotFocus(); } catch { /* intencional: dar foco al motor; no crítico */ }
         }
 
         /// <summary>
@@ -1402,7 +1402,7 @@ namespace Visor3D
         /// </summary>
         private void CerrarSesionYVolverOficina()
         {
-            try { DetenerChatSesion(); } catch { }
+            try { DetenerChatSesion(); } catch { /* intencional: cierre de chat; best-effort */ }
             _chatActivo = false;
             // Cerrar sesión cierra el visor; el cierre ordenado detiene Godot,
             // blockchain, LucIA y el portal auxiliar.
@@ -1820,7 +1820,7 @@ namespace Visor3D
         /// <summary>Reincrusta Godot sin cerrar el visor (tras un cierre inesperado).</summary>
         private void ReiniciarMotor3D()
         {
-            try { _godotHostMain?.StopGodot(); } catch { }
+            try { _godotHostMain?.StopGodot(); } catch { /* intencional: parada del motor; best-effort */ }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
             BtnReiniciar3D.Visibility = Visibility.Collapsed;
@@ -1905,7 +1905,7 @@ namespace Visor3D
                 TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{nuevo}\n\nTu portal: {_urlPublica}";
                 Log($"[Migracion] Nuevo anfitrión de sesión: {nuevo}");
             }
-            catch { }
+            catch { /* intencional: migración de host; sesión antigua se ignora */ }
         }
 
         /// <summary>
@@ -2159,7 +2159,7 @@ namespace Visor3D
                     }
                 }
             }
-            catch { }
+            catch { /* intencional: enumeración de IPs; se omite si falla */ }
             return resultado;
         }
 
@@ -2190,8 +2190,8 @@ namespace Visor3D
             finally
             {
                 try { if (File.Exists(temporal)) File.Delete(temporal); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (IOException) { /* intencional: borrado de temporal; best-effort */ }
+                catch (UnauthorizedAccessException) { /* intencional: borrado de temporal; sin permisos */ }
             }
             return ruta;
         }
@@ -2243,7 +2243,7 @@ namespace Visor3D
                         File.WriteAllText(Path.Combine(pDir, "p2p_session.json"), json, Encoding.UTF8);
                     }
                 }
-                catch { }
+                catch { /* intencional: copia en raíz del proyecto; opcional */ }
 
                 Console.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
@@ -2457,7 +2457,7 @@ namespace Visor3D
 
             foreach (var ventana in _ventanasPrivadas.Values.ToArray())
             {
-                try { ventana.CerrarPorSesion(); } catch { }
+                try { ventana.CerrarPorSesion(); } catch { /* intencional: cierre de ventana privada; best-effort */ }
             }
             _ventanasPrivadas.Clear();
             _privadosNoLeidos.Clear();
@@ -2465,7 +2465,7 @@ namespace Visor3D
             _uidPorId.Clear();
             _uidsEnLinea.Clear();
             _reenviosAmistad.Clear();
-            try { _amigos?.Guardar(); } catch { }
+            try { _amigos?.Guardar(); } catch { /* intencional: guardado de amigos; best-effort */ }
             _amigos = null;
             _chatUid = "";
 
@@ -2474,15 +2474,15 @@ namespace Visor3D
 
             var cliente = _chatClient;
             _chatClient = null;
-            try { cliente?.Dispose(); } catch { }
+            try { cliente?.Dispose(); } catch { /* intencional: dispose del cliente; defensivo */ }
 
-            try { _chatWebcam?.Dispose(); } catch { }
+            try { _chatWebcam?.Dispose(); } catch { /* intencional: dispose webcam; defensivo */ }
             _chatWebcam = null;
 
-            try { _chatVoice?.Dispose(); } catch { }
+            try { _chatVoice?.Dispose(); } catch { /* intencional: dispose voz; defensivo */ }
             _chatVoice = null;
 
-            try { _chatServer?.Dispose(); } catch { }
+            try { _chatServer?.Dispose(); } catch { /* intencional: dispose servidor chat; defensivo */ }
             _chatServer = null;
 
             App.WebNodo.ChatEnabled = false;
@@ -2602,7 +2602,7 @@ namespace Visor3D
                 if (actual != null)
                 {
                     _chatClient = null;
-                    try { actual.Dispose(); } catch { }
+                    try { actual.Dispose(); } catch { /* intencional: dispose del cliente previo; defensivo */ }
                 }
 
                 // La presencia se limpia antes de crear el cliente: el saludo
@@ -2623,7 +2623,7 @@ namespace Visor3D
                 if (!ok)
                 {
                     if (ReferenceEquals(_chatClient, cliente)) _chatClient = null;
-                    try { cliente.Dispose(); } catch { }
+                    try { cliente.Dispose(); } catch { /* intencional: dispose tras fallo de conexión; defensivo */ }
                     _chatProximoIntento = DateTime.UtcNow.AddSeconds(5);
                     TxtChatEstado.Text = $"🔴 Sin conexión con el anfitrión del chat. Reintentando…";
                     return;
@@ -3200,7 +3200,7 @@ namespace Visor3D
             if (_ventanasPrivadas.TryGetValue(id, out var ventana))
             {
                 _ventanasPrivadas.Remove(id);
-                try { ventana.CerrarPorSesion(); } catch { }
+                try { ventana.CerrarPorSesion(); } catch { /* intencional: cierre de ventana privada; best-effort */ }
             }
             _privadosNoLeidos.Remove(id);
             _historialPrivado.Remove(id);
@@ -4070,7 +4070,7 @@ namespace Visor3D
                         if (root.TryGetProperty(campo, out var v) && !string.IsNullOrEmpty(v.GetString()))
                             return v.GetString()!;
                 }
-                catch { }
+                catch { /* intencional: fichero de credenciales inválido; se ignora */ }
             }
             return string.Empty;
         }
@@ -4176,7 +4176,7 @@ namespace Visor3D
                     if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
                 }
             }
-            catch { }
+            catch { /* intencional: WMI no disponible; valor 'Desconocido' */ }
             return "Desconocido";
         }
 
@@ -4230,7 +4230,7 @@ namespace Visor3D
                             return true;
                         }
                     }
-                    catch { }
+                    catch { /* intencional: sondeo del puerto; se reintenta */ }
                     if (_webNodoHelper != null && _webNodoHelper.HasExited) break;
                 }
             }
@@ -4267,7 +4267,7 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    try { Clipboard.SetText(publicUrl); } catch { }
+                    try { Clipboard.SetText(publicUrl); } catch { /* intencional: copiar URL al portapapeles; best-effort */ }
 
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
                     {
@@ -4348,7 +4348,7 @@ namespace Visor3D
                         System.Windows.Media.Color.FromRgb(6, 78, 59));
                     BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                         System.Windows.Media.Color.FromRgb(34, 197, 94));
-                    try { Clipboard.SetText(pubUrl); } catch { }
+                    try { Clipboard.SetText(pubUrl); } catch { /* intencional: copiar URL del túnel; best-effort */ }
                 });
                 EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                 return;
@@ -4401,7 +4401,7 @@ namespace Visor3D
                                 System.Windows.Media.Color.FromRgb(6, 78, 59));
                             BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                                 System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
+                            try { Clipboard.SetText(pubUrl); } catch { /* intencional: copiar URL del túnel; best-effort */ }
                         });
                         EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                         return;
@@ -4445,7 +4445,7 @@ namespace Visor3D
                                 System.Windows.Media.Color.FromRgb(6, 78, 59));
                             BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                                 System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
+                            try { Clipboard.SetText(pubUrl); } catch { /* intencional: copiar URL del túnel; best-effort */ }
                         });
                         EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                         return;
@@ -4526,7 +4526,7 @@ namespace Visor3D
                             return loc;
                     }
                 }
-                catch { }
+                catch { /* intencional: candidato no válido; se prueba el siguiente */ }
             }
 
             // Descargar cloudflared si no está instalado (a LocalAppData para asegurar permisos de escritura)
@@ -4626,8 +4626,8 @@ namespace Visor3D
                     {
                         PollIpcDao();
                     }
-                    catch { }
-                    try { await Task.Delay(100, token); } catch { }
+                    catch { /* intencional: bucle IPC; se reintenta */ }
+                    try { await Task.Delay(100, token); } catch { /* intencional: espera cancelable; ignorada al cancelar */ }
                 }
             }, token);
         }
@@ -4668,7 +4668,7 @@ namespace Visor3D
                         var    body   = doc.RootElement.TryGetProperty("body",   out var jBody)   ? jBody : default;
 
                         // Eliminar la petición antes de procesarla para no procesarla dos veces
-                        try { File.Delete(reqFile); } catch { }
+                        try { File.Delete(reqFile); } catch { /* intencional: borrar petición procesada; best-effort */ }
 
                         object? responseBody = ProcesarLlamadaDao(method, path, body);
                         int     status       = responseBody != null ? 200 : 404;
@@ -4690,13 +4690,13 @@ namespace Visor3D
                         catch
                         {
                             File.Copy(tmpFile, resFile, overwrite: true);
-                            try { File.Delete(tmpFile); } catch { }
+                            try { File.Delete(tmpFile); } catch { /* intencional: borrar temporal tras copia; best-effort */ }
                         }
                     }
                     catch (Exception exReq)
                     {
                         System.Diagnostics.Debug.WriteLine($"[IpcDao] Error procesando {reqFile}: {exReq.Message}");
-                        try { File.Delete(reqFile); } catch { }
+                        try { File.Delete(reqFile); } catch { /* intencional: borrar petición con error; best-effort */ }
                     }
                 }
             }
@@ -4964,7 +4964,7 @@ namespace Visor3D
                 catch
                 {
                     File.Copy(tempTunel, rutaTunelLucia, overwrite: true);
-                    try { File.Delete(tempTunel); } catch { }
+                    try { File.Delete(tempTunel); } catch { /* intencional: borrar temporal tras copia; best-effort */ }
                 }
             }
             catch (Exception ex)
