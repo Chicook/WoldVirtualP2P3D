@@ -350,11 +350,11 @@ namespace Visor3D
             _ = Dispatcher.BeginInvoke(new Action(() =>
             {
 #if GODOT_SOURCE_PREVIEW
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
-                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _ = EntrarAlMetaverso();
+                else if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #else
-                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #endif
             }));
@@ -549,7 +549,7 @@ namespace Visor3D
 
         private void OnCrearCuentaClicked(object sender, RoutedEventArgs e)
         {
-            EntrarAlMetaverso();
+            _ = EntrarAlMetaverso();
         }
 
         // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
@@ -739,7 +739,7 @@ namespace Visor3D
             }
             else
             {
-                EntrarAlMetaverso();
+                _ = EntrarAlMetaverso();
             }
         }
 
@@ -1023,7 +1023,7 @@ namespace Visor3D
             }
         }
 
-        private async void UsarConstruccionEnIsla()
+        private async Task UsarConstruccionEnIsla()
         {
             try
             {
@@ -1126,7 +1126,7 @@ namespace Visor3D
                 Log($"[Lucía 3D] No se pudo marcar la invitación: {ex.Message}");
             }
             if (_godotHostMain != null) ReiniciarMotor3D();
-            else EntrarAlMetaverso();
+            else _ = EntrarAlMetaverso();
         }
 
         private void ImportarCuentaDialogo()

@@ -59,13 +59,15 @@ namespace Visor3D.Tests
         [Fact]
         public void Forma_canonica_es_determinista()
         {
-            var c1 = ProofOfPresence.CrearAfirmacion("A", "B", "chunk", 1.5f, 2f, 3f, timestampUnix: 1000);
-            var c2 = ProofOfPresence.CrearAfirmacion("A", "B", "chunk", 1.5f, 2f, 3f, timestampUnix: 1000);
+            var baseClaim = ProofOfPresence.CrearAfirmacion("A", "B", "chunk", 1.5f, 2f, 3f, timestampUnix: 1000);
+            var c1 = baseClaim with { Nonce = "0a1b2c3d4e5f" };
+            var c2 = baseClaim with { Nonce = "0a1b2c3d4e5f" };
 
-            // Misma posición/timestamp/nonce no aplica (nonce distinto), pero la forma
-            // canónica debe depender sólo de los campos. Se compara con el mismo nonce.
-            var c3 = c1 with { Nonce = c2.Nonce };
-            Assert.Equal(ProofOfPresence.Canonical(c1), ProofOfPresence.Canonical(c3));
+            // Mismos campos y mismo nonce → misma forma canónica, byte a byte.
+            Assert.Equal(ProofOfPresence.Canonical(c1), ProofOfPresence.Canonical(c2));
+
+            // La forma es estable e independiente de la cultura: separadores '|' y F2.
+            Assert.StartsWith("WVP1|A|B|chunk|1.50|2.00|3.00|1000|", ProofOfPresence.Canonical(c1));
         }
 
         [Fact]
