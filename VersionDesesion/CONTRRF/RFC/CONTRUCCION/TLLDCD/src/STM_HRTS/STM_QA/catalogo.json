@@ -192,6 +192,16 @@
       "preventivo": "Envuelve el cuerpo en try/catch y anade una guarda contra reentrada.",
       "extensiones": [".cs"],
       "excluir": []
+    },
+    {
+      "id": "QA-TUNEL-MOTOR-UNICO",
+      "categoria": "convencion",
+      "severidad": "ALTA",
+      "patron": "(nokey@|-R\\s+80:localhost|tunnel\\s+--no-autoupdate)",
+      "descripcion": "Lanzamiento de tuneles efimeros fuera del motor unificado (plantillas de proveedor duplicadas)",
+      "preventivo": "Anade o ajusta el proveedor en CatalogoProveedoresTunel.cs y consume ObtenerCandidatos() desde el motor unico; no dupliques plantillas de args de tunel.",
+      "extensiones": [".cs"],
+      "excluir": ["CatalogoProveedoresTunel.cs"]
     }
   ]
 }

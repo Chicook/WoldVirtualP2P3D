@@ -64,7 +64,7 @@ public static class Escaneo
             switch (regla.Id)
             {
                 case "QA-HTTPCLIENTE-DIRECTO":
-                    HallazgosHttpClient(texto, ruta, regla, catalogo, hallazgos);
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
                     break;
                 case "QA-CATCH-VACIO":
                     HallazgosCatchVacio(texto, ruta, regla, hallazgos);
@@ -72,12 +72,15 @@ public static class Escaneo
                 case "QA-ASYNC-VOID":
                     HallazgosAsyncVoid(texto, ruta, regla, hallazgos);
                     break;
+                case "QA-TUNEL-MOTOR-UNICO":
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
+                    break;
             }
         }
         return hallazgos;
     }
 
-    private static void HallazgosHttpClient(string texto, string origen, Regla regla, Catalogo catalogo, List<HallazgoCalidad> salida)
+    private static void HallazgosPatronLinea(string texto, string origen, Regla regla, Catalogo catalogo, List<HallazgoCalidad> salida)
     {
         var patron = catalogo.Patron(regla.Id);
         if (patron is null)

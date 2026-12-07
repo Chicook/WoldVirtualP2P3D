@@ -92,6 +92,34 @@ def test_async_void_sin_try(tmp_path):
     assert not any(h.id == "QA-ASYNC-VOID" for h in escaneo.analizar_fichero(bueno))
 
 
+def test_tunel_fuera_del_motor_unico(tmp_path):
+    duplicado = tmp_path / "OtroMotor.cs"
+    duplicado.write_text(
+        'var args = "-R 80:localhost:8080 nokey@localhost.run";\n',
+        encoding="utf-8",
+    )
+    cloudflare = tmp_path / "OtroCloudflare.cs"
+    cloudflare.write_text(
+        'info.Arguments = "tunnel --no-autoupdate --url http://127.0.0.1:8080";\n',
+        encoding="utf-8",
+    )
+    for fichero in (duplicado, cloudflare):
+        hallazgos = escaneo.analizar_fichero(fichero)
+        assert [(h.id, h.severidad) for h in hallazgos] == [("QA-TUNEL-MOTOR-UNICO", "ALTA")]
+
+
+def test_tunel_no_delata_el_catalogo_unico(tmp_path):
+    catalogo_unico = tmp_path / "CatalogoProveedoresTunel.cs"
+    catalogo_unico.write_text(
+        'const string Args = "tunnel --no-autoupdate --url http://127.0.0.1:{0}";\n'
+        'const string Args2 = "-R 80:localhost:{0} nokey@localhost.run";\n',
+        encoding="utf-8",
+    )
+    assert not any(
+        h.id == "QA-TUNEL-MOTOR-UNICO" for h in escaneo.analizar_fichero(catalogo_unico)
+    )
+
+
 # ------------------------------------------------------------------- ingesta
 def test_ingesta_normaliza_severidades_y_catalogos(tmp_path):
     volcado = tmp_path / "diag.json"

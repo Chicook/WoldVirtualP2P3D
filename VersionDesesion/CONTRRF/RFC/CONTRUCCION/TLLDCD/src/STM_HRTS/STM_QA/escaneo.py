@@ -111,6 +111,21 @@ def escanear_httpclient(texto: str, origen: str, patron: "re.Pattern[str]", base
     return hallazgos
 
 
+def escanear_tunel_fuera_motor(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
+    """Plantillas de lanzamiento de tunel efimero fuera del motor unificado.
+
+    El unico lugar legitimo para las plantillas de proveedor (argumentos de ssh
+    y cloudflared) es ``CatalogoProveedoresTunel.cs``. Volver a escribir esas
+    cadenas en otro motor rompe la fuente unica (hallazgo H-08): por eso el
+    patron se busca linea a linea y el propio catalogo se excluye por nombre.
+    """
+    hallazgos: List[HallazgoCalidad] = []
+    for numero, linea in enumerate(texto.splitlines(), start=1):
+        if patron.search(linea):
+            hallazgos.append(_hallazgo(base, origen, numero, _aplanar(linea)))
+    return hallazgos
+
+
 def escanear_catch_vacio(texto: str, origen: str, base: HallazgoCalidad) -> List[HallazgoCalidad]:
     """Bloques ``catch`` con cuerpo vacio que no declaran su intencion."""
     hallazgos: List[HallazgoCalidad] = []
@@ -153,6 +168,7 @@ _IMPLEMENTACIONES = {
     "QA-HTTPCLIENTE-DIRECTO": "httpclient",
     "QA-CATCH-VACIO": "catch",
     "QA-ASYNC-VOID": "asyncvoid",
+    "QA-TUNEL-MOTOR-UNICO": "tunel",
 }
 
 
@@ -173,6 +189,10 @@ def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[Hallazg
             hallazgos.extend(escanear_catch_vacio(texto, origen, base))
         elif clase == "asyncvoid":
             hallazgos.extend(escanear_async_void(texto, origen, base))
+        elif clase == "tunel":
+            patron = catalogo.patron_compilado(regla.id)
+            if patron is not None:
+                hallazgos.extend(escanear_tunel_fuera_motor(texto, origen, patron, base))
     return hallazgos
 
 
@@ -251,5 +271,5 @@ def resumen(hallazgos: List[HallazgoCalidad]) -> dict:
 __all__ = [
     "analizar_fichero", "escanear_arbol", "resumen",
     "escanear_httpclient", "escanear_catch_vacio", "escanear_async_void",
-    "DIRS_IGNORADOS", "LIMITE_BYTES",
+    "escanear_tunel_fuera_motor", "DIRS_IGNORADOS", "LIMITE_BYTES",
 ]
