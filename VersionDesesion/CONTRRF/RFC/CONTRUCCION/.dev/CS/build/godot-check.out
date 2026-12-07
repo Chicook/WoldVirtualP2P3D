@@ -1,0 +1,19 @@
+WorkerThreadPool: 12 threads, 3 max low-priority.
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Using "default" pen tablet driver...
+
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loaded system CA certificates
+Loading resource: res://escenas/DAO.tscn remapped: res://escenas/DAO.tscn
+Loading resource: res://scripts/dao_preview.gd remapped: res://scripts/dao_preview.gd
+Completed load for: 'res://scripts/dao_preview.gd' remapped 'res://scripts/dao_preview.gd' at thread -1
+Completed load for: 'res://escenas/DAO.tscn' remapped 'res://escenas/DAO.tscn' at thread -1
+[Visor] No hay un servidor junto al visor; se usará el que ya esté activo en localhost.
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"
