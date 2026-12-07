@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -54,7 +55,9 @@ namespace Visor3D.Services.P2PIPFS
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
-        private Process?                 _tunnelProcess;   // Proceso SSH del t├║mel reverso activo
+        private Process?                 _tunnelProcess;   // Proceso SSH del túnel reverso activo
+        // Slot del registro de PID persistido (permite barrer huérfanos de este túnel tras un crash).
+        private const string             TunelSlot = "webnodo-p2p";
         private int                      _internalPort;
         private TcpListener?             _proxyListener;   // Proxy TCP local para reescribir Host header
 
@@ -125,8 +128,8 @@ namespace Visor3D.Services.P2PIPFS
             // Matar t├║mel SSH ÔÇö cuando muere, la URL p├║blica deja de funcionar (dise├▒o intencional)
             if (_tunnelProcess != null)
             {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
-                try { _tunnelProcess.Dispose(); }                    catch { /* intencional: dispose defensivo del proceso */ }
+                // Mata el árbol del proceso y olvida su PID persistido (efimeridad).
+                TunnelProcessRegistry.MatarYOlvidar(TunelSlot, _tunnelProcess);
                 _tunnelProcess = null;
             }
 
@@ -189,6 +192,9 @@ namespace Visor3D.Services.P2PIPFS
         /// </summary>
         private async Task<string?> TryEstablishTunnelAsync(CancellationToken token)
         {
+            // Barrer restos de un intento anterior que no pudo limpiarse (crash / cierre forzado).
+            TunnelProcessRegistry.BarrerHuerfano(TunelSlot);
+
             LogStatus("­ƒöî Estableciendo t├║nel p├║blico PC-a-PC...");
 
             // ÔöÇÔöÇ Opci├│n 1: cloudflared (HTTPS sin advertencia de seguridad) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -330,7 +336,7 @@ namespace Visor3D.Services.P2PIPFS
         private async Task<string?> TryRunProcessTunnelAsync(
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token)
         {
-            var result = await EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token);
+            var result = await EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token, null, TunelSlot);
             if (result == null) return null;
 
             _tunnelProcess = result.Process;

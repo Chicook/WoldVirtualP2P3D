@@ -51,6 +51,11 @@ namespace Visor3D
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
         private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
+        private bool _deseaTunelWebNodo;                    // el usuario quiere el túnel público activo
+        private bool _vigilandoTunel;                       // guarda de reentrada del watchdog
+        private int _intentosWatchdogTunel;                 // backoff del relanzado automático
+        private DateTime _proximoIntentoTunel = DateTime.MinValue;
+        private System.Windows.Threading.DispatcherTimer? _timerWatchdogTunel;
         private string _urlAmigoPendiente = "";
         private string _ipsLanFallback = "";
         private string _urlPublica = "";
@@ -254,6 +259,22 @@ namespace Visor3D
                 finally { _iniciandoLucia = false; }
             };
             _timerLucia.Start();
+
+            // Vigilar el túnel público del WebNodo: si el proceso del túnel muere (cloudflared/ssh),
+            // retira la URL muerta para que el portal deje de anunciarla y relanza la conexión.
+            _timerWatchdogTunel = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(5)
+            };
+            _timerWatchdogTunel.Tick += async (s, e) =>
+            {
+                if (_vigilandoTunel) return;
+                _vigilandoTunel = true;
+                try { await VigilarTunelWebNodoAsync(); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[Tunel] Watchdog: {ex.Message}"); }
+                finally { _vigilandoTunel = false; }
+            };
+            _timerWatchdogTunel.Start();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -4329,6 +4350,7 @@ namespace Visor3D
         private async Task EstablecerTunelEfimeroCoreAsync()
         {
             _ultimoErrorTunelPublico = "";
+            _deseaTunelWebNodo = true;   // mantener el túnel vigilado mientras el usuario lo quiera activo
             var fallosProveedor = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
@@ -4476,6 +4498,43 @@ namespace Visor3D
         {
             TunnelProcessRegistry.MatarYOlvidar(TunelWebNodoSlot, _tunnelProcess);
             _tunnelProcess = null;
+        }
+
+        /// <summary>
+        /// Watchdog del túnel público del WebNodo. Si el usuario quiere el túnel activo y el
+        /// proceso (cloudflared/ssh) murió, retira la URL muerta para que el portal deje de
+        /// anunciarla y relanza la conexión con backoff. Evita anunciar una URL caída.
+        /// </summary>
+        private async Task VigilarTunelWebNodoAsync()
+        {
+            if (!_deseaTunelWebNodo) return;
+
+            if (_tunnelProcess != null && !_tunnelProcess.HasExited)
+            {
+                _intentosWatchdogTunel = 0;   // túnel vivo: reiniciar el backoff
+                return;
+            }
+
+            if (DateTime.UtcNow < _proximoIntentoTunel) return;
+
+            // El proceso del túnel ya no existe: limpiar rastro y la URL anunciada.
+            System.Diagnostics.Debug.WriteLine("[Tunel] Watchdog: proceso del túnel caído; relanzando.");
+            DetenerTunelWebNodo();
+            App.WebNodo.PublicTunnelUrl = null;
+            _urlPublica = "";
+            _enlaceCompartible = "";
+            Dispatcher.Invoke(() =>
+            {
+                TxtEstadoP2P.Text = "🔄 Túnel caído, reconectando…";
+                BtnWebNodo.Content = "🌐 WebNodo";
+                BtnWebNodo.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+                BtnWebNodo.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
+            });
+
+            _intentosWatchdogTunel++;
+            int espera = (int)Math.Min(30, Math.Pow(2, Math.Min(_intentosWatchdogTunel, 5)));
+            await EstablecerTunelEfimeroAsync();
+            _proximoIntentoTunel = DateTime.UtcNow.AddSeconds(espera);
         }
 
         private async Task<Visor3D.Services.P2PIPFS.EphemeralTunnelResult?> TryRunProcessTunnelAsync(
