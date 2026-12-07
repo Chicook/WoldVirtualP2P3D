@@ -151,6 +151,8 @@ namespace Visor3D
                 try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
                 _godotHostMain?.StopGodot();
                 _p2pServicio?.Dispose();
+                _deseaTunelWebNodo = false;
+                _timerWatchdogTunel?.Stop();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
@@ -683,6 +685,7 @@ namespace Visor3D
 
             _p2pServicio?.Dispose();
             _p2pServicio = null;
+            _deseaTunelWebNodo = false;
             DetenerTunelWebNodo();
             BannerP2P.Visibility = Visibility.Collapsed;
             TxtUrlP2P.Text = "";
