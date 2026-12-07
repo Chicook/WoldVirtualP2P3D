@@ -1,1 +1,0 @@
-var cliente = new HttpClient();

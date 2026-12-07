@@ -1,1 +1,0 @@
-try { A(); } catch (Exception) { }
