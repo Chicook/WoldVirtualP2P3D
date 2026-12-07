@@ -498,8 +498,10 @@ namespace Visor3D.Seguridad.SesionUnica
         internal static RespuestaIpc ProcesarOperacion(MensajeIpc msg)
         {
             // 1. El tipo de operación debe mapear a una operación segura conocida.
-            //    Se evita aceptar valores numéricos o no definidos del enum.
-            if (!Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion)
+            //    Se rechaza explícitamente el tipo vacío (Enum.TryParse lo mapearía a la
+            //    operación 0) y los valores numéricos o no definidos del enum.
+            if (string.IsNullOrWhiteSpace(msg.Type)
+                || !Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion)
                 || !Enum.IsDefined(typeof(OperacionSegura), operacion))
             {
                 Debug.WriteLine($"[IpcCanalSeguro] Operación desconocida rechazada: '{msg.Type}'.");
