@@ -65,6 +65,16 @@ jobs:
             -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
 
+      - name: Suite STM_QA (estricta)
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          python -m pytest tests/STM_test2/test_stm_qa.py -q \
+            --rootdir . \
+            --timeout=60 \
+            --tb=short \
+            -p no:cacheprovider \
+            -c STM_HRTS/utils/add_utils/pytest.ini
+
       - name: Suite Python completa (no bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
@@ -84,6 +94,7 @@ jobs:
           echo "=== CI Python completado ==="
           echo "H1 contencion P0: verificado"
           echo "STM_DEF: verificado"
+          echo "STM_QA: verificado"
           echo "Suite completa: ejecutada (test_version_unica queda fuera hasta cerrar T1-02 fase B)"
 
   csharp-suite:
@@ -117,3 +128,10 @@ jobs:
       - name: Chat y Protocolo SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
+
+      - name: STM_QA (mitad C#) — build y puerta
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_QA/csharp
+        run: |
+          dotnet build StmQa.csproj -c Release
+          dotnet run --project StmQa.csproj --no-build -c Release -- estado
+          dotnet run --project StmQa.csproj --no-build -c Release -- puerta
