@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from .rutas import (
     DEV_DIR,
     DEV_PYTEST_INI,
+    GITHUB_DIR,
     PRY_DIR,
     PYCACHE_DIR,
     PYTEST_CACHE_DIR,
@@ -158,6 +159,55 @@ def traer_pytest_ini() -> bool:
         ini_dev.write_text(contenido_canonico, encoding="utf-8")
         movido = True
         print(f"[OK] pytest.ini inicializado en: {ini_dev}")
+
+    return movido
+
+
+def traer_github_config() -> bool:
+    """Trae la configuración .github (workflows) desde la raíz del repositorio hacia .dev/.github.
+
+    GitHub Actions solo lee .github/workflows en la raíz del repositorio, por lo que
+    esta carpeta se conserva como configuración canónica dentro de .dev (igual que
+    .vscode o pytest.ini) y NO en la raíz del proyecto. Aplica salvaguardas
+    Zero-Trust: validación de contención estricta y rechazo de enlaces simbólicos.
+    """
+    github_raiz = REPO_ROOT / ".github"
+    github_dev = GITHUB_DIR
+
+    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
+    if not (asegurar_ruta_en_repositorio(github_raiz) and asegurar_ruta_en_repositorio(github_dev)):
+        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .github inválida o fuera del repositorio.")
+
+    movido = False
+
+    if github_raiz.is_symlink():
+        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
+        try:
+            github_raiz.unlink()
+            movido = True
+            print(f"[OK] Enlace simbólico .github eliminado de la raíz: {github_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al eliminar symlink .github: {err}")
+        return movido
+
+    if github_raiz.is_dir():
+        try:
+            if github_dev.exists():
+                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
+                shutil.copytree(github_raiz, github_dev, dirs_exist_ok=True)
+                shutil.rmtree(github_raiz)
+            else:
+                github_dev.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(github_raiz), str(github_dev))
+            movido = True
+            print(f"[OK] .github traído a: {github_dev}")
+            print(f"[OK] Copia suelta eliminada de la raíz: {github_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al mover .github de raíz a .dev: {err}")
+    elif not github_dev.is_dir():
+        github_dev.mkdir(parents=True, exist_ok=True)
+        movido = True
+        print(f"[OK] .github inicializado en: {github_dev}")
 
     return movido
 
