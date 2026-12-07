@@ -23,9 +23,9 @@ namespace Visor3D.RedP2P
     /// </summary>
     public class P2PTunnelManager : IDisposable
     {
-        private const int TimeoutUrlMs = 25_000;   // tiempo máximo esperando la URL pública
-        private const int BackoffMaxSeg = 30;      // tope del backoff entre reconexiones
-        private const string Slot = "p2p";         // identificador del PID persistido en disco
+        private const int TimeoutUrlMs = 25_000;      // tiempo máximo esperando la URL pública
+        private const int BackoffMaxSeg = 30;         // tope del backoff entre reconexiones
+        private const string SlotHeredado = "p2p";    // slot de versiones anteriores (migración)
 
         /// <summary>Proveedores SSH de respaldo si Cloudflare no está disponible.</summary>
         private static readonly (string Nombre, string Args, string Patron)[] CandidatosSsh =
@@ -39,6 +39,7 @@ namespace Visor3D.RedP2P
         };
 
         private readonly object _sync = new();
+        private readonly string _slot;             // identificador del PID persistido (uno por puerto)
         private Process? _proceso;
         private CancellationTokenSource? _cts;
         private Task? _bucle;
@@ -86,6 +87,9 @@ namespace Visor3D.RedP2P
         public P2PTunnelManager(int puertoLocal = 7890)
         {
             PuertoLocal = puertoLocal;
+            // Un slot por instancia: varios túneles (API 7890, LucIA 8545/8766…) no deben
+            // pisarse el PID persistido ni matarse entre sí al barrer huérfanos.
+            _slot = $"p2p-{puertoLocal}";
         }
 
         /// <summary>
@@ -99,7 +103,10 @@ namespace Visor3D.RedP2P
                 if (_disposeado) return Task.CompletedTask;
 
                 // Barrido de restos de una ejecución previa que no pudo limpiarse (crash).
-                TunnelProcessRegistry.BarrerHuerfano(Slot);
+                TunnelProcessRegistry.BarrerHuerfano(_slot);
+                // Migración: barrer también el slot único de versiones anteriores.
+                if (!string.Equals(_slot, SlotHeredado, StringComparison.Ordinal))
+                    TunnelProcessRegistry.BarrerHuerfano(SlotHeredado);
 
                 if (_bucle != null) return Task.CompletedTask;
 
@@ -207,7 +214,7 @@ namespace Visor3D.RedP2P
                 if (!proc.Start()) return false;
 
                 lock (_sync) _proceso = proc;
-                TunnelProcessRegistry.Persistir(Slot, proc.Id);
+                TunnelProcessRegistry.Persistir(_slot, proc.Id);
 
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
@@ -247,7 +254,7 @@ namespace Visor3D.RedP2P
                 {
                     if (ReferenceEquals(_proceso, proc)) _proceso = null;
                 }
-                TunnelProcessRegistry.Olvidar(Slot);
+                TunnelProcessRegistry.Olvidar(_slot);
             }
         }
 
@@ -329,7 +336,7 @@ namespace Visor3D.RedP2P
             try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
             MatarProceso(proc);
             try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
-            TunnelProcessRegistry.Olvidar(Slot);
+            TunnelProcessRegistry.Olvidar(_slot);
         }
 
         public void Dispose()
