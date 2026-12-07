@@ -65,10 +65,8 @@ namespace Visor3D.Chat
 
             log.AppendLine($"== fin, fallos={fallos} ==");
             string salida = log.ToString();
-            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "woldvirtual_chat_selftest.log"), salida, Encoding.UTF8); }
-            catch (Exception ex) { Debug.WriteLine($"[chat-selftest] no se pudo guardar el log: {ex.Message}"); }
-            try { Console.WriteLine(salida); }
-            catch (Exception ex) { Debug.WriteLine($"[chat-selftest] no se pudo escribir en consola: {ex.Message}"); }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "woldvirtual_chat_selftest.log"), salida, Encoding.UTF8); } catch { /* intencional: volcado de log best-effort; no afecta al resultado */ }
+            try { Console.WriteLine(salida); } catch { /* intencional: salida por consola best-effort; puede no existir */ }
             return fallos == 0 ? 0 : 1;
         }
 
@@ -107,8 +105,7 @@ namespace Visor3D.Chat
             }
             finally
             {
-                try { Directory.Delete(carpeta, true); }
-                catch (Exception ex) { Debug.WriteLine($"[chat-selftest] limpieza incompleta: {ex.Message}"); }
+                try { Directory.Delete(carpeta, true); } catch { /* intencional: borrado de carpeta temporal; limpieza best-effort */ }
             }
 
             using var relay = new ChatRelayServer();

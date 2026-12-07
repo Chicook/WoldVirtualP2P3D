@@ -81,10 +81,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("ITestigoContador: error comprobando disponibilidad TPM", ex);
-            }
+            catch { /* intencional: el fallo implica TBS/TPM no disponible */ }
             return false;
         }
 

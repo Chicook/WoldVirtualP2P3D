@@ -328,15 +328,8 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("P2PTunnelManager: error matando proceso", ex);
-            }
-            try { proc?.Dispose(); }
-            catch (Exception ex)
-            {
-                VisorLog.Error("P2PTunnelManager: error disposing proceso", ex);
-            }
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
         }
 
         private bool QuiereActivo()
@@ -361,11 +354,9 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); }
-            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error cancelando CTS", ex); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
             MatarProceso(proc);
-            try { cts?.Dispose(); }
-            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error disposing CTS", ex); }
+            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
             TunnelProcessRegistry.Olvidar(Slot);
         }
 

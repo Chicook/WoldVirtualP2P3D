@@ -133,7 +133,7 @@ namespace Visor3D.Linux
                 if (problema != null)
                 {
                     UltimoError = problema;
-                    try { File.Delete(temporal); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { File.Delete(temporal); } catch { /* intencional: borrar paquete corrupto; best-effort */ }
                     return null;
                 }
 

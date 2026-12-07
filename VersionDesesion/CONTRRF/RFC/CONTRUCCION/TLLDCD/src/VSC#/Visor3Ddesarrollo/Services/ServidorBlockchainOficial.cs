@@ -342,10 +342,7 @@ namespace Visor3D.Services
                     _proceso.WaitForExit(3000);
                 }
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("ServidorBlockchainOficial: error deteniendo proceso", ex);
-            }
+            catch { /* intencional: detención del servidor best-effort */ }
             finally
             {
                 _proceso = null;
@@ -377,10 +374,7 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("ServidorBlockchainOficial: error limpiando huérfano", ex);
-            }
+            catch { /* intencional: limpieza de huérfano best-effort */ }
         }
 
         private static string? BuscarPython()
@@ -433,10 +427,7 @@ namespace Visor3D.Services
                         return salida;
                 }
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("ServidorBlockchainOficial: error comprobando python", ex);
-            }
+            catch { /* intencional: búsqueda en PATH opcional; sin python se sigue */ }
 
             return null;
         }

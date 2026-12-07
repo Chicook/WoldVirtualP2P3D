@@ -46,8 +46,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); }
-                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] limpieza incompleta: {ex.Message}"); }
+                try { Directory.Delete(raiz, recursive: true); } catch { /* intencional: borrado del directorio temporal; limpieza best-effort */ }
             }
 
             Cerrar(salida, fallos);
@@ -198,8 +197,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); }
-                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] liberacion del nodo fallo: {ex.Message}"); }
+                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
             }
         }
 
@@ -216,7 +214,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] no se pudo escribir el log: {ex.Message}"); }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
         }
     }
 }

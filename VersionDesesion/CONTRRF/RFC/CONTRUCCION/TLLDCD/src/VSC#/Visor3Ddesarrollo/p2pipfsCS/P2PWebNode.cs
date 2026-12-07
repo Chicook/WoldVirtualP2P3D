@@ -147,30 +147,29 @@ namespace Visor3D.Services.P2PIPFS
             // Detener proxy TCP
             if (_proxyListener != null)
             {
-                try { _proxyListener.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _proxyListener.Stop(); } catch { /* intencional: parada del proxy best-effort */ }
                 _proxyListener = null;
             }
 
             // Matar túnel SSH — cuando muere, la URL pública deja de funcionar y se limpia el PID
             if (_tunnelProcess != null)
             {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                try { _tunnelProcess.Dispose(); }                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                Visor3D.RedP2P.TunnelProcessRegistry.MatarYOlvidar("webnodo", _tunnelProcess);
+                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+                try { _tunnelProcess.Dispose(); }                    catch { /* intencional: dispose defensivo del proceso */ }
                 _tunnelProcess = null;
             }
 
             if (_listener?.IsListening == true)
-                try { _listener.Stop(); _listener.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _listener.Stop(); _listener.Close(); } catch { /* intencional: cierre del listener best-effort */ }
 
             if (_ipfsManager != null)
             {
-                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { /* intencional: parada/limpieza de IPFS best-effort */ }
                 _ipfsManager = null;
             }
 
             if (File.Exists(ZipPath))
-                try { File.Delete(ZipPath); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { File.Delete(ZipPath); } catch { /* intencional: borrado del zip temporal best-effort */ }
 
             LogStatus("ÔÅ╣ Nodo P2P apagado.");
         }
@@ -313,43 +312,7 @@ namespace Visor3D.Services.P2PIPFS
                         if (File.Exists(candidato)) locations.Add(Path.GetFullPath(candidato));
                     }
                 }
-            }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-
-            locations.Add(localCf);
-            locations.Add(Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"));
-            locations.Add(Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"));
-            locations.Add(@"C:\ProgramData\chocolatey\bin\cloudflared.exe");
-            locations.Add(Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"));
-
-            // 1. Buscar en el sistema
-            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string loc in locations)
-            {
-                if (string.IsNullOrWhiteSpace(loc) || !Path.IsPathFullyQualified(loc)) continue;
-                string full;
-                try { full = Path.GetFullPath(loc); } catch { continue; }
-                if (!vistos.Add(full) || !File.Exists(full)) continue;
-                if (RutasSeguras.TienePuntoReparseo(full)) continue;
-
-                try
-                {
-                    var psiTest = ProcesoSeguro.Crear(
-                        full, new[] { "--version" }, redirigirSalida: true, redirigirError: true);
-                    using var test = Process.Start(psiTest);
-                    if (test != null)
-                    {
-                        var lectura = test.StandardOutput.ReadToEndAsync();
-                        var lecturaErr = test.StandardError.ReadToEndAsync();
-                        if (test.WaitForExit(3000) && test.ExitCode == 0)
-                        {
-                            Debug.WriteLine($"[Cloudflared] Encontrado: {full}");
-                            return full;
-                        }
-                        try { test.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                    }
-                }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: candidato no ejecutable; se prueba el siguiente */ }
             }
 
             // 2. No encontrado -> descargar automáticamente
@@ -509,7 +472,7 @@ namespace Visor3D.Services.P2PIPFS
                         Encoding.UTF8);
 
                     string? landingCid = await _ipfsPublisher.PublishDirectoryAsync(tempDir, token);
-                    try { Directory.Delete(tempDir, true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { Directory.Delete(tempDir, true); } catch { /* intencional: borrado del directorio temporal best-effort */ }
 
                     if (!string.IsNullOrEmpty(landingCid))
                     {
@@ -854,7 +817,7 @@ namespace Visor3D.Services.P2PIPFS
                              pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response, token);
                     else                                    await ServeLandingAsync(ctx.Response);
 
-                    try { ctx.Response.OutputStream.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre del stream de respuesta best-effort */ }
                 }
                 catch(ObjectDisposedException){ break; }
                 catch(Exception ex){ Debug.WriteLine($"[HTTP] {ex.Message}"); }

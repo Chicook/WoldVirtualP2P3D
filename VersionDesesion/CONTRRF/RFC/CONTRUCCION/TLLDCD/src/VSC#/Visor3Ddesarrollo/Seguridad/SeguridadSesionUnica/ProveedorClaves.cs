@@ -190,10 +190,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("ProveedorClaves: error borrando clave antigua", ex);
-            }
+            catch { /* intencional: clave ausente o ilegible; se genera una nueva */ }
 
             // Generar nueva clave ECDSA P-256
             var nuevaClave = ECDsa.Create(ECCurve.NamedCurves.nistP256);
