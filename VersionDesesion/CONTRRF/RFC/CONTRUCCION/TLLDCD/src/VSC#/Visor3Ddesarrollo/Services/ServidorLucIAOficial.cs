@@ -138,7 +138,7 @@ namespace Visor3D.Services
             using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
             string? datos = null;
             try { datos = await http.GetStringAsync(url + "/api/tags", ct); }
-            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: Ollama aun no responde; se intenta arrancarlo o se degrada sin LUCIA */ }
             if (datos == null && url == "http://127.0.0.1:11434")
             {
                 string? ejecutable = new[]
@@ -165,7 +165,7 @@ namespace Visor3D.Services
                     {
                         await Task.Delay(500, ct);
                         try { datos = await http.GetStringAsync(url + "/api/tags", ct); break; }
-                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: sondeo de arranque; si aun no responde se reintenta o se aborta */ }
                         if (_ollama.HasExited) break;
                     }
                 }
