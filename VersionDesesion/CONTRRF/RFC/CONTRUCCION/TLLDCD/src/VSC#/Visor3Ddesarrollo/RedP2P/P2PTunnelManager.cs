@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,12 @@ namespace Visor3D.RedP2P
     {
         private const int BackoffMaxSeg = 30;         // tope del backoff entre reconexiones
         private const string SlotHeredado = "p2p";    // slot de versiones anteriores (migración)
+
+        // Health-check de la URL pública (TT-15): verifica que el túnel siga vivo aunque el
+        // proceso no haya terminado (Cloudflare puede morir en silencio dejando la URL muerta).
+        private const int HealthIntervaloSeg = 20;    // periodo entre comprobaciones
+        private const int HealthTimeoutSeg = 10;      // timeout de la petición HEAD
+        private const int HealthFallosMax = 3;        // fallos seguidos para declarar el túnel muerto
 
         private readonly object _sync = new();
         private readonly string _slot;             // identificador del PID persistido (uno por puerto)
@@ -127,7 +134,7 @@ namespace Visor3D.RedP2P
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"[P2PTunnel] Error en intento '{cand.Nombre}': {ex.Message}");
+                    TunelLog.Error($"[P2PTunnel] Error en intento '{cand.Nombre}': {ex.Message}");
                     RegistrarFallo($"{cand.Nombre}: {ex.Message}");
                 }
 
@@ -224,13 +231,13 @@ namespace Visor3D.RedP2P
                 {
                     string url = tcsUrl.Task.Result;
                     lock (_sync) _urlPublica = url;
-                    Debug.WriteLine($"[P2PTunnel] Túnel activo ({cand.Nombre}): {url}");
+                    TunelLog.Info($"[P2PTunnel] Túnel activo ({cand.Nombre}): {url}");
                     UrlObtenida?.Invoke(url);
 
-                    // El túnel ya está publicado: liberar el turno del proveedor y mantener el
-                    // proceso vivo hasta que muera o se solicite detener.
+                    // El túnel ya está publicado: liberar el turno del proveedor y vigilar su
+                    // salud hasta que muera, se solicite detener o deje de responder.
                     turno?.Dispose(); turno = null;
-                    await esperaExit.ConfigureAwait(false);
+                    await VigilarSaludAsync(url, esperaExit, token).ConfigureAwait(false);
                     return true;
                 }
 
@@ -239,6 +246,7 @@ namespace Visor3D.RedP2P
                     detalle = ganador == esperaExit
                         ? $"El proceso terminó sin publicar una URL (código {(proc.HasExited ? proc.ExitCode.ToString() : "desconocido")})."
                         : $"No publicó URL en {cand.TimeoutMs / 1000} s.";
+                TunelLog.Error($"[P2PTunnel] Fallo ({cand.Nombre}): {detalle}");
                 RegistrarFallo($"{cand.Nombre}: {detalle}");
 
                 return false;
@@ -253,6 +261,52 @@ namespace Visor3D.RedP2P
                 }
                 TunnelProcessRegistry.Olvidar(_slot);
             }
+        }
+
+        /// <summary>
+        /// Vigila que la URL pública siga respondiendo mientras el proceso del túnel esté vivo
+        /// (TT-15). Si la URL deja de responder <see cref="HealthFallosMax"/> veces seguidas, termina
+        /// para que el bucle mate el proceso y reconecte con backoff + jitter. También termina en
+        /// cuanto el proceso del túnel muere o se solicita detener.
+        /// </summary>
+        private static async Task VigilarSaludAsync(string url, Task esperaExit, CancellationToken token)
+        {
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(HealthTimeoutSeg));
+            int fallos = 0;
+            while (!token.IsCancellationRequested)
+            {
+                var espera = Task.Delay(TimeSpan.FromSeconds(HealthIntervaloSeg), token);
+                var ganador = await Task.WhenAny(esperaExit, espera).ConfigureAwait(false);
+                if (ganador == esperaExit) return;   // el proceso murió; el bucle se encarga de la reconexión
+                try { await espera.ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+
+                if (await RespondeAsync(http, url, token).ConfigureAwait(false))
+                {
+                    fallos = 0;
+                    continue;
+                }
+
+                fallos++;
+                TunelLog.Info($"[P2PTunnel] Health-check sin respuesta {fallos}/{HealthFallosMax}: {url}");
+                if (fallos >= HealthFallosMax)
+                {
+                    TunelLog.Error($"[P2PTunnel] URL sin respuesta {HealthFallosMax} veces; se relanzará el túnel: {url}");
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Comprueba si la URL pública responde (HEAD). Cualquier respuesta HTTP cuenta como viva.</summary>
+        private static async Task<bool> RespondeAsync(HttpClient http, string url, CancellationToken token)
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Head, url);
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch { return false; /* intencional: timeout o fallo de red cuentan como URL sin respuesta */ }
         }
 
         private void RegistrarFallo(string detalle)
