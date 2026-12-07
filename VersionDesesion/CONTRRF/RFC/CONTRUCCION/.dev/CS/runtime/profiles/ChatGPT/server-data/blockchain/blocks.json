@@ -1,0 +1,26 @@
+[
+  {
+    "Index": 0,
+    "Timestamp": "2026-11-18T01:59:28.3424558+00:00",
+    "Data": "GENESIS WoldVirtual P2P",
+    "PreviousHash": "0",
+    "Nonce": 3856,
+    "Hash": "000b96eb0ba224a490dff4708e8e203ea4cacbb81c1943dc04c16de646379413"
+  },
+  {
+    "Index": 1,
+    "Timestamp": "2026-11-18T01:59:28.3891551+00:00",
+    "Data": "{\u0022tipo\u0022:\u0022servidor_inicio\u0022,\u0022version\u0022:\u00222.9.3-preview\u0022}",
+    "PreviousHash": "000b96eb0ba224a490dff4708e8e203ea4cacbb81c1943dc04c16de646379413",
+    "Nonce": 5954,
+    "Hash": "0003d0e98ff9a68a3b88c1c25a75cb48987147e5d9446eae7b0fb24366040c19"
+  },
+  {
+    "Index": 2,
+    "Timestamp": "2026-11-18T02:03:29.5960106+00:00",
+    "Data": "{\u0022tipo\u0022:\u0022servidor_inicio\u0022,\u0022version\u0022:\u00222.9.3-preview\u0022}",
+    "PreviousHash": "0003d0e98ff9a68a3b88c1c25a75cb48987147e5d9446eae7b0fb24366040c19",
+    "Nonce": 5,
+    "Hash": "0007a2d9a25b15b0ec3b34613c5e27efb0fb4015dcdba364b351e709771a724a"
+  }
+]
