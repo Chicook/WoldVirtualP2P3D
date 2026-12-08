@@ -460,6 +460,8 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 
 func _on_connected_fail():
 	_fallo_migracion = true
+	if _migrando:
+		return # la migración decide el siguiente candidato o la promoción
 	printerr("[ChunkManager/WS] ❌ Falló la conexión WebSocket con ", _last_target_host, ":", _last_target_port)
 	if _is_explicit_client:
 		printerr("[ChunkManager/WS] Rol cliente explícito: NO se degrada a servidor local. Revisar el enlace/túnel y que el anfitrión siga online.")
@@ -812,25 +814,25 @@ func _on_server_disconnected():
 		await _promover_a_servidor()
 		return
 
-	# No soy el primero: me conecto al elegido, con reintentos.
-	for intento in 8:
-		candidatos = _candidatos_migracion()
-		if candidatos.is_empty():
+	# No soy el primero: pruebo, en orden, a quienes me preceden. Si ninguno
+	# responde (se fueron a la vez que el anfitrión), el mundo lo asumo yo:
+	# el último superviviente nunca debe quedarse sin sesión.
+	for c in candidatos:
+		if int(c.get("id", 0)) == _mi_id:
 			break
-		primero = candidatos[0]
-		if int(primero.get("id", 0)) == _mi_id:
-			await _promover_a_servidor()
-			return
-		var url := _url_candidato(primero)
-		if not url.is_empty() and await _conectar_como_cliente(url, str(primero.get("url", ""))):
-			_migrando = false
-			print("[Migracion] Reconectado al nuevo anfitrion ", primero.get("id"))
-			return
-		await get_tree().create_timer(2.0).timeout
+		var url := _url_candidato(c)
+		if url.is_empty():
+			continue
+		for intento in 3:
+			if await _conectar_como_cliente(url, str(c.get("url", ""))):
+				_migrando = false
+				print("[Migracion] Reconectado al nuevo anfitrion ", c.get("id"))
+				return
+			await get_tree().create_timer(2.0).timeout
+		multiplayer.multiplayer_peer = null
 
-	# Sin candidato alcanzable: no me proclamo para no partir la sesion.
-	print("[Migracion] Sin anfitrion alcanzable. Esperando un enlace nuevo.")
-	_migrando = false
+	print("[Migracion] Ningun candidato anterior responde; asumo el mundo.")
+	await _promover_a_servidor()
 
 
 func _candidatos_migracion() -> Array:
