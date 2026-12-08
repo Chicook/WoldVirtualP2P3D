@@ -120,3 +120,28 @@ godot --headless --check-only --path "src/MTBGT/WoldVirtualP2P3D" --script res:/
 ---
 
 *Fin del documento / End of document.* Fuentes citadas inline en §3-§9 / Sources cited inline in §3-§9.
+
+---
+
+## 15. Preparación del merge `DevCursorIA ← DevDevinIA` / Merge preparation `DevCursorIA ← DevDevinIA` (commit `1027fc28`)
+
+**ES** — El merge inverso está **preparado pero NO ejecutado**: `DevCursorIA` quedó integrada en `DevDevinIA` mediante el commit de merge `1027fc28`, de modo que cuando se fusione `DevDevinIA` hacia `DevCursorIA` en GitHub será un merge limpio. No se ha tocado `DevCursorIA` ni ninguna otra rama.
+
+Hallazgos del análisis previo / Findings from the pre-analysis:
+
+1. **El "Can't automatically merge" de GitHub** se debía a que la `DevDevinIA` del repositorio oficial (`Chicook/WoldVirtualP2P3D`, en `9ea43f00`) estaba 15 commits por detrás del trabajo local y tenía un conflicto add/add en `STM_DEF/utils/session.py` — el loader remoto malicioso que `010d1ee0` eliminó. Con el HEAD actual, `git merge-tree` sale **limpio (0 conflictos)**.
+2. **Riesgo silencioso detectado y resuelto:** un merge limpio habría reintroducido `session.py` desde `DevCursorIA`. Se verificó que la versión de `DevCursorIA` es un *stub benigno* de 152 bytes (sin loader, solo satisface el `import utils.session` de `__main__.py`, que en `DevDevinIA` quedaba roto al haberse borrado el fichero). Se conserva el stub: **STM_DEF vuelve a ser importable y no hay ejecución remota**.
+3. **Higiene del merge:** `DevCursorIA` arrastraba ~1.000 artefactos locales de máquina (cachés de dotnet/nuget, telemetría, `*.vulkan.cache`, temporales de pytest, runtimes extraídos en `.dev/CS/` y `.dev/tmp/`). Se excluyeron del resultado y se añadió `.dev/CS/` a `.gitignore`. Los objetos de la copia de referencia intencionada (`.dev/CopiaDeReferencia/F5_20261202/`, documentación `STM_HRTS`, subsistema defensivo `STM_DEF` y ajustes de `CargaVolatil`/`Visor3D.csproj`) sí se incorporan.
+
+**EN** — The reverse merge is **prepared but NOT executed**: `DevCursorIA` was integrated into `DevDevinIA` via merge commit `1027fc28`, so merging `DevDevinIA` into `DevCursorIA` on GitHub will now be a clean merge. `DevCursorIA` and all other branches are untouched. GitHub's "Can't automatically merge" was caused by the stale `DevDevinIA` on the official repo (15 commits behind, add/add conflict on the removed malicious loader). With current HEAD, `git merge-tree` is clean. A silent risk was found and fixed: the clean merge would have reintroduced `session.py`; the `DevCursorIA` version is a benign 152-byte stub (no loader) which also repairs the broken `import utils.session` in `__main__.py`. ~1,000 machine-local artifacts (dotnet/nuget caches, telemetry, Vulkan shader caches, pytest temp files under `.dev/CS/` and `.dev/tmp/`) were excluded and `.dev/CS/` added to `.gitignore`; intentional content (the `CopiaDeReferencia` snapshot, `STM_HRTS` docs, the defensive `STM_DEF` subsystem, `CargaVolatil`/`Visor3D.csproj` adjustments) is included.
+
+**Verificación tras el merge / Post-merge verification:**
+
+```bash
+dotnet test   # 60/60 superadas / passed
+python -m py_compile webnodo/fallback.py   # OK
+godot --headless --check-only gdscrip/Red.gd gdscrip/ChunkManager.gd   # sin errores / no errors
+git merge-tree --write-tree HEAD oficial/DevCursorIA   # limpio / clean
+```
+
+**Qué queda por hacer (manual, en GitHub) / What remains (manual, on GitHub):** abrir el compare `base: DevCursorIA ← compare: DevDevinIA` en `Chicook/WoldVirtualP2P3D`; con esta preparación el merge debe aparecer como automático. **La fusión real no se ha hecho ni se hará desde aquí.**
