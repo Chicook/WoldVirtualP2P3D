@@ -56,7 +56,10 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(UserDataSesion);
 
                 if (Directory.Exists(RutaSemillaFija))
+                {
                     CopiarArbol(RutaSemillaFija, UserDataSesion);
+                    ResguardarCuentaOficial();
+                }
 
                 if (Directory.Exists(RutaSemillaFija) && !EliminarConReintentos(RutaSemillaFija, 12, 180))
                     UltimoError = "La carpeta semilla fija siguió bloqueada; la sesión continúa aislada y se reintentará al cerrar.";
@@ -100,6 +103,7 @@ namespace Visor3D.Services
                         throw new IOException("La carpeta semilla antigua sigue bloqueada y no pudo reemplazarse.");
 
                     Directory.Move(staging, RutaSemillaFija);
+                    ResguardarCuentaOficial();
                 }
                 finally
                 {
@@ -121,6 +125,25 @@ namespace Visor3D.Services
         {
             _sesionActiva = false;
             LimpiarRaizSesion();
+        }
+
+        /// <summary>
+        /// La cuenta oficial no es estado del mundo: es identidad de acceso. Antes
+        /// de retirar la semilla se resguarda en el perfil del visor para que la UI
+        /// siga reconociendo la cuenta mientras user:// permanece ausente.
+        /// </summary>
+        private void ResguardarCuentaOficial()
+        {
+            try
+            {
+                string origen = Path.Combine(RutaSemillaFija, "cuenta.json");
+                if (!File.Exists(origen)) return;
+                string destino = Path.Combine(PerfilUsuario.BaseDir, "cuenta.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+                if (!File.Exists(destino) || File.GetLastWriteTimeUtc(origen) > File.GetLastWriteTimeUtc(destino))
+                    File.Copy(origen, destino, true);
+            }
+            catch { }
         }
 
         private void LimpiarRaizSesion()

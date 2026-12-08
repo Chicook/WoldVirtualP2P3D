@@ -83,7 +83,6 @@ namespace Visor3D
         private readonly SesionSemillaManager _sesionSemilla = new();
         private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
         private string _huellaReplicaPublicada = "";
-        private string _origenReplicaMundo = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
