@@ -23,6 +23,7 @@ namespace Visor3D.Services
             public string Ruta { get; set; } = "";
             public string Sha256 { get; set; } = "";
             public long Bytes { get; set; }
+            public long ModificadoUtcTicks { get; set; }
             public string Base64 { get; set; } = "";
         }
 
@@ -83,6 +84,7 @@ namespace Visor3D.Services
                         Ruta = rel,
                         Sha256 = sha,
                         Bytes = bytes.LongLength,
+                        ModificadoUtcTicks = info.LastWriteTimeUtc.Ticks,
                         Base64 = Convert.ToBase64String(bytes)
                     });
                 }
@@ -177,6 +179,159 @@ namespace Visor3D.Services
                 catch (UnauthorizedAccessException) { }
             }
             return escritos;
+        }
+
+        /// <summary>
+        /// Usa las réplicas recibidas como respaldo de la semilla ya cerrada. Solo
+        /// rellena archivos ausentes o más antiguos; nunca pisa el estado local más
+        /// reciente ni mezcla registros de islas a ciegas.
+        /// </summary>
+        public static int AplicarRespaldoEnDestino(string capturaJson, string destinoRaiz)
+        {
+            var cap = CapturaEstadoMundo.Deserializar(capturaJson);
+            if (cap == null || string.IsNullOrWhiteSpace(destinoRaiz)) return 0;
+            Directory.CreateDirectory(destinoRaiz);
+            int escritos = 0;
+
+            foreach (var archivo in cap.Archivos)
+            {
+                if (!RutaRelativaSegura(archivo.Ruta, out string rel)) continue;
+                try
+                {
+                    byte[] bytes;
+                    try { bytes = Convert.FromBase64String(archivo.Base64); }
+                    catch { continue; }
+                    string sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                    if (!sha.Equals(archivo.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    string destino = Path.Combine(destinoRaiz, rel.Replace('/', Path.DirectorySeparatorChar));
+                    if (rel.Equals("islas_registro.cfg", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (FusionarRegistroIslas(destino, Encoding.UTF8.GetString(bytes))) escritos++;
+                        continue;
+                    }
+
+                    if (File.Exists(destino))
+                    {
+                        if (archivo.ModificadoUtcTicks <= 0) continue;
+                        long localTicks = File.GetLastWriteTimeUtc(destino).Ticks;
+                        if (localTicks >= archivo.ModificadoUtcTicks) continue;
+                    }
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+                    string tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    File.WriteAllBytes(tmp, bytes);
+                    File.Move(tmp, destino, true);
+                    if (archivo.ModificadoUtcTicks > 0)
+                    {
+                        try { File.SetLastWriteTimeUtc(destino, new DateTime(archivo.ModificadoUtcTicks, DateTimeKind.Utc)); }
+                        catch { }
+                    }
+                    escritos++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return escritos;
+        }
+
+        private static bool FusionarRegistroIslas(string destino, string contenidoRemoto)
+        {
+            var remotos = PropietariosDeConfig(contenidoRemoto);
+            if (remotos.Count == 0) return false;
+
+            string actual = File.Exists(destino) ? File.ReadAllText(destino) : "";
+            var locales = PropietariosDeConfig(actual);
+            bool cambio = false;
+            foreach (var par in remotos.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!locales.ContainsKey(par.Key))
+                {
+                    locales[par.Key] = par.Value;
+                    cambio = true;
+                }
+            }
+            if (!cambio) return false;
+
+            string fusionado = InsertarPropietarios(actual, locales);
+            Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+            string tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(tmp, fusionado);
+            File.Move(tmp, destino, true);
+            return true;
+        }
+
+        private static Dictionary<string, string> PropietariosDeConfig(string texto)
+        {
+            var salida = new Dictionary<string, string>(StringComparer.Ordinal);
+            bool enSeccion = false;
+            foreach (string linea in (texto ?? "").Split('\n'))
+            {
+                string l = linea.Trim();
+                if (l.StartsWith("[", StringComparison.Ordinal))
+                {
+                    enSeccion = l.Equals("[propietarios]", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!enSeccion || l.Length == 0 || l.StartsWith(";", StringComparison.Ordinal) || l.StartsWith("#", StringComparison.Ordinal)) continue;
+                int eq = l.IndexOf('=');
+                if (eq <= 0) continue;
+                salida[l[..eq].Trim()] = l[(eq + 1)..].Trim();
+            }
+            return salida;
+        }
+
+        private static string InsertarPropietarios(string textoActual, Dictionary<string, string> propietarios)
+        {
+            var lineas = new List<string>((textoActual ?? "").Replace("\r\n", "\n").Split('\n'));
+            int inicio = -1;
+            for (int i = 0; i < lineas.Count; i++)
+            {
+                if (lineas[i].Trim().Equals("[propietarios]", StringComparison.OrdinalIgnoreCase))
+                {
+                    inicio = i;
+                    break;
+                }
+            }
+            if (inicio < 0)
+            {
+                while (lineas.Count > 0 && string.IsNullOrWhiteSpace(lineas[^1])) lineas.RemoveAt(lineas.Count - 1);
+                lineas.Add("");
+                lineas.Add("[propietarios]");
+                foreach (var par in propietarios.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    lineas.Add($"{par.Key}={par.Value}");
+                return string.Join("\n", lineas) + "\n";
+            }
+
+            int fin = lineas.Count;
+            for (int i = inicio + 1; i < lineas.Count; i++)
+            {
+                if (lineas[i].TrimStart().StartsWith("[", StringComparison.Ordinal))
+                {
+                    fin = i;
+                    break;
+                }
+            }
+
+            var existentes = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = inicio + 1; i < fin; i++)
+            {
+                string l = lineas[i].Trim();
+                int eq = l.IndexOf('=');
+                if (eq > 0) existentes.Add(l[..eq].Trim());
+            }
+
+            var faltantes = propietarios
+                .Where(p => !existentes.Contains(p.Key))
+                .OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => $"{p.Key}={p.Value}")
+                .ToList();
+            if (faltantes.Count == 0) return textoActual;
+
+            int insertar = fin;
+            while (insertar > inicio + 1 && string.IsNullOrWhiteSpace(lineas[insertar - 1])) insertar--;
+            lineas.InsertRange(insertar, faltantes);
+            return string.Join("\n", lineas) + (textoActual.EndsWith("\n", StringComparison.Ordinal) ? "" : "\n");
         }
 
         internal static bool RutaRelativaSegura(string ruta, out string normalizada)

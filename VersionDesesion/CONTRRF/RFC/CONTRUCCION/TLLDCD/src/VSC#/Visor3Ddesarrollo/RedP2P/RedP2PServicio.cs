@@ -21,6 +21,7 @@ namespace Visor3D.RedP2P
         private CancellationTokenSource? _ctsSync;
         private Task? _bucleSync;
         private readonly string _nombreUsuario;
+        private readonly bool _iniciarTunelPropio;
         private string _urlControlPropia = "";
 
         public P2PNodo Nodo { get; }
@@ -56,9 +57,10 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando una réplica del mundo es nueva o más reciente.</summary>
         public event Action<ReplicaEstadoMundo>? ReplicaMundoNueva;
 
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890)
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
         {
             _nombreUsuario = nombreUsuario;
+            _iniciarTunelPropio = iniciarTunelPropio;
             Nodo = new P2PNodo(puertoLocal, nombreUsuario);
             Tunel = new P2PTunnelManager(puertoLocal);
 
@@ -92,7 +94,10 @@ namespace Visor3D.RedP2P
         public async Task IniciarAsync()
         {
             await Nodo.IniciarAsync().ConfigureAwait(false);
-            await Tunel.IniciarAsync().ConfigureAwait(false);
+            // En visor3D.exe el enlace público ya lo da el túnel del portal WebNodo
+            // (/p2p lo reenvía aquí); no hace falta un segundo cloudflared al 7890.
+            if (_iniciarTunelPropio)
+                await Tunel.IniciarAsync().ConfigureAwait(false);
             _ctsSync = new CancellationTokenSource();
             _bucleSync = Task.Run(() => BucleSincronizacionAsync(_ctsSync.Token));
         }
