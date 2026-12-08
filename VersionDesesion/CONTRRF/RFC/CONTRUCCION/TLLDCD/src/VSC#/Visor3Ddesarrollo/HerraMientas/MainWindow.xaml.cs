@@ -861,8 +861,9 @@ namespace Visor3D
 
                 IniciarGodotMain();
                 _ = EstablecerTunelEfimeroAsync();
-                IniciarP2P(usuario);
                 string uuid = ObtenerUuidDelPerfil(usuario);
+                _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
+                IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)

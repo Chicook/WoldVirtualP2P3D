@@ -348,7 +348,20 @@ namespace Visor3D.RedP2P
                 mensaje.Content = new StringContent(
                     JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
                     Encoding.UTF8, "application/json");
-                await http.SendAsync(mensaje).ConfigureAwait(false);
+                using var respuesta = await http.SendAsync(mensaje).ConfigureAwait(false);
+                if (respuesta.IsSuccessStatusCode)
+                {
+                    string body = await respuesta.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("pares", out var pares) && pares.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in pares.EnumerateArray())
+                        {
+                            string? url = item.GetString();
+                            if (!string.IsNullOrWhiteSpace(url)) RegistrarPar(url);
+                        }
+                    }
+                }
             }
             catch { /* el par puede no estar disponible aún */ }
         }
