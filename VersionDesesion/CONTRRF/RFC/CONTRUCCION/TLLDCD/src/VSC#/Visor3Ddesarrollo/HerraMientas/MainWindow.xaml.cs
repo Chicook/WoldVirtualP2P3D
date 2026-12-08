@@ -1565,7 +1565,7 @@ namespace Visor3D
             _timerReplicaMundo?.Stop();
             _timerReplicaMundo = new System.Windows.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(6)
+                Interval = TimeSpan.FromSeconds(30)
             };
             _timerReplicaMundo.Tick += async (_, _) =>
             {
@@ -2250,7 +2250,9 @@ namespace Visor3D
         {
             try
             {
-                _p2pServicio = new RedP2PServicio(user);
+                // El portal WebNodo ya expone este plano de control en /p2p con el
+                // mismo cloudflared que transporta el WebSocket del mundo.
+                _p2pServicio = new RedP2PServicio(user, 7890, iniciarTunelPropio: false);
                 _p2pServicio.TokenInvitacion = !string.IsNullOrWhiteSpace(_tokenInvitacion)
                     ? _tokenInvitacion
                     : App.WebNodo.TokenInvitacion;
@@ -2324,7 +2326,12 @@ namespace Visor3D
                 // Si había URL de invitación, preparar el enlace al anfitrión raíz.
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
-                    bool ok = await _p2pServicio.ConectarConParAsync(_urlAmigoPendiente);
+                    // El plano de control debe converger en el anfitrión raíz,
+                    // no en el portal intermedio desde el que llegó la invitación.
+                    string parControl = !string.IsNullOrWhiteSpace(_hostSesionUrl)
+                        ? _hostSesionUrl
+                        : _urlAmigoPendiente;
+                    bool ok = await _p2pServicio.ConectarConParAsync(parControl);
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
@@ -4825,6 +4832,12 @@ namespace Visor3D
                 {
                     _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", 7890);
                     await _p2pServicio.IniciarAsync();
+                }
+                else if (!_p2pServicio.TunnelActivo)
+                {
+                    // El servicio normal usa el túnel /p2p del portal; esta vía
+                    // manual conserva el fallback directo al puerto 7890.
+                    await _p2pServicio.Tunel.IniciarAsync();
                 }
 
                 // Esperar a que el túnel esté activo
