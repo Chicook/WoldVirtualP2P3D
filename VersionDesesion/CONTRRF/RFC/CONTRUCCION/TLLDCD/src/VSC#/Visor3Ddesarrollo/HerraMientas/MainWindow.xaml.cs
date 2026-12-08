@@ -1579,17 +1579,6 @@ namespace Visor3D
             });
         }
 
-        private void AplicarReplicaMundo(ReplicaEstadoMundo replica)
-        {
-            string origenLocal = !string.IsNullOrWhiteSpace(_origenReplicaMundo) ? _origenReplicaMundo :
-                (!string.IsNullOrWhiteSpace(_chatUid) ? _chatUid : _chatUsuario);
-            if (!string.IsNullOrWhiteSpace(origenLocal) &&
-                replica.Origen.Equals(origenLocal, StringComparison.OrdinalIgnoreCase))
-                return;
-            string ruta = RutaDatosGodotActiva();
-            _ = Task.Run(() => ReplicadorEstadoMundo.AplicarEnReplica(replica.Json, ruta, replica.Origen));
-        }
-
         private void FinalizarSesionSemillaYReplicas()
         {
             try { _timerReplicaMundo?.Stop(); } catch { }
@@ -1606,12 +1595,28 @@ namespace Visor3D
             if (_sesionSemilla.SesionActiva)
             {
                 bool finalizada = _sesionSemilla.FinalizarSesion();
-                if (!finalizada)
+                if (finalizada)
+                    RespaldarReplicasEnSemilla();
+                else
                     Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
             }
 #endif
             _rutaDatosGodot = RutaDatosGodotActiva();
             _huellaReplicaPublicada = "";
+        }
+
+        private void RespaldarReplicasEnSemilla()
+        {
+            try
+            {
+                if (_p2pServicio?.Nodo == null) return;
+                foreach (var replica in _p2pServicio.Nodo.ObtenerReplicas())
+                {
+                    try { ReplicadorEstadoMundo.AplicarRespaldoEnDestino(replica.Json, _sesionSemilla.RutaSemillaFija); }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         private void IniciarGodotMain()
@@ -2256,7 +2261,6 @@ namespace Visor3D
                 _p2pServicio.TokenInvitacion = !string.IsNullOrWhiteSpace(_tokenInvitacion)
                     ? _tokenInvitacion
                     : App.WebNodo.TokenInvitacion;
-                _p2pServicio.ReplicaMundoNueva += AplicarReplicaMundo;
                 _p2pServicio.UsuariosActivosCambiado += activos =>
                     Log($"[P2P] Usuarios activos estimados en la sesión: {activos}");
 

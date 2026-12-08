@@ -281,9 +281,10 @@ namespace Visor3D.Services
             return salida;
         }
 
-        private static string InsertarPropietarios(string textoActual, Dictionary<string, string> propietarios)
+        private static string InsertarPropietarios(string? textoActual, Dictionary<string, string> propietarios)
         {
-            var lineas = new List<string>((textoActual ?? "").Replace("\r\n", "\n").Split('\n'));
+            textoActual ??= "";
+            var lineas = new List<string>(textoActual.Replace("\r\n", "\n").Split('\n'));
             int inicio = -1;
             for (int i = 0; i < lineas.Count; i++)
             {
