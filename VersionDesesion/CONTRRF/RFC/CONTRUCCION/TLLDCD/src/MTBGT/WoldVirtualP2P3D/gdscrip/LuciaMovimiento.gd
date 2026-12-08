@@ -70,7 +70,7 @@ func _existe(nombre: String) -> bool:
 
 func _reposo() -> void:
 	if _existe(REPOSO):
-		_jugador.play(REPOSO)
+		_jugador.play(REPOSO, 0.32)
 
 
 ## Gestos disponibles: la lista fija más cualquier clip con contenido que no
@@ -97,7 +97,7 @@ func _gestos() -> Array[String]:
 
 ## Gesto con los brazos; al terminar vuelve al reposo.
 func gesticular() -> void:
-	if _ocupado or _jugador == null:
+	if _ocupado or _andando or _jugador == null:
 		return
 	var disponibles := _gestos()
 	if disponibles.is_empty():
@@ -105,8 +105,8 @@ func gesticular() -> void:
 	var elegido: String = disponibles[_gesto_actual % disponibles.size()]
 	_gesto_actual = (_gesto_actual + 1) % disponibles.size()
 	_ocupado = true
-	_jugador.play(elegido)
-	await get_tree().create_timer(1.8).timeout
+	_jugador.play(elegido, 0.22)
+	await get_tree().create_timer(minf(_jugador.get_animation(elegido).length, 1.8)).timeout
 	_ocupado = false
 	if not _andando:
 		_reposo()
@@ -121,9 +121,9 @@ func caminar(segundos: float = 3.0) -> void:
 		return
 	_andando = true
 	if _existe(CAMINAR):
-		_jugador.play(CAMINAR)
+		_jugador.play(CAMINAR, 0.24)
 	var destino := _origen + Vector3(0.0, 0.0, -1.1)
-	var tween := create_tween()
+	var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(_raiz, "position", destino, segundos * 0.5)
 	tween.tween_interval(0.4)
 	tween.tween_property(_raiz, "position", _origen, segundos * 0.5)
