@@ -32,6 +32,9 @@ namespace Visor3D.RedP2P
         public int UsuariosActivos => Nodo.UsuariosActivos;
         public string HuellaEstado => Nodo.HuellaEstado;
 
+        /// <summary>Invitación de sesión exigida por el proxy /p2p del portal remoto.</summary>
+        public string TokenInvitacion { get; set; } = "";
+
         /// <summary>Disparado cuando el túnel ya tiene URL pública lista.</summary>
         public event Action<string>? UrlTunnelLista;
 
@@ -105,7 +108,7 @@ namespace Visor3D.RedP2P
 
             Nodo.RegistrarPar(baseControl);
             if (!string.IsNullOrWhiteSpace(_urlControlPropia))
-                await Nodo.AnunciarseAlParAsync(baseControl, _urlControlPropia).ConfigureAwait(false);
+                await Nodo.AnunciarseAlParAsync(baseControl, _urlControlPropia, TokenInvitacion).ConfigureAwait(false);
             _ = Task.Run(() => SincronizarParAsync(baseControl, CancellationToken.None));
             return true;
         }
@@ -118,7 +121,7 @@ namespace Visor3D.RedP2P
             return valor.TrimEnd('/');
         }
 
-        private static async Task<string?> ResolverBaseControlAsync(string urlPar)
+        private async Task<string?> ResolverBaseControlAsync(string urlPar)
         {
             string baseUrl = NormalizarUrlBase(urlPar);
             if (string.IsNullOrWhiteSpace(baseUrl)) return null;
@@ -129,7 +132,7 @@ namespace Visor3D.RedP2P
 
             foreach (string candidato in candidatos)
             {
-                if (await P2PNodo.PingParAsync(candidato).ConfigureAwait(false))
+                if (await P2PNodo.PingParAsync(candidato, TokenInvitacion).ConfigureAwait(false))
                     return candidato;
             }
             return null;
@@ -159,6 +162,14 @@ namespace Visor3D.RedP2P
             }
         }
 
+        private HttpRequestMessage CrearMensaje(HttpMethod metodo, string url)
+        {
+            var mensaje = new HttpRequestMessage(metodo, url);
+            if (!string.IsNullOrWhiteSpace(TokenInvitacion))
+                mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", TokenInvitacion);
+            return mensaje;
+        }
+
         private async Task SincronizarParAsync(string par, CancellationToken ct)
         {
             par = P2PNodo.NormalizarUrl(par);
@@ -175,7 +186,9 @@ namespace Visor3D.RedP2P
                         usuario = _nombreUsuario,
                         estado_huella = Nodo.HuellaEstado
                     }), Encoding.UTF8, "application/json");
-                    using var resp = await Http.PostAsync($"{par}/presencia", payload, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/presencia");
+                    mensaje.Content = payload;
+                    using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                     if (resp.IsSuccessStatusCode)
                     {
                         Nodo.RegistrarPar(par);
@@ -197,7 +210,8 @@ namespace Visor3D.RedP2P
 
             try
             {
-                using var resp = await Http.GetAsync($"{par}/estado", ct).ConfigureAwait(false);
+                using var mensaje = CrearMensaje(HttpMethod.Get, $"{par}/estado");
+                using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                 if (resp.IsSuccessStatusCode)
                 {
                     string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -220,7 +234,9 @@ namespace Visor3D.RedP2P
                 try
                 {
                     var payload = new StringContent(JsonSerializer.Serialize(local), Encoding.UTF8, "application/json");
-                    await Http.PostAsync($"{par}/estado", payload, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/estado");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
@@ -235,7 +251,9 @@ namespace Visor3D.RedP2P
                 try
                 {
                     var payload = new StringContent(JsonSerializer.Serialize(new { url = _urlControlPropia }), Encoding.UTF8, "application/json");
-                    await Http.PostAsync($"{par}/salida", payload).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/salida");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje).ConfigureAwait(false);
                 }
                 catch { }
             }).ToArray();

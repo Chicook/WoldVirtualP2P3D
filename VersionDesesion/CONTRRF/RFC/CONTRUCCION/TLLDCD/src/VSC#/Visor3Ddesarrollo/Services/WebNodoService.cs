@@ -855,6 +855,8 @@ namespace Visor3D.Services
                     path.StartsWith("/p2p/", StringComparison.OrdinalIgnoreCase))
                 {
                     string? invitacionControl = req.QueryString["invitacion"];
+                    if (string.IsNullOrWhiteSpace(invitacionControl))
+                        invitacionControl = req.Headers["X-WVP-Invitacion"];
                     if (!string.Equals(invitacionControl, TokenInvitacion, StringComparison.Ordinal))
                     {
                         res.StatusCode = 403;

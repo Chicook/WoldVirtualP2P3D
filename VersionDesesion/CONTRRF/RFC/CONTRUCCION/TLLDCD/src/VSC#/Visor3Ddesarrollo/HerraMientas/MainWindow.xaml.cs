@@ -78,6 +78,7 @@ namespace Visor3D
         private readonly SesionSemillaManager _sesionSemilla = new();
         private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
         private string _huellaReplicaPublicada = "";
+        private string _origenReplicaMundo = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
@@ -148,6 +149,7 @@ namespace Visor3D
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
+                try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
@@ -212,12 +214,7 @@ namespace Visor3D
                 AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
+            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
 #endif
 
             // Vigilar si Godot migró el anfitrión (otro peer asumió la sesión)
@@ -648,6 +645,7 @@ namespace Visor3D
             DetenerChatSesion();
 
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -690,6 +688,7 @@ namespace Visor3D
         public void ActivarModoLogin(string username = "")
         {
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -1658,6 +1657,106 @@ namespace Visor3D
             }
         }
 
+        private string RutaDatosGodotActiva()
+        {
+#if GODOT_SOURCE_PREVIEW
+            return _rutaDatosGodot;
+#else
+            return _sesionSemilla.UserDataActiva;
+#endif
+        }
+
+        private void PrepararSemillaParaSesion()
+        {
+#if !GODOT_SOURCE_PREVIEW
+            if (!_sesionSemilla.SesionActiva)
+            {
+                bool preparada = _sesionSemilla.PrepararSesion();
+                if (!preparada)
+                    Log($"[Semilla] No se pudo aislar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
+                else if (!string.IsNullOrWhiteSpace(_sesionSemilla.UltimoError))
+                    Log($"[Semilla] {_sesionSemilla.UltimoError}");
+            }
+#endif
+            _rutaDatosGodot = RutaDatosGodotActiva();
+            try { Directory.CreateDirectory(_rutaDatosGodot); } catch { }
+        }
+
+        private async Task PublicarReplicaMundoAsync(bool forzar = false)
+        {
+            if (_p2pServicio == null || string.IsNullOrWhiteSpace(_rutaDatosGodot)) return;
+            string ruta = RutaDatosGodotActiva();
+            string origen = !string.IsNullOrWhiteSpace(_origenReplicaMundo) ? _origenReplicaMundo :
+                (!string.IsNullOrWhiteSpace(_chatUid) ? _chatUid :
+                (!string.IsNullOrWhiteSpace(_chatUsuario) ? _chatUsuario : Environment.MachineName));
+            var captura = await Task.Run(() => ReplicadorEstadoMundo.Capturar(ruta, origen)).ConfigureAwait(false);
+            if (captura == null) return;
+            if (!forzar && captura.Huella == _huellaReplicaPublicada) return;
+            _huellaReplicaPublicada = captura.Huella;
+            _p2pServicio.PublicarReplicaLocal(new ReplicaEstadoMundo
+            {
+                Origen = captura.Origen,
+                Version = captura.Version,
+                Huella = captura.Huella,
+                CapturadoUtc = captura.CapturadoUtc,
+                Json = captura.Serializar()
+            });
+        }
+
+        private void IniciarReplicaMundo()
+        {
+            _timerReplicaMundo?.Stop();
+            _timerReplicaMundo = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(6)
+            };
+            _timerReplicaMundo.Tick += async (_, _) =>
+            {
+                try { await PublicarReplicaMundoAsync(); } catch { }
+            };
+            _timerReplicaMundo.Start();
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1200);
+                try { await PublicarReplicaMundoAsync(); } catch { }
+            });
+        }
+
+        private void AplicarReplicaMundo(ReplicaEstadoMundo replica)
+        {
+            string origenLocal = !string.IsNullOrWhiteSpace(_origenReplicaMundo) ? _origenReplicaMundo :
+                (!string.IsNullOrWhiteSpace(_chatUid) ? _chatUid : _chatUsuario);
+            if (!string.IsNullOrWhiteSpace(origenLocal) &&
+                replica.Origen.Equals(origenLocal, StringComparison.OrdinalIgnoreCase))
+                return;
+            string ruta = RutaDatosGodotActiva();
+            _ = Task.Run(() => ReplicadorEstadoMundo.AplicarEnReplica(replica.Json, ruta, replica.Origen));
+        }
+
+        private void FinalizarSesionSemillaYReplicas()
+        {
+            try { _timerReplicaMundo?.Stop(); } catch { }
+            try
+            {
+                PublicarReplicaMundoAsync(forzar: true).GetAwaiter().GetResult();
+                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
+                if (sincronizar != null)
+                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
+            }
+            catch { }
+
+#if !GODOT_SOURCE_PREVIEW
+            if (_sesionSemilla.SesionActiva)
+            {
+                bool finalizada = _sesionSemilla.FinalizarSesion();
+                if (!finalizada)
+                    Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
+            }
+#endif
+            _rutaDatosGodot = RutaDatosGodotActiva();
+            _huellaReplicaPublicada = "";
+        }
+
         private void IniciarGodotMain()
         {
             if (_godotHostMain != null) return;
@@ -1711,6 +1810,10 @@ namespace Visor3D
                         if (File.Exists(godotFuente)) godotExe = godotFuente;
                     }
 #endif
+
+                    // Ciclo de carpeta semilla: copiar el estado previo al user://
+                    // temporal y retirar la carpeta fija antes de que arranque Godot.
+                    PrepararSemillaParaSesion();
 
                     // Guardar p2p_session.json para que Godot siempre lo tenga accesible
                     GuardarP2PSessionConfig();
@@ -1782,7 +1885,11 @@ namespace Visor3D
                     Console.WriteLine(rolLog);
                     System.Diagnostics.Debug.WriteLine(rolLog);
 
-                    _godotHostMain = new GodotHwndHost(godotExe, projectDir, scenePath, userArgs, mainPack);
+                    string? appDataSesion = null;
+#if !GODOT_SOURCE_PREVIEW
+                    appDataSesion = _sesionSemilla.SesionActiva ? _sesionSemilla.RaizAppDataSesion : null;
+#endif
+                    _godotHostMain = new GodotHwndHost(godotExe, projectDir, scenePath, userArgs, mainPack, appDataOverride: appDataSesion);
                     _godotHostMain.GodotExited += OnGodotExited;
                     ContenedorGodotMain.Children.Clear();
                     ContenedorGodotMain.Children.Add(_godotHostMain);
@@ -1868,9 +1975,7 @@ namespace Visor3D
         {
             try
             {
-                string path = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D", "session_host.txt");
+                string path = Path.Combine(RutaDatosGodotActiva(), "session_host.txt");
                 if (!File.Exists(path)) return;
 
                 // session_host.txt sólo lo escribe el anfitrión LOCAL, y su túnel
@@ -2093,6 +2198,7 @@ namespace Visor3D
 
             _urlPublica = url;
             if (string.IsNullOrEmpty(_hostSesionUrl)) _hostSesionUrl = url;   // soy el anfitrión raíz
+            _p2pServicio?.EstablecerUrlControlPropia(url.TrimEnd('/') + "/p2p");
 
             // El enlace que se comparte lleva el anfitrión raíz y la invitación de
             // la sesión: sin ese token el proxy WebSocket del anfitrión no admite.
@@ -2218,10 +2324,8 @@ namespace Visor3D
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "p2p_session.json"), json, Encoding.UTF8);
 
-                // También en la carpeta del proyecto Godot user:// si aplica
-                string godotUserDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D");
+                // También en la carpeta user:// activa de Godot (temporal durante la sesión).
+                string godotUserDir = RutaDatosGodotActiva();
                 if (!Directory.Exists(godotUserDir)) Directory.CreateDirectory(godotUserDir);
                 File.WriteAllText(Path.Combine(godotUserDir, "p2p_session.json"), json, Encoding.UTF8);
 
@@ -2273,9 +2377,7 @@ namespace Visor3D
                 Directory.CreateDirectory(dirUsuario);
                 File.WriteAllText(Path.Combine(dirUsuario, "ubicacion_smtplc.json"), json, Encoding.UTF8);
 
-                string dirGodot = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D");
+                string dirGodot = RutaDatosGodotActiva();
                 Directory.CreateDirectory(dirGodot);
                 File.WriteAllText(Path.Combine(dirGodot, "ubicacion_smtplc.json"), json, Encoding.UTF8);
 
@@ -2292,6 +2394,12 @@ namespace Visor3D
             try
             {
                 _p2pServicio = new RedP2PServicio(user);
+                _p2pServicio.TokenInvitacion = !string.IsNullOrWhiteSpace(_tokenInvitacion)
+                    ? _tokenInvitacion
+                    : App.WebNodo.TokenInvitacion;
+                _p2pServicio.ReplicaMundoNueva += AplicarReplicaMundo;
+                _p2pServicio.UsuariosActivosCambiado += activos =>
+                    Log($"[P2P] Usuarios activos estimados en la sesión: {activos}");
 
                 _p2pServicio.UrlTunnelLista += url =>
                 {
@@ -2348,6 +2456,7 @@ namespace Visor3D
                 };
 
                 await _p2pServicio.IniciarAsync();
+                IniciarReplicaMundo();
 
                 // El anfitrión abre un túnel efímero propio. Un usuario registrado que
                 // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
@@ -2388,6 +2497,7 @@ namespace Visor3D
             _chatUsuario = ChatProtocol.CleanName(usuario);
             _chatUid = ChatProtocol.CleanUid(uid);
             if (_chatUid.Length == 0) _chatUid = ChatProtocol.BuildFallbackUid(_chatUsuario);
+            _origenReplicaMundo = _chatUid;
             try
             {
                 _amigos = FriendsStore.Load(_chatUid);
@@ -2562,9 +2672,7 @@ namespace Visor3D
 
             try
             {
-                string path = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D", "session_host.txt");
+                string path = Path.Combine(RutaDatosGodotActiva(), "session_host.txt");
                 if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < _arranqueUtc) return false;
 
                 string actual = File.ReadAllText(path).Trim();
@@ -4019,9 +4127,7 @@ namespace Visor3D
         private IEnumerable<string> RutasP2PSession()
         {
             yield return Path.Combine(TestUserDataDir, "user", "p2p_session.json");
-            yield return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Godot", "app_userdata", "WoldVirtualP2P3D", "p2p_session.json");
+            yield return Path.Combine(RutaDatosGodotActiva(), "p2p_session.json");
         }
 
         private bool ValidarCredenciales(string user, string pass)

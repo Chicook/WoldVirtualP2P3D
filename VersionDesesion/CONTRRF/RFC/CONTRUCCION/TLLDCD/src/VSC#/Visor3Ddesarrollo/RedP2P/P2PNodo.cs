@@ -337,26 +337,32 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>Intenta contactar al par en <paramref name="urlPar"/> para anunciarse.</summary>
-        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica)
+        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica, string invitacion = "")
         {
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                var payload = new StringContent(
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{NormalizarUrl(urlPar)}/peer");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                mensaje.Content = new StringContent(
                     JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
                     Encoding.UTF8, "application/json");
-                await http.PostAsync($"{NormalizarUrl(urlPar)}/peer", payload).ConfigureAwait(false);
+                await http.SendAsync(mensaje).ConfigureAwait(false);
             }
             catch { /* el par puede no estar disponible aún */ }
         }
 
         /// <summary>Verifica si el par en <paramref name="urlPar"/> responde al ping.</summary>
-        public static async Task<bool> PingParAsync(string urlPar)
+        public static async Task<bool> PingParAsync(string urlPar, string invitacion = "")
         {
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                var resp = await http.GetAsync($"{NormalizarUrl(urlPar)}/ping").ConfigureAwait(false);
+                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{NormalizarUrl(urlPar)}/ping");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode) return false;
                 string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 return body.Contains("\"pong\"", StringComparison.OrdinalIgnoreCase);
