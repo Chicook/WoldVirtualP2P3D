@@ -737,20 +737,20 @@ func _sync_island_owner(index: int, id: int, nick: String, uuid: String) -> void
 		if Identidad.uuid_valido(_mi_uuid):
 			Identidad.guardar_mi_isla(index, _mi_uuid)
 
-# El servidor CONSERVA el registro del peer salido (dueño de la isla), pero sus
-# nodos de isla salen de la escena: sin dueño presente no queda isla en el mundo.
+# El servidor CONSERVA el registro del peer salido y también su isla instanciada.
+# Las construcciones de un jugador desconectado siguen siendo visitables por los
+# supervivientes; solo la presencia/avatar sale del mundo. Una clave ficticia
+# negativa recuerda la plaza sin contarla como peer vivo, de modo que el mismo
+# UUID pueda reclamarla al volver.
 func _on_peer_disconnected(id):
 	var tm = get_node_or_null("TeleportManager")
 	if tm != null and tm.has_method("mark_owner_left"):
 		tm.mark_owner_left(id)
 	if multiplayer.is_server():
-		# Sin dueño presente no queda isla en el mundo: se retira en todos los
-		# peers y el índice queda libre para cuando ese UUID vuelva.
 		var isla_saliente := int(active_islands.get(id, -1))
 		active_islands.erase(id)
 		if isla_saliente >= 0 and not _indice_activo(isla_saliente):
-			_drop_fake_key(isla_saliente)
-			_difundir_mundo("_despawn_island", [isla_saliente], true)
+			active_islands[-1000 - isla_saliente] = isla_saliente
 		# La plaza del jugador que se va queda libre para el siguiente.
 		_sondas.erase(id)
 		var liberadas := Turnos.liberar(_turnos, id)

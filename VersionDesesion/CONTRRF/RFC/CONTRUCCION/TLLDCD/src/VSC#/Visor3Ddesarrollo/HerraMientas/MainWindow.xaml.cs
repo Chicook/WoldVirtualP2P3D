@@ -73,8 +73,11 @@ namespace Visor3D
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
         private bool _validacionTunelEnCurso = false;
-        private string _rutaDatosGodot = "";  // Ruta al directorio user:// de Godot
+        private string _rutaDatosGodot = "";  // Ruta al directorio user:// activo de Godot
         private string _rutaProyectoIsla3D = ""; // Proyecto elegido por el creador
+        private readonly SesionSemillaManager _sesionSemilla = new();
+        private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
+        private string _huellaReplicaPublicada = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
