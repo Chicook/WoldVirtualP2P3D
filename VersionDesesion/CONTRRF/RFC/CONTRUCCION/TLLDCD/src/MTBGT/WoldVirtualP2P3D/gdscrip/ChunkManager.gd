@@ -448,6 +448,7 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 		_mi_isla_guardada = int(_islas_por_uuid[_mi_uuid])
 	owner_names[multiplayer.get_unique_id()] = _nick_unico(_mi_nick, multiplayer.get_unique_id())
 	_register_player(multiplayer.get_unique_id(), _mi_uuid, _mi_isla_guardada)
+	_instanciar_islas_registradas_ausentes()
 
 	_mi_id = multiplayer.get_unique_id()
 	_roster = {_mi_id: {"order": 0, "url": _mi_url, "ip": _mi_ip, "nick": _mi_nick}}
@@ -485,8 +486,14 @@ func _claim_island(idx: int, nick: String, uuid: String = "") -> void:
 	_sondas.erase(sender)
 	for p_id in active_islands:
 		var existente_idx := int(active_islands[p_id])
+		# En las islas huérfanas la clave activa es ficticia; el nick/UUID fiables
+		# están en island_owners/_uuid_por_isla, no en owner_names de esa clave.
+		var nick_existente := str(owner_names.get(p_id, ""))
+		var dato_owner = island_owners.get(existente_idx, [])
+		if dato_owner is Array and dato_owner.size() > 1 and str(dato_owner[1]) != "":
+			nick_existente = str(dato_owner[1])
 		rpc_id(sender, "_spawn_island_for_player", p_id, existente_idx,
-			str(owner_names.get(p_id, "")), str(_uuid_por_isla.get(existente_idx, "")))
+			nick_existente, str(_uuid_por_isla.get(existente_idx, "")))
 	if not _roster.has(sender):
 		_roster[sender] = {"order": _next_order, "url": "", "ip": "", "nick": nick}
 		_next_order += 1
@@ -615,6 +622,24 @@ func _register_player(id: int, uuid: String = "", preferido: int = -1):
 	var nick := str(owner_names.get(id, ""))
 	_vincular_propietario(index, id, nick, uuid)
 	_difundir_mundo("_spawn_island_for_player", [id, index, nick, uuid], true)
+
+
+## Al arrancar un anfitrión nuevo se reinstancian también las islas registradas
+## cuyos dueños todavía no han vuelto. Usan claves ficticias negativas: reservan
+## el índice y permiten visitarlas, pero no cuentan como peers vivos ni editores.
+func _instanciar_islas_registradas_ausentes() -> void:
+	if not multiplayer.is_server():
+		return
+	for uuid in _islas_por_uuid.keys():
+		var idx := int(_islas_por_uuid[uuid])
+		if idx < 0 or spawned_indices.has(idx) or idx == my_own_index:
+			continue
+		if _indice_activo(idx):
+			continue
+		var fake := -1000 - idx
+		active_islands[fake] = idx
+		_spawn_island_for_player(fake, idx, "", str(uuid))
+		print("Isla registrada restaurada sin dueño conectado: ", idx)
 
 
 func _indice_activo(index: int) -> bool:
@@ -882,7 +907,7 @@ func _promover_a_servidor() -> void:
 	if tm2 != null and tm2.has_method("get_max_index"):
 		used_max = tm2.get_max_index()
 	next_island_index = maxi(next_island_index, used_max + 1)
-	my_own_index = _my_island_index(tm2)
+	my_own_index = _indice_mi_isla_conocida(tm2)
 	var new_id := multiplayer.get_unique_id()
 	for old_id in active_islands.keys():
 		if int(old_id) != new_id and int(active_islands[old_id]) == my_own_index and int(old_id) > 0:
@@ -912,8 +937,36 @@ func _promover_a_servidor() -> void:
 	print("[Migracion] Ahora soy el anfitrion. next_island_index=", next_island_index)
 	_migrando = false
 
+## Durante una migración mi isla ya está identificada en memoria/registro; no
+## puede inferirse por proximidad, porque el avatar puede estar visitando otra.
+func _indice_mi_isla_conocida(tm) -> int:
+	if my_own_index >= 0 and _tm_tiene_isla(tm, my_own_index):
+		return my_own_index
+	if _islas_por_uuid.has(_mi_uuid):
+		var registrada := int(_islas_por_uuid[_mi_uuid])
+		if registrada >= 0:
+			return registrada
+	if _mi_isla_guardada >= 0 and _tm_tiene_isla(tm, _mi_isla_guardada):
+		return _mi_isla_guardada
+	return _my_island_index(tm)
+
+
+func _tm_tiene_isla(tm, index: int) -> bool:
+	if index < 0:
+		return false
+	if spawned_indices.has(index):
+		return true
+	if tm == null or not tm.has_method("get_islands"):
+		return false
+	for entry in tm.get_islands():
+		if int(entry.get("index", -1)) == index:
+			return true
+	return false
+
+
 # Recupera el indice de mi propia isla desde el historial (la isla bajo mis pies
 # o la mas cercana a mi avatar). La Isla Única LucIA no cuenta: no es de nadie.
+# Solo es último recurso cuando no hay memoria ni registro de propiedad.
 func _my_island_index(tm) -> int:
 	if tm == null or not tm.has_method("get_islands"):
 		return 0
