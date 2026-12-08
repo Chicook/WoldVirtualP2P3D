@@ -60,6 +60,33 @@ namespace Visor3D.Tests
         }
 
         [Fact]
+        public void Respaldo_en_semilla_rellena_islas_ajenas_sin_pisar_lo_local_reciente()
+        {
+            string origen = Path.Combine(Path.GetTempPath(), "wvp_resp_origen_" + Guid.NewGuid().ToString("N"));
+            string semilla = Path.Combine(Path.GetTempPath(), "wvp_resp_semilla_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(origen, "construccion"));
+            Directory.CreateDirectory(Path.Combine(semilla, "construccion"));
+            File.WriteAllText(Path.Combine(origen, "construccion", "prims_1_remoto.json"), "{\"remoto\":true}");
+            File.WriteAllText(Path.Combine(origen, "construccion", "prims_0_local.json"), "{\"viejo\":true}");
+            File.SetLastWriteTimeUtc(Path.Combine(origen, "construccion", "prims_0_local.json"), DateTime.UtcNow.AddHours(-2));
+            File.WriteAllText(Path.Combine(origen, "islas_registro.cfg"), "[propietarios]\nremoto=1\nlocal=5\n");
+
+            string localPrims = Path.Combine(semilla, "construccion", "prims_0_local.json");
+            File.WriteAllText(localPrims, "{\"nuevo\":true}");
+            File.WriteAllText(Path.Combine(semilla, "islas_registro.cfg"), "[propietarios]\nlocal=0\n");
+
+            var cap = ReplicadorEstadoMundo.Capturar(origen, "pc-remoto");
+            ReplicadorEstadoMundo.AplicarRespaldoEnDestino(cap!.Serializar(), semilla);
+
+            Assert.True(File.Exists(Path.Combine(semilla, "construccion", "prims_1_remoto.json")));
+            Assert.Equal("{\"nuevo\":true}", File.ReadAllText(localPrims));
+            string registro = File.ReadAllText(Path.Combine(semilla, "islas_registro.cfg"));
+            Assert.Contains("remoto=1", registro);
+            Assert.Contains("local=0", registro);
+            Assert.DoesNotContain("local=5", registro);
+        }
+
+        [Fact]
         public void Ruta_relativa_segura_solo_acepta_rutas_dentro_del_user_data()
         {
             Assert.True(ReplicadorEstadoMundo.RutaRelativaSegura("construccion/prims_0.json", out string ok));
