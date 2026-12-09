@@ -33,7 +33,7 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado antes de cada reintento de reconexión (intento, segundos de espera).</summary>
         public event Action<int, int>? TunelReintentando;
 
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890)
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             Nodo  = new P2PNodo(puertoLocal, nombreUsuario);
             Tunel = new P2PTunnelManager(puertoLocal);

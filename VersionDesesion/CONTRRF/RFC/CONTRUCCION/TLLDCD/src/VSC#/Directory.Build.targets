@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    Materializa WoldInfoVersion en $(IntermediateOutputPath), fuera del
+    arbol fuente. Version y Motor salen de VERSION.json.
+  -->
+  <PropertyGroup>
+    <WoldInfoCs>$(IntermediateOutputPath)WoldInfoVersion.g.cs</WoldInfoCs>
+  </PropertyGroup>
+
+  <Target Name="GenerarWoldInfoVersion" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_WoldLinea Include="// Generado desde src/VERSION.json. No editar." />
+      <_WoldLinea Include="internal static class WoldInfoVersion" />
+      <_WoldLinea Include="{" />
+      <_WoldLinea Include="    public const string Version = &quot;$(WoldVersion)&quot;%3B" />
+      <_WoldLinea Include="    public const string Motor = &quot;$(WoldMotor)&quot;%3B" />
+      <_WoldLinea Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(WoldInfoCs)" Lines="@(_WoldLinea)" Overwrite="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(WoldInfoCs)" />
+    </ItemGroup>
+  </Target>
+</Project>

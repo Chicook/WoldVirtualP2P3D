@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -143,8 +144,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_lucia_url.json → exito={exito}, url={url}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Error escribiendo tunel_lucia_url.json: {ex.Message}");
             }
         }
@@ -174,8 +174,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_dao_url.json → exito={exito}, url={url}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Error escribiendo tunel_dao_url.json: {ex.Message}");
             }
         }
@@ -195,8 +194,7 @@ namespace Visor3D.RedP2P
                 _watcherLegado.Changed += _OnValidacionLegadaSolicitada;
                 _watcherLegado.EnableRaisingEvents = true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Watcher legado no disponible: {ex.Message}");
             }
         }
@@ -214,7 +212,7 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             });
         }
 
@@ -231,7 +229,7 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>Detiene ambos túneles (isla + DAO) y libera recursos. LucIA es el HOST de los dos.</summary>
@@ -254,12 +252,12 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); } catch { }
-            try { tm?.Detener(); }    catch { }
-            try { tm?.Dispose(); }    catch { }
-            try { tmDao?.Detener(); } catch { }
-            try { tmDao?.Dispose(); } catch { }
-            try { cts?.Dispose(); }   catch { }
+            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tm?.Detener(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tm?.Dispose(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tmDao?.Detener(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tmDao?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Dispose(); }   catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (fw != null)
             {
@@ -270,7 +268,7 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             // Marcar ambos túneles como inactivos para Godot

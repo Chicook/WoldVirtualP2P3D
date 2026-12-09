@@ -72,7 +72,7 @@ namespace Visor3D
                                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                                 $"EX|{ex.GetType().Name}|{ex.Message}");
                         }
-                        catch { }
+                        catch (Exception aviso) { VisorLog.FalloMudo(aviso); }
                         Environment.Exit(3);
                     }
                     try
@@ -81,7 +81,7 @@ namespace Visor3D
                             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                             $"{servicio.IsRunning}|{servicio.ActivePort}|{servicio.StartError}");
                     }
-                    catch { }
+                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
                     if (servicio.IsRunning)
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else

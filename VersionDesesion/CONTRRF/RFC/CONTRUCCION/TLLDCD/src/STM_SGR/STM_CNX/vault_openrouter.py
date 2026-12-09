@@ -38,27 +38,37 @@ def cifrar_key(api_key: str, master: str = None, salt: bytes = None) -> str:
     return base64.urlsafe_b64encode(b"V" + sal + enc).decode()
 
 
+def legado_permitido() -> bool:
+    """El XOR sin sal solo se lee si el operador lo pide de forma explícita."""
+    return os.getenv("OPENROUTER_VAULT_LEGACY", "").strip() == "1"
+
+
+def _keystream_legado(m: str, n: int) -> bytes:
+    out = b""
+    ctr = 0
+    while len(out) < n:
+        out += hashlib.sha256(f"{m}:{ctr}".encode()).digest()
+        ctr += 1
+    return out[:n]
+
+
 def descifrar_blob(blob_b64: str, master: str = None) -> str:
-    """Revierte cifrar_key(). Detecta el formato legacy XOR (sin prefijo de version)."""
+    """Revierte cifrar_key(). El formato sin prefijo V queda detrás del flag."""
     m = master or os.getenv("OPENROUTER_VAULT_PW", _MASTER_SEED)
     data = base64.urlsafe_b64decode(blob_b64.encode())
     if data[:1] == b"V":
         _, sal, enc = data[0:1], data[1:17], data[17:]
         key = _derive_key(m, sal)
         return bytes(a ^ b for a, b in zip(enc, key * (len(enc) // 32 + 1))).decode()
+    if not legado_permitido():
+        raise ValueError("blob legado XOR; hace falta OPENROUTER_VAULT_LEGACY=1")
     return _descifrar_legacy_xor(data, m)
 
 
 def _descifrar_legacy_xor(data: bytes, m: str) -> str:
     """Descifra blobs antiguos generados con XOR + SHA-256 keystream sin salt."""
-    def _keystream(n: int) -> bytes:
-        out = b""
-        ctr = 0
-        while len(out) < n:
-            out += hashlib.sha256(f"{m}:{ctr}".encode()).digest()
-            ctr += 1
-        return out[:n]
-    return bytes(a ^ b for a, b in zip(data, _keystream(len(data)))).decode()
+    flujo = _keystream_legado(m, len(data))
+    return bytes(a ^ b for a, b in zip(data, flujo)).decode()
 
 
 def _leer_blob() -> str:

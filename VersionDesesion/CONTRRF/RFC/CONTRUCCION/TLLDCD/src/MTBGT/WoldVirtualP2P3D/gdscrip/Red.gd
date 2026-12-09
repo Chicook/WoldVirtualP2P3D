@@ -1,9 +1,14 @@
 extends RefCounted
+class_name Red
 ## Resolucion del destino de red P2P: argumentos CLI, p2p_session.json y beacon LAN.
 ## La usan ChunkManager (mundo) y Sonda (consulta antes del carrusel) para que
 ## ambos lados interpreten las mismas banderas (REGLAS_DE_ACTUALIZACION R8).
 
 const PUERTO_WS := 8911
+const PUERTO_BEACON := 8912
+const PUERTO_API_P2P := 7890
+const PUERTO_PORTAL_MIN := 3030
+const PUERTO_PORTAL_MAX := 3040
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}
@@ -241,7 +246,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 		host = partes[0].strip_edges()
 		var p := int(partes[1].strip_edges())
 		# 3030..3040 (WebNodo), 7890 (API P2P), 80/443 (HTTP) -> WebSocket del motor.
-		if (p >= 3030 and p <= 3040) or p == 7890 or p == 80 or p == 443:
+		if (p >= PUERTO_PORTAL_MIN and p <= PUERTO_PORTAL_MAX) or p == PUERTO_API_P2P or p == 80 or p == 443:
 			port = PUERTO_WS
 		elif p > 0 and p <= 65535:
 			port = p

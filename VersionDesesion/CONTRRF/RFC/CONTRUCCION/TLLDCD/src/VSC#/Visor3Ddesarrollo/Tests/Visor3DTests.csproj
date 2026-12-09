@@ -15,6 +15,7 @@
     <AssemblyName>Visor3DTests</AssemblyName>
     <RootNamespace>Visor3D.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
+    <Version>$(WoldVersion)</Version>
     <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
 

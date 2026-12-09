@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services
 {
@@ -59,7 +60,7 @@ namespace Visor3D.Services
             _startError = null;
         }
 
-        public int ActivePort { get; private set; } = 3030;
+        public int ActivePort { get; private set; } = ConfigRed.PuertoPortal;
 
         // Seteado desde MainWindow cuando el tunel P2P esta activo
         public string? PublicTunnelUrl
@@ -69,12 +70,12 @@ namespace Visor3D.Services
         }
 
         /// <summary>Puerto local del relay de chat; /chat se proxya aquí.</summary>
-        public int ChatLocalPort { get; set; } = 8920;
+        public int ChatLocalPort { get; set; } = ConfigRed.PuertoChat;
 
         /// <summary>False hasta que el relay de chat está escuchando.</summary>
         public bool ChatEnabled { get; set; }
 
-        public static readonly int Port = 3030;
+        public static readonly int Port = ConfigRed.PuertoPortal;
 
         // El proxy conecta a IPAddress.Loopback, así que reescribe el Host a esa
         // misma IP: el HttpListener gestionado de .NET en Linux empareja el prefijo
@@ -163,7 +164,7 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { }
+                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 }
             }
         }
@@ -377,7 +378,7 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch { /* release.json corrupto o esquema desconocido: usar valores por defecto */ }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); }
 
             return (ExeNameFallback, ExeUrlFallback, "—", ObtenerVersionEnsamblado());
         }
@@ -503,13 +504,15 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch { }
+                try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
-                int[] candidatePorts = new int[] { 3030, 3031, 3032, 3033, 3034, 3035, 3036, 3037, 3038, 3039, 3040 };
+                int anchoPortal = ConfigRed.PuertoPortalMax - ConfigRed.PuertoPortal + 1;
+                int[] candidatePorts = new int[anchoPortal];
+                for (int i = 0; i < anchoPortal; i++) candidatePorts[i] = ConfigRed.PuertoPortal + i;
                 Exception? lastEx = null;
 
                 // Opción principal: Proxy TCP en candidatePort + HttpListener en internalPort
@@ -538,9 +541,9 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch { }
+                        try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch { }
+                        try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                         _listener = null;
                     }
                 }
@@ -597,11 +600,11 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch { }
-                try { _proxyListener?.Stop(); } catch { }
+                try { _cts?.Cancel(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch { }
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 _listener = null;
             }
         }
@@ -701,7 +704,7 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch (Exception ex) { VisorLog.FalloMudo(ex); }
             }
         }
 
@@ -739,7 +742,7 @@ namespace Visor3D.Services
                 }
                 catch (HttpListenerException) { break; }
                 catch (ObjectDisposedException) { break; }
-                catch { break; }
+                catch (Exception ex) { VisorLog.FalloMudo(ex); break; }
             }
         }
 
@@ -751,7 +754,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { }
+                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -765,7 +768,7 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch { }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -779,7 +782,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch { }
+                try { return File.ReadAllBytes(pathOnDisk); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
             }
 
             // 2. Probar recurso embebido
@@ -794,7 +797,7 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch { }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); }
 
             return null;
         }
@@ -988,17 +991,18 @@ namespace Visor3D.Services
                     res.StatusDescription = "Not Found";
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                try { ctx.Response.StatusCode = 500; } catch { }
+                VisorLog.FalloMudo(ex);
+                try { ctx.Response.StatusCode = 500; } catch (Exception cierre) { VisorLog.FalloMudo(cierre); }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch { }
+                    try { _descargaUnica.Release(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch { }
+                try { ctx.Response.OutputStream.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
             }
         }
 
@@ -1021,8 +1025,9 @@ namespace Visor3D.Services
                 }
                 return remoto?.ToString() ?? "desconocida";
             }
-            catch
+            catch (Exception ex)
             {
+                VisorLog.FalloMudo(ex);
                 return "desconocida";
             }
         }
@@ -1038,7 +1043,7 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch { }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1091,7 +1096,7 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch { }
+                try { _cts?.Dispose(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
                 _disposed = true;
             }
         }

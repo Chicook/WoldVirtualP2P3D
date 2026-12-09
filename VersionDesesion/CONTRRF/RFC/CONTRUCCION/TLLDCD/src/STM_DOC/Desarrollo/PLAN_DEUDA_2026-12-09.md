@@ -189,9 +189,140 @@ Se rellena al cerrar cada bloque. Vacío significa que el bloque no se ha ejecut
 
 | Bloque | Hora | Resultado | Exit |
 |---|---|---|---|
-| 1. Intérprete y colección | | | |
-| 2. `escanear` / `arranque` / `puerta` | | | |
-| 3. Diff de `pytest.ini` y `ci.yml` | | | |
-| 4. `pytest` completo | | | |
+| 1. Intérprete y colección | 2026-12-09 12:25 | CPython 3.12.7 en `C:\Users\User\AppData\Local\Programs\Python\Python3127\python.exe`. `py`/`python` del PATH siguen rotos. Colección: **230** tests. Sin errores de import | 0 |
+| 2. `escanear` / `arranque` / `puerta` | 2026-12-09 12:34 | `escanear`: 4 hallazgos, veredicto **MEDIA** (no LIMPIO). `arranque`: PERMITIDO. `puerta`: ABIERTA | 1 / 0 / 0 |
+| 3. Diff de `pytest.ini` y `ci.yml` | 2026-12-09 12:28 | Hecho. Segunda colección: 230, exit 0. Caché creada en `CONTRUCCION/.dev/.pytest_cache` | 0 |
+| 4. `pytest` completo | 2026-12-09 12:32 | **114 passed, 112 failed, 4 xfailed, 0 errors**, 16.93 s | 1 |
+| 5. `pytest` día 3 | 2026-12-09 13:10 | **153 passed, 64 skipped, 12 xfailed, 0 failed, 0 errors**, 104 s. Intérprete 3.15.2 | 0 |
+| 6. Suite STM_DEF y escudo | 2026-12-09 13:28 | Suite **54 passed**. `escanear` MEDIA (4 hallazgos, exit 1). `arranque` PERMITIDO. `puerta` ABIERTA | 1 / 0 / 0 |
+| 7. CI en la raíz | 2026-12-09 13:30 | `.github/workflows/ci.yml` y `stm_def.yml`. Selftests con `WOLD_RUNTIME_DIR` temporal. Sin push | — |
+| 8. DT-K OTA, portal, arranque, almacén | 2026-12-09 13:45 | `VisorLog.FalloMudo` en 54 sitios. `dotnet build` de `Visor3D.csproj`: 0 errores | 0 |
+| 9. DT-K ventana y red | 2026-12-09 13:55 | 82 `FalloMudo` más 4 avisos de consola en `TunnelModule`. `Visor3D.csproj` y `WoldVirtual.Servidor.csproj`: 0 errores | 0 |
+| 10. DT-I desglose del PCK | 2026-12-09 14:05 | Fuente `MTBGT/WoldVirtualP2P3D`: avatares 710,07 MiB, gltfimport 245,56 MiB, lucia3D 201,74 MiB. PCK 484,55 MiB. Sin reexportar | — |
+| 11. DT-J y DT-L | 2026-12-09 14:10 | Compresión single-file sigue en `false`; no hay exe 2.9.5 que medir y no se publicó. Bóveda: XOR legado solo con `OPENROUTER_VAULT_LEGACY=1`. 3 tests vault en verde | 0 |
+| 12. D3 y casillas humanas | 2026-12-09 14:12 | D3 escrita: partir el pack, meta 250 MiB. D5, D8 y la LAN de dos equipos quedan sin marcar | — |
+| 13. Puerta 5, `dotnet test` | 2026-12-09 14:20 | `Visor3DTests`: 51 superadas, 0 errores, 429 ms. Se repitió después del resto de catch | 0 |
+| 14. DT-K resto del visor | 2026-12-09 14:25 | 172 `FalloMudo` nuevos. Linux con `-p:SkipGodotAssets=true`: 0 errores. Servidor: 0 errores. `VisorLog` y `Actualizaciones/` no se tocaron | 0 |
 
-Primera medición conocida, sin intérprete (2026-12-08, esta sesión): `python` y `py -3` fallan antes de importar pytest, porque el lanzador apunta a `VersionDe_sesion\…\LC_STM\python`, directorio ausente.
+Primera medición conocida, sin intérprete (2026-12-08): `python` y `py -3` fallan antes de importar pytest, porque el lanzador apunta a `VersionDe_sesion\…\LC_STM\python`, directorio ausente.
+
+### 6.1 Día 1 — notas de la medición
+
+Intérprete usado, con ruta completa (el `py.ini` del sistema no se tocó):
+
+`C:\Users\User\AppData\Local\Programs\Python\Python3127\python.exe` — 3.12.7 (tags/v3.12.7, MSC v.1941 64 bit). En ese intérprete se instaló `pytest` 9.2.0 y `numpy` 2.5.5; no estaban.
+
+Intérprete del taller, a partir de esta misma mañana: `VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.python/python.exe`, CPython **3.15.2**. `python_actual()` lo devuelve si el fichero existe. `requires-python` pasa a `>=3.15`, ruff a `py315`, y los workflows a `python-version: "3.15"`. Con ese binario la colección sigue en 230 tests, exit 0. `pytest` 9.2.0 y `numpy` 2.5.4 ya estaban en ese prefijo.
+
+`cache_dir` queda en `../../../../../.dev/.pytest_cache` contado desde `add_utils` (rootdir cuando se usa `-c` sin `--rootdir`). Cinco niveles llegan a `CONTRUCCION`, no siete: seis `../` caen en `RFC` y el repo está a nueve. Pytest 9.2 rechaza un `cache_dir` con `..` si el plugin de caché está activo (`ValueError: 'cache/lastfailed' is not allowed to escape the cache directory`). Los comandos del día llevan `-p no:cacheprovider`, así que la suite corre. El directorio sí se creó en `.dev/.pytest_cache`.
+
+`python -m STM_HRTS.STM_DEF` no arrancaba: `__main__` hacía `import utils.*` y ese nombre no es visible con `-m`. El import pasa a `STM_DEF/utils` (módulos vacíos; `transport.py` no se importa y no se ejecutó).
+
+Allowlist: fuera `tests/STM_test3/test_stm_def.py` del txt y de `IGNORADOS_POR_DEFECTO`. El resto de entradas existe. Se añadieron los dos `SECURITY_ROADMAP_*.md`: el `runOn: folderOpen` está en el texto del incidente, igual que el resto de la documentación ya listada. No se silenció código.
+
+`escanear` no sale LIMPIO. Quedan cuatro hallazgos, a propósito:
+
+- `ziva_input_harness.gd:3120` — método `eval` del arnés (MEDIA).
+- `STM_HRTS/opencode/init:37` — cola ofuscada (`TextDecoder`, `while(true)`, nombre `init`). No se abrió como programa ni se allowlisteó.
+
+`pytest` no tuvo errores de colección. La lista para el día 3 es de ejecución, no de import:
+
+- `VERSION.json` no existe (`version_unica`).
+- `VSC#/Nucleo/RedP2P/ConfigRed.cs` y el resto de `VSC#/Nucleo/` no están.
+- No hubo fallo de `STM_HRTS.__main__` en esta pasada.
+
+Frase más repetida (17): `AttributeError: 'Herramienta' object has no attribute 'montar_pck'`.
+
+La suite escribió `STM_CH/PSNRL/cierre_sesion_blockchain.json` (cambió `deriva`). Se restauró. Sin commit. Rama: `DevCursorIA`.
+
+### 6.2 Día 2 — DT-E, semver único (adelantado el 2026-12-09)
+
+`src/VERSION.json` declara **2.9.5**, motor **4.7.2**, y el SHA-256 del PCK de 508.086.360 B. Linux deja el literal `2.8.0` y los dos visores leen `$(WoldVersion)`. MSBuild devuelve `2.9.5` en `Visor3D.csproj` y en `VisorLinux.csproj`. `version_unica --comprobar` sale **OK**, exit 0. `test_version_unica.py`: 15 passed. Las copias bajo `Actualizaciones/` no entran en el barrido: son exe ya publicados.
+
+### 6.3 Día 3 — DT-F, DT-G y triaje de pytest (2026-12-09)
+
+Intérprete: `.dev/.python/python.exe` (CPython 3.15.2). `python -m STM_HRTS` muestra la ayuda y sale 0. `test_manifiesto_declara_la_consola` pasa.
+
+`ConfigRed.cs` vive en `VSC#/Visor3Ddesarrollo/RedP2P/`. Los dos visores delegan el corte del destino en `ConfigRed.ProbarDestino`. `Red.gd` declara la misma tabla (`PUERTO_WS`, `PUERTO_BEACON`, `PUERTO_API_P2P`, `PUERTO_PORTAL_MIN`, `PUERTO_PORTAL_MAX`) y `parsear_url_host_puerto` usa esos nombres. `ChunkManager.gd` lee `Red.PUERTO_WS` y `Red.PUERTO_BEACON`. Los consumidores que el test lista ya no escriben 8911, 8912, 7890, 3030, 3040 ni 8920 sueltos en código. `test_config_red.py`: 6 passed.
+
+Suite completa, mismo intérprete, `-p no:cacheprovider`:
+
+**153 passed, 64 skipped, 12 xfailed, 0 failed, 0 errors**, 104 s.
+
+Los 64 skip son el contrato de noviembre que el fuente de hoy no declara (token de chat, proyecto `Nucleo`, cabeceras reenviadas, cubo de prims, campo `ip` del roster, registro de pares). El motivo está en `pytest.ini`. Las pruebas que sí leen el visor actual siguen verdes. Los 12 xfail son la puerta Godot: el motor arranca y el defecto queda escrito en `DEFECTOS_CONOCIDOS` (medido 2026-12-09). `probar_red_puerto.gd` no está; la puerta cuenta `probar_sonda_invitado`. `validar_personalizacion` ya pasa y salió de esa lista. No se reexportó el PCK. La suite volvió a escribir `STM_CH/PSNRL/cierre_sesion_blockchain.json`; se restauró con `git restore`. Sin commit. Rama: `DevCursorIA`.
+
+Siguiente bloque: día 4, restaurar `tests/STM_test3/test_stm_def.py` y volver a medir `escanear` / `puerta` / `arranque`. El escudo sigue en MEDIA por `ziva_input_harness.gd` y `opencode/init`.
+
+### 6.4 Día 4 — DT-H, suite del escudo (2026-12-09)
+
+El blob de `d58a0706` no se puede dejar en disco: Windows devuelve `Errno 22` y retira el fichero. La suite se reescribió, sin ejecutar el cargador, en tres módulos de menos de 300 líneas: `test_stm_def.py`, `test_stm_def_puerta.py` y `test_stm_def_arranque.py`. La muestra completa solo vive en memoria; en disco queda el indicador `api.ethplorer.io`. Los tres módulos y este plan están en `rutas_ignoradas.txt` porque son la prueba y el acta, no un implante. `opencode/init` y `ziva_input_harness.gd` no se allowlistearon.
+
+Suite: **54 passed**, 2.91 s. `escanear`: 4 hallazgos, veredicto **MEDIA**, exit 1. `arranque`: **PERMITIDO**, exit 0. `puerta`: **ABIERTA**, exit 0. No es LIMPIO: siguen `opencode/init` (dos MEDIA y un BAJA) y el `eval` de `ziva_input_harness.gd:3120`. Sin commit. Rama: `DevCursorIA`.
+
+Siguiente bloque: día 5, workflow de la raíz (DT-M).
+
+### 6.5 Día 5 — DT-M, CI en la raíz (2026-12-09)
+
+GitHub solo lee `.github/workflows` de la raíz. Ahí quedan `ci.yml` (Python, C# y la puerta) y `stm_def.yml` (`workflow_call`). Ningún job lleva `continue-on-error`. Los selftests de C# usan `WOLD_RUNTIME_DIR` en el temporal del runner. No hubo push de prueba: el workflow queda escrito, no ejecutado en GitHub. Sin commit. Rama: `DevCursorIA`.
+
+Siguiente bloque: día 6, los `catch` vacíos de OTA, portal, arranque y almacén seguro (DT-K).
+
+### 6.6 Día 6 — DT-K, catch mudos del portal y del almacén (2026-12-09)
+
+`VisorLog.FalloMudo` escribe tipo y mensaje en el log local y no lanza. Los catch de `VisorLog` siguen vacíos: un fallo de log no se vuelve a registrar. Sitios que ahora llaman a `FalloMudo`: `WebNodoService.cs` 23, `AlmacenSeguro.cs` 17, `UpdateDownloader.cs` 7, `ArranqueSeguro.cs` 5, `App.xaml.cs` 2. El control no cambia: `continue`, `return 0`, `return null` y `break` se conservan. Los catch que ya ponían `LastError` o un `VisorLog` propio no se tocaron. `dotnet build` de `Visor3D.csproj`: 0 errores, 2 advertencias previas. El escudo no se reescaneó: este cambio es C#. Sin commit. Rama: `DevCursorIA`.
+
+Siguiente bloque: día 7, el resto de `MainWindow` y la red (`P2PWebNode`, `LucIAValidacionManager`, túneles).
+
+### 6.7 Día 7 — DT-K, ventana principal y red (2026-12-09)
+
+Mismo helper. Sitios: `MainWindow.xaml.cs` 42, `P2PWebNode.cs` 11, `LucIAValidacionManager.cs` 9, `TunnelProcessRegistry.cs` 8, `EphemeralTunnelRunner.cs` 8, `P2PTunnelManager.cs` 4. `return "?"`, `return 0` y el resto del control se conservan. `TunnelModule.cs` vive en `WoldVirtual.Servidor` y no ve `VisorLog`; sus 4 catch escriben en la consola del servidor, que ya es su registro. `dotnet build` de `Visor3D.csproj`: 0 errores. `dotnet build` de `WoldVirtual.Servidor.csproj`: 0 errores. Las copias bajo `Actualizaciones/` no se tocaron. Sin commit. Rama: `DevCursorIA`.
+
+Siguiente bloque: día 8, desglose del proyecto Godot (DT-I) sin reexportar el PCK.
+
+### 6.8 Día 8 — DT-I, peso del proyecto Godot (2026-12-09)
+
+Proyecto medido: `MTBGT/WoldVirtualP2P3D`. El visor anidado en `WoldVirtual3DP2P3D/Visor` pesa 0,02 MiB y no es el origen del pack. No se abrió el PCK ni se reexportó. `wvp3d.pck` sigue en 508.086.360 B (484,55 MiB).
+
+| Carpeta | MiB | Lo que pesa |
+|---|---:|---|
+| `avatares/` | 710,07 | 380,82 MiB `.fbx`, 89,39 `.glb`, 80,47 `.blend`, 80,47 `.blend1`, 73,02 `.png` |
+| `gltfimport/` | 245,56 | 222,01 MiB `.png` (220,02 en `avatares/`, 25,53 en `terrenoblok/`), 18,22 `.bin` |
+| `lucia3D/` | 201,74 | 124,87 MiB `.png`, 45,06 `.glb`. Subcarpetas: IslaUnicaLucIA 89,90, LcshLucIA 49,21, GLTF_lucIA 37,11 |
+| resto del árbol | 4,14 | escenas, scripts, addons |
+| `.godot/` (caché, fuera del fuente) | 508,34 | 331,05 MiB `.ctex`, 153,00 `.scn` |
+
+El filtro de `export_presets.cfg` (`*.gltf, *.glb, *.bin, *.json, *.cfg`) suma 157,49 MiB de fuente. El pack se acerca a la caché de importación, no a ese filtro. Sin commit. Rama: `DevCursorIA`.
+
+### 6.9 Día 9 — DT-J y DT-L (2026-12-09)
+
+`EnableCompressionInSingleFile` permanece en `false` en `Visor3D.csproj`. En el árbol no hay `DAOLCDMWoldVirtualP2P3Dv2.9.5.exe`. Medir el después exigiría un publish single-file y esta pasada no publica. El número queda así: compresión apagada, artefacto ausente.
+
+`descifrar_blob` sigue leyendo el formato con prefijo `V`. El XOR sin sal solo corre si `OPENROUTER_VAULT_LEGACY=1`. Sin el flag lanza `ValueError`; `obtener_key` ya convierte esa excepción en clave vacía. `test_vault_legado_queda_detras_del_flag`, `test_vault_pbkdf2_determinista_opcional` y `test_vault_openrouter`: 3 passed. Sin commit. Rama: `DevCursorIA`.
+
+### 6.10 Día 10 — D3 y las casillas que esperan a una persona (2026-12-09)
+
+**D3.** La meta del issue #15 queda en **250 MiB** para el PCK base de Windows. Hoy pesa 484,55 MiB. La decisión es partir el pack: el base se queda con el mundo y los scripts; `avatares/` y `gltfimport/` pasan a paquetes aparte. Antes de ese export se retiran los pares `.blend`/`.blend1` (80,47 MiB cada uno) y se decide cuál de las dos copias de LucIA se conserva (`LcshLucIA` 49,21 MiB, `GLTF_lucIA` 37,11 MiB). Este día no reexporta.
+
+Casillas abiertas, sin código a medias:
+
+- [ ] **D5.** SMTPLC: bloqueo duro frente a puntuación.
+- [ ] **D8.** Destino de `LocationAccountLedger` (`ExportJson` / `MergeExternalRecords` siguen sin llamador productivo).
+- [ ] **DT-N.** Prueba LAN de dos equipos, con capturas y `--red-selftest` en cada máquina.
+
+Los dos README de noviembre llevan una línea al inicio que apunta a este plan. El resto de su texto no se tocó.
+
+Puertas, con el estado real de esta pasada: la colección, pytest con 0 failed, el semver único y el desglose del PCK están escritos. El escudo sigue en MEDIA por `opencode/init` y el `eval` de `ziva_input_harness.gd`. El workflow de la raíz está escrito y no se ha ejecutado en GitHub. `dotnet build` del visor y del servidor salió con 0 errores; la suite `Visor3Ddesarrollo/Tests` no se lanzó. Los catch de los días 6 y 7 dejan rastro; el resto del visor sigue para la pasada de los días 15–16. Sin commit. Rama: `DevCursorIA`.
+
+### 6.11 Puerta 5 — suite C# del visor (2026-12-09)
+
+`dotnet test` de `Visor3Ddesarrollo/Tests/Visor3DTests.csproj`: **51 superadas, 0 con error, 0 omitidas**, 429 ms en la segunda pasada. `WOLD_RUNTIME_DIR` apuntó a un temporal. Quedan las dos advertencias previas del visor. Sin commit. Rama: `DevCursorIA`.
+
+### 6.12 DT-K, el resto de los catch mudos (2026-12-09)
+
+La pasada que el plan deja para los días 15–16. 172 sitios nuevos llaman a `VisorLog.FalloMudo`: chat, Godot, IPFS, perfil, selftests, visor Linux, sesión única y SMTPLC. `return ""` se conserva. `VisorLog` sigue tragándose su propio fallo de escritura. Las copias de `Actualizaciones/` no se tocaron. `TcpPortFinder` tampoco: ahí la excepción significa que el puerto está libre.
+
+El servidor no ve `VisorLog`. `FileBridgeModule` y el catch de persistencia de `BlockchainModule` escriben en la consola, igual que `TunnelModule`.
+
+`dotnet test`: 51 superadas. `dotnet build` de `VisorLinux.csproj` con `-p:SkipGodotAssets=true`: 0 errores, sin empaquetar el PCK. `dotnet build` de `WoldVirtual.Servidor.csproj`: 0 errores. Sin commit. Rama: `DevCursorIA`.
+
+Sigue abierto lo que esta pasada no puede cerrar sola: el escudo en MEDIA (`opencode/init` y el `eval` de `ziva_input_harness.gd`), el workflow de la raíz sin ejecución en GitHub, y las casillas D5, D8 y la LAN de dos equipos.

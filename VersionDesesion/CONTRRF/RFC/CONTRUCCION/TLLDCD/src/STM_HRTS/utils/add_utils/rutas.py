@@ -238,4 +238,7 @@ def como_diccionario() -> Dict[str, str]:
 
 
 def python_actual() -> Path:
+    """CPython del taller: `.dev/.python/python.exe` (3.15) si el fichero existe."""
+    if PYTHON_EXE.is_file():
+        return PYTHON_EXE
     return Path(sys.executable)

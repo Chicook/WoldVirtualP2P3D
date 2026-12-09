@@ -35,7 +35,8 @@ var _capas_plantilla: Array = []
 ## túneles efímeros (cloudflared / serveo / localhost.run) que levanta el Visor C#,
 ## y también funciona en LAN. ENet (UDP 8910) queda descartado porque ningún
 ## túnel HTTP transporta UDP, por lo que los clientes remotos nunca conectarían.
-const PUERTO_WS := 8911
+const PUERTO_WS := Red.PUERTO_WS
+const PUERTO_BEACON := Red.PUERTO_BEACON
 var ws_peer: WebSocketMultiplayerPeer = WebSocketMultiplayerPeer.new()
 var next_island_index = 0
 var active_islands = {} # Diccionario: player_id -> island_index
@@ -1324,7 +1325,7 @@ func _iniciar_lan_beacon() -> void:
 	if _beacon_udp == null:
 		_beacon_udp = PacketPeerUDP.new()
 		_beacon_udp.set_broadcast_enabled(true)
-		_beacon_udp.set_dest_address("255.255.255.255", 8912)
+		_beacon_udp.set_dest_address("255.255.255.255", PUERTO_BEACON)
 		print("[ChunkManager/WS] Beacon LAN activo en puerto UDP 8912 para auto-descubrimiento.")
 
 
