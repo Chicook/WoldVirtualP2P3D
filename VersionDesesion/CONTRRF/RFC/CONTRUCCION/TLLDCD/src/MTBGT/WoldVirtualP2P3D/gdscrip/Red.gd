@@ -22,6 +22,18 @@ static func sesion_validada() -> bool:
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
 
+# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
+static var _objetivo_validado: Dictionary = {}
+
+static func guardar_validacion(objetivo: Dictionary) -> void:
+	_objetivo_validado = objetivo.duplicate(true)
+
+static func sesion_validada() -> bool:
+	return not _objetivo_validado.is_empty()
+
+static func limpiar_validacion() -> void:
+	_objetivo_validado.clear()
+
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
 ## `invitacion` es la credencial de la sesión que el proxy del anfitrión exige

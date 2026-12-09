@@ -59,11 +59,11 @@ namespace Visor3D.Services
                 {
                     if (File.GetLastWriteTime(f) < limite)
                     {
-                        try { File.Delete(f); } catch { }
+                        try { File.Delete(f); } catch { /* intencional: borrado del log antiguo; limpieza best-effort */ }
                     }
                 }
             }
-            catch { }
+            catch { /* intencional: rotación best-effort; el log no debe romper la app */ }
         }
 
         /// <summary>Últimas líneas del log de hoy (para «Copiar diagnóstico»).</summary>
