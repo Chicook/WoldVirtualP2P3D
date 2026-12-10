@@ -1,355 +1,236 @@
-# Plan de desarrollo — 2026-12-11
+# Plan de desarrollo — 2026-12-11 (v2)
 
-**Rama que lo custodia:** `DevDeepSeekHarnessIA`
-**Ramas implicadas:** `DevDAO` (trabajo del 10-dic), `DevCursorIA` (destino del merge), `DevTraeIA`/`DevDevinIA` (código de replicación revisado)
-**Estado:** propuesta de trabajo para mañana. No fusiona nada ni adelanta cambios de producto.
+**Rama de trabajo:** `DevDeepSeekHarnessIA` · **HEAD de partida:** `7e5e3273`
+**Ramas en debate:** `DevAntigravityIDEIA` (`b43a9f03`) ↔ `DevDeepSeekHarnessIA` (`7e5e3273`)
+**Sustituye a:** `PLAN_DESARROLLO_2026-12-11.md` (v1, `7e5e3273`)
 
-> **English summary.** This plan turns the two *Request changes* reviews, issue #208
-> (H1–H6 / D1–D5), discussion #209 and the debt already tracked on this branch
-> (#183) into one day of work. Priority: unblock the merge review, not add
-> product. Six blocks cover CI diagnosis, presence/IPC security, replication and
-> proxy limits, split-brain design, CI enforcement and three-peer evidence.
-> Nothing is merged into `DevCursorIA`; this branch only receives this document
-> as a commit.
-
----
-
-## 0. Lectura en 60 segundos
-
-1. **El bloqueo real no es el merge: es el CI.** Las cuatro ejecuciones registradas
-   (`2` en `DevCursorIA` el 9-dic, `2` en `DevDAO` el 10-dic) terminan en
-   `failure` y la última devuelve **0 jobs**: el workflow no llega a crear
-   trabajos. Sin un run verde no hay aprobación posible.
-2. **Hay un import roto desde ayer:** `STM_DEF/__main__.py` importa
-   `utils.session`, borrado por el commit `b6830fbb`. Es P0 y se arregla en 10
-   minutos.
-3. **La revisión de presencia/IPC es accionable en `DevDAO`:** `PresenceLedger`
-   verifica firmas con claves que vienen en la propia prueba y `IpcCanalSeguro`
-   usa *check-then-store* para el nonce. Ambas cosas tienen archivo y línea.
-4. **La revisión de replicación/proxy no es de esta línea:** `ReplicadorEstadoMundo`
-   y `ProxyControlP2PAsync` viven en `DevTraeIA`/`DevDevinIA`, no en `DevDAO`. Se
-   corrigen allí y se enlazan aquí como bloqueo cruzado.
-5. **`DevDeepSeekHarnessIA` está sana de seguridad pero dormida:** no tiene
-   workflows en la raíz (CI inactiva por diseño), va 66 commits por detrás de
-   `DevDAO`, no tiene PCK y su deuda viva está en el issue #183.
-6. **Mañana no se publica ni se reexporta nada.** El objetivo es dejar el PR en
-   condiciones de ser revisado: CI con jobs, seguridad de presencia/IPC cerrada,
-   límites de replicación/proxy fijados y evidencia de migración.
+> **English summary.** This v2 turns the debt of the two branches under debate
+> into one day of verifiable work on `DevDeepSeekHarnessIA`: root CI with a
+> `version_unica` gate, a widened security guard for `opencode/init` and
+> `session.py`, per-package coverage, pre-commit, an inventory of the 284
+> deletions and a PCK pipeline. No merge is performed; the blocked merge with
+> `DevAntigravityIDEIA` stays blocked until `b43a9f03` is cleaned.
 
 ---
 
-## 1. Estado medido
+## 1. Estado de partida
 
 | Dato | Valor |
 |---|---|
-| `DevDAO` | `67138d43` — *Merge remote-tracking branch 'origin/DevCursorIA' into DevDAO* — 2026-12-10 15:55 |
-| `DevCursorIA` | `e0699bc3` — 2026-12-09 14:30 |
-| `DevDeepSeekHarnessIA` | `ef014e6d` — 2026-12-02 15:13 |
-| Rama por defecto | `WoldVirtualP2P3D` — `a1f730e1` — 2026-11-28 |
-| Divergencia `DevDeepSeekHarnessIA` vs `DevDAO` | 66 delante / 66 detrás (base `26ebbfd`) |
-| Divergencia vs rama por defecto | 66 delante / 67 detrás |
-| Ficheros versionados en `DevDeepSeekHarnessIA` | 3 736 |
-| Pruebas en `DevDeepSeekHarnessIA` | 29 ficheros `test_*.py`, 291 `def test_` |
-| CI en GitHub | 4 runs, 4 `failure`, último con `0` jobs |
-| Pruebas nuevas del 10-dic | 46, sin ejecutar (no hay `pytest` en el entorno local) |
-| Deuda registrada | #208 (H1–H6, D1–D5), #205, #183 |
+| Rama | `DevDeepSeekHarnessIA` = `origin/DevDeepSeekHarnessIA` |
+| HEAD | `7e5e3273` — *docs(plan): plan de desarrollo 2026-12-11…* |
+| Pruebas | 29 ficheros `test_*.py`, 291 `def test_` |
+| CI | 2 workflows en `.dev/.github/workflows`; **0 en la raíz** |
+| Cobertura | umbral global 28 % (`--cov-fail-under=28`) |
+| Versión | `VERSION.json` = 2.9.6 · motor 4.7.2 · `pck_bytes` 509 257 972 |
+| SDK | `global.json` = 8.0.100, `rollForward: latestMajor` |
+| PCK | **ausente** del árbol: el ancla de `VERSION.json` no es verificable |
+| Merge en debate | *Able to merge*, **bloqueado** por `b43a9f03` |
+| Divergencia | 1 commit en Antigravity / 50 en Harness |
+| Deuda registrada | #183 (esta rama), #211 (A/B/C), #208 (contexto DevDAO) |
 
-Documentos que alimentan este plan:
-
-- Dos revisiones *Request changes* (presencia/IPC y replicación/proxy).
-- `STM_DOC/Otros_documentos/DEBATE_MERGE_2026-12-10_DEVDAO_DEV_CURSORIA_ES_EN.md`.
-- `STM_DOC/Otros_documentos/INFORME_AVANCES_PENDIENTES_DEVDAO_2026-12-10.md`.
-- `STM_DOC/Desarrollo/PLAN_DEUDA_2026-12-09.md` (#205).
-- `STM_DOC/Desarrollo/CHARTER_DEVDeepSeekHarnessIA_2026-12-02.md` e issue #183.
-- Discusión [#209](https://github.com/Chicook/WoldVirtualP2P3D/discussions/209) e issue [#208](https://github.com/Chicook/WoldVirtualP2P3D/issues/208).
+**Lectura del día anterior.** La rama de calidad está sana en seguridad (sin
+`session.py`, con guard), pero su CI no la ve GitHub y su deuda está declarada,
+no cerrada. La rama 3D tiene un commit que reintroduce el cargador y un
+`opencode/init` re-ofuscado: eso convierte el merge en un riesgo, no en un
+trámite.
 
 ---
 
-## 2. Análisis de `DevDeepSeekHarnessIA`
+## 2. Objetivo del día
 
-**Qué es.** La pista cognitiva y de calidad del proyecto (charter del 2-dic):
-LucIA, IPFS, suite, cobertura, `STM_DEF` y documentación de deuda. No es rama de
-release y no debe recibir merges sin PR y suite verde.
+1. Que GitHub **vea y ejecute** la CI de esta rama, con un gate de versión única.
+2. Ampliar el guard para que el `session.py` y el `opencode/init` de Antigravity
+   no puedan colarse ni por merge ni por copia.
+3. Medir la deuda de verdad: cobertura por paquete, `xfail`/`skip` con issue,
+   inventario de los 284 borrados del merge.
+4. Dejar instalado lo que evita reincidir: pre-commit, bootstrap de `.dev` y
+   decisión escrita del layout `.dev` frente a `.github`.
 
-**Qué está bien.**
-
-- `session.py` **no existe** en su árbol y hay un guard:
-  `tests/STM_test3/test_session_loader_retirado.py`.
-- Tiene `VERSION.json` y 291 pruebas declaradas; el charter fija reglas útiles
-  (una evidencia por cambio, sin `xfail` nuevo sin issue, sin binarios > 5 MB).
-- Su deuda está escrita y priorizada en #183, no dispersa.
-
-**Qué la bloquea.**
-
-- **CI inactiva por diseño:** los workflows viven en `.dev/.github/workflows` y la
-  raíz no tiene `.github`; GitHub no los descubre.
-- **66 commits por detrás** de `DevDAO`: no puede ser la rama base del merge sin
-  una integración previa por PR.
-- **Sin PCK** en el árbol: `VERSION.json` declara un peso que aquí no se puede
-  comprobar.
-- Deuda P1/P2 de #183: cobertura por paquete, branch protection, pre-commit,
-  bootstrap de `.dev`, SDK exacto, `test_seguridad_zero_trust`.
-
-**Decisión para mañana.** Esta rama **no se fusiona**. Solo recibe este plan como
-commit. Su trabajo de mañana es de higiene y de calidad (bloque B6), no de
-producto.
+**No entra mañana:** fusionar `DevAntigravityIDEIA`, publicar release, reexportar
+el PCK ni tocar `DevDAO`.
 
 ---
 
-## 3. Bloqueos de revisión y dónde se arreglan
+## 3. Mejoras propuestas
 
-### 3.1 Revisión de presencia e IPC (código en `DevDAO`)
+### M1 — CI descubrible, bloqueante y con gate de versión
 
-| ID | Hallazgo | Archivo | Cierre |
+**Problema.** Los workflows viven en `.dev/.github/workflows`; GitHub solo
+descubre `.github/workflows` en la raíz. Las últimas ejecuciones son rojas (2 del
+1-dic).
+
+**Cambio.** Publicar en la raíz un `ci.yml` que llame a los workflows de `.dev`
+como reutilizables (`workflow_call`) o los replique, añadir un job
+`version_unica` y marcar los checks como obligatorios.
+
+```yaml
+# .github/workflows/ci.yml (raíz)
+name: CI — WoldVirtualP2P3D
+on:
+  push: { branches: ["**"] }
+  pull_request: { branches: ["**"] }
+jobs:
+  python:
+    uses: ./.dev/.github/workflows/ci.yml
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.15.2" }
+      - run: python -m STM_HRTS.utils.add_utils.version_unica --comprobar
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+```
+
+**Cierre.** Un run con jobs reales; `python`, `csharp`, `stm-def` y `version`
+como checks requeridos.
+
+### M2 — Guard de seguridad ampliado
+
+**Problema.** `test_session_loader_retirado.py` impide `session.py` en esta rama,
+pero no detecta un `opencode/init` re-ofuscado ni el `import` que `b43a9f03`
+añade en `__main__.py`.
+
+**Cambio.** Ampliar el guard con: lista de hashes permitidos para
+`opencode/init`, prohibición del `import utils.session` y comprobación de que el
+árbol no contiene `session.py` con el patrón del cargador.
+
+```python
+# tests/STM_test3/test_session_loader_retirado.py (ampliación)
+HASHES_INIT_PERMITIDOS = {
+    "c4bb2c5b493ab8f46bdeff62d5d11ace0cadb6a18a9a97f1f36fa737f2ba0528",
+}
+INIT = SRC_DIR / "STM_HRTS" / "opencode" / "init"
+digest = hashlib.sha256(INIT.read_bytes()).hexdigest()
+assert digest in HASHES_INIT_PERMITIDOS, "opencode/init no es el artefacto revisado"
+```
+
+**Cierre.** El guard falla con el `init` de Antigravity y pasa con el actual.
+
+### M3 — Cobertura por paquete
+
+**Problema.** El 28 % es global; un paquete puede caer sin que el total se mueva.
+
+**Cambio.** Añadir `--cov-report=json` y una tabla por paquete con umbral mínimo
+(baseline del día) en `.dev/.github/workflows/ci.yml`.
+
+**Cierre.** Tabla por paquete versionada y umbral que falla si un paquete baja.
+
+### M4 — Pre-commit contra la reincidencia
+
+**Problema.** No hay `.pre-commit-config.yaml`; la colisión
+`Index.html`/`index.html` vuelve a ensuciar el árbol.
+
+**Cambio.** Hook con `ruff E9+F821`, detección de colisión de mayúsculas,
+prohibición de `session.py` y de binarios > 5 MB.
+
+**Cierre.** Hook instalado y probado con un caso positivo y uno negativo.
+
+### M5 — Bootstrap de `.dev` idempotente
+
+**Problema.** El clon limpio no garantiza `venv`, dependencias ni `coverage`.
+
+**Cambio.** `gestor_entorno.py` crea `.dev/venv`, instala `requirements.txt` y
+verifica `pytest-cov`; segunda ejecución no cambia nada.
+
+**Cierre.** Dos ejecuciones seguidas con el mismo resultado.
+
+### M6 — Pipeline de PCK verificable
+
+**Problema.** `VERSION.json` declara 509 257 972 B y un SHA-256, pero no hay
+`wvp3d.pck` en el árbol.
+
+**Cambio.** Script de export que calcule `pck_sha256`/`pck_bytes` y falle si no
+coinciden con `VERSION.json`.
+
+**Cierre.** El script detecta una discrepancia y la reporta.
+
+---
+
+## 4. Reducción de deuda de las dos ramas
+
+| ID | Deuda | Acción mañana en esta rama | Cierre |
 |---|---|---|---|
-| R1 | Firmas verificadas con claves incluidas en la prueba, sin confianza | `src/VSC#/Visor3Ddesarrollo/Seguridad/Presencia/PresenceLedger.cs` | Registro de claves por peer + frescura |
-| R2 | Nonce con *check-then-store* (carrera) | `.../Seguridad/SeguridadSesionUnica/IpcCanalSeguro.cs` | Consumo atómico + test concurrente |
-| R3 | Éxito reportado sin despachar la operación | `.../Seguridad/SeguridadSesionUnica/IpcCanalSeguro.cs` | Handler real o `not-implemented` explícito |
+| A1 | `b43a9f03` reintroduce dropper e `init` re-ofuscado | Preparar revert documentado + guard M2; no fusionar | Guard falla con Antigravity |
+| A2 | CI sin evidencia para el 3D | Job `godot` opcional con `GODOT_BIN` | Job verde o skip fechado |
+| A3 | Sin PCK verificable | M6 | Script valida hash |
+| A4 | M3–M6 3D abiertos | Enlazar en el issue, no codificar aún | Checklist en #211 |
+| A5 | Rama 3D estancada | Documentar divergencia 1/50 | Decisión de integración |
+| B1 | CI inactiva por diseño | M1 | Run con jobs reales |
+| B2 | Deuda #183 abierta | Branch protection, M3, M4, M5, SDK pin | Checks requeridos activos |
+| B3 | 50 commits sin integrar | No fusionar; dejar PR preparado | PR documentado |
+| B4 | Cobertura global | M3 | Umbral por paquete |
+| B5 | PCK ausente | M6 | Artefacto verificado |
+| C1 | Sin branch protection | Configurar checks obligatorios | Push directo bloqueado |
+| C2 | 284 borrados sin revisar | Inventario `LcshLucIA/` y snapshot | Lista de únicos/duplicados |
+| C3 | Layout `.dev` vs `.github` | ADR corto con decisión | Documento en `STM_DOC/Desarrollo` |
+| C4 | Guard incompleto | M2 | Test nuevo en verde |
 
-### 3.2 Revisión de replicación y proxy (código en `DevTraeIA`/`DevDevinIA`)
+---
 
-| ID | Hallazgo | Archivo | Cierre |
+## 5. Bloques del día
+
+| Bloque | Hora | Trabajo | Evidencia |
 |---|---|---|---|
-| R4 | Respaldo remoto sin allowlist ni defensa de symlinks | `Services/ReplicadorEstadoMundo.cs` (`AplicarRespaldoEnDestino`) | Allowlist estricta + `ReparsePoint` + tests |
-| R5 | Proxy sin límites; el fallback Python trunca a 48 MiB | `Services/WebNodoService.cs` (`ProxyControlP2PAsync`) | Límite explícito + `413` + tests de borde |
-| R6 | Split-brain en migración de host | `ReplicadorEstadoMundo` + arranque | Epoch/lease con quórum + tests de partición |
-| R7 | Sin evidencia de 3 equipos | — | Protocolo reproducible + capturas |
+| B0 | 09:00–09:30 | Verificar intérprete real y `pytest --collect-only` | Log del comando |
+| B1 | 09:30–11:00 | M1: workflows en raíz + job `version_unica` | Run con jobs creados |
+| B2 | 11:00–12:30 | M2: guard ampliado + test nuevo | Test rojo con Antigravity, verde con HEAD |
+| B3 | 12:30–13:30 | M3 + triaje de `xfail`/`skip` con issue por caso | Tabla por paquete y lista fechada |
+| B4 | 14:30–16:00 | C2: inventario de los 284 borrados | Lista de rutas únicas/duplicadas |
+| B5 | 16:00–17:00 | M4 + M5: pre-commit y bootstrap | Hook probado; doble ejecución idempotente |
+| B6 | 17:00–18:00 | C3 + cierre documental y actualización de #183/#211 | ADR y issue actualizados |
 
-### 3.3 Bloqueos transversales
-
-| ID | Hallazgo | Cierre |
-|---|---|---|
-| R8 | CI en rojo (4 runs, último sin jobs) | Un run verde con jobs reales |
-| R9 | `continue-on-error: true` y `version_unica` excluido | Suite completa bloqueante |
-| R10 | Alcance del PR demasiado grande | Separar snapshot de referencia del cambio funcional |
+Corte estricto al final de cada bloque: lo que no quepa se anota, no se arrastra.
 
 ---
 
-## 4. Plan del día (2026-12-11)
+## 6. Criterios de aceptación
 
-Horario propuesto, con corte estricto al final de cada bloque. Si un bloque se
-alarga, se cierra con lo medido y se anota; no se adelanta el siguiente.
-
-### B0 · 09:00–09:45 — Desbloquear la medida (P0)
-
-- **H1:** quitar `import utils.session` de `STM_DEF/__main__.py` (o restaurar el
-  guard correcto). Criterio: `python -m STM_HRTS.STM_DEF --help` arranca.
-- **CI sin jobs:** abrir el run `48573860935`, comprobar por qué no se crean
-  trabajos (YAML inválido, workflow reusable, límite de Actions). Criterio: un
-  run con al menos un job, aunque falle.
-- **Evidencia:** log del run y salida del comando de `STM_DEF`.
-
-### B1 · 09:45–11:15 — Presencia e IPC (R1–R3)
-
-- **R1:** `PresenceLedger` recibe un registro de claves confiables
-  (`ITrustedPeerKeys`) y exige frescura (`now - ts ≤ 60 s`) antes de registrar.
-- **R2:** sustituir `ContainsKey` + asignación por `TryAdd` y añadir prueba con
-  N tareas concurrentes sobre el mismo nonce.
-- **R3:** conectar el mensaje autorizado a su handler real; si no existe, devolver
-  `not_implemented` y no `ok`.
-- **Criterio:** pruebas nuevas en `Tests/IpcCanalSeguroTests.cs` y
-  `Tests/ProofOfPresenceTests.cs` en verde; sin `catch { }` nuevos.
-
-### B2 · 11:15–13:00 — Replicación y proxy (R4–R5, en `DevTraeIA`/`DevDevinIA`)
-
-- **R4:** allowlist de rutas (`islas/`, `mundo/`, `estado.json` como máximo),
-  rechazo de `..`, rutas absolutas y `FileAttributes.ReparsePoint`.
-- **R5:** `MaxRequestBytes` y `MaxResponseBytes` explícitos; `413` al superar;
-  el fallback Python rechaza en vez de truncar a 48 MiB.
-- **Criterio:** tests de borde (justo en el límite, límite + 1, symlink, `..`).
-
-### B3 · 14:00–15:30 — Split-brain (R6)
-
-- Diseñar promoción determinista: `epoch` monotónico persistido + lease con TTL y
-  quórum de votos firmados; cualquier escritura con `epoch` menor se rechaza.
-- **Criterio:** prueba simulada con 3 nodos: caída del host, dos supervivientes
-  aislados, reconexión; solo un `epoch` gana.
-
-### B4 · 15:30–16:30 — CI que obliga (R8–R10)
-
-- Quitar `continue-on-error`, incluir `version_unica`, fijar `python-version`
-  real y revisar el workflow reusable `stm_def.yml`.
-- Separar el snapshot de referencia del PR funcional (R10).
-- **Criterio:** workflow válido (jobs creados) y suite completa bloqueante.
-
-### B5 · 16:30–17:30 — Evidencia de 3 equipos (R7)
-
-- Si hay tres máquinas: protocolo `--red-selftest`, caída de host, caída doble,
-  reconexión y comparación de la última réplica aceptada.
-- Si no hay: dejar el protocolo escrito, fechado y con criterios de aceptación,
-  y marcar el bloqueo como externo.
-
-### B6 · 17:30–18:00 — Cierre y rama de calidad
-
-- Actualizar #208 con lo cerrado y lo que sigue.
-- `DevDeepSeekHarnessIA`: decidir activación de CI (#183 P1-01), añadir
-  pre-commit (P2-02) y fijar SDK (P2-03) si sobra tiempo.
-- **Criterio:** cero commits pendientes y cero pushes pendientes en las ramas
-  tocadas.
+- [ ] `.github/workflows` en la raíz y un run con jobs reales (no `0 jobs`).
+- [ ] Job `version_unica` bloqueante y en verde.
+- [ ] Guard M2: rojo con `opencode/init` de Antigravity, verde con el actual.
+- [ ] Tabla de cobertura por paquete versionada; umbral que falla al bajar.
+- [ ] Inventario de los 284 borrados con decisión provisional.
+- [ ] `.pre-commit-config.yaml` instalado y probado (positivo y negativo).
+- [ ] Bootstrap de `.dev` idempotente en dos ejecuciones.
+- [ ] ADR del layout `.dev` y issues #183/#211 actualizados.
+- [ ] Sin merge, sin release, sin reexportar PCK.
 
 ---
 
-## 5. Especificaciones de los cambios
-
-### 5.1 Registro de claves confiables (R1)
-
-```csharp
-public interface ITrustedPeerKeys
-{
-    bool TryGetKey(string peerId, out ECDsa publicKey);
-}
-
-public bool Registrar(PresenceProof proof, DateTime nowUtc)
-{
-    if (!_trust.TryGetKey(proof.IssuerId, out var issuerKey)) return false;
-    if (!_trust.TryGetKey(proof.WitnessId, out var witnessKey)) return false;
-    if ((nowUtc - proof.TimestampUtc).Duration() > TimeSpan.FromSeconds(60)) return false;
-    if (!ProofOfPresence.VerificarFirma(proof, issuerKey, proof.SigIssuer)) return false;
-    if (!ProofOfPresence.VerificarFirma(proof, witnessKey, proof.SigWitness)) return false;
-    return _pruebas.TryAdd(proof.ClaimId, proof);
-}
-```
-
-### 5.2 Consumo atómico de nonce (R2)
-
-```csharp
-// Antes: ContainsKey + asignación (carrera).
-// Después: una sola operación atómica.
-if (!_noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow))
-{
-    return Respuesta(msg, ok: false, error: "nonce repetido");
-}
-```
-
-Prueba: `Parallel.For(0, 64, _ => canal.Procesar(mismoMensaje))` y comprobar que
-exactamente una llamada devuelve `ok`.
-
-### 5.3 Despacho de operación (R3)
-
-```csharp
-if (!MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)) return Denegado(msg);
-if (!_handlers.TryGetValue(msg.Type, out var handler))
-    return NoImplementado(msg);          // nunca ok sin efecto
-return handler(msg);
-```
-
-### 5.4 Allowlist del respaldo remoto (R4)
-
-```csharp
-private static readonly string[] RutasPermitidas = { "islas/", "mundo/", "estado.json" };
-
-static bool RutaAceptable(string relativa, string raiz)
-{
-    if (string.IsNullOrWhiteSpace(relativa) || Path.IsPathRooted(relativa)) return false;
-    string normal = relativa.Replace('\\', '/');
-    if (normal.Split('/').Any(seg => seg is "" or "." or "..")) return false;
-    if (!RutasPermitidas.Any(p => normal.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-        return false;
-    string destino = Path.GetFullPath(Path.Combine(raiz, normal));
-    return destino.StartsWith(Path.GetFullPath(raiz) + Path.DirectorySeparatorChar,
-                              StringComparison.OrdinalIgnoreCase);
-}
-```
-
-Los atributos se comprueban antes de escribir:
-`info.Attributes.HasFlag(FileAttributes.ReparsePoint)` → rechazo.
-
-### 5.5 Límites del proxy (R5)
-
-```csharp
-const long MaxRequestBytes  = 1L * 1024 * 1024;      // 1 MiB
-const long MaxResponseBytes = 16L * 1024 * 1024;     // 16 MiB
-
-if (ctx.Request.ContentLength64 > MaxRequestBytes)
-{
-    ctx.Response.StatusCode = 413;
-    ctx.Response.Close();
-    return;
-}
-```
-
-El fallback Python debe devolver `413` y no truncar a 48 MiB.
-
-### 5.6 Promoción de host con epoch (R6)
-
-```csharp
-bool TryPromote(int candidateEpoch, IReadOnlyCollection<Firma> votos)
-{
-    if (candidateEpoch <= _lastEpoch) return false;          // fencing
-    if (votos.Count < _quorum) return false;                 // quórum
-    if (votos.Any(v => !_trust.Verificar(v))) return false;  // firmas
-    _lastEpoch = candidateEpoch;
-    _leaseHasta = _clock() + LeaseTtl;
-    return true;
-}
-```
-
-Toda escritura lleva `epoch`; el receptor rechaza `epoch < _lastEpoch`.
-
----
-
-## 6. Qué NO entra mañana
-
-- Reexportar el PCK o publicar release (la puerta de CI sigue en rojo).
-- Reducir el peso del PCK (D3) o migrar la bóveda a AEAD (D4).
-- La prueba LAN de dos equipos si no hay máquinas (queda como bloqueo externo).
-- Fusionar `DevDAO` en `DevCursorIA`: eso es decisión de la comunidad.
-- Fusionar nada en `DevDeepSeekHarnessIA`: solo recibe este plan como commit.
-
----
-
-## 7. Definición de terminado (mañana)
-
-- [ ] H1 cerrado: `STM_DEF` arranca y ningún import apunta a un módulo borrado.
-- [ ] CI crea jobs y hay un run con resultado legible (verde o rojo explicado).
-- [ ] R1–R3 con pruebas nuevas y sin `catch { }` nuevos.
-- [ ] R4–R5 con allowlist, `413` y tests de borde en `DevTraeIA`/`DevDevinIA`.
-- [ ] R6 con diseño de epoch y una prueba de partición simulada.
-- [ ] #208 actualizado con lo cerrado y lo que sigue.
-- [ ] `git status` limpio en las ramas tocadas, sin commits ni pushes pendientes.
-
----
-
-## 8. Verificación reproducible
-
-```bash
-# Estado de las ramas
-git rev-list --left-right --count origin/DevDAO...origin/DevDeepSeekHarnessIA
-
-# CI: runs y jobs
-gh api 'repos/Chicook/WoldVirtualP2P3D/actions/runs?per_page=5'
-
-# Pruebas nuevas del 10-dic (requiere pytest en un CPython real)
-cd VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
-python -m pytest tests/test_world_store.py tests/test_world_lifecycle.py \
-                 tests/test_world_security.py tests/test_lucia_world_facade.py \
-                 tests/test_presence_entrypoint.py tests/test_github_sync.py -q
-
-# Build del visor
-cd VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-dotnet build Visor3D.csproj -c Debug
-```
-
----
-
-## 9. Riesgos y dependencias
+## 7. Riesgos y dependencias
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| El CI no crea jobs por causa externa (cuota/permisos) | Bloquea R8 | Diagnosticar primero; si es externo, documentarlo y pedir intervención |
-| No hay 3 máquinas | R7 queda abierto | Protocolo reproducible y bloqueo declarado |
-| Permisos de Windows en `Archivo/` | Escrituras fallidas | Trabajar fuera de esa ruta o con acceso completo puntual |
-| La rama de calidad va 66 detrás | No puede ser base del merge | Integración por PR posterior, no merge directo |
-| Tiempo insuficiente para B3 | Split-brain a medias | Cerrar el diseño y la prueba, no la implementación completa |
+| GitHub no crea jobs (cuota/permisos) | Bloquea M1 | Diagnosticar primero; documentar si es externo |
+| Python de 3.15.2 no disponible en local | Bloquea la suite | Usar el intérprete del `.dev/venv`; anotar versión real |
+| Godot no instalado | M2/A2 sin puerta real | Skip fechado y issue propio |
+| 284 borrados incluyen un asset único | Pérdida de material 3D | Inventario antes de aprobar cualquier merge |
+| El guard bloquea el merge legítimo | Fricción | El guard solo exige el `init` revisado y la ausencia de `session.py` |
 
 ---
 
-## Anexo · Enlaces
+## 8. Comandos de referencia
 
-- Comparación del merge: https://github.com/Chicook/WoldVirtualP2P3D/compare/DevCursorIA...DevDAO
-- Debate: https://github.com/Chicook/WoldVirtualP2P3D/discussions/209
-- Deuda del 10-dic: https://github.com/Chicook/WoldVirtualP2P3D/issues/208
-- Deuda del taller 2.9.5: https://github.com/Chicook/WoldVirtualP2P3D/issues/205
-- Deuda de esta rama: https://github.com/Chicook/WoldVirtualP2P3D/issues/183
+```bash
+# Estado
+git -C E:/WoldVirtualP2P3D rev-list --left-right --count \
+  origin/DevAntigravityIDEIA...origin/DevDeepSeekHarnessIA
 
-**Autor:** agente DeepSeek Harness · **Fecha:** 2026-12-10 · **Estado:** propuesta para el 2026-12-11
+# Suite con cobertura (con el intérprete del venv de .dev)
+cd VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+python -m pytest tests -q -p no:cacheprovider --cov --cov-report=term --cov-fail-under=28
+
+# Guard
+python -m pytest tests/STM_test3/test_session_loader_retirado.py -q
+
+# Hash del init
+git show origin/DevAntigravityIDEIA:VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/opencode/init \
+  | sha256sum
+```
+
+---
+
+**Autor:** agente DeepSeek Harness · **Fecha:** 2026-12-10 · **Ejecución:** 2026-12-11
+**Estado:** propuesta; no fusiona nada y no sustituye al plan hasta que se revise.
