@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -18,10 +19,8 @@ namespace Visor3D.Update
         private const string Repo = "Chicook/WoldVirtualP2P3D";
 
         // Una única instancia de HttpClient reutilizada (evita agotar sockets).
-        private static readonly HttpClient Client = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(25)
-        };
+        private static readonly HttpClient Client =
+            Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(25));
 
         static UpdateChecker()
         {
@@ -64,8 +63,7 @@ namespace Visor3D.Update
                     : $"Actualización disponible: {elegido.TagName} ({elegido.AssetName})");
                 return elegido;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Log($"Error consultando GitHub: {ex.Message}");
                 return null;
             }
@@ -87,8 +85,7 @@ namespace Visor3D.Update
                     : $"Release vigente: {elegido.TagName} ({elegido.AssetName})");
                 return elegido;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Log($"Error consultando GitHub: {ex.Message}");
                 return null;
             }
@@ -298,7 +295,7 @@ namespace Visor3D.Update
 
                 Console.WriteLine($"[UpdateChecker] {message}");
             }
-            catch { /* el log nunca debe romper la app */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // DTOs mínimos para deserializar la respuesta de GitHub.

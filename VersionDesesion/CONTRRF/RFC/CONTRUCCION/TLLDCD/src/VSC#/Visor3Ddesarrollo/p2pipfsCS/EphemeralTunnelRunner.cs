@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -53,7 +54,7 @@ namespace Visor3D.Services.P2PIPFS
                             Debug.WriteLine($"[{label}] {line}");
                             diagnostics.Enqueue(line.Trim());
                             while (diagnostics.Count > 12) diagnostics.TryDequeue(out _);
-                            try { onDiagnostic?.Invoke(line.Trim()); } catch { }
+                            try { onDiagnostic?.Invoke(line.Trim()); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                             var match = Regex.Match(line, urlPattern);
                             if (match.Success)
                             {
@@ -69,9 +70,7 @@ namespace Visor3D.Services.P2PIPFS
                             }
                         }
                     }
-                    catch
-                    {
-                    }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
 
                 Task scanOut = Scan(process.StandardOutput, exe);
@@ -96,7 +95,7 @@ namespace Visor3D.Services.P2PIPFS
                                 if (l == null) break;
                             }
                         }
-                        catch { }
+                        catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                     });
                     _ = Task.Run(async () =>
                     {
@@ -108,7 +107,7 @@ namespace Visor3D.Services.P2PIPFS
                                 if (l == null) break;
                             }
                         }
-                        catch { }
+                        catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                     });
 
                     return new EphemeralTunnelResult(found, process);
@@ -117,20 +116,19 @@ namespace Visor3D.Services.P2PIPFS
                 bool exited = process.HasExited;
                 int exitCode = exited ? process.ExitCode : -1;
                 if (!exited) StopProcess(process);
-                try { await Task.WhenAll(scanOut, scanErr); } catch { }
+                try { await Task.WhenAll(scanOut, scanErr); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 string detail = string.Join(" | ", diagnostics.ToArray().TakeLast(5));
                 if (string.IsNullOrWhiteSpace(detail))
                     detail = exited
                         ? $"El proceso terminó sin publicar una URL (código {exitCode})."
                         : $"No publicó una URL en {timeoutMs / 1000} s.";
-                try { onDiagnostic?.Invoke(detail); } catch { }
+                try { onDiagnostic?.Invoke(detail); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 if (exited) StopProcess(process);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[EphemeralTunnelRunner] {exe}: {ex.Message}");
-                try { onDiagnostic?.Invoke($"{Path.GetFileName(exe)}: {ex.Message}"); } catch { }
+                try { onDiagnostic?.Invoke($"{Path.GetFileName(exe)}: {ex.Message}"); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 StopProcess(process);
             }
 
@@ -144,9 +142,7 @@ namespace Visor3D.Services.P2PIPFS
                 process?.Kill(entireProcessTree: true);
                 process?.Dispose();
             }
-            catch
-            {
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
     }
 }
