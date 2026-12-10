@@ -8,8 +8,11 @@
 > into one day of verifiable work on `DevDeepSeekHarnessIA`: root CI with a
 > `version_unica` gate, a widened security guard for `opencode/init` and
 > `session.py`, per-package coverage, pre-commit, an inventory of the 284
-> deletions and a PCK pipeline. No merge is performed; the blocked merge with
-> `DevAntigravityIDEIA` stays blocked until `b43a9f03` is cleaned.
+> deletions, a PCK pipeline, and **M7: the P2P session registry and viewer
+> signaling** that automates the v2.5.4 invitation flow (register the tunnel,
+> see live sessions, join, leave and come back to another session). No merge is
+> performed; the blocked merge with `DevAntigravityIDEIA` stays blocked until
+> `b43a9f03` is cleaned.
 
 ---
 
@@ -146,6 +149,77 @@ coinciden con `VERSION.json`.
 
 **Cierre.** El script detecta una discrepancia y la reporta.
 
+### M7 — Registro de sesiones P2P y señal entre visores (base v2.5.4)
+
+**Referencia.** Release `v2.5.4` con
+`DMWoldVirtualp2pCNXv2.5.3__actualizacion_f7bfd9ba.exe` (536 MB). Es una prueba
+de concepto **inestable pero válida**: un usuario pasaba a mano el enlace de
+invitación y ambos se veían en el metaverso, islas y avatares incluidos. Hoy el
+enlace se comparte manualmente; el objetivo es automatizar ese paso sin romper
+la base.
+
+**Flujo objetivo (el que se refactoriza).**
+
+1. **U1** conecta y se genera su túnel; la URL y el token de invitación quedan
+   **registrados en el servidor de LucIA**.
+2. **U2** pulsa *CONECTAR* y en 2–5 s ve la URL de U1 como *conectada*; pulsa
+   conectar y entra. Es la versión anterior, pero sin copiar el enlace.
+3. Al entrar U2 se genera **su** túnel y su URL, que también queda registrada:
+   **U3** verá ambas y podrá entrar, y así sucesivamente.
+4. Si **U1 se va**, su registro se retira (baja explícita o TTL) y su enlace
+   desaparece de la lista.
+5. Si **U1 vuelve** más tarde, ve las sesiones vivas (por ejemplo la de U2) y se
+   conecta a esa, porque la suya se retiró al desconectarse.
+
+**Diseño propuesto.**
+
+- **Servidor de LucIA:** módulo nuevo
+  `Servidor/Modulos/Sesiones/SesionModule.cs`, con registro en memoria +
+  persistencia `sesiones.json`, `TTL = 45 s` y latido cada 15 s.
+  - `POST /api/sesiones` — alta (`url`, `invitacion`, `peer_id`, `alias`, `isla`).
+  - `GET /api/sesiones` — lista viva.
+  - `POST /api/sesiones/{id}/latido` — renovación.
+  - `DELETE /api/sesiones/{id}` — baja al cerrar.
+  - `GET /api/sesiones/stream` — SSE para avisar sin polling; *fallback* a
+    `GET` cada 3 s si el *stream* no está disponible.
+- **Visor:** `RedP2P/SesionP2PCliente.cs` (nuevo) registra tras obtener la URL,
+  mantiene el latido, se da de baja en `Dispose` y refresca la lista.
+- **UI:** `MainWindow` muestra *Sesiones disponibles* (alias, isla, estado) y el
+  botón *CONECTAR* arma la URL con `?invitacion=`, que `gdscrip/Red.gd` ya
+  entiende.
+- **Seguridad:** el token de invitación existente se usa como credencial; el
+  visor demuestra que la URL es suya con un desafío `nonce` firmado; *allowlist*
+  de dominios de túnel (`trycloudflare.com`, `serveo.net`, `lhr.life`); límite de
+  altas por minuto; se rechazan URLs privadas o de bucle local.
+- **Reconexión:** el `peer_id` es estable; si el túnel cae, el visor se
+  re-registra con la URL nueva y conserva el mismo id.
+
+**Contrato mínimo.**
+
+```json
+POST /api/sesiones
+{ "peer_id": "wvp-7f3a", "alias": "Juan", "isla": 3,
+  "url": "https://x.trycloudflare.com", "invitacion": "…" }
+→ 201 { "id": "s-01", "epoch": 12, "expira_en": 45 }
+
+GET /api/sesiones
+→ 200 [ { "id": "s-01", "alias": "Juan", "isla": 3,
+          "url": "https://x.trycloudflare.com", "estado": "viva" } ]
+```
+
+**Archivos previstos.** `Servidor/Modulos/Sesiones/SesionModule.cs` (nuevo),
+`Servidor/Program.cs`, `Servidor/FileBridgeModule.cs`, `RedP2P/SesionP2PCliente.cs`
+(nuevo), `RedP2P/RedP2PServicio.cs`, `RedP2P/LucIAValidacionManager.cs`,
+`HerraMientas/MainWindow.xaml.cs` y `Tests/SesionRegistroTests.cs`.
+
+**Cierre esperado.** Dos visores en dos equipos se ven sin copiar el enlace;
+tres visores se encadenan; al salir, la sesión desaparece en ≤ 45 s; al volver,
+se conecta a una sesión viva; una URL caída no aparece; una reconexión
+re-registra el mismo `peer_id`.
+
+**No entra mañana.** Relay UDP, autenticación de cuenta y salas privadas con
+contraseña.
+
 ---
 
 ## 4. Reducción de deuda de las dos ramas
@@ -166,6 +240,9 @@ coinciden con `VERSION.json`.
 | C2 | 284 borrados sin revisar | Inventario `LcshLucIA/` y snapshot | Lista de únicos/duplicados |
 | C3 | Layout `.dev` vs `.github` | ADR corto con decisión | Documento en `STM_DOC/Desarrollo` |
 | C4 | Guard incompleto | M2 | Test nuevo en verde |
+| P1 | Enlace de invitación manual (v2.5.4) | M7: registro en el servidor de LucIA | Dos visores sin copiar enlace |
+| P2 | Sin señal entre visores | M7: SSE + polling de respaldo | U2 ve la URL en 2–5 s |
+| P3 | URL fantasma al desconectar | M7: baja explícita + TTL 45 s | Lista sin sesiones muertas |
 
 ---
 
@@ -177,9 +254,9 @@ coinciden con `VERSION.json`.
 | B1 | 09:30–11:00 | M1: workflows en raíz + job `version_unica` | Run con jobs creados |
 | B2 | 11:00–12:30 | M2: guard ampliado + test nuevo | Test rojo con Antigravity, verde con HEAD |
 | B3 | 12:30–13:30 | M3 + triaje de `xfail`/`skip` con issue por caso | Tabla por paquete y lista fechada |
-| B4 | 14:30–16:00 | C2: inventario de los 284 borrados | Lista de rutas únicas/duplicadas |
-| B5 | 16:00–17:00 | M4 + M5: pre-commit y bootstrap | Hook probado; doble ejecución idempotente |
-| B6 | 17:00–18:00 | C3 + cierre documental y actualización de #183/#211 | ADR y issue actualizados |
+| B4 | 14:30–16:00 | M7a: `SesionModule` en el servidor de LucIA (alta, lista, latido, baja, TTL) | Tests de endpoint y lista viva |
+| B5 | 16:00–17:30 | M7b: `SesionP2PCliente` + UI de sesiones + señal SSE/polling | Dos visores ven la misma lista |
+| B6 | 17:30–18:30 | M7c: prueba de 2 y 3 visores, salida/regreso + C2/M4/M5 si cabe + cierre | Log de las tres sesiones y lista limpia |
 
 Corte estricto al final de cada bloque: lo que no quepa se anota, no se arrastra.
 
@@ -194,6 +271,9 @@ Corte estricto al final de cada bloque: lo que no quepa se anota, no se arrastra
 - [ ] Inventario de los 284 borrados con decisión provisional.
 - [ ] `.pre-commit-config.yaml` instalado y probado (positivo y negativo).
 - [ ] Bootstrap de `.dev` idempotente en dos ejecuciones.
+- [ ] M7: dos visores se ven sin copiar el enlace; tres se encadenan.
+- [ ] M7: al salir, la sesión desaparece en ≤ 45 s; al volver, conecta a una viva.
+- [ ] M7: una URL caída no aparece y la reconexión conserva el `peer_id`.
 - [ ] ADR del layout `.dev` y issues #183/#211 actualizados.
 - [ ] Sin merge, sin release, sin reexportar PCK.
 
@@ -208,6 +288,10 @@ Corte estricto al final de cada bloque: lo que no quepa se anota, no se arrastra
 | Godot no instalado | M2/A2 sin puerta real | Skip fechado y issue propio |
 | 284 borrados incluyen un asset único | Pérdida de material 3D | Inventario antes de aprobar cualquier merge |
 | El guard bloquea el merge legítimo | Fricción | El guard solo exige el `init` revisado y la ausencia de `session.py` |
+| Los túneles (Cloudflare/SSH) caen o cambian de URL | M7 con sesiones muertas | `peer_id` estable + re-registro + TTL 45 s |
+| NAT, redes distintas o proveedor caído | No se ven dos equipos | Probar en LAN y en redes distintas; documentar el proveedor usado |
+| Suplantación de una URL en el registro | Sesión falsa | Desafío `nonce` firmado + allowlist de dominios |
+| Cola de altas o latidos abusivos | Ruido y coste | Límite por `peer_id` y por IP; TTL corto |
 
 ---
 
