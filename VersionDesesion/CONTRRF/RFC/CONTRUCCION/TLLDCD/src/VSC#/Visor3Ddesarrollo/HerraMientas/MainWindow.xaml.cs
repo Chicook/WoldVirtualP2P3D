@@ -4238,6 +4238,25 @@ namespace Visor3D
                     App.WebNodo.Start();
                 }
 
+                App.WebNodo.PublicTunnelUrl = null;
+                bool webNodoSaludable = false;
+                for (int intento = 0; intento < 8; intento++)
+                {
+                    if (await App.WebNodo.ComprobarSaludAsync())
+                    {
+                        webNodoSaludable = true;
+                        break;
+                    }
+
+                    await Task.Delay(250);
+                }
+
+                if (!webNodoSaludable)
+                {
+                    throw new InvalidOperationException(
+                        $"WebNodo no respondió con el portal esperado en el puerto {App.WebNodo.ActivePort}; se cancela la publicación para no anunciar un túnel sin servicio.");
+                }
+
                 int webPort = App.WebNodo.ActivePort;
                 // Cloudflare es el único proveedor habilitado para publicar el WebNodo.
                 string? cfExe = await BuscarODescargarCloudflaredAsync(CancellationToken.None);

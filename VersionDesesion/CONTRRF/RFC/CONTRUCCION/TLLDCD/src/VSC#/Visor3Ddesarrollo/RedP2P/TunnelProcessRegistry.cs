@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 namespace Visor3D.RedP2P
 {
@@ -46,10 +47,31 @@ namespace Visor3D.RedP2P
         /// <summary>Olvida el PID registrado (tras un cierre limpio).</summary>
         public static void Olvidar(string slot)
         {
+            OlvidarInterno(slot, null);
+        }
+
+        /// <summary>Olvida el registro solo si todavía pertenece al PID indicado.</summary>
+        public static void Olvidar(string slot, int pidEsperado)
+        {
+            OlvidarInterno(slot, pidEsperado);
+        }
+
+        private static void OlvidarInterno(string slot, int? pidEsperado)
+        {
             try
             {
                 string ruta = Archivo(slot);
-                if (File.Exists(ruta)) File.Delete(ruta);
+                if (!File.Exists(ruta)) return;
+
+                if (pidEsperado.HasValue)
+                {
+                    string? registro = File.ReadAllText(ruta).Trim();
+                    string? pidRegistrado = registro.Split('|').FirstOrDefault();
+                    if (!int.TryParse(pidRegistrado, out int pid) || pid != pidEsperado.Value)
+                        return;
+                }
+
+                File.Delete(ruta);
             }
             catch { }
         }
@@ -95,6 +117,8 @@ namespace Visor3D.RedP2P
         /// <summary>Mata un proceso de túnel de forma defensiva, lo libera y olvida su PID.</summary>
         public static void MatarYOlvidar(string slot, Process? proc)
         {
+            int? pidEsperado = null;
+            try { if (proc != null) pidEsperado = proc.Id; } catch { }
             try
             {
                 if (proc != null && !proc.HasExited)
@@ -102,7 +126,8 @@ namespace Visor3D.RedP2P
             }
             catch { }
             try { proc?.Dispose(); } catch { }
-            Olvidar(slot);
+            if (pidEsperado.HasValue)
+                Olvidar(slot, pidEsperado.Value);
         }
     }
 }

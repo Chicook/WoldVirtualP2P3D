@@ -4,6 +4,7 @@ Centraliza la preparación de variables de entorno, configuración de VS Code y 
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -168,12 +169,12 @@ def traer_pytest_ini() -> bool:
 
 
 def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz: bool = False) -> Dict[str, Any]:
-    """Centraliza los workflows de CI/CD en .dev/.github y elimina la carpeta suelta de la raíz.
+    """Sincroniza workflows con .dev como fuente canónica.
 
-    Salvaguarda la filosofía del proyecto: toda configuración de desarrollo,
-    archivos .yml y dependencias se alojan estrictamente en .dev (.dev/.github).
-    Si exportar_a_raiz=True, permite desplegarlos temporalmente en la raíz para CI remoto.
-    Por defecto, asegura que todo esté guardado en .dev y elimina la carpeta .github de la raíz.
+    Divergencias de contenido se reportan y no se sobrescriben. La exportación
+    no elimina workflows raíz obsoletos: los informa para revisión. La
+    centralización solo retira archivos .yml idénticos y respaldados; nunca
+    elimina recursivamente .github ni su contenido ajeno.
     """
     DEV_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -181,14 +182,20 @@ def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz:
         "canonicos": [],
         "eliminados_de_raiz": False,
         "exportados_a_raiz": False,
+        "obsoletos_en_raiz": [],
+        "divergencias": [],
         "errores": [],
     }
 
-    # 1. Absorber y asegurar cualquier workflow de la raíz hacia .dev/.github
-    if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
-        for ruta_raiz in REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
+    canonicos_iniciales = {
+        ruta.name for ruta in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml")
+    }
+
+    # 1. Comparar por contenido; los mtimes no son fuente fiable de precedencia.
+    if not exportar_a_raiz and REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+        for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
             destino_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
-            if not destino_dev.exists() or ruta_raiz.stat().st_mtime > destino_dev.stat().st_mtime:
+            if not destino_dev.exists():
                 try:
                     shutil.copy2(ruta_raiz, destino_dev)
                     resultado["canonicos"].append(destino_dev.name)
@@ -196,6 +203,16 @@ def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz:
                     resultado["errores"].append(f"Error al absorber {ruta_raiz.name} hacia .dev: {err}")
             else:
                 resultado["canonicos"].append(destino_dev.name)
+                try:
+                    hash_raiz = hashlib.sha256(ruta_raiz.read_bytes()).digest()
+                    hash_dev = hashlib.sha256(destino_dev.read_bytes()).digest()
+                    if hash_raiz != hash_dev:
+                        resultado["divergencias"].append(ruta_raiz.name)
+                        resultado["errores"].append(
+                            f"Workflow divergente entre raíz y .dev: {ruta_raiz.name}; resolver manualmente, no se sobrescribe"
+                        )
+                except OSError as err:
+                    resultado["errores"].append(f"No se pudo comparar {ruta_raiz.name}: {err}")
 
     # Registrar todos los workflows canónicos presentes en .dev
     for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
@@ -204,28 +221,59 @@ def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz:
     # 2. Manejo de la carpeta en la raíz del repositorio
     if exportar_a_raiz:
         REPO_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
-        for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
+        canonicos = sorted(
+            DEV_GITHUB_WORKFLOWS_DIR / nombre
+            for nombre in canonicos_iniciales
+            if (DEV_GITHUB_WORKFLOWS_DIR / nombre).is_file()
+        )
+        nombres_canonicos = {ruta.name for ruta in canonicos}
+        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+            resultado["obsoletos_en_raiz"] = sorted(
+                ruta.name for ruta in REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")
+                if ruta.name not in nombres_canonicos
+            )
+            if resultado["obsoletos_en_raiz"]:
+                resultado["errores"].append(
+                    "Workflows raíz sin equivalente canónico en .dev: "
+                    + ", ".join(resultado["obsoletos_en_raiz"])
+                )
+        for ruta_dev in canonicos:
             destino_raiz = REPO_GITHUB_WORKFLOWS_DIR / ruta_dev.name
             try:
-                shutil.copy2(ruta_dev, destino_raiz)
+                if destino_raiz.exists() and destino_raiz.read_bytes() != ruta_dev.read_bytes():
+                    resultado["divergencias"].append(ruta_dev.name)
+                    resultado["errores"].append(
+                        f"Exportación bloqueada por divergencia en raíz: {ruta_dev.name}; resolver manualmente"
+                    )
+                    continue
+                if not destino_raiz.exists():
+                    shutil.copy2(ruta_dev, destino_raiz)
             except Exception as err:
                 resultado["errores"].append(f"Error al exportar {ruta_dev.name} a raíz: {err}")
-        resultado["exportados_a_raiz"] = True
+        resultado["exportados_a_raiz"] = not resultado["errores"]
     elif eliminar_de_raiz and REPO_GITHUB_DIR.is_dir():
-        # Verificar que todos los workflows de raíz estén respaldados en .dev antes de borrar
-        archivos_raiz = list(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")) if REPO_GITHUB_WORKFLOWS_DIR.is_dir() else []
-        seguro_para_borrar = True
-        for arch in archivos_raiz:
-            if not (DEV_GITHUB_WORKFLOWS_DIR / arch.name).is_file():
-                seguro_para_borrar = False
-                resultado["errores"].append(f"No se borra .github de raíz: {arch.name} no está en .dev")
-                break
-        if seguro_para_borrar:
+        # No borrar el árbol completo: solo retirar workflows .yml iguales,
+        # respaldados y administrados en .dev. Lo desconocido se conserva.
+        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+            for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
+                ruta_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
+                try:
+                    if ruta_dev.is_file() and ruta_dev.read_bytes() == ruta_raiz.read_bytes():
+                        ruta_raiz.unlink()
+                        resultado["eliminados_de_raiz"] = True
+                    else:
+                        resultado["errores"].append(
+                            f"Se conserva workflow raíz no idéntico o sin respaldo: {ruta_raiz.name}"
+                        )
+                except OSError as err:
+                    resultado["errores"].append(f"No se pudo retirar {ruta_raiz.name}: {err}")
+
+        # Quitar solo directorios vacíos gestionados; nunca contenido ajeno.
+        for carpeta in (REPO_GITHUB_WORKFLOWS_DIR, REPO_GITHUB_DIR):
             try:
-                shutil.rmtree(REPO_GITHUB_DIR)
-                resultado["eliminados_de_raiz"] = True
-            except Exception as err:
-                resultado["errores"].append(f"Error al eliminar .github de la raíz: {err}")
+                carpeta.rmdir()
+            except OSError:
+                pass
 
     # Deduplicar
     resultado["canonicos"] = sorted(list(set(resultado["canonicos"])))

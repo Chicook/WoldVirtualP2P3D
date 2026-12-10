@@ -429,16 +429,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
         print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         if res["eliminados_de_raiz"]:
-            print("[OK] Carpeta .github eliminada de la raíz del repositorio (confinada en .dev).")
+            print("[OK] Workflows idénticos centralizados; el contenido ajeno de .github se preservó.")
         elif res["exportados_a_raiz"]:
             print(f"[OK] Workflows desplegados temporalmente en {REPO_ROOT / '.github' / 'workflows'} para CI.")
         else:
             print(f"Estado en raíz     : {'Presente' if (REPO_ROOT / '.github').is_dir() else 'Limpia (sin .github en raíz)'}")
+        if res["obsoletos_en_raiz"]:
+            print(f"[AVISO] Workflows sin fuente canónica en .dev (preservados): {', '.join(res['obsoletos_en_raiz'])}")
+        if res["divergencias"]:
+            print(f"[AVISO] Workflows divergentes (sin sobrescritura): {', '.join(sorted(set(res['divergencias'])))}")
         if res["errores"]:
             for e in res["errores"]:
                 print(f"[ERROR] {e}")
             return 1
-        print("[OK] Centralización de GitHub Actions completada.")
+        print("[OK] Sincronización de GitHub Actions completada.")
         return 0
 
     elif sub in ("escena", "escena-visor", "escena_visor", "fijacion"):
