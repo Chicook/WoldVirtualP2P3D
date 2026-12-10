@@ -8,9 +8,12 @@
 > the first priority of the day**: register each viewer's tunnel URL on LucIA's
 > server, list live sessions, signal between viewers (SSE with polling
 > fallback), join with the existing `?invitacion=` token, leave cleanly and come
-> back to another live session. Quality work (root CI, security guard,
-> coverage, pre-commit, PCK) moves to the afternoon. No merge is performed; the
-> `DevAntigravityIDEIA` merge stays blocked until `b43a9f03` is cleaned.
+> back to another live session. **The registry is an index, not a bottleneck:**
+> every viewer publishes its own tunnel and the world is the union of islands, so
+> there is no hard cap per URL and N users mean N tunnels. Quality work (root CI,
+> security guard, coverage, pre-commit, PCK) moves to the afternoon. No merge is
+> performed; the `DevAntigravityIDEIA` merge stays blocked until `b43a9f03` is
+> cleaned.
 
 ---
 
@@ -97,6 +100,12 @@ U1 vuelve → ve t2 viva → se conecta a t2
 6. Si **U1 vuelve**, se conecta a la sesión que siga viva (la de U2), porque la
    suya se retiró al desconectarse.
 
+**Observación de la PoC (probada el 2026-12-10).** Con **un solo usuario
+conectado**, el resto ya se ve entre sí y ve sus islas: la base funciona y no hay
+que reinventarla. Lo que falta es que esa malla no dependa de **una única URL**
+ni de un anfitrión fijo: el registro debe ser un índice, no un embudo. Cuantos
+más usuarios, más grande debe ser el metaverso, no más frágil.
+
 ### 3.3 Modelo de sesión
 
 | Campo | Tipo | Nota |
@@ -110,6 +119,9 @@ U1 vuelve → ve t2 viva → se conecta a t2
 | `epoch` | int | Incrementa en cada re-registro del mismo `peer_id` |
 | `creado` / `ultimo_latido` | ISO-8601 | Para TTL y orden |
 | `expira_en` | int | Segundos restantes (45 por defecto) |
+| `max_peers` | int | Capacidad declarada del visor; `0` = sin tope |
+| `conexiones` | int | Pares conectados en este momento |
+| `region` | string | Etiqueta libre (LAN, EU, …) para ordenar y filtrar |
 
 Una sesión por `peer_id`: el alta es *upsert*. Si el mismo `peer_id` cambia de
 URL, sube `epoch` y se descarta la anterior.
@@ -130,6 +142,10 @@ DELETE /api/sesiones/{id}            → 204
 GET    /api/sesiones/stream          → text/event-stream (SSE)
 POST   /api/sesiones/desafio         → 200 { nonce }   // anti-suplantación
 ```
+
+`GET /api/sesiones` admite `?isla=`, `?region=` y `?page=`; devuelve `max_peers`
+y `conexiones` para que el visor elija sin saturar. La lista está paginada: el
+registro **no impone un tope global de sesiones**.
 
 ```json
 POST /api/sesiones
@@ -171,6 +187,9 @@ Vivo → Saliendo → Inactivo   (DELETE + Dispose)
 - Si el túnel cae: espera la URL nueva y re-registra con el mismo `peer_id` y
   `epoch + 1`.
 - `peer_id` persistido en `%LOCALAPPDATA%\WoldVirtualP2P3D\peer_id.txt`.
+- **Multi-enlace:** el visor mantiene conexiones a varias sesiones a la vez; si
+  una se llena o cae, usa otra. La URL propia no limita el número de pares: el
+  límite lo pone cada anfitrión y su túnel, y se reparte entre anfitriones.
 
 ### 3.6 UI y experiencia
 
@@ -205,7 +224,29 @@ Vivo → Saliendo → Inactivo   (DELETE + Dispose)
 | NAT o redes distintas | Se prueba en LAN y en redes distintas; se documenta el proveedor |
 | Reloj desfasado | TTL por `ultimo_latido` del servidor, no por hora del cliente |
 
-### 3.9 Pruebas y evidencia
+### 3.9 Sin límite por URL — topología y escalado
+
+**Principio.** El registro es un **índice**; el mundo es la **unión de islas** que
+cada visor publica. Con N usuarios hay N túneles y N URLs: si uno cae, los demás
+siguen viéndose. **Ningún flujo puede depender de una sola URL.**
+
+- **Reparto por isla.** Cada isla puede tener varios anfitriones; el visor elige
+  por `conexiones/max_peers` y `region`, no por orden de llegada.
+- **Sin tope global.** El registro no limita sesiones; la lista se pagina y se
+  filtra. El coste de poda es O(N) por ciclo.
+- **Límite real por URL.** Un túnel tiene ancho de banda y conexiones finitas
+  (Cloudflare Quick Tunnel, SSH). No se promete infinito: se **distribuye** y se
+  **mide**, con varios anfitriones por isla y multi-enlace en el visor.
+- **Degradación.** Si un anfitrión se satura, deja de aceptar y el visor usa
+  otro; la sesión saturada se marca `llena` pero sigue en la lista.
+- **Métricas del día.** Sesiones vivas, latencia de `GET`, altas por segundo,
+  conexiones por anfitrión y errores por proveedor.
+
+**Criterio de escalado.** Pasar de 2 a 5 y a 10 sesiones simuladas sin que el
+registro deje de responder (< 200 ms) y sin que retirar la primera rompa a las
+demás.
+
+### 3.10 Pruebas y evidencia
 
 - **Unitarias** (`Tests/SesionRegistroTests.cs`): alta, *upsert* por `peer_id`,
   `epoch` menor → `409`, poda por TTL, *allowlist*, `DELETE` idempotente.
@@ -217,10 +258,12 @@ Vivo → Saliendo → Inactivo   (DELETE + Dispose)
   conecta a la sesión de U2.
 - **Caos:** matar el túnel de U1; debe re-registrar y seguir visible con URL
   nueva; matar LucIA; debe recargar sin sesiones fantasma.
+- **Carga:** 5 y 10 sesiones simuladas; medir latencia de `GET`, altas por
+  segundo y que retirar la primera no afecte a las demás.
 - **Evidencia:** log del servidor con altas/bajas, JSON de `GET /api/sesiones`,
   captura de la lista en dos visores y hora de cada paso.
 
-### 3.10 Fuera de alcance mañana
+### 3.11 Fuera de alcance mañana
 
 Relay UDP, autenticación de cuenta, salas privadas con contraseña, cuotas por
 isla y balanceo entre proveedores.
@@ -316,7 +359,7 @@ Export que calcule `pck_sha256`/`pck_bytes` y falle si no coinciden con
 | B0 | 09:00–09:30 | Medir base: `pytest --collect-only`, estado de túneles y `GET /api/sesiones` (vacío) | Log y JSON |
 | **B1** | **09:30–11:30** | **M7a: `SesionModule` (modelo, endpoints, TTL, poda, persistencia) + tests unitarios** | Tests verdes y `GET` con una sesión |
 | **B2** | **11:30–13:30** | **M7b: `SesionP2PCliente`, latido, baja, reconexión y panel de sesiones** | Visor registrado en `GET` |
-| **B3** | **14:30–16:00** | **M7c: dos visores en LAN, tres visores, salida/regreso y caos de túnel** | Log de las tres sesiones y captura |
+| **B3** | **14:30–16:00** | **M7c: dos visores en LAN, tres visores, salida/regreso, caos de túnel y carga de 5/10 sesiones** | Log de las tres sesiones, captura y tabla de latencias |
 | B4 | 16:00–17:00 | M1: CI raíz + `version_unica` | Run con jobs reales |
 | B5 | 17:00–18:00 | M2 + M3 + M4/M5 si cabe | Guard y cobertura |
 | B6 | 18:00–18:30 | C2, C3 y cierre documental; actualizar #183/#211 | Issues y ADR |
@@ -337,6 +380,8 @@ Corte estricto: si B1–B3 se alargan, la calidad se recorta, nunca al revés.
 - [ ] Una URL caída no aparece; la reconexión conserva el `peer_id` y sube `epoch`.
 - [ ] Sustitución rechazada: `epoch` menor → `409`; URL fuera de *allowlist* → `400`.
 - [ ] LucIA reiniciada recarga el registro sin sesiones fantasma.
+- [ ] De 2 a 5 y 10 sesiones: el registro responde en < 200 ms y la lista se pagina.
+- [ ] Retirar la primera sesión no desconecta a las demás: **ningún flujo depende de una sola URL**.
 
 **Calidad (prioridad 2):**
 
@@ -355,6 +400,8 @@ Corte estricto: si B1–B3 se alargan, la calidad se recorta, nunca al revés.
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
 | Proveedor de túnel inestable | Sesiones muertas | `peer_id` estable + `epoch` + TTL 45 s |
+| Un anfitrión concentra conexiones | Saturación del túnel | `max_peers`/`conexiones`, reparto por isla y multi-enlace |
+| Proveedor con límite de conexiones o banda | Techo real por URL | Medirlo y documentarlo; varios anfitriones por isla |
 | cloudflared/SSH caen o cambian de URL | El enlace deja de servir | Re-registro al detectar caída; sonda de servicio |
 | NAT o redes distintas | No se ven dos equipos | Probar LAN y redes distintas; documentar proveedor |
 | Suplantación de URL | Sesión falsa | `nonce` firmado + *allowlist* + límites |
