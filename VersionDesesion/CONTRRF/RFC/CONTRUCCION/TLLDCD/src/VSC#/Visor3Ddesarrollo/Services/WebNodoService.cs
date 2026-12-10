@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -24,6 +25,10 @@ namespace Visor3D.Services
     /// </summary>
     public class WebNodoService : IDisposable
     {
+        private static readonly HttpClient ClienteSonda = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(2)
+        };
         private HttpListener? _listener;
         private TcpListener? _proxyListener;
         private int _internalPort;
@@ -60,6 +65,38 @@ namespace Visor3D.Services
         }
 
         public int ActivePort { get; private set; } = 3030;
+
+        /// <summary>
+        /// Confirma que el portal HTTP responde en el puerto publicado. IsRunning
+        /// solo comprueba el listener local y no detecta, por ejemplo, un proceso
+        /// externo marcado como activo que ya haya dejado de servir peticiones.
+        /// </summary>
+        public async Task<bool> ComprobarSaludAsync(CancellationToken cancellationToken = default)
+        {
+            if (!IsRunning || ActivePort is < 1 or > 65535)
+                return false;
+
+            try
+            {
+                using var respuesta = await ClienteSonda.GetAsync(
+                    $"http://127.0.0.1:{ActivePort}/",
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken).ConfigureAwait(false);
+                if (!respuesta.IsSuccessStatusCode)
+                    return false;
+
+                var html = await respuesta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                return html.Contains("Portal WebNodo", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         // Seteado desde MainWindow cuando el tunel P2P esta activo
         public string? PublicTunnelUrl

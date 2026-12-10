@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,11 @@ namespace Visor3D.RedP2P
     /// </summary>
     public class LucIAValidacionManager : IDisposable
     {
+        private static readonly HttpClient ClienteSondaWebNodo = new()
+        {
+            Timeout = TimeSpan.FromSeconds(2)
+        };
+
         private readonly string _godotUserDir;
         private readonly string _rutaTunelUrl;
 
@@ -70,10 +76,13 @@ namespace Visor3D.RedP2P
 
                 _cts = new CancellationTokenSource();
 
-                // Lucía abre el túnel en el puerto del WebNodo (3030 o dinámico).
-                // Usamos 8545 que es el puerto del servidor blockchain (como en versiones anteriores)
-                // y coincide con el puerto configurado en P2PTunnelManager por defecto.
-                _tunnelManager = new P2PTunnelManager(puertoLocal: 8545);
+                // Usar el puerto que el WebNodo realmente enlazó (3030..3040),
+                // nunca el 8545 de la API blockchain.
+                int puertoWebNodo = Visor3D.App.WebNodo.ActivePort;
+                _tunnelManager = new P2PTunnelManager(
+                    puertoLocal: puertoWebNodo,
+                    slot: "webnodo-lucia",
+                    sondaServicio: ComprobarWebNodoAsync);
 
                 // Cuando el túnel tenga URL → publicar para Godot
                 _tunnelManager.UrlObtenida += url =>
@@ -97,7 +106,9 @@ namespace Visor3D.RedP2P
                 // ── Túnel Cloudflare de la DAO (puerto 8766) ──────────────────
                 // Mismo cloudflared, puerto diferente → URL pública propia de la DAO.
                 // Godot la lee desde user://tunel_dao_url.json.
-                _tunnelManagerDao = new P2PTunnelManager(puertoLocal: 8766);
+                _tunnelManagerDao = new P2PTunnelManager(
+                    puertoLocal: 8766,
+                    slot: "dao-p2p");
 
                 _tunnelManagerDao.UrlObtenida += url =>
                 {
@@ -117,6 +128,19 @@ namespace Visor3D.RedP2P
                 // Mantener watcher legado por compatibilidad con versiones anteriores
                 _IniciarWatcherLegado();
             }
+        }
+
+        private static async Task<bool> ComprobarWebNodoAsync(CancellationToken token)
+        {
+            if (!Visor3D.App.WebNodo.IsRunning) return false;
+
+            int puerto = Visor3D.App.WebNodo.ActivePort;
+            using var respuesta = await ClienteSondaWebNodo.GetAsync(
+                $"http://127.0.0.1:{puerto}/", token).ConfigureAwait(false);
+            if (!respuesta.IsSuccessStatusCode) return false;
+
+            string contenido = await respuesta.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            return contenido.Contains("Portal WebNodo", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

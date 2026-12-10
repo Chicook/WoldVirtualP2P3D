@@ -242,10 +242,16 @@ namespace Visor3D.Seguridad.SesionUnica
             {
                 EndurecimientoProceso.AplicarMitigaciones();
                 var estadoProc = EndurecimientoProceso.Diagnosticar();
-                bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
-
-                Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                if (estadoProc is null)
+                {
+                    Check("EndurecimientoProceso_Mitigaciones", false, "Diagnóstico nulo.");
+                }
+                else
+                {
+                    bool procOk = !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
+                    Check("EndurecimientoProceso_Mitigaciones", procOk,
+                        $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                }
             }
             catch (Exception ex)
             {
