@@ -274,7 +274,7 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [sinc|estado] (Gestiona y centraliza .github en .dev)")
+    print("    python gestor_entorno.py github [estado|desplegar|sinc] (Gestiona y centraliza .github en .dev)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
@@ -457,6 +457,31 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"[ERROR] {error}")
             print("        Genera el JSON con: pytest tests --cov --cov-report=json:.dev/build/runtime/coverage.json")
             return 1
+
+    elif sub in ("github", "gh"):
+        import json
+
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        if accion in ("desplegar", "exportar", "desplegar-ci"):
+            resultado = desplegar_github_workflows()
+            for nombre in resultado.get("exportados", []):
+                print(f"  - {nombre}")
+            for error in resultado.get("errores", []):
+                print(f"  [AVISO] {error}")
+            print(f"[OK] Workflows desplegados en {resultado.get('destino')}")
+            print("      El push de .github/workflows exige un token con scope 'workflow'.")
+            return 0
+        if accion in ("sinc", "sincronizar"):
+            resultado = sincronizar_github_workflows()
+            print(
+                f"[OK] {len(resultado.get('canonicos', []))} workflows canónicos; "
+                f"raíz limpiada: {resultado.get('eliminados_de_raiz')}"
+            )
+            for error in resultado.get("errores", []):
+                print(f"  [AVISO] {error}")
+            return 0
+        print(json.dumps(estado_github(), indent=2, ensure_ascii=False))
+        return 0
 
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv
