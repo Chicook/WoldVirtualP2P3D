@@ -23,8 +23,6 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 
 <img width="486" height="254" alt="Desktop-screenshot-12-11-2026_02_51_AM" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
 
-### DAO 3D y visor de escritorio con conexión P2P en fase de validación
-
 </div>
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
