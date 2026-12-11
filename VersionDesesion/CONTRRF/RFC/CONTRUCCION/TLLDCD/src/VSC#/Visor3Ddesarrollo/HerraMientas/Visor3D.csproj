@@ -213,4 +213,7 @@
     <Error Condition="!Exists('$(MundoPckPath)')"
            Text="MundoPckPath no existe: $(MundoPckPath). Revisa la ruta antes de publicar." />
   </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\logo_inicio.png" LogicalName="Visor3D.Assets.logo_inicio.png" />
+  </ItemGroup>
 </Project>

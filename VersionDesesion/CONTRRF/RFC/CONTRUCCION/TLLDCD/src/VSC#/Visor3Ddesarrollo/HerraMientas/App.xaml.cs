@@ -272,6 +272,13 @@ namespace Visor3D
             // cualquier subsistema Python sea invocado. No bloquea el arranque.
             RutasSyncService.LanzarEnSegundoPlano();
 
+            var inicio = new InicioWindow();
+            if (inicio.ShowDialog() != true)
+            {
+                Shutdown(0);
+                return;
+            }
+
             var mainWindow = new MainWindow(initialConnectionUrl, estadoGlobal.FaltaTodo);
             mainWindow.Show();
             VisorLog.Info("[Inicio] MainWindow.Show ejecutado.");
