@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.Dao;
+using WoldVirtual.Servidor.Modulos.Sesiones;
 using WoldVirtual.Servidor.Modulos.Tuneles;
 
 namespace WoldVirtual.Servidor.Modulos.Ipc;
@@ -10,7 +11,8 @@ namespace WoldVirtual.Servidor.Modulos.Ipc;
 /// Canal local por archivos para que Godot y el servidor se comuniquen sin
 /// abrir un socket de loopback. La API HTTP sigue disponible para invitados.
 /// </summary>
-public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel)
+public sealed class FileBridgeModule(
+    BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel, SesionModule sesiones)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -105,10 +107,39 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
         var payload = request.Body.ValueKind == System.Text.Json.JsonValueKind.Object
             ? request.Body.Deserialize<JsonElement>(JsonOptions) : default;
         string? Get(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) ? value.GetString() : null;
+        int GetInt(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) && value.TryGetInt32(out var numero) ? numero : 0;
 
         if (method == "GET" && path == "/api/health")
-            return (200, new { ok = true, version = "2.9.3-preview", blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
+            return (200, new { ok = true, version = "2.9.3-preview", blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado, sesiones = new { vivas = sesiones.Vivas } });
         if (method == "GET" && path == "/api/tunnel/status") return (200, tunnel.Estado);
+        if (method == "GET" && path == "/api/sesiones") return (200, sesiones.Listar());
+        if (method == "POST" && path == "/api/sesiones")
+        {
+            var epoch = GetInt("epoch");
+            var alta = new AltaSesion(
+                Get("peer_id"), Get("alias"), GetInt("isla"), Get("region"),
+                Get("url"), Get("invitacion"), GetInt("max_peers"), GetInt("conexiones"),
+                epoch > 0 ? epoch : 1, Get("nonce"));
+            var resultado = sesiones.Alta(alta);
+            return resultado.Estado switch
+            {
+                EstadoAlta.Ok => (201, (object)resultado.Sesion!),
+                EstadoAlta.Conflicto => (409, (object)new { error = resultado.Mensaje }),
+                _ => (400, (object)new { error = resultado.Mensaje })
+            };
+        }
+        const string sesionPrefix = "/api/sesiones/";
+        if (method == "POST" && path.StartsWith(sesionPrefix, StringComparison.Ordinal) &&
+            path.EndsWith("/latido", StringComparison.Ordinal))
+        {
+            var id = Uri.UnescapeDataString(path[sesionPrefix.Length..^"/latido".Length]);
+            return sesiones.Latido(id) ? (200, new { activo = true }) : (404, new { activo = false });
+        }
+        if (method == "DELETE" && path.StartsWith(sesionPrefix, StringComparison.Ordinal))
+        {
+            var id = Uri.UnescapeDataString(path[sesionPrefix.Length..]);
+            return sesiones.Baja(id) ? (200, new { eliminado = true }) : (404, new { eliminado = false });
+        }
         if (method == "POST" && path == "/api/session/connect")
         {
             var nick = (Get("nick") ?? "").Trim();

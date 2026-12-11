@@ -1,5 +1,6 @@
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.Dao;
+using WoldVirtual.Servidor.Modulos.Sesiones;
 using WoldVirtual.Servidor.Modulos.Tuneles;
 using WoldVirtual.Servidor.Modulos.Ipc;
 
@@ -11,6 +12,7 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 builder.Services.AddSingleton<BlockchainModule>();
 builder.Services.AddSingleton<DaoModule>();
 builder.Services.AddSingleton<TunnelModule>();
+builder.Services.AddSingleton<SesionModule>();
 builder.Services.AddSingleton<FileBridgeModule>();
 
 var app = builder.Build();
@@ -21,21 +23,24 @@ app.MapGet("/", () => Results.Ok(new
     producto = "WoldVirtualP2P3D",
     version = "2.9.3-preview",
     estado = "activo",
-    modulos = new[] { "blockchain-local", "dao-presencia", "tunel-efimero" }
+    modulos = new[] { "blockchain-local", "dao-presencia", "tunel-efimero", "sesiones-p2p" }
 }));
-app.MapGet("/api/health", (BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel) =>
+app.MapGet("/api/health", (BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel,
+    SesionModule sesiones) =>
     Results.Ok(new
     {
         ok = true,
         version = "2.9.3-preview",
         blockchain = blockchain.Estado,
         dao = new { miembros = dao.TotalMiembrosEnLinea },
-        tunel = tunnel.Estado
+        tunel = tunnel.Estado,
+        sesiones = new { vivas = sesiones.Vivas }
     }));
 
 app.MapBlockchainEndpoints();
 app.MapDaoEndpoints();
 app.MapTunnelEndpoints();
+app.MapSesionEndpoints();
 
 var stop = app.Lifetime.ApplicationStopping;
 var blockchainModule = app.Services.GetRequiredService<BlockchainModule>();
