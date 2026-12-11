@@ -83,3 +83,36 @@ Para proponer arquitectura o contribuir, consulta la [guía comunitaria #153](ht
 ## Licencia
 
 Este proyecto se distribuye bajo la [licencia MIT](LICENSE).
+
+
+[plan_de_desarrollo_y_merges.md](https://github.com/user-attachments/files/36238612/plan_de_desarrollo_y_merges.md)
+# Diario de Desarrollo y Rotación de Merges a Debate
+
+Este plan organiza las ramas principales de trabajo diario junto con la rama designada para el *merge a debate*, equilibrando la participación de cada entorno para evitar cruces repetitivos o redundantes.
+
+## Primera Semana
+
+| Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
+| :--- | :--- | :--- |
+| **Lunes** | `DevAntigravityIDEIA` | `DevDevinIA` |
+| **Martes** | `DevChatGPTIA` | `DevCursorIA` |
+| **Miércoles** | `DevCursorIA` | `DevQoderIA` |
+| **Jueves** | `DevDeepSeekHarnessIA` | `DevDAO` |
+| **Viernes** | `DevOpenCodeIA` | `DevTraeIA` |
+
+---
+
+## Segunda Semana
+
+*Nota: Se han ajustado los cruces respecto a la propuesta original para evitar repetir pares idénticos de la primera semana (como el cruce entre Cursor y Antigravity).*
+
+| Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
+| :--- | :--- | :--- |
+| **Lunes** | `DevCursorIA` | `DevOpenCodeIA` |
+| **Martes** | `DevDevinIA` | `DevDeepSeekHarnessIA` |
+| **Miércoles** | `DevTraeIA` | `DevChatGPTIA` |
+| **Jueves** | `DevQoderIA` | `DevAntigravityIDEIA` |
+| **Viernes** | `DevAntigravityIDEIA` | `DevDAO` |
+
+
+
