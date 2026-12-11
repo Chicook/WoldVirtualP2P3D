@@ -86,7 +86,7 @@ Este proyecto se distribuye bajo la [licencia MIT](LICENSE).
 
 ## Diario de desarrollo y rotación de merges a debate (5 semanas)
 
-Este calendario organiza revisiones y contrastes entre ramas. Las semanas 1–4 muestran la rotación general; la **semana 5 (28 de diciembre de 2026–1 de enero de 2027)** se limita a debates ya abiertos y usa cruces distintos de los anteriores. La columna «Merge a debate» indica qué rama se revisa, no una autorización para fusionar: cada integración exige revisión y pruebas. El 1 de enero es festivo y no se programan merges.
+Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1 a 4 muestran la rotación general; la **semana 5 (28 de diciembre de 2026–1 de enero de 2027)** se limita a debates ya abiertos y usa cruces distintos de los anteriores. La columna «Merge a debate» indica qué rama se revisa, no una autorización para fusionar: cada integración exige revisión y pruebas. El 1 de enero es festivo y no se programan merges.
 
 ## Semana 1
 
