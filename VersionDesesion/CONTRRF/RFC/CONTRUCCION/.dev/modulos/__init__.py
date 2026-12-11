@@ -152,6 +152,7 @@ from .artefactos import (
     verificar_pck,
 )
 from .bootstrap import bootstrap, estado_bootstrap
+from .higiene import formatear_higiene, revisar_raiz
 
 __all__ = [
     # Rutas
@@ -271,4 +272,6 @@ __all__ = [
     "verificar_pck",
     "bootstrap",
     "estado_bootstrap",
+    "revisar_raiz",
+    "formatear_higiene",
 ]
