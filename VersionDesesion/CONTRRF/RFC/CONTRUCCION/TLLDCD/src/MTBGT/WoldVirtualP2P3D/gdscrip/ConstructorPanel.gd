@@ -180,12 +180,12 @@ func _construir() -> void:
 	_btn_abrir = Button.new()
 	_btn_abrir.text = "Construcción (B)"
 	_btn_abrir.focus_mode = Control.FOCUS_NONE
-	# Debajo de la barra del explorador de islas (que ocupa todo el ancho).
-	_btn_abrir.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_btn_abrir.offset_left = -205.0
-	_btn_abrir.offset_top = 54.0
-	_btn_abrir.offset_right = -10.0
-	_btn_abrir.offset_bottom = 90.0
+	# Junto a «Conectar DAO», dentro de la barra superior del explorador.
+	_btn_abrir.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_btn_abrir.offset_left = 524.0
+	_btn_abrir.offset_top = 10.0
+	_btn_abrir.offset_right = 694.0
+	_btn_abrir.offset_bottom = 46.0
 	_btn_abrir.tooltip_text = "Editar terreno y construir objetos (B)"
 	_btn_abrir.pressed.connect(func(): alternar_solicitado.emit())
 	add_child(_btn_abrir)

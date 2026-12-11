@@ -78,17 +78,39 @@ func _build_ui() -> void:
 	location_lbl = Label.new()
 	location_lbl.text = "Isla ?"
 	location_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	location_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	location_lbl.clip_text = true
+	location_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	location_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	location_lbl.add_theme_font_size_override("font_size", 20)
-	barra.add_child(location_lbl)
+	location_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	location_lbl.add_theme_font_size_override("font_size", 16)
+
+	# Letrero de la isla: recuadro bajo la barra, con letra menor y recorte.
+	var letrero := PanelContainer.new()
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.03, 0.06, 0.10, 0.82)
+	estilo.border_color = Color(0.18, 0.72, 0.85, 0.85)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(6)
+	estilo.content_margin_left = 10.0
+	estilo.content_margin_right = 10.0
+	estilo.content_margin_top = 2.0
+	estilo.content_margin_bottom = 2.0
+	letrero.add_theme_stylebox_override("panel", estilo)
+	letrero.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	letrero.offset_left = 110
+	letrero.offset_top = 54
+	letrero.offset_right = 630
+	letrero.offset_bottom = 88
+	letrero.add_child(location_lbl)
+	add_child(letrero)
 
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2(10, 54)
 	panel.size = Vector2(300, 320)
 	panel.custom_minimum_size = Vector2(300, 320)
-	panel.visible = true
+	panel.visible = false
 	add_child(panel)
 
 	var scroll := ScrollContainer.new()
