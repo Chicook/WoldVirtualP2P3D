@@ -18,6 +18,9 @@
   <img src="VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea/src/STM_DOC/docs/img/04_metaverso_isla_p2p.png" alt="Isla procedural con nodos P2P" width="100%">
 </p>
 
+ <h1>EQUIPO DE DESARROLLO </h1> 
+ <img width="510" height="261" alt="Desktop-screenshot-12-09-2026_12_48_PM" src="https://github.com/user-attachments/assets/4de84a20-82f5-461a-9e05-3fa9f6dd1dc0" /> 
+
 Visor autónomo **C# / WPF (.NET 8)** que embebe **Godot 4.7.2** y el mundo 3D, con red multiusuario por WebSocket, portal web público por **túneles efímeros**, actualizador **OTA** verificado por SHA-256 y paquete nativo para **Linux**. Incluye además **LucIA**, un subsistema cognitivo en Python que hoy es un proyecto separado y está planificado como parte del metaverso.
 
 | ![Carrusel de avatares en 3 turnos](VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea/src/STM_DOC/docs/img/01_carrusel_avatares.png) | ![Registro de jugador con personalización](VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea/src/STM_DOC/docs/img/02_registro_jugador.png) | ![Hangar cyberpunk con portal](VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea/src/STM_DOC/docs/img/03_hangar_portal.png) |
