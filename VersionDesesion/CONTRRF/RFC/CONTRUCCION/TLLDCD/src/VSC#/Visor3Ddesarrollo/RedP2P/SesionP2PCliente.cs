@@ -32,6 +32,7 @@ public sealed class SesionP2PCliente : IDisposable
 
     private CancellationTokenSource? _cts;
     private Task? _bucle;
+    private Task? _stream;
     private string? _id;
     private int _epoch;
     private string? _urlRegistrada;
@@ -76,6 +77,7 @@ public sealed class SesionP2PCliente : IDisposable
         if (_bucle is { IsCompleted: false }) return;
         _cts = new CancellationTokenSource();
         _bucle = Task.Run(() => BucleAsync(_cts.Token));
+        _stream = Task.Run(() => LeerStreamAsync(_cts.Token));
     }
 
     public async Task DetenerAsync()
@@ -83,11 +85,17 @@ public sealed class SesionP2PCliente : IDisposable
         var cts = _cts;
         if (cts is null) return;
         cts.Cancel();
-        try { await (_bucle ?? Task.CompletedTask).ConfigureAwait(false); } catch { }
+        try
+        {
+            await Task.WhenAll(_bucle ?? Task.CompletedTask, _stream ?? Task.CompletedTask)
+                .ConfigureAwait(false);
+        }
+        catch { }
         await BajaAsync(CancellationToken.None).ConfigureAwait(false);
         cts.Dispose();
         _cts = null;
         _bucle = null;
+        _stream = null;
     }
 
     /// <summary>Registra la URL actual; devuelve el id de sesión o null.</summary>
@@ -208,6 +216,60 @@ public sealed class SesionP2PCliente : IDisposable
     private static bool EsPeerIdValido(string valor) =>
         valor.Length is >= 4 and <= 64 &&
         valor.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private async Task LeerStreamAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var respuesta = await _http.GetAsync(
+                    "api/sesiones/stream", HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                if (!respuesta.IsSuccessStatusCode)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                await using var flujo = await respuesta.Content.ReadAsStreamAsync(ct)
+                    .ConfigureAwait(false);
+                using var lector = new StreamReader(flujo);
+
+                while (!ct.IsCancellationRequested)
+                {
+                    string? linea = await lector.ReadLineAsync(ct).ConfigureAwait(false);
+                    if (linea is null) break;
+                    if (!linea.StartsWith("data:", StringComparison.Ordinal)) continue;
+
+                    ListaDto? lista;
+                    try
+                    {
+                        lista = JsonSerializer.Deserialize<ListaDto>(
+                            linea["data:".Length..].Trim(), Json);
+                    }
+                    catch (JsonException)
+                    {
+                        continue;
+                    }
+
+                    if (lista?.Items is { } items) ListaActualizada?.Invoke(items);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[sesiones/stream] {ex.Message}");
+            }
+
+            if (ct.IsCancellationRequested) break;
+            try { await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
 
     private async Task BucleAsync(CancellationToken ct)
     {
