@@ -5005,7 +5005,9 @@ namespace Visor3D
                     : (_urlPublica ?? "");
                 _urlPublica = url;
                 EscribirResultadoValidacion(true, "Sesión interna de la DAO anfitriona disponible.");
-                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "Lucía y DAO únicas listas; mundo P2P activo");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = string.IsNullOrWhiteSpace(url)
+                    ? "Lucía y DAO únicas listas; mundo P2P activo"
+                    : $"🟢 Conectado · {url}");
             }
             catch (Exception ex)
             {
