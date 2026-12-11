@@ -2,6 +2,12 @@
 
 # WoldVirtualP2P3D
 
+<h1>EQUIPO DE DESARROLLO</h1>
+
+<img width="510" height="261" alt="Desktop-screenshot-12-09-2026_12_48_PM" src="https://github.com/user-attachments/assets/f2b597df-99e9-4d7d-91e9-3bdc510023e1" />
+
+
+
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
 
 [![Release](https://img.shields.io/badge/release-v2.9.6-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6)
