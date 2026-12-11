@@ -36,6 +36,7 @@ jobs:
       SRC: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
       DEV: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      COVERAGE_RCFILE: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/coveragerc
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +69,7 @@ jobs:
       SRC: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
       DEV: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      COVERAGE_RCFILE: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/coveragerc
     steps:
       - uses: actions/checkout@v4
 

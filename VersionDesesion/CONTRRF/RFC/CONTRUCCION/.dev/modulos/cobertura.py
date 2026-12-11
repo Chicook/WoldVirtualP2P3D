@@ -12,13 +12,17 @@ compara con una línea base para detectar regresiones.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from .rutas import BUILD_RUNTIME_DIR, DEV_DIR, TLLDCD_SRC
+from .rutas import BUILD_RUNTIME_DIR, DEV_DIR, TLLDCD_SRC, VENV_PYTHON
 
 COVERAGE_JSON = BUILD_RUNTIME_DIR / "coverage.json"
 BASELINE_JSON = DEV_DIR / "cobertura_baseline.json"
+RCFILE = DEV_DIR / "coveragerc"
 TOLERANCIA_PP = 0.5
 
 
@@ -107,4 +111,40 @@ def rutas_por_defecto() -> Dict[str, str]:
         "coverage_json": str(COVERAGE_JSON),
         "baseline": str(BASELINE_JSON),
         "src": str(TLLDCD_SRC),
+        "rcfile": str(RCFILE),
     }
+
+
+def entorno_cobertura() -> Dict[str, str]:
+    """Variables para que coverage use el rc de .dev y escriba en .dev/build."""
+    entorno = dict(os.environ)
+    entorno["COVERAGE_RCFILE"] = str(RCFILE)
+    entorno["COVERAGE_FILE"] = str(BUILD_RUNTIME_DIR / ".coverage")
+    entorno.setdefault("PYTHONPYCACHEPREFIX", str(DEV_DIR / "pycache"))
+    return entorno
+
+
+def ejecutar_suite(extra: List[str] | None = None) -> Tuple[bool, str]:
+    """Ejecuta la suite del taller con cobertura y el rc canónico de .dev."""
+    python = VENV_PYTHON if VENV_PYTHON.is_file() else Path(sys.executable)
+    BUILD_RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+
+    argumentos = [
+        str(python), "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider",
+        "--cov", f"--cov-report=json:{COVERAGE_JSON}", "--cov-fail-under=0",
+        "--basetemp", str(BUILD_RUNTIME_DIR / "pytest-tmp"),
+    ]
+    if extra:
+        argumentos.extend(extra)
+
+    resultado = subprocess.run(
+        argumentos,
+        cwd=str(TLLDCD_SRC),
+        env=entorno_cobertura(),
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    salida = (resultado.stdout or "") + (resultado.stderr or "")
+    lineas = [linea for linea in salida.splitlines() if linea.strip()]
+    return resultado.returncode == 0, "\n".join(lineas[-12:])

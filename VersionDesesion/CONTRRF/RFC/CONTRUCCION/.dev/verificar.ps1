@@ -45,11 +45,13 @@ if ($Cobertura -and -not $Rapido) {
     $covArgs = @('--cov', '--cov-report=term', '--cov-fail-under=28')
 }
 Write-Host "== pytest $objetivo"
-$entornoPrevio = @{ TMP = $env:TMP; TEMP = $env:TEMP; PYTHONPYCACHEPREFIX = $env:PYTHONPYCACHEPREFIX }
+$entornoPrevio = @{ TMP = $env:TMP; TEMP = $env:TEMP; PYTHONPYCACHEPREFIX = $env:PYTHONPYCACHEPREFIX; COVERAGE_RCFILE = $env:COVERAGE_RCFILE; COVERAGE_FILE = $env:COVERAGE_FILE }
 $env:TMP = Join-Path $PSScriptRoot '_tmp_tests'
 $env:TEMP = $env:TMP
 $env:PYTHONPYCACHEPREFIX = Join-Path $PSScriptRoot 'pycache'
-New-Item -ItemType Directory -Force -Path $env:TMP | Out-Null
+$env:COVERAGE_RCFILE = Join-Path $PSScriptRoot 'coveragerc'
+$env:COVERAGE_FILE = Join-Path $PSScriptRoot 'build\runtime\.coverage'
+New-Item -ItemType Directory -Force -Path $env:TMP, (Split-Path -Parent $env:COVERAGE_FILE) | Out-Null
 Push-Location $Src
 try {
     & $Py -m pytest $objetivo -q -p no:cacheprovider @covArgs

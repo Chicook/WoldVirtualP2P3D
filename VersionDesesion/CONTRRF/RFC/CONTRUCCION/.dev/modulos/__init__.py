@@ -154,11 +154,13 @@ from .artefactos import (
 from .bootstrap import bootstrap, estado_bootstrap
 from .higiene import formatear_higiene, revisar_raiz
 from .cobertura import (
+    ejecutar_suite,
     formatear_cobertura,
     guardar_baseline,
     resumen_por_paquete,
     verificar_cobertura,
 )
+from .precommit import ejecutar as ejecutar_precommit, instalar as instalar_precommit
 
 __all__ = [
     # Rutas
@@ -284,4 +286,7 @@ __all__ = [
     "formatear_cobertura",
     "guardar_baseline",
     "verificar_cobertura",
+    "ejecutar_suite",
+    "ejecutar_precommit",
+    "instalar_precommit",
 ]

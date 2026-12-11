@@ -19,7 +19,6 @@ PERMITIDOS = {
     ".github",
     ".gitignore",
     ".gitattributes",
-    ".pre-commit-config.yaml",
     "LICENSE",
     "README.md",
     "README_EN.md",

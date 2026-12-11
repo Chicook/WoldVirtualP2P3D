@@ -130,6 +130,9 @@ from modulos import (  # noqa: E402
     formatear_cobertura,
     guardar_baseline,
     verificar_cobertura,
+    ejecutar_suite,
+    ejecutar_precommit,
+    instalar_precommit,
 )
 
 
@@ -284,6 +287,9 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py higiene              (Comprueba que la raíz no tiene carpetas de entorno)")
     print("    python gestor_entorno.py cobertura [--guardar|--verificar]")
     print("                                                  (Cobertura por paquete y línea base)")
+    print("    python gestor_entorno.py cobertura --ejecutar (Suite con cobertura y rc de .dev)")
+    print("    python gestor_entorno.py pre-commit [--instalar]")
+    print("                                                  (Ejecuta o instala el guard de .dev)")
     print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
@@ -409,6 +415,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("[ERROR] El PCK no coincide con VERSION.json; no se puede publicar así.")
         return 1
 
+    elif sub in ("pre-commit", "precommit", "hook"):
+        if "--instalar" in argv:
+            ok, mensaje = instalar_precommit()
+            print(mensaje)
+            return 0 if ok else 1
+        return ejecutar_precommit()
+
     elif sub in ("bootstrap", "entorno", "venv"):
         ok, mensaje = bootstrap()
         print(mensaje)
@@ -421,6 +434,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     elif sub in ("cobertura", "cov", "coverage"):
         try:
+            if "--ejecutar" in argv:
+                ok, resumen = ejecutar_suite()
+                print(resumen)
+                if ok:
+                    print(formatear_cobertura(resumen_por_paquete()))
+                return 0 if ok else 1
             if "--guardar" in argv:
                 destino = guardar_baseline()
                 print(f"[OK] Línea base de cobertura guardada en {destino}")
