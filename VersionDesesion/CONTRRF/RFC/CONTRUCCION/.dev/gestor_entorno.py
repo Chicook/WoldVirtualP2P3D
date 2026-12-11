@@ -121,6 +121,7 @@ from modulos import (  # noqa: E402
     compilar,
     probar,
     estado_compilacion,
+    verificar_pck,
 )
 
 
@@ -270,6 +271,7 @@ def mostrar_informe() -> None:
     print("                                                  (Compila en .dev/build)")
     print("    python gestor_entorno.py probar [servidor]    (xUnit con salida en .dev/build)")
     print("    python gestor_entorno.py estado-build         (Artefactos y rutas de .dev/build)")
+    print("    python gestor_entorno.py verificar-pck        (PCK real frente a VERSION.json)")
     print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
@@ -383,6 +385,17 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         print(json.dumps(estado_compilacion(), indent=2, ensure_ascii=False))
         return 0
+
+    elif sub in ("verificar-pck", "pck", "verificar_pck"):
+        import json
+
+        informe = verificar_pck()
+        print(json.dumps(informe, indent=2, ensure_ascii=False))
+        if informe["ok"]:
+            print("[OK] El PCK del árbol coincide con VERSION.json.")
+            return 0
+        print("[ERROR] El PCK no coincide con VERSION.json; no se puede publicar así.")
+        return 1
 
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv

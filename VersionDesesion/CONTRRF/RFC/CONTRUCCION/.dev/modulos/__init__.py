@@ -146,6 +146,11 @@ from .compilacion import (
     estado_compilacion,
     probar,
 )
+from .artefactos import (
+    PCK,
+    VERSION_JSON,
+    verificar_pck,
+)
 
 __all__ = [
     # Rutas
@@ -260,4 +265,7 @@ __all__ = [
     "compilar",
     "probar",
     "estado_compilacion",
+    "PCK",
+    "VERSION_JSON",
+    "verificar_pck",
 ]
