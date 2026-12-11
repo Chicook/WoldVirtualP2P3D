@@ -2,10 +2,6 @@
 
 # WoldVirtualP2P3D
 
-<h1>EQUIPO DE DESARROLLO</h1>
-
-<img width="486" height="254" alt="Desktop-screenshot-12-11-2026_02_51_AM" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
-
 ## Equipo y flujo de desarrollo asistido
 
 El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio y apoyado por agentes y entornos de desarrollo asistido por IA:
@@ -39,11 +35,6 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 **[Descargar v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
 
 </div>
-[gemini-code-1796954244431.md](https://github.com/user-attachments/files/36192501/gemini-code-1796954244431.md)
-
-
-
-
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
 
