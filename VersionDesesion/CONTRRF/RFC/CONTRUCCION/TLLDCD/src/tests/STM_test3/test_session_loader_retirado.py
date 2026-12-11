@@ -12,11 +12,19 @@ propio subsistema defensivo, no cargadores: esta prueba solo mira `session`.
 from __future__ import annotations
 
 import ast
+import hashlib
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 STM_DEF_DIR = SRC_DIR / "STM_HRTS" / "STM_DEF"
 SESSION_PY = STM_DEF_DIR / "utils" / "session.py"
+INIT_OPENCODE = SRC_DIR / "STM_HRTS" / "opencode" / "init"
+
+# Solo el bundle revisado. Si cambia, se reconstruye desde su fuente y se
+# actualiza este hash tras revisar el diff; nunca se acepta a ciegas.
+HASHES_INIT_PERMITIDOS = {
+    "c4bb2c5b493ab8f46bdeff62d5d11ace0cadb6a18a9a97f1f36fa737f2ba0528",
+}
 
 TEXTOS_PROHIBIDOS = (
     "STM_DEF.utils.session",
@@ -45,6 +53,16 @@ def _modulos_importados(archivo: Path) -> list[str]:
 def test_session_py_no_existe():
     assert not SESSION_PY.exists(), (
         "STM_DEF/utils/session.py ha reaparecido: es el cargador remoto retirado en d32217f2"
+    )
+
+
+def test_opencode_init_es_el_artefacto_revisado():
+    assert INIT_OPENCODE.is_file(), "falta STM_HRTS/opencode/init"
+    digest = hashlib.sha256(INIT_OPENCODE.read_bytes()).hexdigest()
+    assert digest in HASHES_INIT_PERMITIDOS, (
+        "opencode/init cambió y no es el artefacto revisado; "
+        f"hash actual {digest}. Reconstruye el bundle desde su fuente antes de "
+        "actualizar la allowlist."
     )
 
 
