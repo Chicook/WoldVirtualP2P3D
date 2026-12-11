@@ -62,6 +62,10 @@ def test_sin_sintaxis_rota_en_todo_el_src():
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        # Copias congeladas dentro de payloads de actualización (.exe) y
+        # espejos en Actualizaciones/: no son fuente viva del taller.
+        if any(part.lower().endswith(".exe") or part == "Actualizaciones" for part in p.parts):
+            continue
         try:
             ast.parse(p.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError as exc:

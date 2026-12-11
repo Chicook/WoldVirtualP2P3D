@@ -148,11 +148,6 @@ DEFECTOS_CONOCIDOS = {
         "Recorre res://avtrnCRS/GTLF_GODOT/... en busca de `*_anim.glb` y no hay ninguno en este "
         "arbol ni en el PCK: «== 0 modelos, 0 con fallo ==». Verde que no comprueba nada. Medido 2026-11-05."
     ),
-    "validar_personalizacion": (
-        "Recorre 0 `Ch3D.tscn` con el PCK montado (el recuento se anadio al guion "
-        "para que el verde dejara de ser ciego); desde el arbol falla contra los imports "
-        "ausentes. fixture fuera del PCK exportado. Medido 2026-11-05."
-    ),
     "probar_construccion": (
         "232 OK, 1 FALLOS en modo arbol sin PCK exportado. Medido 2026-11-30."
     ),

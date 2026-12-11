@@ -153,6 +153,12 @@ from .artefactos import (
 )
 from .bootstrap import bootstrap, estado_bootstrap
 from .higiene import formatear_higiene, revisar_raiz
+from .cobertura import (
+    formatear_cobertura,
+    guardar_baseline,
+    resumen_por_paquete,
+    verificar_cobertura,
+)
 
 __all__ = [
     # Rutas
@@ -274,4 +280,8 @@ __all__ = [
     "estado_bootstrap",
     "revisar_raiz",
     "formatear_higiene",
+    "resumen_por_paquete",
+    "formatear_cobertura",
+    "guardar_baseline",
+    "verificar_cobertura",
 ]

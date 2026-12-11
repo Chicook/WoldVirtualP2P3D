@@ -126,6 +126,10 @@ from modulos import (  # noqa: E402
     estado_bootstrap,
     formatear_higiene,
     revisar_raiz,
+    resumen_por_paquete,
+    formatear_cobertura,
+    guardar_baseline,
+    verificar_cobertura,
 )
 
 
@@ -278,6 +282,8 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py verificar-pck        (PCK real frente a VERSION.json)")
     print("    python gestor_entorno.py bootstrap            (Crea/verifica .dev/venv sin salir de .dev)")
     print("    python gestor_entorno.py higiene              (Comprueba que la raíz no tiene carpetas de entorno)")
+    print("    python gestor_entorno.py cobertura [--guardar|--verificar]")
+    print("                                                  (Cobertura por paquete y línea base)")
     print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
@@ -412,6 +418,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         informe = revisar_raiz()
         print(formatear_higiene(informe))
         return 0 if informe["ok"] else 1
+
+    elif sub in ("cobertura", "cov", "coverage"):
+        try:
+            if "--guardar" in argv:
+                destino = guardar_baseline()
+                print(f"[OK] Línea base de cobertura guardada en {destino}")
+                return 0
+            if "--verificar" in argv:
+                ok, regresiones, resumen = verificar_cobertura()
+                print(formatear_cobertura(resumen))
+                for regresion in regresiones:
+                    print(f"  - {regresion}")
+                print("[OK] Sin regresiones de cobertura." if ok else "[ERROR] Cobertura por debajo de la línea base.")
+                return 0 if ok else 1
+            print(formatear_cobertura(resumen_por_paquete()))
+            return 0
+        except FileNotFoundError as error:
+            print(f"[ERROR] {error}")
+            print("        Genera el JSON con: pytest tests --cov --cov-report=json:.dev/build/runtime/coverage.json")
+            return 1
 
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv
