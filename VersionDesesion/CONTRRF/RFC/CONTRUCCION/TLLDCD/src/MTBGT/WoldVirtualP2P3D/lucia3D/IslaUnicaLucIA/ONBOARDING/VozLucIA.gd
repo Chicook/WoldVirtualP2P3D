@@ -132,6 +132,13 @@ func _buscar_guion() -> String:
 		if padre == cursor:
 			break
 		cursor = padre
+	# Respaldo: guion dentro del runtime LucIA embebido junto al motor Godot.
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for relativa in ["../LucIA/celebro_3D/puente_3D/voz_lucia.py",
+			"../../LucIA/celebro_3D/puente_3D/voz_lucia.py"]:
+		var guion_runtime := exe_dir.path_join(relativa).simplify_path()
+		if FileAccess.file_exists(guion_runtime):
+			return guion_runtime
 	return ""
 
 
@@ -156,6 +163,8 @@ func _buscar_python() -> String:
 		"../../../../.dev/venv/Scripts/python.exe",
 		"LC_STM/python/python.exe",
 		"LC_STM/python/pythonw.exe",
+		"../LucIA/python/python.exe",
+		"../../LucIA/python/python.exe",
 	]:
 		var ruta := raiz.path_join(relativa).simplify_path()
 		if FileAccess.file_exists(ruta):
