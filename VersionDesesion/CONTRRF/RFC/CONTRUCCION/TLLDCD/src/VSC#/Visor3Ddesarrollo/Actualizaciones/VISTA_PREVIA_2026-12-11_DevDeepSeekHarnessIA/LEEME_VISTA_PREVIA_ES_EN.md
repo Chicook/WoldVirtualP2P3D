@@ -17,7 +17,7 @@
 
 Assets embebidos:
 
-- `wvp3d.pck` — **517.081.172 B**, SHA-256 `f0ab9b14…` (anclado en `VERSION.json`).
+- `wvp3d.pck` — **517.081.172 B**, SHA-256 `5d1ddef9…` (anclado en `VERSION.json`).
 - `lucia_runtime.zip` — 59 684 719 B (LucIA y sus avatares).
 - Runtime .NET 8 autoextraíble.
 
@@ -46,7 +46,7 @@ Para modo portable: define `WOLD_RUNTIME_DIR` antes de abrir el `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# 02a171e01c08032324755713210d20ec0eb930e3bca049ca0bfe242e97a11b38
+# e605f768caadd27b050c2d63a2792516cbcf8892d17523f918624c2529aa3221
 ```
 
 ### Reproducir
@@ -72,7 +72,7 @@ dotnet publish HerraMientas/Visor3D.csproj -c Release -r win-x64 --self-containe
 
 Embedded assets:
 
-- `wvp3d.pck` — **517.081.172 B**, SHA-256 `f0ab9b14…` (anchored in `VERSION.json`).
+- `wvp3d.pck` — **517.081.172 B**, SHA-256 `5d1ddef9…` (anchored in `VERSION.json`).
 - `lucia_runtime.zip` — 59,684,719 B (LucIA and its avatars).
 - Self-extracting .NET 8 runtime.
 
@@ -104,7 +104,7 @@ Portable mode: set `WOLD_RUNTIME_DIR` before opening the `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# 02a171e01c08032324755713210d20ec0eb930e3bca049ca0bfe242e97a11b38
+# e605f768caadd27b050c2d63a2792516cbcf8892d17523f918624c2529aa3221
 ```
 
 ### Reproduce
