@@ -13,6 +13,12 @@
 *.dylib
 *.app
 
+# Raíz limpia: herramientas y dependencias viven en
+# VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+/.dev/
+/_build/
+/_hook_test/
+
 # .NET build output
 **/bin/
 **/obj/

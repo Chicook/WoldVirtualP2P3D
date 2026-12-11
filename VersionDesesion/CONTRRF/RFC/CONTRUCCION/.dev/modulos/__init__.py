@@ -151,6 +151,7 @@ from .artefactos import (
     VERSION_JSON,
     verificar_pck,
 )
+from .bootstrap import bootstrap, estado_bootstrap
 
 __all__ = [
     # Rutas
@@ -268,4 +269,6 @@ __all__ = [
     "PCK",
     "VERSION_JSON",
     "verificar_pck",
+    "bootstrap",
+    "estado_bootstrap",
 ]
