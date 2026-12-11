@@ -119,6 +119,19 @@ jobs:
           -c Debug -p:SkipGodotAssets=true --nologo
           --logger "console;verbosity=normal"
 
+  version:
+    name: Versión única
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15.2"
+      - name: VERSION.json, csproj y ancla del PCK
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: python STM_HRTS/utils/add_utils/version_unica.py --comprobar
+
   stm-def:
     name: STM_DEF · puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
