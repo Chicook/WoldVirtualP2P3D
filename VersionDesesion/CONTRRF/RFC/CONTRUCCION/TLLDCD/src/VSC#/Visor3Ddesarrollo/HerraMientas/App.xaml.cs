@@ -272,6 +272,9 @@ namespace Visor3D
             // cualquier subsistema Python sea invocado. No bloquea el arranque.
             RutasSyncService.LanzarEnSegundoPlano();
 
+            // El splash es la unica ventana: sin ShutdownMode explicito WPF
+            // cerraria la aplicacion al pulsar Empezar, antes de abrir el visor.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var inicio = new InicioWindow();
             if (inicio.ShowDialog() != true)
             {
@@ -280,7 +283,9 @@ namespace Visor3D
             }
 
             var mainWindow = new MainWindow(initialConnectionUrl, estadoGlobal.FaltaTodo);
+            MainWindow = mainWindow;
             mainWindow.Show();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
             VisorLog.Info("[Inicio] MainWindow.Show ejecutado.");
             InstanciaUnica.EscucharInvitaciones(enlace =>
                 mainWindow.Dispatcher.BeginInvoke(new Action(() => mainWindow.AbrirInvitacion(enlace))));

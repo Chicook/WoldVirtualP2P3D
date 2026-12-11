@@ -71,7 +71,7 @@
                     Content="Empezar"
                     Style="{StaticResource BotonEmpezar}"
                     HorizontalAlignment="Center"
-                    Click="BtnEmpezar_Click"/>
+                    Click="BtnEmpezar_Click" IsDefault="True"/>
             <TextBlock Text="El mundo se prepara en segundo plano…"
                        Foreground="#5A7391"
                        FontSize="11"
