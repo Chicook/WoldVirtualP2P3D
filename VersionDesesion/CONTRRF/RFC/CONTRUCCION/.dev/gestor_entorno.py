@@ -132,6 +132,8 @@ from modulos import (  # noqa: E402
     formatear_cobertura,
     guardar_baseline,
     verificar_cobertura,
+    revisar_merge,
+    formatear_merge,
     ejecutar_suite,
     ejecutar_precommit,
     instalar_precommit,
@@ -287,6 +289,7 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py verificar-pck        (PCK real frente a VERSION.json)")
     print("    python gestor_entorno.py bootstrap            (Crea/verifica .dev/venv sin salir de .dev)")
     print("    python gestor_entorno.py higiene              (Comprueba que la raíz no tiene carpetas de entorno)")
+    print("    python gestor_entorno.py verificar-merge [ruta] (Loader/init/PCK en el árbol de merge)")
     print("    python gestor_entorno.py cobertura [--guardar|--verificar]")
     print("                                                  (Cobertura por paquete y línea base)")
     print("    python gestor_entorno.py cobertura --ejecutar (Suite con cobertura y rc de .dev)")
@@ -424,6 +427,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(mensaje)
             return 0 if ok else 1
         return ejecutar_precommit()
+
+    elif sub in ("verificar-merge", "merge-gate", "merge"):
+        ruta = argv[1] if len(argv) > 1 and not argv[1].startswith("-") else None
+        informe = revisar_merge(ruta)
+        print(formatear_merge(informe))
+        return 0 if informe["ok"] else 1
 
     elif sub in ("bootstrap", "entorno", "venv"):
         ok, mensaje = bootstrap()

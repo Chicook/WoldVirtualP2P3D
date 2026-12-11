@@ -155,6 +155,7 @@ from .artefactos import (
 )
 from .bootstrap import bootstrap, estado_bootstrap
 from .higiene import formatear_higiene, revisar_raiz
+from .merge_gate import formatear as formatear_merge, revisar_arbol as revisar_merge
 from .cobertura import (
     ejecutar_suite,
     formatear_cobertura,
@@ -286,6 +287,8 @@ __all__ = [
     "estado_bootstrap",
     "revisar_raiz",
     "formatear_higiene",
+    "revisar_merge",
+    "formatear_merge",
     "resumen_por_paquete",
     "formatear_cobertura",
     "guardar_baseline",
