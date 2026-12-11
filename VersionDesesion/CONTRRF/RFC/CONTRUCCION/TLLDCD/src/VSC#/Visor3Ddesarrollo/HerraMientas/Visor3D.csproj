@@ -206,4 +206,11 @@
            Text="La distribución v2.9.2 requiere el runtime autónomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
   </Target>
 
+
+  <!-- Falla el build si se pide un PCK que no existe: evita publicar un .exe sin mundo. -->
+  <Target Name="ValidarMundoPck" BeforeTargets="PrepareForBuild"
+          Condition="'$(MundoPckPath)' != '' and '$(GodotSourcePreview)' != 'true'">
+    <Error Condition="!Exists('$(MundoPckPath)')"
+           Text="MundoPckPath no existe: $(MundoPckPath). Revisa la ruta antes de publicar." />
+  </Target>
 </Project>
