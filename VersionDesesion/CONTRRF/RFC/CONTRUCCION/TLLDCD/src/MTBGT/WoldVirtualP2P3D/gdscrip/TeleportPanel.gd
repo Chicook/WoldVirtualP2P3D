@@ -107,14 +107,14 @@ func _build_ui() -> void:
 
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.position = Vector2(10, 54)
-	panel.size = Vector2(300, 320)
-	panel.custom_minimum_size = Vector2(300, 320)
+	panel.position = Vector2(110, 96)
+	panel.size = Vector2(420, 320)
+	panel.custom_minimum_size = Vector2(420, 320)
 	panel.visible = false
 	add_child(panel)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(300, 320)
+	scroll.custom_minimum_size = Vector2(420, 320)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(scroll)
@@ -140,6 +140,17 @@ func _toggle_panel() -> void:
 	_expanded = not _expanded
 	if panel != null:
 		panel.visible = _expanded
+	if _expanded:
+		var constructor := get_tree().root.find_child("PanelConstruccion", true, false)
+		if constructor != null and constructor.has_method("abrir"):
+			constructor.abrir(false)
+
+
+## Oculta la lista (la usa el panel de construcción al abrirse).
+func ocultar_lista() -> void:
+	_expanded = false
+	if panel != null:
+		panel.visible = false
 
 
 ## Abre/cierra el explorador desde otros nodos (por ejemplo, el portal de la DAO).

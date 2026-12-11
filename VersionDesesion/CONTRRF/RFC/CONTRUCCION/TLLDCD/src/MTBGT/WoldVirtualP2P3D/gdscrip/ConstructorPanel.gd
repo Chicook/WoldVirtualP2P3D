@@ -93,6 +93,10 @@ func abrir(activo: bool) -> void:
 	_abierto = activo
 	_panel.visible = activo
 	_btn_abrir.text = "Cerrar construcción" if activo else "Construcción (B)"
+	if activo:
+		var explorador := get_tree().root.find_child("TeleportPanel", true, false)
+		if explorador != null and explorador.has_method("ocultar_lista"):
+			explorador.ocultar_lista()
 
 
 func herramienta() -> int:
@@ -192,15 +196,15 @@ func _construir() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", estilo)
-	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_panel.offset_left = -362.0
+	_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_panel.offset_left = 110.0
 	_panel.offset_top = 96.0
-	_panel.offset_right = -10.0
-	_panel.offset_bottom = 682.0
+	_panel.offset_right = 530.0
+	_panel.offset_bottom = 576.0
 	add_child(_panel)
 
 	_tabs = TabContainer.new()
-	_tabs.custom_minimum_size = Vector2(336, 570)
+	_tabs.custom_minimum_size = Vector2(396, 460)
 	_tabs.tab_changed.connect(_on_tab_cambiada)
 	_panel.add_child(_tabs)
 

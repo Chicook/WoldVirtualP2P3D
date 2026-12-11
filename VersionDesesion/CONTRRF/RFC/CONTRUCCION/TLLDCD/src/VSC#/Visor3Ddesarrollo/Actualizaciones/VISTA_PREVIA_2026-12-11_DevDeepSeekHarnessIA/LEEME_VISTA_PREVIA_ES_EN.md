@@ -17,7 +17,7 @@
 
 Assets embebidos:
 
-- `wvp3d.pck` — **517 080 564 B**, SHA-256 `a7686af7…` (anclado en `VERSION.json`).
+- `wvp3d.pck` — **517.081.172 B**, SHA-256 `9215cc76…` (anclado en `VERSION.json`).
 - `lucia_runtime.zip` — 59 684 719 B (LucIA y sus avatares).
 - Runtime .NET 8 autoextraíble.
 
@@ -29,7 +29,7 @@ esta vista previa es una carpeta nueva.
 - Registro de sesiones P2P en el servidor: TTL 45 s, latido, `epoch`, *allowlist* de túneles, SSE y persistencia.
 - Cliente del visor: publica el túnel WebNodo, late, se retira al cerrar y refresca la lista.
 - Panel **Sesiones P2P** en la barra: al elegir una sesión pide su invitación y entra.
-- Letrero de isla redimensionado bajo la barra (fuente 16, recorte con elipsis) y botón **Construcción (B)** junto a **Conectar DAO**.
+- Letrero de isla redimensionado bajo la barra (fuente 16, recorte con elipsis), botón **Construcción (B)** junto a **Conectar DAO** y explorador/constructor en el mismo recuadro izquierdo.
 - `VERSION.json` reanclado al PCK real; gate `version_unica` en CI canónica.
 - Herramientas centralizadas en `.dev` (build, cobertura, pre-commit, higiene, dependencias).
 - Guard de seguridad con hash revisado de `opencode/init`.
@@ -46,7 +46,7 @@ Para modo portable: define `WOLD_RUNTIME_DIR` antes de abrir el `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# 0a6bc25c41a9c516fe401b31b94107f5bdae3b59b4e8af03d44590947ccdab34
+# e5a2ae37589d9e2a45d32ab8955ef27816fe280a365a4dd010584280278e26e3
 ```
 
 ### Reproducir
@@ -72,7 +72,7 @@ dotnet publish HerraMientas/Visor3D.csproj -c Release -r win-x64 --self-containe
 
 Embedded assets:
 
-- `wvp3d.pck` — **517,080,564 B**, SHA-256 `a7686af7…` (anchored in `VERSION.json`).
+- `wvp3d.pck` — **517.081.172 B**, SHA-256 `9215cc76…` (anchored in `VERSION.json`).
 - `lucia_runtime.zip` — 59,684,719 B (LucIA and its avatars).
 - Self-extracting .NET 8 runtime.
 
@@ -104,7 +104,7 @@ Portable mode: set `WOLD_RUNTIME_DIR` before opening the `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# 0a6bc25c41a9c516fe401b31b94107f5bdae3b59b4e8af03d44590947ccdab34
+# e5a2ae37589d9e2a45d32ab8955ef27816fe280a365a4dd010584280278e26e3
 ```
 
 ### Reproduce
