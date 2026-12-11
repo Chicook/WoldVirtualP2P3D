@@ -2,16 +2,16 @@
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
 
-[![Release](https://img.shields.io/badge/release-v2.9.6-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6)
+[![Release](https://img.shields.io/badge/release-v2.9.7-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7)
 [![.NET 8](https://img.shields.io/badge/.NET-8-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
 
-**[Descargar v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
+**[Descargar v2.9.7](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
 
 </div>
 
-> **Estado actualizado al 11 de diciembre de 2026.** La última versión publicada es **v2.9.6** (20 de noviembre de 2026). Es una compilación de prueba: la conexión entre dos equipos independientes todavía no está confirmada. Este README distingue la versión publicada del trabajo que sigue en ramas de desarrollo y de las decisiones que aún están en debate.
+> **Estado actualizado al 11 de diciembre de 2026.** La última versión publicada es **v2.9.7** (11 de diciembre de 2026). Es una compilación de prueba: el registro compartido P2P y la conexión entre dos equipos independientes todavía requieren validación. Este README distingue la versión publicada del trabajo que sigue en ramas de desarrollo y de las decisiones que aún están en debate.
 
 ## Qué es el proyecto
 
@@ -19,15 +19,15 @@ WoldVirtualP2P3D es un prototipo de mundo 3D/DAO con un visor de escritorio C#/.
 
 **No es todavía un metaverso estable ni una red descentralizada sin autoridad:** la sesión utiliza un punto de encuentro y la validación real entre usuarios sigue abierta. La descripción de funciones implementadas aquí se limita a lo indicado en la release y en los informes públicos enlazados; las ramas de desarrollo no equivalen a funciones incluidas en el instalador.
 
-## Versión disponible: v2.9.6
+## Versión disponible: v2.9.7
 
 - **Plataforma del asset publicado:** Windows x64, ejecutable autónomo.
-- **Tamaño:** 741.162.903 bytes (aprox. 707 MiB).
-- **SHA-256:** `D0EE2D0F802A56A12855D7780C1BEB77AA11E7D2E7F9D17B7D93993A7DD99640`.
-- **Cambios principales:** conexión P2P interna; Lucía como receptora/punto de encuentro; reconexión y diagnóstico del túnel; blockchain local en el registro; chat y diagnóstico/log en el menú **Secciones**.
-- **Pendiente de validar:** conexión entre dos ordenadores, visibilidad mutua, reconexión real y comportamiento desde redes distintas.
+- **Tamaño:** 1.260.871.112 bytes (aprox. 1,17 GiB); en el primer arranque prepara alrededor de 1,2 GB en `%LOCALAPPDATA%`.
+- **SHA-256:** `cbcc02a270ce3eb7b0372ddb7a2ed5f514fc97e5c6c4c46b649001eab08d0de8`.
+- **Cambios principales:** ventana inicial con logo y botón **Empezar**; voz de LucIA restaurada; mejoras del HUD; registro de sesiones P2P y corrección del arranque IPC de DAO; verificaciones del PCK y herramientas de control de merges.
+- **Pendiente de validar:** el registro compartido requiere desplegar un host común; la conexión y descubrimiento entre dos instalaciones aún no están demostrados.
 
-La release advierte además de incidencias de DNS con `api.trycloudflare.com`, UID duplicados durante la exportación Godot y una advertencia C# nullable. Consulta las [notas completas de la v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6) antes de probarla. **No se publica en esa release un instalador Linux.**
+La release documenta también límites de autorización P2P, ausencia de CI raíz activa y aspectos de empaquetado/reconstrucción pendientes. Consulta las [notas completas de la v2.9.7](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7) y la [deuda técnica #214](https://github.com/Chicook/WoldVirtualP2P3D/issues/214). **No se publica en esa release un instalador Linux.**
 
 ## Equipo y flujo de desarrollo asistido
 
@@ -52,7 +52,7 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 
 ## Estado del código y las ramas
 
-La rama por defecto del repositorio es [`WoldVirtualP2P3D`](https://github.com/Chicook/WoldVirtualP2P3D/tree/WoldVirtualP2P3D). El desarrollo reciente también se organiza en ramas `Dev*` —entre ellas `DevDAO`, `DevCursorIA`, `DevDeepSeekHarnessIA`, `DevAntigravityIDEIA`, `DevTraeIA` y `DevDevinIA`— con cambios y propuestas de integración que **no deben darse por incluidos en la v2.9.6**.
+La rama por defecto del repositorio es [`WoldVirtualP2P3D`](https://github.com/Chicook/WoldVirtualP2P3D/tree/WoldVirtualP2P3D). El desarrollo reciente también se organiza en ramas `Dev*` —entre ellas `DevDAO`, `DevCursorIA`, `DevDeepSeekHarnessIA`, `DevAntigravityIDEIA`, `DevTraeIA` y `DevDevinIA`— con cambios y propuestas de integración que **no deben darse por incluidos en la v2.9.7**.
 
 La [síntesis de desarrollo del 10 de diciembre (#212)](https://github.com/Chicook/WoldVirtualP2P3D/discussions/212) describe divergencias entre la rama por defecto y esas líneas. Los PR de integración citados más abajo están abiertos; que GitHub indique *Able to merge* solo significa que no detecta conflictos de texto, no que la integración haya sido aprobada o validada.
 
@@ -74,7 +74,7 @@ Este resumen refleja issues e informes abiertos del proyecto, no una auditoría 
 - **DevDeepSeekHarnessIA → DevAntigravityIDEIA:** [PR #210](https://github.com/Chicook/WoldVirtualP2P3D/pull/210), condicionado por los hallazgos de [#211](https://github.com/Chicook/WoldVirtualP2P3D/issues/211).
 - **DevTraeIA → DevCursorIA:** [PR #203](https://github.com/Chicook/WoldVirtualP2P3D/pull/203), propuesta de integración pendiente de revisión.
 - **Síntesis y aceptación de cambios:** [Discusión #212](https://github.com/Chicook/WoldVirtualP2P3D/discussions/212) invita a indicar **«acepto»**, **«acepto con condiciones»** o **«rechazo»**, explicando la evidencia.
-- **Prueba comunitaria de la v2.9.6:** [Discusión #165](https://github.com/Chicook/WoldVirtualP2P3D/discussions/165); comparte sistema operativo, tipo de red y resultado de conexión/reconexión.
+- **Prueba comunitaria de la v2.9.7:** consulta la [release](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7) y registra resultados o bloqueos en la [deuda técnica #214](https://github.com/Chicook/WoldVirtualP2P3D/issues/214); indica sistema operativo, tipo de red y pasos reproducibles.
 
 **Votación:** los hilos enlazados plantean debates y solicitan decisiones, pero no son una encuesta formal con opciones y conteo vinculante. Para que la postura quede clara, responde en el hilo pertinente con tu opción, condiciones y evidencia. En las propuestas de merge, añade también la revisión correspondiente al PR. No interpretes un comentario, una reacción o el estado *Able to merge* como aprobación técnica automática.
 
@@ -84,10 +84,9 @@ Para proponer arquitectura o contribuir, consulta la [guía comunitaria #153](ht
 
 Este proyecto se distribuye bajo la [licencia MIT](LICENSE).
 
-# <h1> Diario de Desarrollo y Rotación de Merges a Debate (4 Semanas) <h1>
+## Diario de desarrollo y rotación de merges a debate (5 semanas)
 
-Este plan organiza las ramas principales de trabajo diario junto con la rama designada para el *merge a debate* a lo largo de un mes (4 semanas). 
-La distribución está diseñada para maximizar la diversidad de contrastes, evitando repetir cruces entre las mismas herramientas en semanas consecutivas.
+Este calendario organiza revisiones y contrastes entre ramas. Las semanas 1–4 muestran la rotación general; la **semana 5 (28 de diciembre de 2026–1 de enero de 2027)** se limita a debates ya abiertos y usa cruces distintos de los anteriores. La columna «Merge a debate» indica qué rama se revisa, no una autorización para fusionar: cada integración exige revisión y pruebas. El 1 de enero es festivo y no se programan merges.
 
 ## Semana 1
 
@@ -128,3 +127,15 @@ La distribución está diseñada para maximizar la diversidad de contrastes, evi
 | **Miércoles** | `DevDevinIA` | `DevTraeIA` |
 | **Jueves** | `DevDAO` | `DevOpenCodeIA` |
 | **Viernes** | `DevCursorIA` | `DevDeepSeekHarnessIA` |
+
+## Semana 5 · 28 de diciembre de 2026–1 de enero de 2027
+
+Los cruces de esta semana son únicos frente a las semanas 1–4 y corresponden a propuestas que ya están abiertas; no se crean debates duplicados. El objetivo es revisar, resolver observaciones y dejar una decisión documentada. No se presupone que los PR estén aprobados ni que deban fusionarse.
+
+| Fecha | Rama Principal | Merge a Debate (Revisión / Contraste) | Objetivo |
+| :--- | :--- | :--- | :--- |
+| **Lunes 28 dic.** | `DevDeepSeekHarnessIA` | `DevChatGPTIA` ([PR #213](https://github.com/Chicook/WoldVirtualP2P3D/pull/213)) | Dividir/revisar el alcance amplio y sus checks; sin merge hasta validar la deuda de #214. |
+| **Martes 29 dic.** | `DevTraeIA` | `DevCursorIA` ([PR #203](https://github.com/Chicook/WoldVirtualP2P3D/pull/203)) | Atender los cambios solicitados y volver a ejecutar las verificaciones. |
+| **Miércoles 30 dic.** | `DevQoderIA` | `DevOpenCodeIA` ([PR #190](https://github.com/Chicook/WoldVirtualP2P3D/pull/190)) | Confirmar qué cambios siguen vigentes y si el PR requiere integración o solo conservarse como informe. |
+| **Jueves 31 dic.** | `DevOpenCodeIA` | `DevDevinIA` ([PR #188](https://github.com/Chicook/WoldVirtualP2P3D/pull/188)) | Resolver observaciones pendientes y dejar decisión/evidencia; no forzar merge por cierre de año. |
+| **Viernes 1 ene.** | — | — | **Año Nuevo:** sin merge ni votación con plazo; solo comunicar el estado y los pendientes para el siguiente día laborable. |
