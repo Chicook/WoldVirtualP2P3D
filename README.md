@@ -84,8 +84,6 @@ Para proponer arquitectura o contribuir, consulta la [guía comunitaria #153](ht
 
 Este proyecto se distribuye bajo la [licencia MIT](LICENSE).
 
-
-[plan_de_desarrollo_y_merges.md](https://github.com/user-attachments/files/36238612/plan_de_desarrollo_y_merges.md)
 # Diario de Desarrollo y Rotación de Merges a Debate
 
 Este plan organiza las ramas principales de trabajo diario junto con la rama designada para el *merge a debate*, equilibrando la participación de cada entorno para evitar cruces repetitivos o redundantes.
