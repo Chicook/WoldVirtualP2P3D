@@ -48,6 +48,7 @@ namespace Visor3D
 
         private GodotHwndHost? _godotHostMain;
         private RedP2PServicio? _p2pServicio;
+        private SesionP2PCliente? _sesionP2P;
         private Process? _tunnelProcess;
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
@@ -147,6 +148,8 @@ namespace Visor3D
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
+                _sesionP2P?.Dispose();
+                _sesionP2P = null;
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
@@ -628,6 +631,8 @@ namespace Visor3D
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
+            _sesionP2P?.Dispose();
+            _sesionP2P = null;
             _p2pServicio?.Dispose();
             _p2pServicio = null;
             DetenerTunelWebNodo();
@@ -2197,6 +2202,14 @@ namespace Visor3D
             try
             {
                 _p2pServicio = new RedP2PServicio(user);
+
+                // Registro de sesiones P2P: publica la URL del túnel WebNodo en el
+                // servidor de LucIA y refresca la lista de sesiones vivas.
+                _sesionP2P?.Dispose();
+                _sesionP2P = new SesionP2PCliente(
+                    () => (App.WebNodo.PublicTunnelUrl, App.WebNodo.TokenInvitacion),
+                    alias: user);
+                _sesionP2P.Iniciar();
 
                 _p2pServicio.UrlTunnelLista += url =>
                 {

@@ -26,6 +26,7 @@ from .rutas import (
     BUILD_DIR,
     BUILD_RUNTIME_DIR,
     TLLDCD_SRC,
+    VISOR_CSPROJ,
     localizar_dotnet,
 )
 
@@ -36,6 +37,7 @@ SERVIDOR_TESTS_CSPROJ = VISOR_DIR / "Servidor.Tests" / "Servidor.Tests.csproj"
 OBJETIVOS = {
     "servidor": SERVIDOR_CSPROJ,
     "tests": SERVIDOR_TESTS_CSPROJ,
+    "visor": VISOR_CSPROJ,
 }
 
 _MARCA_GITIGNORE = "# Generado por .dev/modulos/compilacion.py: artefactos locales.\n*\n"

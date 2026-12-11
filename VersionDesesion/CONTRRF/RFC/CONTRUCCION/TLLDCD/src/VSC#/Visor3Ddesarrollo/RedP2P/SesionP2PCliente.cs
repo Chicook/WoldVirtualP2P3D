@@ -1,0 +1,273 @@
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Visor3D.RedP2P;
+
+/// <summary>
+/// Cliente del registro de sesiones P2P.
+///
+/// Publica la URL del túnel del visor en el servidor de LucIA, mantiene el
+/// latido, la retira al cerrar y refresca la lista de sesiones vivas. No abre
+/// túneles: solo indexa el que ya existe. El registro es un índice, no un relé.
+/// </summary>
+public sealed class SesionP2PCliente : IDisposable
+{
+    public const string ServidorPorDefecto = "http://127.0.0.1:8765";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly HttpClient _http;
+    private readonly string _peerId;
+    private readonly string _alias;
+    private readonly int _isla;
+    private readonly string _region;
+    private readonly int _maxPeers;
+    private readonly Func<(string? Url, string? Invitacion)> _origen;
+    private readonly TimeSpan _intervaloSondeo;
+    private readonly TimeSpan _intervaloLatido;
+
+    private CancellationTokenSource? _cts;
+    private Task? _bucle;
+    private string? _id;
+    private int _epoch;
+    private string? _urlRegistrada;
+    private DateTimeOffset _ultimoLatido;
+
+    public SesionP2PCliente(
+        Func<(string? Url, string? Invitacion)> origen,
+        string alias,
+        int isla = 0,
+        string region = "LAN",
+        int maxPeers = 0,
+        string? peerId = null,
+        string servidor = ServidorPorDefecto,
+        HttpClient? http = null,
+        TimeSpan? intervaloSondeo = null,
+        TimeSpan? intervaloLatido = null)
+    {
+        _origen = origen ?? throw new ArgumentNullException(nameof(origen));
+        _alias = (alias ?? "").Trim();
+        _isla = isla;
+        _region = string.IsNullOrWhiteSpace(region) ? "LAN" : region.Trim().ToUpperInvariant();
+        _maxPeers = maxPeers;
+        _peerId = string.IsNullOrWhiteSpace(peerId) ? CargarOCrearPeerId() : peerId!;
+        _http = http ?? new HttpClient { BaseAddress = new Uri(servidor.TrimEnd('/') + "/") };
+        if (_http.BaseAddress is null && http is null)
+            _http.BaseAddress = new Uri(ServidorPorDefecto + "/");
+        _intervaloSondeo = intervaloSondeo ?? TimeSpan.FromSeconds(2);
+        _intervaloLatido = intervaloLatido ?? TimeSpan.FromSeconds(15);
+    }
+
+    public string PeerId => _peerId;
+    public string? SesionId => _id;
+    public string? UrlRegistrada => _urlRegistrada;
+    public int Epoch => _epoch;
+    public bool Activa => _bucle is { IsCompleted: false };
+
+    /// <summary>Se dispara con cada lista refrescada y con los cambios de estado.</summary>
+    public event Action<IReadOnlyList<SesionRemota>>? ListaActualizada;
+
+    public void Iniciar()
+    {
+        if (_bucle is { IsCompleted: false }) return;
+        _cts = new CancellationTokenSource();
+        _bucle = Task.Run(() => BucleAsync(_cts.Token));
+    }
+
+    public async Task DetenerAsync()
+    {
+        var cts = _cts;
+        if (cts is null) return;
+        cts.Cancel();
+        try { await (_bucle ?? Task.CompletedTask).ConfigureAwait(false); } catch { }
+        await BajaAsync(CancellationToken.None).ConfigureAwait(false);
+        cts.Dispose();
+        _cts = null;
+        _bucle = null;
+    }
+
+    /// <summary>Registra la URL actual; devuelve el id de sesión o null.</summary>
+    public async Task<string?> RegistrarAsync(string url, string? invitacion,
+        CancellationToken ct = default)
+    {
+        var siguienteEpoch = _epoch + 1;
+        var payload = new Dictionary<string, object?>
+        {
+            ["peer_id"] = _peerId,
+            ["alias"] = _alias,
+            ["isla"] = _isla,
+            ["region"] = _region,
+            ["url"] = url,
+            ["invitacion"] = invitacion ?? "",
+            ["max_peers"] = _maxPeers,
+            ["conexiones"] = 0,
+            ["epoch"] = siguienteEpoch,
+        };
+
+        using var respuesta = await _http.PostAsJsonAsync("api/sesiones", payload, Json, ct)
+            .ConfigureAwait(false);
+        if (!respuesta.IsSuccessStatusCode) return null;
+
+        var sesion = await respuesta.Content.ReadFromJsonAsync<SesionDto>(Json, ct)
+            .ConfigureAwait(false);
+        if (sesion is null) return null;
+
+        _id = sesion.Id;
+        _epoch = siguienteEpoch;
+        _urlRegistrada = url;
+        _ultimoLatido = DateTimeOffset.UtcNow;
+        return _id;
+    }
+
+    public async Task<bool> LatidoAsync(CancellationToken ct = default)
+    {
+        if (_id is null) return false;
+        using var respuesta = await _http.PostAsync($"api/sesiones/{_id}/latido", null, ct)
+            .ConfigureAwait(false);
+        if (respuesta.IsSuccessStatusCode) _ultimoLatido = DateTimeOffset.UtcNow;
+        return respuesta.IsSuccessStatusCode;
+    }
+
+    public async Task BajaAsync(CancellationToken ct = default)
+    {
+        var id = _id;
+        _id = null;
+        _urlRegistrada = null;
+        if (id is null) return;
+        try
+        {
+            using var respuesta = await _http.DeleteAsync($"api/sesiones/{id}", ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // La poda del servidor (TTL 45 s) retira la sesión si esta baja falla.
+        }
+    }
+
+    public async Task<IReadOnlyList<SesionRemota>> ListarAsync(
+        string? isla = null, string? region = null, int pagina = 1, int tamano = 50,
+        CancellationToken ct = default)
+    {
+        var consulta = $"api/sesiones?page={pagina}&tamano={tamano}";
+        if (!string.IsNullOrWhiteSpace(isla)) consulta += $"&isla={Uri.EscapeDataString(isla)}";
+        if (!string.IsNullOrWhiteSpace(region)) consulta += $"&region={Uri.EscapeDataString(region)}";
+
+        var lista = await _http.GetFromJsonAsync<ListaDto>(consulta, Json, ct).ConfigureAwait(false);
+        return lista?.Items is { } items
+            ? items
+            : (IReadOnlyList<SesionRemota>)Array.Empty<SesionRemota>();
+    }
+
+    public static string CargarOCrearPeerId(string? ruta = null)
+    {
+        var destino = ruta ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WoldVirtualP2P3D", "peer_id.txt");
+
+        try
+        {
+            if (File.Exists(destino))
+            {
+                var existente = File.ReadAllText(destino).Trim();
+                if (EsPeerIdValido(existente)) return existente;
+            }
+        }
+        catch
+        {
+            // Sin permisos: se usa un id efímero para esta sesión.
+        }
+
+        var nuevo = "wvp-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+            File.WriteAllText(destino, nuevo);
+        }
+        catch
+        {
+            // Id efímero aceptado.
+        }
+        return nuevo;
+    }
+
+    private static bool EsPeerIdValido(string valor) =>
+        valor.Length is >= 4 and <= 64 &&
+        valor.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private async Task BucleAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var (url, invitacion) = _origen();
+
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    if (_id is not null) await BajaAsync(ct).ConfigureAwait(false);
+                }
+                else if (!string.Equals(url, _urlRegistrada, StringComparison.Ordinal))
+                {
+                    await BajaAsync(ct).ConfigureAwait(false);
+                    await RegistrarAsync(url!, invitacion, ct).ConfigureAwait(false);
+                }
+                else if (DateTimeOffset.UtcNow - _ultimoLatido >= _intervaloLatido)
+                {
+                    await LatidoAsync(ct).ConfigureAwait(false);
+                }
+
+                var lista = await ListarAsync(ct: ct).ConfigureAwait(false);
+                ListaActualizada?.Invoke(lista);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[sesiones] {ex.Message}");
+            }
+
+            try { await Task.Delay(_intervaloSondeo, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch { }
+        _cts?.Dispose();
+        _cts = null;
+        _http.Dispose();
+    }
+
+    public sealed record SesionRemota(
+        [property: JsonPropertyName("id")] string Id,
+        [property: JsonPropertyName("peerId")] string PeerId,
+        [property: JsonPropertyName("alias")] string Alias,
+        [property: JsonPropertyName("isla")] int Isla,
+        [property: JsonPropertyName("region")] string Region,
+        [property: JsonPropertyName("url")] string Url,
+        [property: JsonPropertyName("estado")] string Estado,
+        [property: JsonPropertyName("maxPeers")] int MaxPeers,
+        [property: JsonPropertyName("conexiones")] int Conexiones,
+        [property: JsonPropertyName("epoch")] int Epoch,
+        [property: JsonPropertyName("expiraEn")] int ExpiraEn);
+
+    private sealed record SesionDto(
+        [property: JsonPropertyName("id")] string Id,
+        [property: JsonPropertyName("epoch")] int Epoch);
+
+    private sealed record ListaDto(
+        [property: JsonPropertyName("total")] int Total,
+        [property: JsonPropertyName("items")] List<SesionRemota> Items);
+}
