@@ -104,6 +104,8 @@ from modulos import (  # noqa: E402
     obtener_version_python_dev,
     asegurar_ruta_en_repositorio,
     formatear_informe_dependencias,
+    verificar_requirements,
+    instalar_requirements,
     ValidadorFronteraSegura,
     GestorVenvSeguro,
     asegurar_frontera,
@@ -290,7 +292,8 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py cobertura --ejecutar (Suite con cobertura y rc de .dev)")
     print("    python gestor_entorno.py pre-commit [--instalar]")
     print("                                                  (Ejecuta o instala el guard de .dev)")
-    print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
+    print("    python gestor_entorno.py dependencias [estado|verificar|instalar]")
+    print("                                                  (Requirements de .dev frente a .dev/venv)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
     print("    python gestor_entorno.py vista-previa <exe> [args]  (Extracción del paquete en .dev)")
@@ -667,6 +670,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("dependencias", "deps"):
+        import json
+
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        if accion in ("verificar", "check", "estado-requirements"):
+            informe = verificar_requirements()
+            print(json.dumps(informe, indent=2, ensure_ascii=False))
+            if informe["ok"]:
+                print(f"[OK] requirements.txt coincide con .dev/venv ({informe['total']} paquetes).")
+                return 0
+            print("[ERROR] requirements.txt y .dev/venv no coinciden.")
+            return 1
+        if accion in ("instalar", "sync", "instalar-requirements"):
+            ok, mensaje = instalar_requirements()
+            print(mensaje)
+            return 0 if ok else 1
         print(formatear_informe_dependencias())
         return 0
 

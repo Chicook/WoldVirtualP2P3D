@@ -106,8 +106,10 @@ from .rutas import (
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
+    instalar_requirements,
     obtener_version_python_dev,
     verificar_centralizacion_dev,
+    verificar_requirements,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -220,6 +222,8 @@ __all__ = [
     "validar_frontera_carpetas",
     "comprobar_todas_dependencias",
     "formatear_informe_dependencias",
+    "verificar_requirements",
+    "instalar_requirements",
     # Seguridad y Contención de Entorno
     "ValidadorFronteraSegura",
     "GestorVenvSeguro",

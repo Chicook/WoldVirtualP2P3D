@@ -11,3 +11,7 @@ comtypes==1.5.0
 # Cobertura de pruebas (F4-04, 2026-12-02)
 coverage==7.18.0
 pytest-cov==7.1.0
+
+# Herramientas de la suite y del guard (2026-12-11)
+pytest==9.2.0
+ruff==0.17.5

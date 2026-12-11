@@ -25,6 +25,7 @@ from .rutas import (
     GODOT_PROJECT_FILE,
     PYTHON_EXE,
     REPO_ROOT,
+    REQUIREMENTS_TXT,
     VENV_PYTHON,
     VISOR_CSPROJ,
     VISOR_HERRAMIENTAS_DIR,
@@ -241,3 +242,96 @@ def formatear_informe_dependencias() -> str:
 
     lineas.append("\n" + "=" * 76)
     return "\n".join(lineas)
+
+
+# ---------------------------------------------------------------------------
+# Requirements del taller: verificación e instalación desde .dev
+# ---------------------------------------------------------------------------
+
+def _leer_requisitos() -> List[Tuple[str, str]]:
+    """Lee ``.dev/requirements.txt`` y devuelve pares (nombre, versión)."""
+    if not REQUIREMENTS_TXT.is_file():
+        return []
+
+    requisitos: List[Tuple[str, str]] = []
+    for linea in REQUIREMENTS_TXT.read_text(encoding="utf-8").splitlines():
+        limpia = linea.split("#", 1)[0].strip()
+        if not limpia or "==" not in limpia:
+            continue
+        nombre, version = limpia.split("==", 1)
+        requisitos.append((nombre.strip(), version.strip()))
+    return requisitos
+
+
+def _versiones_instaladas(nombres: List[str]) -> Dict[str, Any]:
+    python = VENV_PYTHON if VENV_PYTHON.is_file() else Path(sys.executable)
+    codigo = (
+        "import importlib.metadata as m, json, sys\n"
+        "out = {}\n"
+        "for nombre in sys.argv[1:]:\n"
+        "    try:\n"
+        "        out[nombre] = m.version(nombre)\n"
+        "    except Exception:\n"
+        "        out[nombre] = None\n"
+        "print(json.dumps(out))\n"
+    )
+    resultado = subprocess.run(
+        [str(python), "-c", codigo, *nombres],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    if resultado.returncode != 0:
+        return {nombre: None for nombre in nombres}
+    try:
+        return json.loads(resultado.stdout)
+    except json.JSONDecodeError:
+        return {nombre: None for nombre in nombres}
+
+
+def verificar_requirements() -> Dict[str, Any]:
+    """Compara ``requirements.txt`` con las versiones instaladas en .dev/venv."""
+    requisitos = _leer_requisitos()
+    if not requisitos:
+        return {"ok": False, "error": f"sin requisitos legibles en {REQUIREMENTS_TXT}"}
+
+    instaladas = _versiones_instaladas([nombre for nombre, _ in requisitos])
+    faltan: List[str] = []
+    desajustes: List[Dict[str, str]] = []
+
+    for nombre, esperada in requisitos:
+        actual = instaladas.get(nombre)
+        if actual is None:
+            faltan.append(nombre)
+        elif actual != esperada:
+            desajustes.append({"paquete": nombre, "esperada": esperada, "instalada": str(actual)})
+
+    return {
+        "ok": not faltan and not desajustes,
+        "requirements": str(REQUIREMENTS_TXT),
+        "python": str(VENV_PYTHON if VENV_PYTHON.is_file() else Path(sys.executable)),
+        "total": len(requisitos),
+        "faltan": faltan,
+        "desajustes": desajustes,
+    }
+
+
+def instalar_requirements() -> Tuple[bool, str]:
+    """Instala ``.dev/requirements.txt`` en ``.dev/venv`` (idempotente para pip)."""
+    if not REQUIREMENTS_TXT.is_file():
+        return False, f"[ERROR] Falta {REQUIREMENTS_TXT}"
+    if not VENV_PYTHON.is_file():
+        return False, "[ERROR] Falta .dev/venv; ejecuta antes: gestor_entorno.py bootstrap"
+
+    resultado = subprocess.run(
+        [str(VENV_PYTHON), "-m", "pip", "install", "-r", str(REQUIREMENTS_TXT)],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=900,
+    )
+    salida = ((resultado.stdout or "") + (resultado.stderr or "")).splitlines()
+    resumen = "\n".join([linea for linea in salida if linea.strip()][-10:])
+    if resultado.returncode == 0:
+        return True, f"[OK] Requirements instalados en .dev/venv\n{resumen}"
+    return False, f"[ERROR] pip devolvió {resultado.returncode}\n{resumen}"
