@@ -96,6 +96,13 @@ namespace Visor3D
                 bool expectsPatch = assembly.GetManifestResourceInfo("Visor3D.dao_patch.pck") != null;
                 bool expectsPck = assembly.GetManifestResourceInfo("Visor3D.wvp3d.pck") != null;
                 bool expectsLucia = EmbebeLucia;
+                string pckHashEmbebido = "";
+                if (expectsPck)
+                {
+                    using var pckStream = assembly.GetManifestResourceStream("Visor3D.wvp3d.pck")
+                        ?? throw new InvalidDataException("No se pudo leer el PCK embebido.");
+                    pckHashEmbebido = CalcularSha256(pckStream);
+                }
                 string luciaHash = "";
                 if (expectsLucia)
                 {
@@ -131,7 +138,9 @@ namespace Visor3D
                         // El mundo completo es obligatorio en la build 2.8.7: un marcador de
                         // una build delta anterior no puede darse por válido.
                         bool pckOk = !expectsPck ||
-                            (!string.IsNullOrEmpty(expectedPckHash) && CalcularSha256(PckPath) == expectedPckHash);
+                            (!string.IsNullOrEmpty(expectedPckHash) &&
+                             expectedPckHash == pckHashEmbebido &&
+                             CalcularSha256(PckPath) == expectedPckHash);
                         bool godotOk = !string.IsNullOrWhiteSpace(expectedGodotHash) &&
                             CalcularSha256(GodotExePath) == expectedGodotHash;
                         bool patchOk = !expectsPatch ||

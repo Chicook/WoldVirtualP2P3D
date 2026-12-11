@@ -46,7 +46,7 @@ Para modo portable: define `WOLD_RUNTIME_DIR` antes de abrir el `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# e5a2ae37589d9e2a45d32ab8955ef27816fe280a365a4dd010584280278e26e3
+# 753bfcbbd675ad32a355fa569d9ede0e58fe2b255c43afd81c7334f3f788eaea
 ```
 
 ### Reproducir
@@ -104,7 +104,7 @@ Portable mode: set `WOLD_RUNTIME_DIR` before opening the `.exe`.
 
 ```powershell
 Get-FileHash .\DAOLCDMWoldVirtualP2P3Dv2.9.6.exe -Algorithm SHA256
-# e5a2ae37589d9e2a45d32ab8955ef27816fe280a365a4dd010584280278e26e3
+# 753bfcbbd675ad32a355fa569d9ede0e58fe2b255c43afd81c7334f3f788eaea
 ```
 
 ### Reproduce
