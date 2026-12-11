@@ -102,8 +102,6 @@ Este plan organiza las ramas principales de trabajo diario junto con la rama des
 
 ## Segunda Semana
 
-*Nota: Se han ajustado los cruces respecto a la propuesta original para evitar repetir pares idénticos de la primera semana (como el cruce entre Cursor y Antigravity).*
-
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
 | **Lunes** | `DevCursorIA` | `DevOpenCodeIA` |
