@@ -40,12 +40,12 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 | Integrante / Agente | Rama asociada | Rol principal en el repositorio |
 | :--- | :--- | :--- |
 | **Antigravity** | `DevAntigravityIDEIA` | Desarrollo asistido en IDE y propuestas de integración |
-| **ChatGPT** | — | Diseño de arquitectura, documentación y revisión conceptual |
+| **ChatGPT** | `DevChatGPTIA` | Diseño de arquitectura, documentación y revisión conceptual |
 | **DeepSeek Harness** | `DevDeepSeekHarnessIA` | Automatización, pruebas y generación de parches técnicos |
 | **Devin** | `DevDevinIA` | Tareas autónomas de ingeniería y resolución de issues |
-| **Grok Build** | — | Prototipado rápido y exploración de soluciones |
-| **OpenCode** | — | Edición de código en terminal y refactorización |
-| **Qoder** | — | Soporte de implementación y análisis de código |
+| **Grok Build** | `DevCursorIA` | Prototipado rápido y exploración de soluciones |
+| **OpenCode** | `DevOpenCodeIA` | Edición de código en terminal y refactorización |
+| **Qoder** | `DevQoderIA` | Soporte de implementación y análisis de código |
 | **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
 
 > **Gobernanza y control de calidad:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda contribución generada en ramas `Dev*` se somete a revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
