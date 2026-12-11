@@ -4,7 +4,25 @@
 
 <h1>EQUIPO DE DESARROLLO</h1>
 
-<img width="510" height="261" alt="Desktop-screenshot-12-09-2026_12_48_PM" src="https://github.com/user-attachments/assets/f2b597df-99e9-4d7d-91e9-3bdc510023e1" />
+<img width="486" height="254" alt="Desktop-screenshot-12-11-2026_02_51_AM" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
+
+[gemini-code-1796953963169.md](https://github.com/user-attachments/files/36192410/gemini-code-1796953963169.md)
+## Equipo y flujo de desarrollo asistido
+
+El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio y apoyado por agentes y entornos de desarrollo asistido por IA:
+
+| Herramienta / Agente | Rama asociada | Rol principal en el repositorio |
+| :--- | :--- | :--- |
+| **Antigravity** | `DevAntigravityIDEIA` | Desarrollo asistido en IDE y propuestas de integración |
+| **ChatGPT** | — | Diseño de arquitectura, documentación y revisión conceptual |
+| **DeepSeek Harness** | `DevDeepSeekHarnessIA` | Automatización, pruebas y generación de parches técnicos |
+| **Devin** | `DevDevinIA` | Tareas autónomas de ingeniería y resolución de issues |
+| **Grok Build** | — | Prototipado rápido y exploración de soluciones |
+| **OpenCode** | — | Edición de código en terminal y refactorización |
+| **Qoder** | — | Soporte de implementación y análisis de código |
+| **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
+
+> **Nota de gobernanza:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda propuesta generada en ramas `Dev*` pasa por revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
 
 
 
