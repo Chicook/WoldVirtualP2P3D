@@ -140,6 +140,21 @@ public sealed class SesionRegistroTests
     }
 
     [Fact]
+    public void Union_entrega_url_e_invitacion_solo_si_esta_viva()
+    {
+        using var modulo = Modulo();
+        var alta = modulo.Alta(Alta(url: "https://sala.trycloudflare.com"), T0);
+
+        var union = modulo.ObtenerUnion(alta.Sesion!.Id, T0.AddSeconds(1));
+        var caducada = modulo.ObtenerUnion(alta.Sesion.Id, T0.AddSeconds(60));
+
+        Assert.NotNull(union);
+        Assert.Equal("https://sala.trycloudflare.com", union!.Url);
+        Assert.Equal("tok-123", union.Invitacion);
+        Assert.Null(caducada);
+    }
+
+    [Fact]
     public void Lista_filtra_por_isla_y_pagina()
     {
         using var modulo = Modulo();

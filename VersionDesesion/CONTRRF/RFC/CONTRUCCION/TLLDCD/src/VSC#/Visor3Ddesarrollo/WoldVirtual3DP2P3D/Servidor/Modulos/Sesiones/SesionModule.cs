@@ -172,6 +172,19 @@ public sealed partial class SesionModule : IDisposable
         }
     }
 
+    /// <summary>Devuelve la URL y la invitación de una sesión viva para unirse.</summary>
+    public UnionSesion? ObtenerUnion(string id, DateTimeOffset? ahora = null)
+    {
+        var now = ahora ?? DateTimeOffset.UtcNow;
+        lock (_sync)
+        {
+            PurgarInterno(now);
+            if (!_sesiones.TryGetValue(id, out var sesion)) return null;
+            if (sesion.UltimoLatido < now.AddSeconds(-TtlSegundos)) return null;
+            return new UnionSesion(sesion.Url, sesion.Invitacion);
+        }
+    }
+
     // --------------------------------------------------------------- desafíos
 
     public string CrearDesafio(string peerId, DateTimeOffset? ahora = null)
@@ -343,6 +356,8 @@ public sealed record AltaSesion(
 
 public sealed record Desafio(string PeerId, string Nonce, DateTimeOffset Creado);
 
+public sealed record UnionSesion(string Url, string Invitacion);
+
 public enum EstadoAlta { Ok, Invalida, Conflicto }
 
 public sealed record ResultadoAlta(EstadoAlta Estado, string? Mensaje, SesionVista? Sesion)
@@ -397,6 +412,11 @@ public static class SesionEndpoints
 
         endpoints.MapDelete("/api/sesiones/{id}", (string id, SesionModule sesiones) =>
             sesiones.Baja(id) ? Results.NoContent() : Results.NotFound(new { eliminado = false }));
+
+        endpoints.MapGet("/api/sesiones/{id}/union", (string id, SesionModule sesiones) =>
+            sesiones.ObtenerUnion(id) is { } union
+                ? Results.Ok(union)
+                : Results.NotFound(new { error = "sesión no viva" }));
 
         endpoints.MapPost("/api/sesiones/desafio", (DesafioRequest request, SesionModule sesiones) =>
         {

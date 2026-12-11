@@ -2209,6 +2209,8 @@ namespace Visor3D
                 _sesionP2P = new SesionP2PCliente(
                     () => (App.WebNodo.PublicTunnelUrl, App.WebNodo.TokenInvitacion),
                     alias: user);
+                _sesionP2P.ListaActualizada += lista =>
+                    Dispatcher.BeginInvoke(new Action(() => ActualizarSesionesP2P(lista)));
                 _sesionP2P.Iniciar();
 
                 _p2pServicio.UrlTunnelLista += url =>
@@ -3872,6 +3874,48 @@ namespace Visor3D
                 }
             }
             return false;
+        }
+
+        private void ActualizarSesionesP2P(IReadOnlyList<SesionP2PCliente.SesionRemota> lista)
+        {
+            if (CmbSesionesP2P is null) return;
+
+            var anterior = CmbSesionesP2P.SelectedItem as SesionP2PCliente.SesionRemota;
+            CmbSesionesP2P.Items.Clear();
+
+            var vivas = lista
+                .Where(s => !string.Equals(s.Estado, "llena", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (vivas.Count == 0)
+            {
+                CmbSesionesP2P.Items.Add("(sin sesiones)");
+                CmbSesionesP2P.SelectedIndex = 0;
+                return;
+            }
+
+            foreach (var sesion in vivas) CmbSesionesP2P.Items.Add(sesion);
+            if (anterior is not null && vivas.Contains(anterior))
+                CmbSesionesP2P.SelectedItem = anterior;
+            else
+                CmbSesionesP2P.SelectedIndex = -1;
+        }
+
+        private async void OnSesionP2PSeleccionada(object sender, SelectionChangedEventArgs e)
+        {
+            if (_sesionP2P is null) return;
+            if (CmbSesionesP2P.SelectedItem is not SesionP2PCliente.SesionRemota sesion) return;
+
+            var union = await _sesionP2P.ObtenerUnionAsync(sesion.Id);
+            if (union is null || string.IsNullOrWhiteSpace(union.Url))
+            {
+                TxtEstadoP2P.Text = "⚠️ La sesión ya no está disponible";
+                return;
+            }
+
+            var separador = union.Url.Contains('?') ? "&" : "?";
+            var enlace = union.Url + separador + "invitacion=" + Uri.EscapeDataString(union.Invitacion ?? "");
+            AbrirInvitacion(enlace);
         }
 
         private async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)

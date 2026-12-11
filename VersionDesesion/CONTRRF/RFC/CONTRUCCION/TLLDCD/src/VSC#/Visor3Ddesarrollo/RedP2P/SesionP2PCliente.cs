@@ -149,6 +149,16 @@ public sealed class SesionP2PCliente : IDisposable
         }
     }
 
+    /// <summary>Obtiene URL e invitación de una sesión viva para unirse.</summary>
+    public async Task<UnionSesion?> ObtenerUnionAsync(string id, CancellationToken ct = default)
+    {
+        using var respuesta = await _http.GetAsync($"api/sesiones/{id}/union", ct)
+            .ConfigureAwait(false);
+        if (!respuesta.IsSuccessStatusCode) return null;
+        return await respuesta.Content.ReadFromJsonAsync<UnionSesion>(Json, ct)
+            .ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<SesionRemota>> ListarAsync(
         string? isla = null, string? region = null, int pagina = 1, int tamano = 50,
         CancellationToken ct = default)
@@ -261,7 +271,15 @@ public sealed class SesionP2PCliente : IDisposable
         [property: JsonPropertyName("maxPeers")] int MaxPeers,
         [property: JsonPropertyName("conexiones")] int Conexiones,
         [property: JsonPropertyName("epoch")] int Epoch,
-        [property: JsonPropertyName("expiraEn")] int ExpiraEn);
+        [property: JsonPropertyName("expiraEn")] int ExpiraEn)
+    {
+        public override string ToString() =>
+            $"{(string.IsNullOrWhiteSpace(Alias) ? PeerId : Alias)} · isla {Isla} · {Estado}";
+    }
+
+    public sealed record UnionSesion(
+        [property: JsonPropertyName("url")] string Url,
+        [property: JsonPropertyName("invitacion")] string Invitacion);
 
     private sealed record SesionDto(
         [property: JsonPropertyName("id")] string Id,
