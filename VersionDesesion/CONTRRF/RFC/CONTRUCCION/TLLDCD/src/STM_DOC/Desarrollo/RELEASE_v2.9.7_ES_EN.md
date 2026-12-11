@@ -9,6 +9,7 @@
 - **Voz de LucIA restaurada**: se usa su propia síntesis (`voz_lucia.py`: gTTS es-ES + DSP 1.16x y *fallback* OneCore), con búsqueda del Python del runtime y temporal escribible.
 - **HUD del mundo**: letrero de isla redimensionado bajo la barra, panel de explorador/construcción en el mismo lado y botón **Construcción (B)** junto a **Conectar DAO**.
 - **Registro de sesiones P2P**: nonce obligatorio, IDs opacos, secreto de sesión para latido/baja, época persistente y endpoint configurable (`WVP_REGISTRO_URL`).
+- **Corrección DAO**: el bucle IPC del visor arranca al abrir la ventana; el alta de la DAO ya no espera 15 s ni muestra «servidor modular no respondió».
 - **Herramientas y seguridad**: gate de merge (`verificar-merge`), guard de `session.py`/`opencode/init`, cobertura por paquete, higiene de raíz y compilación confinada en `.dev/build`.
 
 ### Instalación
@@ -41,6 +42,7 @@
 - **LucIA voice restored** using its own synthesis (`voz_lucia.py`: gTTS es-ES + 1.16x DSP and OneCore fallback), with runtime Python discovery and a writable temp dir.
 - **World HUD**: island sign resized below the toolbar, explorer/construction panel on the same side, and **Construcción (B)** next to **Conectar DAO**.
 - **P2P session registry**: mandatory nonce, opaque IDs, per-session secret for heartbeat/delete, persistent epoch and configurable endpoint (`WVP_REGISTRO_URL`).
+- **DAO fix**: the viewer IPC loop now starts with the main window; DAO onboarding no longer waits 15 s for a non-responsive modular server.
 - **Tooling and security**: merge gate (`verificar-merge`), `session.py`/`opencode/init` guard, per-package coverage, root hygiene and confined builds under `.dev/build`.
 
 ### Install

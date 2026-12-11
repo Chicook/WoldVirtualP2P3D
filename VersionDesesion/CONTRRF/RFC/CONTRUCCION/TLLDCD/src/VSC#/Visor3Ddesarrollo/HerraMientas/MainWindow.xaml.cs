@@ -255,6 +255,10 @@ namespace Visor3D
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "Godot", "app_userdata", "WoldVirtualP2P3D"
                 );
+
+            // La DAO modular usa un buzón de ficheros; sin este bucle las
+            // peticiones de Godot quedan sin respuesta y el alta termina en 504.
+            IniciarBucleIpcDao();
         }
 
         public void AbrirInvitacion(string enlace)
@@ -4714,9 +4718,47 @@ namespace Visor3D
         /// <summary>
         /// v2.9.4: Inicia el bucle en segundo plano para procesar llamadas IPC de Godot en 100 ms.
         /// </summary>
+        /// <summary>Raíz del buzón IPC: $WVP_IPC_DIR o user://wvp-ipc de Godot.</summary>
+        private string? ResolverIpcDir()
+        {
+            string ipcDir = Environment.GetEnvironmentVariable("WVP_IPC_DIR") ?? "";
+            if (string.IsNullOrWhiteSpace(ipcDir))
+            {
+                string rutaGodot = !string.IsNullOrEmpty(_rutaDatosGodot)
+                    ? _rutaDatosGodot : PerfilUsuario.GodotUserDataDir;
+                if (!string.IsNullOrEmpty(rutaGodot))
+                    ipcDir = Path.Combine(rutaGodot, "wvp-ipc");
+            }
+            return string.IsNullOrWhiteSpace(ipcDir) ? null : ipcDir;
+        }
+
         private void IniciarBucleIpcDao()
         {
             if (_ctsIpcDao != null) return;
+
+            // Descartar peticiones huérfanas de sesiones anteriores.
+            try
+            {
+                string? ipcDir = ResolverIpcDir();
+                if (ipcDir != null)
+                {
+                    string reqDir = Path.Combine(ipcDir, "requests");
+                    if (Directory.Exists(reqDir))
+                    {
+                        foreach (string req in Directory.GetFiles(reqDir, "*.req"))
+                        {
+                            try
+                            {
+                                if (File.GetLastWriteTimeUtc(req) < DateTime.UtcNow.AddMinutes(-1))
+                                    File.Delete(req);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+
             _ctsIpcDao = new CancellationTokenSource();
             var token = _ctsIpcDao.Token;
             Task.Run(async () =>
@@ -4750,14 +4792,8 @@ namespace Visor3D
 
                 // Calcular raíz IPC del mismo modo que el GDScript:
                 // $WVP_IPC_DIR o <godot_userdata>/wvp-ipc
-                string ipcDir = Environment.GetEnvironmentVariable("WVP_IPC_DIR") ?? "";
-                if (string.IsNullOrWhiteSpace(ipcDir))
-                {
-                    string rutaGodot = !string.IsNullOrEmpty(_rutaDatosGodot) ? _rutaDatosGodot : PerfilUsuario.GodotUserDataDir;
-                    if (!string.IsNullOrEmpty(rutaGodot))
-                        ipcDir = Path.Combine(rutaGodot, "wvp-ipc");
-                }
-                if (string.IsNullOrWhiteSpace(ipcDir)) return;
+                string? ipcDir = ResolverIpcDir();
+                if (ipcDir is null) return;
 
                 // El resultado de Conectar es de un solo uso; descarta cualquier
                 // éxito previo para que Godot espere la respuesta de este intento.
