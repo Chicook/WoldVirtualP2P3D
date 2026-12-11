@@ -128,7 +128,7 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas 1–4 
 | **Jueves** | `DevDAO` | `DevOpenCodeIA` |
 | **Viernes** | `DevCursorIA` | `DevDeepSeekHarnessIA` |
 
-## Semana 5 · 28 de diciembre de 2026–1 de enero de 2027
+## Semana 5 · del 28 de diciembre de 2026 al 1 de enero de 2027
 
 Los cruces de esta semana son únicos frente a las semanas 1–4 y corresponden a propuestas que ya están abiertas; no se crean debates duplicados. El objetivo es revisar, resolver observaciones y dejar una decisión documentada. No se presupone que los PR estén aprobados ni que deban fusionarse.
 
