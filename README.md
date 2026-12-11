@@ -84,11 +84,12 @@ Para proponer arquitectura o contribuir, consulta la [guía comunitaria #153](ht
 
 Este proyecto se distribuye bajo la [licencia MIT](LICENSE).
 
-# Diario de Desarrollo y Rotación de Merges a Debate
+# <h1> Diario de Desarrollo y Rotación de Merges a Debate (4 Semanas) <h1>
 
-Este plan organiza las ramas principales de trabajo diario junto con la rama designada para el *merge a debate*, equilibrando la participación de cada entorno para evitar cruces repetitivos o redundantes.
+Este plan organiza las ramas principales de trabajo diario junto con la rama designada para el *merge a debate* a lo largo de un mes (4 semanas). 
+La distribución está diseñada para maximizar la diversidad de contrastes, evitando repetir cruces entre las mismas herramientas en semanas consecutivas.
 
-## Primera Semana
+## Semana 1
 
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
@@ -98,9 +99,7 @@ Este plan organiza las ramas principales de trabajo diario junto con la rama des
 | **Jueves** | `DevDeepSeekHarnessIA` | `DevDAO` |
 | **Viernes** | `DevOpenCodeIA` | `DevTraeIA` |
 
----
-
-## Segunda Semana
+## Semana 2
 
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
@@ -110,5 +109,22 @@ Este plan organiza las ramas principales de trabajo diario junto con la rama des
 | **Jueves** | `DevQoderIA` | `DevAntigravityIDEIA` |
 | **Viernes** | `DevAntigravityIDEIA` | `DevDAO` |
 
+## Semana 3
 
+| Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
+| :--- | :--- | :--- |
+| **Lunes** | `DevDAO` | `DevCursorIA` |
+| **Martes** | `DevOpenCodeIA` | `DevQoderIA` |
+| **Miércoles** | `DevDeepSeekHarnessIA` | `DevAntigravityIDEIA` |
+| **Jueves** | `DevChatGPTIA` | `DevDevinIA` |
+| **Viernes** | `DevTraeIA` | `DevOpenCodeIA` |
 
+## Semana 4
+
+| Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
+| :--- | :--- | :--- |
+| **Lunes** | `DevQoderIA` | `DevDeepSeekHarnessIA` |
+| **Martes** | `DevAntigravityIDEIA` | `DevChatGPTIA` |
+| **Miércoles** | `DevDevinIA` | `DevTraeIA` |
+| **Jueves** | `DevDAO` | `DevOpenCodeIA` |
+| **Viernes** | `DevCursorIA` | `DevDeepSeekHarnessIA` |
