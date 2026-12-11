@@ -1,31 +1,4 @@
-<div align="center">
-
 # WoldVirtualP2P3D
-
-## Equipo y flujo de desarrollo asistido
-
-El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio y apoyado por agentes y entornos de desarrollo asistido por IA:
-
-| Herramienta / Agente | Rama asociada | Rol principal en el repositorio |
-| :--- | :--- | :--- |
-| **Antigravity** | `DevAntigravityIDEIA` | Desarrollo asistido en IDE y propuestas de integración |
-| **ChatGPT** | — | Diseño de arquitectura, documentación y revisión conceptual |
-| **DeepSeek Harness** | `DevDeepSeekHarnessIA` | Automatización, pruebas y generación de parches técnicos |
-| **Devin** | `DevDevinIA` | Tareas autónomas de ingeniería y resolución de issues |
-| **Grok Build** | — | Prototipado rápido y exploración de soluciones |
-| **OpenCode** | — | Edición de código en terminal y refactorización |
-| **Qoder** | — | Soporte de implementación y análisis de código |
-| **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
-
-> **Nota de gobernanza:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda propuesta generada en ramas `Dev*` pasa por revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
-
-<h1>EQUIPO DE DESARROLLO</h1>
-
-<div align="center">
-
-<img width="486" height="254" alt="Desktop-screenshot-12-11-2026_02_51_AM" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
-
-</div>
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
 
@@ -55,6 +28,27 @@ WoldVirtualP2P3D es un prototipo de mundo 3D/DAO con un visor de escritorio C#/.
 - **Pendiente de validar:** conexión entre dos ordenadores, visibilidad mutua, reconexión real y comportamiento desde redes distintas.
 
 La release advierte además de incidencias de DNS con `api.trycloudflare.com`, UID duplicados durante la exportación Godot y una advertencia C# nullable. Consulta las [notas completas de la v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6) antes de probarla. **No se publica en esa release un instalador Linux.**
+
+## Equipo y flujo de desarrollo asistido
+
+El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio junto a un equipo especializado de agentes y entornos de ingeniería asistida por IA:
+
+<div align="center">
+  <img width="486" height="254" alt="Equipo de desarrollo y agentes IA de WoldVirtualP2P3D" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
+</div>
+
+| Integrante / Agente | Rama asociada | Rol principal en el repositorio |
+| :--- | :--- | :--- |
+| **Antigravity** | `DevAntigravityIDEIA` | Desarrollo asistido en IDE y propuestas de integración |
+| **ChatGPT** | — | Diseño de arquitectura, documentación y revisión conceptual |
+| **DeepSeek Harness** | `DevDeepSeekHarnessIA` | Automatización, pruebas y generación de parches técnicos |
+| **Devin** | `DevDevinIA` | Tareas autónomas de ingeniería y resolución de issues |
+| **Grok Build** | — | Prototipado rápido y exploración de soluciones |
+| **OpenCode** | — | Edición de código en terminal y refactorización |
+| **Qoder** | — | Soporte de implementación y análisis de código |
+| **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
+
+> **Gobernanza y control de calidad:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda contribución generada en ramas `Dev*` se somete a revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
 
 ## Estado del código y las ramas
 
