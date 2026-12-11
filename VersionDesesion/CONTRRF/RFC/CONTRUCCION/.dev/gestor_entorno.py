@@ -116,6 +116,11 @@ from modulos import (  # noqa: E402
     entorno_bundle_visor,
     lanzar_vista_previa,
     formatear_informe_temporales,
+    BUILD_DIR,
+    asegurar_build,
+    compilar,
+    probar,
+    estado_compilacion,
 )
 
 
@@ -261,6 +266,10 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
+    print("    python gestor_entorno.py compilar [servidor|tests] [--limpiar] [--release]")
+    print("                                                  (Compila en .dev/build)")
+    print("    python gestor_entorno.py probar [servidor]    (xUnit con salida en .dev/build)")
+    print("    python gestor_entorno.py estado-build         (Artefactos y rutas de .dev/build)")
     print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
@@ -346,6 +355,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         for error_gh in res_gh["errores"]:
             print(f"[AVISO] {error_gh}")
         mostrar_informe()
+        return 0
+
+    elif sub in ("compilar", "build-servidor", "compilar-servidor"):
+        objetivo = next((a.lower() for a in argv[1:] if not a.startswith("-")), "servidor")
+        limpiar = "--limpiar" in argv or "-l" in argv
+        release = "--release" in argv or "-r" in argv
+        ok, msg = compilar(
+            objetivo,
+            limpiar=limpiar,
+            configuracion="Release" if release else "Debug",
+        )
+        print(msg)
+        if ok:
+            estado = estado_compilacion()
+            print(f"[BUILD] {estado['build']} · {estado['artefactos_net']} artefactos .NET")
+        return 0 if ok else 1
+
+    elif sub in ("probar", "test-servidor", "probar-servidor"):
+        objetivo = next((a.lower() for a in argv[1:] if not a.startswith("-")), "servidor")
+        ok, msg = probar(objetivo)
+        print(msg)
+        return 0 if ok else 1
+
+    elif sub in ("estado-build", "estado_compilacion", "build-estado"):
+        import json
+
+        print(json.dumps(estado_compilacion(), indent=2, ensure_ascii=False))
         return 0
 
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):

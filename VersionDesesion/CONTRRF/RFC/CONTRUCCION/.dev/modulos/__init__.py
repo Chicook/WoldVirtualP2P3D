@@ -134,6 +134,18 @@ from .temporales import (
     limpiar_temporales,
     listar_temporales,
 )
+from .compilacion import (
+    BUILD_ARTIFACTS_DIR,
+    BUILD_DIR,
+    BUILD_RUNTIME_DIR,
+    SERVIDOR_CSPROJ,
+    SERVIDOR_TESTS_CSPROJ,
+    asegurar_build,
+    compilar,
+    entorno_servidor,
+    estado_compilacion,
+    probar,
+)
 
 __all__ = [
     # Rutas
@@ -237,4 +249,15 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
+    # Compilación (.dev/build)
+    "BUILD_DIR",
+    "BUILD_ARTIFACTS_DIR",
+    "BUILD_RUNTIME_DIR",
+    "SERVIDOR_CSPROJ",
+    "SERVIDOR_TESTS_CSPROJ",
+    "asegurar_build",
+    "entorno_servidor",
+    "compilar",
+    "probar",
+    "estado_compilacion",
 ]

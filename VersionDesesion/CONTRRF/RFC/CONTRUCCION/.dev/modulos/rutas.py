@@ -42,6 +42,10 @@ class GestorRutas:
         self.IPFS_DIR = self.DEV_DIR / ".ipfs"
         self.VSCODE_DIR = self.DEV_DIR / ".vscode"
         self.DEV_PYTEST_INI = self.DEV_DIR / "pytest.ini"
+        # Artefactos de compilación .NET: todo queda confinado en .dev/build.
+        self.BUILD_DIR = self.DEV_DIR / "build"
+        self.BUILD_ARTIFACTS_DIR = self.BUILD_DIR / "artifacts"
+        self.BUILD_RUNTIME_DIR = self.BUILD_DIR / "runtime"
         self.DEV_GITHUB_DIR = self.DEV_DIR / ".github"
         self.DEV_GITHUB_WORKFLOWS_DIR = self.DEV_GITHUB_DIR / "workflows"
         self.REPO_GITHUB_DIR = self.REPO_ROOT / ".github"
@@ -174,6 +178,9 @@ PIP_CACHE_DIR = RUTAS.PIP_CACHE_DIR
 IPFS_DIR = RUTAS.IPFS_DIR
 VSCODE_DIR = RUTAS.VSCODE_DIR
 DEV_PYTEST_INI = RUTAS.DEV_PYTEST_INI
+BUILD_DIR = RUTAS.BUILD_DIR
+BUILD_ARTIFACTS_DIR = RUTAS.BUILD_ARTIFACTS_DIR
+BUILD_RUNTIME_DIR = RUTAS.BUILD_RUNTIME_DIR
 DEV_GITHUB_DIR = RUTAS.DEV_GITHUB_DIR
 DEV_GITHUB_WORKFLOWS_DIR = RUTAS.DEV_GITHUB_WORKFLOWS_DIR
 REPO_GITHUB_DIR = RUTAS.REPO_GITHUB_DIR
