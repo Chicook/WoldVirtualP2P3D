@@ -438,3 +438,26 @@ python -m pytest tests/STM_test3/test_session_loader_retirado.py -q
 **Autor:** agente DeepSeek Harness · **Fecha:** 2026-12-10 · **Ejecución:** 2026-12-11
 **Estado:** propuesta; no fusiona nada. La prioridad 1 es el registro de sesiones
 P2P sobre la base de v2.5.4.
+
+---
+
+## R. Revisión de comunidad (`md-abu-kayser`) — bloqueos de merge
+
+Revisión recibida el 2026-12-11 sobre la integración de 392 ficheros. Se incorpora
+como bloque de trabajo **R1–R5**: no se fusiona hasta cerrarlos y verificarlos
+sobre el árbol resultante, no solo sobre esta rama.
+
+| ID | Bloqueo | Tarea | Criterio de aceptación |
+|---|---|---|---|
+| R1 | El árbol de destino reintroduce `STM_DEF/utils/session.py` e `opencode/init` alterado | Ejecutar `test_session_loader_retirado` y el hash permitido **sobre el merge real**; retirar el loader y restaurar `init` desde artefacto revisado | 0 hallazgos en el árbol de merge; hash de `init` en allowlist; CI lo bloquea |
+| R2 | El registro P2P es local (`127.0.0.1:8765`) | Endpoint configurable (`WVP_REGISTRO_URL` / ajuste) y despliegue de un registro compartido | Dos instalaciones independientes se ven en la lista |
+| R3 | Altas sin nonce obligatorio; latido/baja/unión sin autorización; IDs secuenciales | Nonce obligatorio en alta, IDs opacos, secreto de sesión para latido/baja, unión no enumerable | Sin nonce → 400; sin secreto → 403; ID adivinado no revela URL/invitación |
+| R4 | `Dispose()` no da de baja; `epoch` solo en memoria | Persistir `epoch` con el `peer_id` y baja best-effort al cerrar | Reinicio sin conflicto de época; sesión retirada al cerrar |
+| R5 | Sin checks de CI en el PR; falta verificación reproducible | Suites Python/C#/Godot, hash del PCK e inventario de bajas | Resultados adjuntos; PCK anclado; inventario revisado |
+
+**Estado:** R2 y R4 en curso; R3 se implementa a continuación (servidor y
+cliente); R1 se verifica al preparar el merge; R5 depende del token con scope
+`workflow` para activar la CI raíz.
+
+**Prohibido en esta fase:** fusionar, publicar release o borrar assets de
+`MTBGT`/LucIA/avatares para "reducir" el PCK.

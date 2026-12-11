@@ -2208,7 +2208,8 @@ namespace Visor3D
                 _sesionP2P?.Dispose();
                 _sesionP2P = new SesionP2PCliente(
                     () => (App.WebNodo.PublicTunnelUrl, App.WebNodo.TokenInvitacion),
-                    alias: user);
+                    alias: user,
+                    servidor: UrlRegistroP2P());
                 _sesionP2P.ListaActualizada += lista =>
                     Dispatcher.BeginInvoke(new Action(() => ActualizarSesionesP2P(lista)));
                 _sesionP2P.Iniciar();
@@ -3875,6 +3876,12 @@ namespace Visor3D
             }
             return false;
         }
+
+        /// <summary>Endpoint del registro P2P; configurable por WVP_REGISTRO_URL.</summary>
+        private static string UrlRegistroP2P() =>
+            Environment.GetEnvironmentVariable("WVP_REGISTRO_URL") is { Length: > 0 } url
+                ? url.TrimEnd('/')
+                : SesionP2PCliente.ServidorPorDefecto;
 
         private void ActualizarSesionesP2P(IReadOnlyList<SesionP2PCliente.SesionRemota> lista)
         {

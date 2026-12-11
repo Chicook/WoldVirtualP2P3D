@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Integración HTTP del registro de sesiones P2P.
+"""Integración HTTP del registro de sesiones P2P (endurecido).
 
-Arranca el servidor compilado, registra dos visores con URLs distintas,
-comprueba que la lista los ve a ambos y que retirar uno no afecta al otro.
-No usa pytest: es una prueba manual reproducible para el cierre del día.
+Arranca el servidor compilado y comprueba:
+  - alta sin nonce → 400
+  - alta con desafío de un solo uso → 201 + secreto de sesión
+  - latido/baja sin secreto → 403; con secreto → 204
+  - IDs opacos; la unión por ID funciona y la baja no afecta a la otra sesión
 
 Uso (desde la raíz del repo):
     python Servidor.Tests/integracion_sesiones.py
-    python Servidor.Tests/integracion_sesiones.py --dll <ruta.dll> --puerto 8796
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 CONTRUCCION = next(
@@ -40,11 +42,14 @@ DLL_POR_DEFECTO = (
 )
 
 
-def _pedir(url: str, metodo: str = "GET", cuerpo: dict | None = None):
+def _pedir(url: str, metodo: str = "GET", cuerpo: dict | None = None,
+           cabeceras: dict[str, str] | None = None):
     datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
     peticion = urllib.request.Request(url, data=datos, method=metodo)
     if datos is not None:
         peticion.add_header("content-type", "application/json")
+    for clave, valor in (cabeceras or {}).items():
+        peticion.add_header(clave, valor)
     try:
         with urllib.request.urlopen(peticion, timeout=5) as respuesta:
             crudo = respuesta.read()
@@ -54,12 +59,8 @@ def _pedir(url: str, metodo: str = "GET", cuerpo: dict | None = None):
         return error.code, (json.loads(crudo) if crudo else None)
 
 
-from contextlib import contextmanager
-
-
 @contextmanager
 def _temporal():
-    """Directorio de trabajo dentro de .dev/build (sin tempfile: chmod falla)."""
     ruta = CONTRUCCION / ".dev" / "build" / "runtime" / "it-sesiones"
     shutil.rmtree(ruta, ignore_errors=True)
     ruta.mkdir(parents=True, exist_ok=True)
@@ -115,7 +116,10 @@ def main() -> int:
                 print("[ERROR] El servidor no respondió /api/health", file=sys.stderr)
                 return 1
 
-            def alta(peer: str, isla: int, url: str) -> None:
+            def alta(peer: str, isla: int, url: str) -> str:
+                estado, desafio = _pedir(
+                    base + "/api/sesiones/desafio", "POST", {"peer_id": peer})
+                assert estado == 200 and desafio.get("nonce"), desafio
                 estado, cuerpo = _pedir(
                     base + "/api/sesiones",
                     "POST",
@@ -129,29 +133,68 @@ def main() -> int:
                         "max_peers": 0,
                         "conexiones": 0,
                         "epoch": 1,
+                        "nonce": desafio["nonce"],
                     },
                 )
-                if estado != 201:
-                    raise AssertionError(f"alta {peer}: {estado} {cuerpo}")
+                assert estado == 201, f"alta {peer}: {estado} {cuerpo}"
+                assert cuerpo.get("secreto"), f"alta {peer} sin secreto: {cuerpo}"
+                return cuerpo["secreto"]
 
-            alta("wvp-aaa", 1, "https://aaa.trycloudflare.com")
-            alta("wvp-bbb", 2, "https://bbb.serveo.net")
+            # Sin nonce no se registra nada.
+            estado, _ = _pedir(
+                base + "/api/sesiones",
+                "POST",
+                {
+                    "peer_id": "wvp-sin-nonce", "alias": "x", "isla": 0,
+                    "region": "LAN", "url": "https://x.trycloudflare.com",
+                    "invitacion": "t", "max_peers": 0, "conexiones": 0, "epoch": 1,
+                },
+            )
+            assert estado == 400, f"alta sin nonce debía ser 400, fue {estado}"
+
+            secreto_a = alta("wvp-aaa", 1, "https://aaa.trycloudflare.com")
+            secreto_b = alta("wvp-bbb", 2, "https://bbb.serveo.net")
 
             estado, lista = _pedir(base + "/api/sesiones")
             assert estado == 200 and lista["total"] == 2, lista
 
             ids = {item["peerId"]: item["id"] for item in lista["items"]}
+            for identificador in ids.values():
+                assert len(identificador) == 14 and identificador.startswith("s-"), identificador
+
             estado, union_a = _pedir(base + f"/api/sesiones/{ids['wvp-aaa']}/union")
             estado_b, union_b = _pedir(base + f"/api/sesiones/{ids['wvp-bbb']}/union")
             assert estado == 200 and union_a["url"] == "https://aaa.trycloudflare.com", (
-                estado, union_a
-            )
+                estado, union_a)
             assert estado_b == 200 and union_b["url"] == "https://bbb.serveo.net", (
-                estado_b, union_b
-            )
+                estado_b, union_b)
 
-            estado, _ = _pedir(base + f"/api/sesiones/{ids['wvp-aaa']}", "DELETE")
-            assert estado == 204, estado
+            # Latido sin secreto / con secreto.
+            estado, _ = _pedir(base + f"/api/sesiones/{ids['wvp-aaa']}/latido", "POST")
+            assert estado == 403, f"latido sin secreto debía ser 403, fue {estado}"
+            estado, _ = _pedir(
+                base + f"/api/sesiones/{ids['wvp-aaa']}/latido",
+                "POST",
+                None,
+                {"X-Sesion-Secreto": secreto_a},
+            )
+            assert estado == 204, f"latido con secreto debía ser 204, fue {estado}"
+
+            # Baja con secreto de la sesión correcta.
+            estado, _ = _pedir(
+                base + f"/api/sesiones/{ids['wvp-aaa']}",
+                "DELETE",
+                None,
+                {"X-Sesion-Secreto": secreto_b},
+            )
+            assert estado == 404, f"baja con secreto ajeno debía ser 404, fue {estado}"
+            estado, _ = _pedir(
+                base + f"/api/sesiones/{ids['wvp-aaa']}",
+                "DELETE",
+                None,
+                {"X-Sesion-Secreto": secreto_a},
+            )
+            assert estado == 204, f"baja con secreto propio debía ser 204, fue {estado}"
 
             estado, lista = _pedir(base + "/api/sesiones")
             assert estado == 200 and lista["total"] == 1, lista
@@ -161,8 +204,8 @@ def main() -> int:
             assert estado == 404, estado
 
             print(
-                "[OK] Dos sesiones registradas, lista con ambas, unión por sesión, "
-                "baja independiente y la restante sigue viva."
+                "[OK] Nonce obligatorio, IDs opacos, secreto de sesión para latido/baja, "
+                "unión por ID y baja independiente verificados."
             )
             return 0
         except AssertionError as error:

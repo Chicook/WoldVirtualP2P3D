@@ -73,7 +73,7 @@ public sealed partial class SesionModule : IDisposable
         {
             PurgarInterno(now);
 
-            if (!string.IsNullOrWhiteSpace(solicitud.Nonce) &&
+            if (string.IsNullOrWhiteSpace(solicitud.Nonce) ||
                 !ConsumirDesafio(solicitud.PeerId!, solicitud.Nonce!, now))
             {
                 return ResultadoAlta.Invalida("nonce ausente, caducado o ya usado");
@@ -90,7 +90,8 @@ public sealed partial class SesionModule : IDisposable
             if (_sesiones.Count >= MaxRegistros)
                 return ResultadoAlta.Invalida("registro lleno; reintenta más tarde");
 
-            var id = $"s-{Interlocked.Increment(ref _secuencia):D4}";
+            var id = "s-" + Guid.NewGuid().ToString("N")[..12];
+            var secreto = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
             var registro = new SesionRegistro(
                 Id: id,
                 PeerId: solicitud.PeerId!,
@@ -103,11 +104,12 @@ public sealed partial class SesionModule : IDisposable
                 MaxPeers: solicitud.MaxPeers,
                 Conexiones: solicitud.Conexiones,
                 Creado: now,
-                UltimoLatido: now);
+                UltimoLatido: now,
+                Secreto: secreto);
 
             _sesiones[id] = registro;
             GuardarInterno();
-            return ResultadoAlta.Ok(ToVista(registro, now));
+            return ResultadoAlta.Ok(ToVista(registro, now) with { Secreto = secreto }, secreto);
         }
     }
 
@@ -150,22 +152,27 @@ public sealed partial class SesionModule : IDisposable
 
     // -------------------------------------------------------------- latido/baja
 
-    public bool Latido(string id, DateTimeOffset? ahora = null)
+    public bool Latido(string id, string? secreto = null, DateTimeOffset? ahora = null)
     {
         var now = ahora ?? DateTimeOffset.UtcNow;
         lock (_sync)
         {
             if (!_sesiones.TryGetValue(id, out var registro)) return false;
+            if (registro.Secreto is null ||
+                !string.Equals(registro.Secreto, secreto, StringComparison.Ordinal)) return false;
             if (registro.UltimoLatido < now.AddSeconds(-TtlSegundos)) return false;
             _sesiones[id] = registro with { UltimoLatido = now };
             return true;
         }
     }
 
-    public bool Baja(string id)
+    public bool Baja(string id, string? secreto = null)
     {
         lock (_sync)
         {
+            if (!_sesiones.TryGetValue(id, out var registro)) return false;
+            if (registro.Secreto is null ||
+                !string.Equals(registro.Secreto, secreto, StringComparison.Ordinal)) return false;
             var eliminado = _sesiones.TryRemove(id, out _);
             if (eliminado) GuardarInterno();
             return eliminado;
@@ -342,11 +349,11 @@ public sealed partial class SesionModule : IDisposable
 public sealed record SesionRegistro(
     string Id, string PeerId, string Alias, int Isla, string Region, string Url,
     string Invitacion, int Epoch, int MaxPeers, int Conexiones,
-    DateTimeOffset Creado, DateTimeOffset UltimoLatido);
+    DateTimeOffset Creado, DateTimeOffset UltimoLatido, string? Secreto = null);
 
 public sealed record SesionVista(
     string Id, string PeerId, string Alias, int Isla, string Region, string Url,
-    string Estado, int MaxPeers, int Conexiones, int Epoch, int ExpiraEn);
+    string Estado, int MaxPeers, int Conexiones, int Epoch, int ExpiraEn, string? Secreto = null);
 
 public sealed record ListaSesiones(int Total, int Pagina, int Tamano, IReadOnlyList<SesionVista> Items);
 
@@ -360,9 +367,9 @@ public sealed record UnionSesion(string Url, string Invitacion);
 
 public enum EstadoAlta { Ok, Invalida, Conflicto }
 
-public sealed record ResultadoAlta(EstadoAlta Estado, string? Mensaje, SesionVista? Sesion)
+public sealed record ResultadoAlta(EstadoAlta Estado, string? Mensaje, SesionVista? Sesion, string? Secreto = null)
 {
-    public static ResultadoAlta Ok(SesionVista sesion) => new(EstadoAlta.Ok, null, sesion);
+    public static ResultadoAlta Ok(SesionVista sesion, string? secreto = null) => new(EstadoAlta.Ok, null, sesion, secreto);
     public static ResultadoAlta Invalida(string mensaje) => new(EstadoAlta.Invalida, mensaje, null);
     public static ResultadoAlta Conflicto(string mensaje) => new(EstadoAlta.Conflicto, mensaje, null);
 }
@@ -407,11 +414,23 @@ public static class SesionEndpoints
             SesionModule sesiones) =>
             Results.Ok(sesiones.Listar(isla, region, page ?? 1, tamano ?? 50)));
 
-        endpoints.MapPost("/api/sesiones/{id}/latido", (string id, SesionModule sesiones) =>
-            sesiones.Latido(id) ? Results.NoContent() : Results.NotFound(new { activo = false }));
+        endpoints.MapPost("/api/sesiones/{id}/latido", (string id, HttpRequest req, SesionModule sesiones) =>
+        {
+            var secreto = req.Headers["X-Sesion-Secreto"].ToString();
+            if (string.IsNullOrWhiteSpace(secreto)) return Results.StatusCode(403);
+            return sesiones.Latido(id, secreto)
+                ? Results.NoContent()
+                : Results.NotFound(new { activo = false });
+        });
 
-        endpoints.MapDelete("/api/sesiones/{id}", (string id, SesionModule sesiones) =>
-            sesiones.Baja(id) ? Results.NoContent() : Results.NotFound(new { eliminado = false }));
+        endpoints.MapDelete("/api/sesiones/{id}", (string id, HttpRequest req, SesionModule sesiones) =>
+        {
+            var secreto = req.Headers["X-Sesion-Secreto"].ToString();
+            if (string.IsNullOrWhiteSpace(secreto)) return Results.StatusCode(403);
+            return sesiones.Baja(id, secreto)
+                ? Results.NoContent()
+                : Results.NotFound(new { eliminado = false });
+        });
 
         endpoints.MapGet("/api/sesiones/{id}/union", (string id, SesionModule sesiones) =>
             sesiones.ObtenerUnion(id) is { } union

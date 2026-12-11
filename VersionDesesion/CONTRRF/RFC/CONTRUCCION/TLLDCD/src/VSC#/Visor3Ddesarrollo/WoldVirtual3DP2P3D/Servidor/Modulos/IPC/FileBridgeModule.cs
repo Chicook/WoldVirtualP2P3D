@@ -138,7 +138,8 @@ public sealed class FileBridgeModule(
         if (method == "DELETE" && path.StartsWith(sesionPrefix, StringComparison.Ordinal))
         {
             var id = Uri.UnescapeDataString(path[sesionPrefix.Length..]);
-            return sesiones.Baja(id) ? (200, new { eliminado = true }) : (404, new { eliminado = false });
+            var secreto = Get("secreto");
+            return sesiones.Baja(id, secreto) ? (200, new { eliminado = true }) : (403, new { eliminado = false });
         }
         if (method == "POST" && path == "/api/session/connect")
         {

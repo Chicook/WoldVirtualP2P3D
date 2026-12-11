@@ -35,6 +35,7 @@ public sealed class SesionP2PCliente : IDisposable
     private Task? _stream;
     private string? _id;
     private int _epoch;
+    private string? _secreto;
     private string? _urlRegistrada;
     private DateTimeOffset _ultimoLatido;
 
@@ -55,7 +56,9 @@ public sealed class SesionP2PCliente : IDisposable
         _isla = isla;
         _region = string.IsNullOrWhiteSpace(region) ? "LAN" : region.Trim().ToUpperInvariant();
         _maxPeers = maxPeers;
-        _peerId = string.IsNullOrWhiteSpace(peerId) ? CargarOCrearPeerId() : peerId!;
+        var (peerGuardado, epochGuardado) = CargarEstadoPeer();
+        _peerId = string.IsNullOrWhiteSpace(peerId) ? peerGuardado : peerId!;
+        _epoch = string.IsNullOrWhiteSpace(peerId) ? epochGuardado : 0;
         _http = http ?? new HttpClient { BaseAddress = new Uri(servidor.TrimEnd('/') + "/") };
         if (_http.BaseAddress is null && http is null)
             _http.BaseAddress = new Uri(ServidorPorDefecto + "/");
@@ -102,6 +105,9 @@ public sealed class SesionP2PCliente : IDisposable
     public async Task<string?> RegistrarAsync(string url, string? invitacion,
         CancellationToken ct = default)
     {
+        var nonce = await ObtenerDesafioAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(nonce)) return null;
+
         var siguienteEpoch = _epoch + 1;
         var payload = new Dictionary<string, object?>
         {
@@ -114,6 +120,7 @@ public sealed class SesionP2PCliente : IDisposable
             ["max_peers"] = _maxPeers,
             ["conexiones"] = 0,
             ["epoch"] = siguienteEpoch,
+            ["nonce"] = nonce,
         };
 
         using var respuesta = await _http.PostAsJsonAsync("api/sesiones", payload, Json, ct)
@@ -125,17 +132,32 @@ public sealed class SesionP2PCliente : IDisposable
         if (sesion is null) return null;
 
         _id = sesion.Id;
+        _secreto = sesion.Secreto;
         _epoch = siguienteEpoch;
+        GuardarEstadoPeer(_peerId, _epoch);
         _urlRegistrada = url;
         _ultimoLatido = DateTimeOffset.UtcNow;
         return _id;
     }
 
+    private async Task<string?> ObtenerDesafioAsync(CancellationToken ct)
+    {
+        var payload = new Dictionary<string, object?> { ["peer_id"] = _peerId };
+        using var respuesta = await _http.PostAsJsonAsync("api/sesiones/desafio", payload, Json, ct)
+            .ConfigureAwait(false);
+        if (!respuesta.IsSuccessStatusCode) return null;
+        var desafio = await respuesta.Content.ReadFromJsonAsync<DesafioDto>(Json, ct)
+            .ConfigureAwait(false);
+        return desafio?.Nonce;
+    }
+
     public async Task<bool> LatidoAsync(CancellationToken ct = default)
     {
-        if (_id is null) return false;
-        using var respuesta = await _http.PostAsync($"api/sesiones/{_id}/latido", null, ct)
-            .ConfigureAwait(false);
+        if (_id is null || string.IsNullOrWhiteSpace(_secreto)) return false;
+        using var peticion = new HttpRequestMessage(
+            HttpMethod.Post, $"api/sesiones/{_id}/latido");
+        peticion.Headers.Add("X-Sesion-Secreto", _secreto);
+        using var respuesta = await _http.SendAsync(peticion, ct).ConfigureAwait(false);
         if (respuesta.IsSuccessStatusCode) _ultimoLatido = DateTimeOffset.UtcNow;
         return respuesta.IsSuccessStatusCode;
     }
@@ -143,13 +165,17 @@ public sealed class SesionP2PCliente : IDisposable
     public async Task BajaAsync(CancellationToken ct = default)
     {
         var id = _id;
+        var secreto = _secreto;
         _id = null;
+        _secreto = null;
         _urlRegistrada = null;
-        if (id is null) return;
+        if (id is null || string.IsNullOrWhiteSpace(secreto)) return;
         try
         {
-            using var respuesta = await _http.DeleteAsync($"api/sesiones/{id}", ct)
-                .ConfigureAwait(false);
+            using var peticion = new HttpRequestMessage(
+                HttpMethod.Delete, $"api/sesiones/{id}");
+            peticion.Headers.Add("X-Sesion-Secreto", secreto);
+            using var respuesta = await _http.SendAsync(peticion, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -179,6 +205,49 @@ public sealed class SesionP2PCliente : IDisposable
         return lista?.Items is { } items
             ? items
             : (IReadOnlyList<SesionRemota>)Array.Empty<SesionRemota>();
+    }
+
+    private static string RutaEstadoPeer() =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WoldVirtualP2P3D", "peer_state.json");
+
+    public static (string PeerId, int Epoch) CargarEstadoPeer()
+    {
+        try
+        {
+            var ruta = RutaEstadoPeer();
+            if (File.Exists(ruta))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(ruta));
+                var id = doc.RootElement.TryGetProperty("peer_id", out var p)
+                    ? p.GetString() : null;
+                var epoch = doc.RootElement.TryGetProperty("epoch", out var e) &&
+                    e.TryGetInt32(out var n) ? n : 0;
+                if (!string.IsNullOrWhiteSpace(id) && EsPeerIdValido(id!))
+                    return (id!, epoch);
+            }
+        }
+        catch
+        {
+            // Estado corrupto: se regenera identidad efimera.
+        }
+        return (CargarOCrearPeerId(), 0);
+    }
+
+    private static void GuardarEstadoPeer(string peerId, int epoch)
+    {
+        try
+        {
+            var ruta = RutaEstadoPeer();
+            Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+            File.WriteAllText(
+                ruta, JsonSerializer.Serialize(new { peer_id = peerId, epoch }));
+        }
+        catch
+        {
+            // Sin permisos: la epoca vive solo en memoria.
+        }
     }
 
     public static string CargarOCrearPeerId(string? ruta = null)
@@ -312,6 +381,8 @@ public sealed class SesionP2PCliente : IDisposable
 
     public void Dispose()
     {
+        try { Task.Run(() => DetenerAsync()).Wait(TimeSpan.FromSeconds(3)); }
+        catch { }
         try
         {
             _cts?.Cancel();
@@ -345,7 +416,11 @@ public sealed class SesionP2PCliente : IDisposable
 
     private sealed record SesionDto(
         [property: JsonPropertyName("id")] string Id,
-        [property: JsonPropertyName("epoch")] int Epoch);
+        [property: JsonPropertyName("epoch")] int Epoch,
+        [property: JsonPropertyName("secreto")] string? Secreto);
+
+    private sealed record DesafioDto(
+        [property: JsonPropertyName("nonce")] string Nonce);
 
     private sealed record ListaDto(
         [property: JsonPropertyName("total")] int Total,
