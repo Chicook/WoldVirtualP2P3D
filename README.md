@@ -132,10 +132,42 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas 1–4 
 
 Los cruces de esta semana son únicos frente a las semanas 1–4 y corresponden a propuestas que ya están abiertas; no se crean debates duplicados. El objetivo es revisar, resolver observaciones y dejar una decisión documentada. No se presupone que los PR estén aprobados ni que deban fusionarse.
 
-| Fecha | Rama Principal | Merge a Debate (Revisión / Contraste) | Objetivo |
-| :--- | :--- | :--- | :--- |
-| **Lunes 28 dic.** | `DevDeepSeekHarnessIA` | `DevChatGPTIA` ([PR #213](https://github.com/Chicook/WoldVirtualP2P3D/pull/213)) | Dividir/revisar el alcance amplio y sus checks; sin merge hasta validar la deuda de #214. |
-| **Martes 29 dic.** | `DevTraeIA` | `DevCursorIA` ([PR #203](https://github.com/Chicook/WoldVirtualP2P3D/pull/203)) | Atender los cambios solicitados y volver a ejecutar las verificaciones. |
-| **Miércoles 30 dic.** | `DevQoderIA` | `DevOpenCodeIA` ([PR #190](https://github.com/Chicook/WoldVirtualP2P3D/pull/190)) | Confirmar qué cambios siguen vigentes y si el PR requiere integración o solo conservarse como informe. |
-| **Jueves 31 dic.** | `DevOpenCodeIA` | `DevDevinIA` ([PR #188](https://github.com/Chicook/WoldVirtualP2P3D/pull/188)) | Resolver observaciones pendientes y dejar decisión/evidencia; no forzar merge por cierre de año. |
-| **Viernes 1 ene.** | — | — | **Año Nuevo:** invitación a probar el metaverso de la [release v2.9.7](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7), comprobar si funciona como se espera y compartir resultados o bloqueos en la [deuda técnica #214](https://github.com/Chicook/WoldVirtualP2P3D/issues/214); la experiencia ayudará a orientar el desarrollo al retomarlo. |
+<table>
+<thead>
+<tr>
+<th>Fecha</th>
+<th>Rama Principal</th>
+<th>Merge a Debate (Revisión / Contraste)</th>
+<th>Objetivo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Lunes 28 dic.</strong></td>
+<td><code>DevDeepSeekHarnessIA</code></td>
+<td><code>DevChatGPTIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
+<td>Dividir/revisar el alcance amplio y sus checks; sin merge hasta validar la deuda de #214.</td>
+</tr>
+<tr>
+<td><strong>Martes 29 dic.</strong></td>
+<td><code>DevTraeIA</code></td>
+<td><code>DevCursorIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/203">PR #203</a>)</td>
+<td>Atender los cambios solicitados y volver a ejecutar las verificaciones.</td>
+</tr>
+<tr>
+<td><strong>Miércoles 30 dic.</strong></td>
+<td><code>DevQoderIA</code></td>
+<td><code>DevOpenCodeIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/190">PR #190</a>)</td>
+<td>Confirmar qué cambios siguen vigentes y si el PR requiere integración o solo conservarse como informe.</td>
+</tr>
+<tr>
+<td><strong>Jueves 31 dic.</strong></td>
+<td><code>DevOpenCodeIA</code></td>
+<td><code>DevDevinIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/188">PR #188</a>)</td>
+<td>Resolver observaciones pendientes y dejar decisión/evidencia; no forzar merge por cierre de año.</td>
+</tr>
+<tr>
+<td colspan="4"><strong>Viernes 1 ene. — Año Nuevo:</strong> Invitación a probar el metaverso de la <a href="https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7">release v2.9.7</a>, comprobar si funciona como se espera y compartir resultados o bloqueos en la <a href="https://github.com/Chicook/WoldVirtualP2P3D/issues/214">deuda técnica #214</a>; la experiencia ayudará a orientar el desarrollo al retomarlo.</td>
+</tr>
+</tbody>
+</table>
