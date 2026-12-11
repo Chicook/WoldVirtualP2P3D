@@ -21,8 +21,6 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 
 <div align="center">
 
-# WoldVirtualP2P3D
-
 <img width="486" height="254" alt="Desktop-screenshot-12-11-2026_02_51_AM" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
@@ -31,8 +29,6 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 [![.NET 8](https://img.shields.io/badge/.NET-8-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
-
-**[Descargar v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.6)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
 
 </div>
 
