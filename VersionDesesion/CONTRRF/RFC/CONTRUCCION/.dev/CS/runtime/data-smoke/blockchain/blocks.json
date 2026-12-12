@@ -1,0 +1,26 @@
+[
+  {
+    "Index": 0,
+    "Timestamp": "2026-11-17T23:33:19.9902542+00:00",
+    "Data": "GENESIS WoldVirtual P2P",
+    "PreviousHash": "0",
+    "Nonce": 17343,
+    "Hash": "000a961d463530440fa9c2191d4563c0abfe58bbbcac53d0af9c5b4c97e94883"
+  },
+  {
+    "Index": 1,
+    "Timestamp": "2026-11-17T23:33:20.2616622+00:00",
+    "Data": "{\u0022tipo\u0022:\u0022servidor_inicio\u0022,\u0022version\u0022:\u00222.9.3-preview\u0022}",
+    "PreviousHash": "000a961d463530440fa9c2191d4563c0abfe58bbbcac53d0af9c5b4c97e94883",
+    "Nonce": 3597,
+    "Hash": "000226dc8a007c15ad786f043e104db7f848c55678cc65080242b6c7720701f6"
+  },
+  {
+    "Index": 2,
+    "Timestamp": "2026-11-17T23:33:45.1758044+00:00",
+    "Data": "{\u0022tipo\u0022:\u0022dao_member\u0022,\u0022id\u0022:\u0022d7b320db3d05954db01b2d364cac26c9\u0022,\u0022nick\u0022:\u0022PruebaDAO\u0022,\u0022avatar\u0022:\u0022Explorador\u0022}",
+    "PreviousHash": "000226dc8a007c15ad786f043e104db7f848c55678cc65080242b6c7720701f6",
+    "Nonce": 767,
+    "Hash": "000fddb554d77e0eab0b11bd81403f62d8ad3f6b3f595c340ea23dca44cc5445"
+  }
+]

@@ -42,7 +42,6 @@ namespace Visor3D
         private readonly string? _userArgs;
         private readonly string? _mainPack;
         private readonly bool _editorMode;
-        private readonly string? _appDataOverride;
 
         // Flag para el hook global de teclado
         private bool _preprocessHookRegistrado = false;
@@ -52,7 +51,7 @@ namespace Visor3D
             _childHwnd = childHwnd;
         }
 
-        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false, string? appDataOverride = null)
+        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false)
         {
             _godotExePath = godotExePath;
             _projectPath  = projectPath;
@@ -60,7 +59,6 @@ namespace Visor3D
             _userArgs     = userArgs;
             _mainPack     = mainPack;
             _editorMode   = editorMode;
-            _appDataOverride = appDataOverride;
         }
 
         public IntPtr ChildHwnd => _childHwnd;
@@ -416,17 +414,6 @@ namespace Visor3D
                     if (baseDisponible)
                     {
                         psi.Environment["WOLD_BASE_PCK"] = DeltaPackManager.BasePckPath;
-                    }
-
-                    if (!_editorMode && !string.IsNullOrWhiteSpace(_appDataOverride))
-                    {
-                        // Ciclo de carpeta semilla: el proceso de juego recibe un APPDATA
-                        // temporal y su user:// queda aislado de la carpeta fija durante
-                        // toda la sesión. Al cerrar, MainWindow consolida ese temporal.
-                        Directory.CreateDirectory(_appDataOverride);
-                        psi.Environment["APPDATA"] = _appDataOverride;
-                        psi.Environment["WVP_GODOT_USER_DATA_DIR"] = Path.Combine(
-                            _appDataOverride, "Godot", "app_userdata", "WoldVirtualP2P3D");
                     }
 
                     if (_editorMode)
