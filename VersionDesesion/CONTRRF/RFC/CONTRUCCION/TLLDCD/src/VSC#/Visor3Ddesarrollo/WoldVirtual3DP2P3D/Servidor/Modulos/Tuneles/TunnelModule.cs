@@ -36,11 +36,11 @@ public sealed class TunnelModule : IAsyncDisposable
     public async Task DetenerAsync()
     {
         if (_stop is null) return;
-        try { _stop.Cancel(); } catch { }
+        try { _stop.Cancel(); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { }
-        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { } }
+        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
+        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); } }
         _stop.Dispose(); _stop = null; _loop = null;
     }
 
@@ -91,7 +91,7 @@ public sealed class TunnelModule : IAsyncDisposable
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) { Console.WriteLine($"[tunel] catch RunLoopAsync: {ex.GetType().Name}: {ex.Message}"); }
                 process.Dispose();
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
                 await PauseAsync(delay, ct);
