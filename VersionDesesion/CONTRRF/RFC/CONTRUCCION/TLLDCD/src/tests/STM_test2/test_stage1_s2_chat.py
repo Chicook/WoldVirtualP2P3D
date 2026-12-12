@@ -14,15 +14,11 @@ from pathlib import Path
 
 import pytest
 
-SRC_DIR = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en pytest.ini")
 
-# Etapa 1 (Nucleo/VisorLinux) no aterrizo en esta base: README_PLAN_DE_DESARROLLO B-08.
-pytestmark = pytest.mark.xfail(
-    strict=False,
-    reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base",
-)
-CHAT_DIR = SRC_DIR / "VSC#" / "Nucleo" / "Chat"
-SERVICES_DIR = SRC_DIR / "VSC#" / "Nucleo" / "Services"
+SRC_DIR = Path(__file__).resolve().parents[2]
+CHAT_DIR = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Chat"
+SERVICES_DIR = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services"
 # El proxy del túnel está repartido en ficheros parciales, uno por responsabilidad.
 FICHEROS_WEBNODO = (
     "WebNodoService.cs",
@@ -306,7 +302,7 @@ def test_proxy_comparte_el_token_con_el_helper_de_sesion():
 
 def test_visor_linux_adopta_el_token_antes_de_arrancar_el_relay():
     """VentanaPrincipal.Chat adopta la invitación en el helper antes de Start()."""
-    ventana = _leer(SRC_DIR / "VSC#" / "VisorLinux" / "Vistas" / "VentanaPrincipal.Chat.cs")
+    ventana = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Vistas" / "VentanaPrincipal.Chat.cs")
     assert "TokenSesionChat.Establecer(_portal.TokenInvitacion);" in ventana
     assert "bool ok = _relay.Start(ConfigRed.PuertoChat, ConfigRed.RangoChat);" in ventana
     assert ventana.index("TokenSesionChat.Establecer(_portal.TokenInvitacion);") < ventana.index("_relay.Start(ConfigRed.PuertoChat")

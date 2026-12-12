@@ -1,0 +1,15 @@
+Release DAOLCDMWoldVirtualP2P3Dv2.8.7
+
+Ejecutable: E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\VSC#\Visor3Ddesarrollo\Actualizaciones\DAOLCDMWoldVirtualP2P3Dv2.8.7\DAOLCDMWoldVirtualP2P3Dv2.8.7.exe
+Tamaño exe: 535.621.527 bytes
+SHA256 exe: 7E03217046A2AC278B24659CF0640E6AB5A7E4409DEFEEC95DF1612D5C093274
+Parche DAO SHA256: 68D20FF8FB0852A64FDACD6E454D93F1890262AD3A2D794E96DE7BE962E9D4A9
+Parche DAO tamaño: 285.030.920 bytes
+Base 2.8.6 SHA256: 77E4405E01EA8992643520F29072DFB4D47DF6FE0196E2F72F6CBDFCCEB3D5B0
+Base 2.8.6 tamaño: 234.071.760 bytes
+
+Incluye: Godot 4.7.2 embebido + PCK incremental DAO 2.8.7.
+No incluye el ZIP completo ni el paquete volátil de 2.8.6.
+Prueba de arranque Godot: isla=OK, servidor local=OK, errores de recursos=ninguno.
+Pruebas WebNodo y descubrimiento LAN: bloqueadas por este entorno (HttpListener: Controlador no válido; sin resolución DNS externa).
+2.8.6 original no modificado.

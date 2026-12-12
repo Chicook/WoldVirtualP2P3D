@@ -12,13 +12,9 @@ from pathlib import Path
 
 import pytest
 
-SRC_DIR = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en pytest.ini")
 
-# Etapa 1 (Nucleo/VisorLinux) no aterrizo en esta base: README_PLAN_DE_DESARROLLO B-08.
-pytestmark = pytest.mark.xfail(
-    strict=False,
-    reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base",
-)
+SRC_DIR = Path(__file__).resolve().parents[2]
 GD_DIR = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip"
 
 

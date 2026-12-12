@@ -10,6 +10,8 @@
 # Ejecuta `python -m STM_HRTS.STM_DEF puerta`: en un solo punto verifica
 # escaneo estático, integridad del sello y cuarentena, y falla (exit 1) si hay
 # un hallazgo ALTA, un sello manipulado o una cuarentena alterada.
+# Puerta de seguridad de STM_DEF, visible para GitHub Actions.
+# La plantilla del taller sigue en STM_HRTS/STM_DEF/.github/workflows.
 name: STM_DEF - Puerta de seguridad
 
 on:
@@ -27,6 +29,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          python-version: "3.15"
           cache: "pip"
 
       - name: Instalar dependencias
@@ -43,6 +46,11 @@ jobs:
             --timeout=60 \
             --tb=short \
             -p no:cacheprovider \
+          python -m pytest \
+            tests/STM_test3/test_stm_def.py \
+            tests/STM_test3/test_stm_def_puerta.py \
+            tests/STM_test3/test_stm_def_arranque.py \
+            -q --timeout=60 --tb=short -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
 
       - name: Puerta de seguridad (bloqueante)

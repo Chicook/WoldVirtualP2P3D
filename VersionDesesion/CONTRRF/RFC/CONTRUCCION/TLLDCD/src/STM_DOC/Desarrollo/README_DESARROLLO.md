@@ -1,3 +1,5 @@
+Histórico; el plan vigente es `PLAN_DEUDA_2026-12-09.md`.
+
 # Wold Virtual P2P 3D — README de desarrollo del taller `src`
 
 **Fecha del análisis:** 2026-10-31 → **Última actualización:** 2026-11-06 (unificación del análisis de seguridad y hito H7)  

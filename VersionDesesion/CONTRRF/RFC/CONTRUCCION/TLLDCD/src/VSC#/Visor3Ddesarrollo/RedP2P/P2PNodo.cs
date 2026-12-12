@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -47,8 +48,7 @@ namespace Visor3D.RedP2P
             {
                 _listener.Start();
             }
-            catch (HttpListenerException ex)
-            {
+            catch(HttpListenerException ex){
                 System.Diagnostics.Debug.WriteLine($"[P2PNodo] No se pudo iniciar listener: {ex.Message}");
                 return Task.CompletedTask;
             }
@@ -66,9 +66,9 @@ namespace Visor3D.RedP2P
                     var ctx = await _listener!.GetContextAsync().ConfigureAwait(false);
                     _ = ProcesarPeticionAsync(ctx);
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (HttpListenerException) { break; }
-                catch { }
+                catch(ObjectDisposedException){ break; }
+                catch(HttpListenerException){ break; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
         }
 
@@ -115,7 +115,7 @@ namespace Visor3D.RedP2P
                         }
                     }
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
@@ -143,7 +143,7 @@ namespace Visor3D.RedP2P
                     Encoding.UTF8, "application/json");
                 await http.PostAsync($"{urlPar.TrimEnd('/')}/peer", payload).ConfigureAwait(false);
             }
-            catch { /* el par puede no estar disponible aún */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>
@@ -157,13 +157,13 @@ namespace Visor3D.RedP2P
                 var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
                 return resp.IsSuccessStatusCode;
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { }
+            try { _listener?.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public void Dispose()

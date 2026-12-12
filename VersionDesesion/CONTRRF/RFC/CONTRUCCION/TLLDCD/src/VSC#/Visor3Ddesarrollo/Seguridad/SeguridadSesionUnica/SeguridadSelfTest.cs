@@ -62,8 +62,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("HMAC_Tampering_Deteccion", firmaValida && firmaInvalida, "Detección exacta de MAC alterado");
                 CryptographicOperations.ZeroMemory(secreto);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("HMAC_Tampering_Deteccion", false, ex.Message);
             }
 
@@ -89,8 +88,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 CryptographicOperations.ZeroMemory(datos);
                 if (decodificado != null) CryptographicOperations.ZeroMemory(decodificado);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Base32_Checksum_Validacion", false, ex.Message);
             }
 
@@ -106,8 +104,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 Check("Hardware_CoincidenciaDifusa", acepta3 && rechaza2, "3/5 aceptado como señal de riesgo, 2/5 rechazado");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Hardware_CoincidenciaDifusa", false, ex.Message);
             }
 
@@ -126,8 +123,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("Recuperacion_Nivel3_Codigo", validaBien && rechazaMal, "Validación de compromiso de código Base32");
                 CryptographicOperations.ZeroMemory(rawCode);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Recuperacion_Nivel3_Codigo", false, ex.Message);
             }
 
@@ -148,8 +144,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("Recuperacion_BackoffPersistente", noBloqueadoInicial && bloqueado && segsRestantes > 0,
                     $"Backoff persistente activo ({segsRestantes}s)");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Recuperacion_BackoffPersistente", false, ex.Message);
             }
 
@@ -166,8 +161,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     "Contador inferior bloqueado como rollback");
                 CryptographicOperations.ZeroMemory(secreto);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("AntiRollback_RetrocesoContador", false, ex.Message);
             }
 
@@ -194,8 +188,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 Check("ECDSA_P256_FirmaYVerificacion", ecdsaValida && ecdsaInvalida, "Firma ECDSA P-256 válida y rechazo de alteración");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ECDSA_P256_FirmaYVerificacion", false, ex.Message);
             }
 
@@ -213,8 +206,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 Check("Migracion_Sello_V1_a_V3", migradoV3Ok, "Migración directa de formato legado v1 a bloque v3 con ECDSA");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Migracion_Sello_V1_a_V3", false, ex.Message);
             }
 
@@ -232,8 +224,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("ProveedorClaves_Capacidades", verifOk && !string.IsNullOrWhiteSpace(spki),
                     $"Nivel activo: {nivel} ({prov.MotivoDegradacion})");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ProveedorClaves_Capacidades", false, ex.Message);
             }
 
@@ -242,13 +233,18 @@ namespace Visor3D.Seguridad.SesionUnica
             {
                 EndurecimientoProceso.AplicarMitigaciones();
                 var estadoProc = EndurecimientoProceso.Diagnosticar();
-                bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
-
-                Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    $"DEP={estadoProc?.DepHabilitado}|DllSearch={estadoProc?.DllSearchRestringido}|Depurador={estadoProc?.DepuradorPresente}");
+                if (estadoProc is null)
+                {
+                    Check("EndurecimientoProceso_Mitigaciones", false, "Diagnóstico nulo.");
+                }
+                else
+                {
+                    bool procOk = !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
+                    Check("EndurecimientoProceso_Mitigaciones", procOk,
+                        $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("EndurecimientoProceso_Mitigaciones", false, ex.Message);
             }
 
@@ -272,8 +268,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 bool arbitrajeOk = arbRollback.RollbackDetectado && arbNormal.EsValido && !arbNormal.RollbackDetectado;
                 Check("ArbitroTestigos_Rollback", arbitrajeOk, "Arbitraje de discrepancias en testigos y rechazo de retroceso");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ArbitroTestigos_Rollback", false, ex.Message);
             }
 
@@ -299,8 +294,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 Check("CheckpointCanonico_Y_TestigoP2P", nodoValido && atestacionOk, "Firma de checkpoint y co-firma de testigo simulado");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("CheckpointCanonico_Y_TestigoP2P", false, ex.Message);
             }
 
@@ -320,8 +314,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 CryptographicOperations.ZeroMemory(secretoClaro);
                 CryptographicOperations.ZeroMemory(recovered);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Cifrado_AesGcm_DatosSensibles", false, ex.Message);
             }
 
@@ -342,8 +335,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("Rendimiento_Huella_Cache", cacheOk,
                     $"Huella caliente: {tCalienteMs:F4}ms (Frío inicial: {tFrioMs:F2}ms)");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Rendimiento_Huella_Cache", false, ex.Message);
             }
 
@@ -355,8 +347,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     FronteraSeguraZeroTrust.ExigirFrontera(@"../../Windows/System32/cmd.exe", "TestRelativo");
                 }
-                catch (SecurityBoundaryException)
-                {
+                catch(SecurityBoundaryException){
                     rechazoRelativo = true;
                 }
 
@@ -365,8 +356,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     FronteraSeguraZeroTrust.ExigirFrontera(@"C:\Windows\System32\drivers\etc\hosts", "TestAbsoluto");
                 }
-                catch (SecurityBoundaryException)
-                {
+                catch(SecurityBoundaryException){
                     rechazoAbsoluto = true;
                 }
 
@@ -377,8 +367,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("ZeroTrust_PathTraversal_Rechazo", todoRechazado,
                     "Rechazo estricto de traversal relativo, escape absoluto, streams y dispositivos reservados");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ZeroTrust_PathTraversal_Rechazo", false, ex.Message);
             }
 
@@ -396,8 +385,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("ZeroTrust_Frontera_Permitida", repoPermitido && appDataPermitido,
                     "Aceptación verificada de rutas legítimas en REPO_ROOT y AppData");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ZeroTrust_Frontera_Permitida", false, ex.Message);
             }
 
@@ -413,16 +401,14 @@ namespace Visor3D.Seguridad.SesionUnica
                         ("kwarg_peligroso", @"..\..\..\..\..\..\Windows\System32")
                     );
                 }
-                catch (SecurityBoundaryException)
-                {
+                catch(SecurityBoundaryException){
                     excepcionPropagada = true; // Comprobación clave: la excepción NO fue suprimida
                 }
 
                 Check("ZeroTrust_Argumentos_SinSupresion", excepcionPropagada,
                     "Validación integral de argumentos y garantía de no-supresión de excepciones de frontera");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ZeroTrust_Argumentos_SinSupresion", false, ex.Message);
             }
 
@@ -449,8 +435,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("ZeroTrust_GestionProcesos_PID", gestionOk,
                     "Ciclo de vida de PID atómico, validación estricta y eliminación de comodines PowerShell");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ZeroTrust_GestionProcesos_PID", false, ex.Message);
             }
 
@@ -462,8 +447,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     FronteraSeguraZeroTrust.LimpiarDirectorioSeguro(FronteraSeguraZeroTrust.RaizRepositorio, permitirRecursivo: true);
                 }
-                catch (SecurityBoundaryException)
-                {
+                catch(SecurityBoundaryException){
                     borradoRaizImpedido = true;
                 }
 
@@ -476,8 +460,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Check("ZeroTrust_OperacionesArchivos_Safeguards", salvaguardasOk,
                     "Protección de raíz contra borrado recursivo y eliminación contenida con salvaguardas");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("ZeroTrust_OperacionesArchivos_Safeguards", false, ex.Message);
             }
 
@@ -491,14 +474,14 @@ namespace Visor3D.Seguridad.SesionUnica
                 string localLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "seguridad-selftest.log");
                 File.WriteAllText(localLog, salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             try
             {
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "seguridad-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             return fallos == 0 ? 0 : 1;
         }
