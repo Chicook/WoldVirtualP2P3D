@@ -38,8 +38,7 @@ namespace Visor3D.Chat
                 Check(panel.Children.Count == 1 && ReferenceEquals(panel.Children[0], local),
                     "la limpieza de tiles conserva la vista local del XAML");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check(false, "la limpieza de tiles conserva la vista local del XAML: " + ex.Message);
             }
 
@@ -49,8 +48,7 @@ namespace Visor3D.Chat
                 // ejecutar la prueba en el pool evita el bloqueo mutuo con el dispatcher.
                 Task.Run(() => EjecutarAsync(Check)).GetAwaiter().GetResult();
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 log.AppendLine("EXCEPCION " + ex);
                 fallos++;
             }
@@ -61,8 +59,7 @@ namespace Visor3D.Chat
                 var cams = ChatWebcam.ListDevices();
                 log.AppendLine($"INFO micrófonos={mics} webcams={cams.Count}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 log.AppendLine("INFO no se pudieron sondear los dispositivos: " + ex.Message);
             }
 

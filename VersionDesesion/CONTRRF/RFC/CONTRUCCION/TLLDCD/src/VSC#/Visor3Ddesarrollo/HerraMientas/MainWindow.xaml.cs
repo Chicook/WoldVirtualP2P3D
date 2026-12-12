@@ -48,6 +48,9 @@ namespace Visor3D
         private GodotHwndHost? _godotHostMain;
         private RedP2PServicio? _p2pServicio;
         private Process? _tunnelProcess;
+        private CancellationTokenSource? _ctsTunelWebNodo;
+        private long _generacionTunel;
+        private static readonly HttpClient HttpSondaTunel = new() { Timeout = TimeSpan.FromSeconds(2.5) };
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
         private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
@@ -73,8 +76,12 @@ namespace Visor3D
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
         private bool _validacionTunelEnCurso = false;
-        private string _rutaDatosGodot = "";  // Ruta al directorio user:// de Godot
+        private string _rutaDatosGodot = "";  // Ruta al directorio user:// activo de Godot
         private string _rutaProyectoIsla3D = ""; // Proyecto elegido por el creador
+        private readonly SesionSemillaManager _sesionSemilla = new();
+        private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
+        private string _huellaReplicaPublicada = "";
+        private string _origenReplicaMundo = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
@@ -145,6 +152,7 @@ namespace Visor3D
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
+                try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
@@ -209,12 +217,7 @@ namespace Visor3D
                 AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
+            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
 #endif
 
             // Vigilar si Godot migró el anfitrión (otro peer asumió la sesión)
@@ -418,6 +421,7 @@ namespace Visor3D
             DetenerChatSesion();
 
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -460,6 +464,7 @@ namespace Visor3D
         public void ActivarModoLogin(string username = "")
         {
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -632,8 +637,9 @@ namespace Visor3D
 
                 IniciarGodotMain();
                 _ = EstablecerTunelEfimeroAsync();
-                IniciarP2P(usuario);
                 string uuid = ObtenerUuidDelPerfil(usuario);
+                _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
+                IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)

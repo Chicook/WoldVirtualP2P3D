@@ -34,8 +34,7 @@ namespace Visor3D.Services
                 ComprobarDescubrimiento(Check);
                 ComprobarPresencia(Check);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Autoprueba de red", false, $"{ex.GetType().Name}: {ex.Message}");
             }
 
@@ -66,8 +65,7 @@ namespace Visor3D.Services
                 emisor.Send(ajeno, ajeno.Length,
                             new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, DescubrimientoP2P.PuertoBeacon));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Baliza de prueba enviada", false, ex.Message);
                 return;
             }
@@ -102,8 +100,7 @@ namespace Visor3D.Services
                 int codigo = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", codigo == 403, $"HTTP {codigo}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Presencia del portal", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally

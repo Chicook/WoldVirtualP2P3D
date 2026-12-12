@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -63,6 +64,9 @@ namespace Visor3D.RedP2P
         /// <summary>Puerto local al que se reenvía el tráfico entrante del túnel.</summary>
         public int PuertoLocal { get; }
 
+        public bool EsModoDegradado => ProveedorActivo != null && ProveedorActivo != "Cloudflare Quick Tunnel";
+        public string? ProveedorActivo { get; private set; }
+
         public string? UltimoFallo
         {
             get { lock (_sync) return _ultimoFallo; }
@@ -84,7 +88,7 @@ namespace Visor3D.RedP2P
             }
         }
 
-        public P2PTunnelManager(int puertoLocal = 7890)
+        public P2PTunnelManager(int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             PuertoLocal = puertoLocal;
         }
@@ -112,6 +116,23 @@ namespace Visor3D.RedP2P
             return Task.CompletedTask;
         }
 
+        /// <summary>Reinicia el administrador del túnel auxiliar y espera el cierre del bucle anterior.</summary>
+        public async Task ReiniciarAsync()
+        {
+            Task? bucleAnterior;
+            lock (_sync) bucleAnterior = _bucle;
+            Detener();
+
+            if (bucleAnterior != null)
+            {
+                try { await bucleAnterior.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+                catch (TimeoutException) { }
+                catch (OperationCanceledException) { }
+            }
+
+            await IniciarAsync().ConfigureAwait(false);
+        }
+
         /// <summary>Bucle de vigilancia: intenta mantener un túnel vivo y se reconecta si cae.</summary>
         private async Task BucleAsync(CancellationToken token)
         {
@@ -130,9 +151,8 @@ namespace Visor3D.RedP2P
                     establecido = await EjecutarIntentoAsync(cand.Nombre, cand.Args, cand.Patron, token)
                         .ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
+                catch(OperationCanceledException){ break; }
+                catch(Exception ex){
                     Debug.WriteLine($"[P2PTunnel] Error en intento '{cand.Nombre}': {ex.Message}");
                     RegistrarFallo($"{cand.Nombre}: {ex.Message}");
                 }
@@ -152,7 +172,7 @@ namespace Visor3D.RedP2P
                 {
                     await Task.Delay(TimeSpan.FromSeconds(espera), token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
+                catch(OperationCanceledException){ break; }
             }
         }
 
@@ -223,8 +243,14 @@ namespace Visor3D.RedP2P
                 if (ganador == tcsUrl.Task && tcsUrl.Task.Status == TaskStatus.RanToCompletion)
                 {
                     string url = tcsUrl.Task.Result;
-                    lock (_sync) _urlPublica = url;
-                    Debug.WriteLine($"[P2PTunnel] Túnel activo ({nombre}): {url}");
+                    lock (_sync)
+                    {
+                        _urlPublica = url;
+                        ProveedorActivo = nombre;
+                    }
+                    string modo = EsModoDegradado ? "Modo degradado (SSH gratuito)" : "Cloudflare Túnel";
+                    Debug.WriteLine($"[P2PTunnel] Túnel activo ({nombre}): {url} [{modo}]");
+                    TunnelLogger.Escribir("p2p", $"Túnel activo ({nombre}): {url} [{modo}]");
                     UrlObtenida?.Invoke(url);
 
                     // Mantener el proceso vivo hasta que muera o se solicite detener.
@@ -261,7 +287,7 @@ namespace Visor3D.RedP2P
             var ssh = CandidatosSsh;
 
             if (preferencia.Equals("cloudflare", StringComparison.OrdinalIgnoreCase))
-                return new[] { cloudflare }.Concat(ssh).ToArray();
+                return new[] { cloudflare };
             if (preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase))
                 return ssh;
             return (EncontrarCloudflared() is not null ? new[] { cloudflare } : Array.Empty<(string, string, string)>())
@@ -284,9 +310,11 @@ namespace Visor3D.RedP2P
         private static string? EncontrarCloudflared()
         {
             string? configurado = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string[] candidatos =
             [
                 configurado ?? "",
+                Path.Combine(localApp, "WoldVirtualP2P3D", "bin", "cloudflared.exe"),
                 Path.Combine(AppContext.BaseDirectory, "cloudflared.exe"),
                 "cloudflared"
             ];

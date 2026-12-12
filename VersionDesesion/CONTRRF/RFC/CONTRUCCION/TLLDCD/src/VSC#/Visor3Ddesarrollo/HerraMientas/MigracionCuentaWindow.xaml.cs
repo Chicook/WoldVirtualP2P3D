@@ -142,7 +142,7 @@ namespace Visor3D
                 var root = doc.RootElement;
                 return root.TryGetProperty("usuario", out var u) ? u.GetString() ?? "" : "";
             }
-            catch { return ""; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return ""; }
         }
 
         /// <summary>
@@ -176,7 +176,7 @@ namespace Visor3D
                 h = h.Trim();
                 return h.Length == 64 && h.All(EsHex) ? h.ToLowerInvariant() : "";
             }
-            catch { return ""; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return ""; }
         }
 
         private static string LeerUuidGodot()
