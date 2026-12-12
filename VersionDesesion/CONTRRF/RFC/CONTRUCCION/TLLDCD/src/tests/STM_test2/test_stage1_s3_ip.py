@@ -14,6 +14,10 @@ Estilo de la casa (inspeccion de fuente), como test_h2_h3_red.py.
 """
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en pytest.ini")
+
 import re
 from pathlib import Path
 

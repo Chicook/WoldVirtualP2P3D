@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Management;

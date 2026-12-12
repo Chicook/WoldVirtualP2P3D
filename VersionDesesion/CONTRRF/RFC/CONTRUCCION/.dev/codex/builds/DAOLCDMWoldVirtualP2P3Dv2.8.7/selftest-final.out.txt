@@ -1,0 +1,16 @@
+[UpdateChecker] Error consultando GitHub: Host desconocido. (api.github.com:443)
+[OK] Recursos embebidos (motor + parche DAO) — motor=True patch=True volatil=False
+[OK] Extracción del runtime (motor) — E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\codex\builds\DAOLCDMWoldVirtualP2P3Dv2.8.7\selftest-final\runtime
+[OK] Ejecutable del motor — 172,5 MiB
+[OK] Parche DAO extraído — 271,8 MiB
+[OK] Base original 2.8.6 disponible — 223,2 MiB
+[OK] Marcador de versión — marcador='2.8.7' esperado='2.8.7'
+[FALLO] Portal WebNodo escucha — Controlador no válido.
+[OK] Escucha de baliza UDP 8912 — 0 nodo(s)
+[FALLO] Detecta el nodo por la baliza
+[FALLO] Ignora paquetes ajenos — nodos=0
+[OK] Umbral de VM unificado (0,50) — detector=0,50 política=0,50
+[OK] Recolector de runtimes (conserva vigente y anterior) — borradas=[2.6.9] fallos=0
+[OK] Motor arranca desde el PCK — exit=0 isla=True red=True errores=False perfil=E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\codex\builds\DAOLCDMWoldVirtualP2P3Dv2.8.7\selftest-final\startup-selftest\perfil_612124c0bbc74640bcb98420ef951410
+RESULTADO ARRANQUE: 3 FALLO(S)
+

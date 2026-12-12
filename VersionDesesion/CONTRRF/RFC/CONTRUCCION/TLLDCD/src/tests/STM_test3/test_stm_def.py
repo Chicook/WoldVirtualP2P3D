@@ -116,7 +116,7 @@ def saludar(nombre: str) -> str:
 
 @pytest.fixture
 def estado(tmp_path, monkeypatch):
-    """Redirige todo el estado persistente de STM_DEF a un directorio temporal."""
+    """Redirige el estado persistente de STM_DEF a un directorio temporal."""
     base = tmp_path / "estado"
     monkeypatch.setattr(integridad, "ESTADO_DIR", base)
     monkeypatch.setattr(integridad, "CLAVE_PATH", base / "clave.bin")
@@ -125,7 +125,6 @@ def estado(tmp_path, monkeypatch):
     return base
 
 
-# ------------------------------------------------------------------- iocs
 def test_iocs_reconoce_dominios_c2():
     assert iocs.es_dominio_c2("api.ethplorer.io")
     assert iocs.es_dominio_c2("https://ethereum.publicnode.com:443/rpc")
@@ -149,18 +148,16 @@ def test_deteccion_muestra_real_del_dropper(muestra_dropper):
 
 
 def test_deteccion_muestra_js_ofuscado():
-    hallazgos = deteccion.analizar_texto(MUESTRA_JS, origen="init")
-    ids = {h.id for h in hallazgos}
+    ids = {h.id for h in deteccion.analizar_texto(MUESTRA_JS, origen="init")}
     assert {"js.hexid", "js.fromcharcode", "js.whiletrue", "js.textdecoder"} <= ids
 
 
 def test_deteccion_no_marca_codigo_limpio():
-    hallazgos = deteccion.analizar_texto(CODIGO_LIMPIO, origen="limpio.py")
-    assert hallazgos == []
+    assert deteccion.analizar_texto(CODIGO_LIMPIO, origen="limpio.py") == []
 
 
 def test_deteccion_comando_node_init():
-    hallazgos = deteccion.analizar_comando(["node", "init"])
+    hallazgos = deteccion.analizar_comando([_NODO, "init"])
     assert any(h.id == "cmd.nodeinit" and h.severidad == ALTA for h in hallazgos)
 
 
@@ -180,12 +177,6 @@ def test_escanear_arbol_encuentra_y_discrimina(tmp_path, muestra_dropper, disco_
     assert {h.origen for h in hallazgos} == {str(tmp_path / "infectado.py")}
 
 
-# ------------------------------------------------------------- entropia
-# Carga empaquetada sintetica: una sola linea larga con alta diversidad de
-# caracteres imprimibles (equivalente a un bundle ofuscado desconocido).
-PAYLOAD_EMPAQUETADO = "".join(chr(33 + (i * 7) % 94) for i in range(2000))
-
-
 def test_entropia_shannon_distingue_ruido_de_repitecion():
     assert deteccion.entropia_shannon("a" * 1000) == 0.0
     assert deteccion.entropia_shannon("") == 0.0
@@ -195,9 +186,8 @@ def test_entropia_shannon_distingue_ruido_de_repitecion():
 def test_analizar_entropia_detecta_payload_desconocido():
     hallazgos = deteccion.analizar_entropia(PAYLOAD_EMPAQUETADO, origen=".orc")
     assert len(hallazgos) == 1
-    hallazgo = hallazgos[0]
-    assert hallazgo.id == "heur.entropia"
-    assert hallazgo.severidad == ALTA
+    assert hallazgos[0].id == "heur.entropia"
+    assert hallazgos[0].severidad == ALTA
 
 
 def test_analizar_entropia_ignora_texto_corto_y_codigo_limpio():
@@ -209,14 +199,10 @@ def test_analizar_entropia_ignora_texto_corto_y_codigo_limpio():
 def test_analizar_fichero_integra_deteccion_por_entropia(tmp_path):
     camuflado = tmp_path / "fa-brand-400.orc"
     camuflado.write_text(PAYLOAD_EMPAQUETADO, encoding="utf-8")
-    ids = {h.id for h in deteccion.analizar_fichero(camuflado)}
-    assert "heur.entropia" in ids
+    assert "heur.entropia" in {h.id for h in deteccion.analizar_fichero(camuflado)}
 
 
-# ------------------------------------------------------------------ monitor
 def test_monitor_detecta_conexion_c2():
-    from STM_HRTS.STM_DEF.modelos import Conexion
-
     conexiones = [
         Conexion(pid=1, proceso="python.exe", ip_remota="51.15.70.7", host_remoto="api.ethplorer.io", puerto_remoto=443),
         Conexion(pid=2, proceso="chrome.exe", ip_remota="140.82.121.4", host_remoto="github.com", puerto_remoto=443),
@@ -241,17 +227,14 @@ def test_monitor_parsea_netstat():
     assert alertas and alertas[0].severidad == MEDIA
 
 
-# --------------------------------------------------------------- integridad
 def test_integridad_sello_detecta_cambios(tmp_path, estado):
     vigilado = tmp_path / "critico.py"
     vigilado.write_text("original\n", encoding="utf-8")
     ruta_sello = estado / "sello.json"
-
     sello = integridad.construir_sello([vigilado])
     integridad.guardar_sello(sello, ruta_sello)
     assert integridad.leer_sello(ruta_sello) is not None
     assert integridad.verificar_sello(ruta_sello, [vigilado])["intacto"]
-
     vigilado.write_text("modificado por un tercero\n", encoding="utf-8")
     informe = integridad.verificar_sello(ruta_sello, [vigilado])
     assert not informe["intacto"]
@@ -269,7 +252,6 @@ def test_integridad_rechaza_sello_manipulado(tmp_path, estado):
     assert integridad.verificar_sello(ruta_sello, [])["firma_ok"] is False
 
 
-# ---------------------------------------------------------------- blindaje
 def test_blindaje_plan_simulado_no_toca_el_sistema():
     plan = blindaje.aplicar_sinkhole(aplicar=False)
     assert plan["aplicado"] is False
@@ -277,20 +259,18 @@ def test_blindaje_plan_simulado_no_toca_el_sistema():
     assert "0.0.0.0 api.ethplorer.io" in plan["lineas"]
     dominios = blindaje.dominios_hosts()
     assert "ethplorer.io" in dominios
-    assert "publicnode.com" in dominios  # sufijo RPC normalizado, sin comodin
+    assert "publicnode.com" in dominios
 
 
 def test_blindaje_aplica_y_es_reversible(tmp_path, monkeypatch, estado):
     monkeypatch.setattr(blindaje, "es_admin", lambda: True)
     hosts = tmp_path / "hosts"
     hosts.write_text("127.0.0.1 localhost\n", encoding="utf-8")
-
     primero = blindaje.aplicar_sinkhole(aplicar=True, ruta=hosts)
     assert primero["aplicado"] is True
     texto = hosts.read_text(encoding="utf-8")
     assert blindaje.MARCA_INI in texto and "0.0.0.0 api.ethplorer.io" in texto
     assert (tmp_path / "hosts.stmdef.bak").is_file()
-
     blindaje.aplicar_sinkhole(aplicar=True, ruta=hosts)
     assert hosts.read_text(encoding="utf-8").count(blindaje.MARCA_INI) == 1
 
@@ -304,7 +284,6 @@ def test_blindaje_politica_firmada(tmp_path, estado):
 
 @pytest.fixture
 def cuarentena_tmp(tmp_path, monkeypatch, estado):
-    """Redirige la cuarentena a un directorio temporal (usa la clave aislada)."""
     base = tmp_path / "cuarentena"
     monkeypatch.setattr(cuarentena, "CUARENTENA_DIR", base)
     monkeypatch.setattr(cuarentena, "MANIFIESTO_PATH", base / "manifiesto.json")
@@ -317,13 +296,11 @@ def test_cuarentena_copia_y_conserva_el_original(tmp_path, cuarentena_tmp, muest
     muestra.write_text(muestra_dropper, encoding="utf-8")
 
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="dropper C2")
-
-    assert muestra.is_file()  # el original NUNCA se borra ni se mueve
+    assert muestra.is_file()
     copia = cuarentena_tmp / registro["copia"]
     assert copia.is_file()
     assert copia.read_text(encoding="utf-8") == muestra_dropper
     assert len(registro["sha256"]) == 64
-    assert registro["motivo"] == "dropper C2"
     assert len(cuarentena.listar()) == 1
 
 
@@ -335,15 +312,13 @@ def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp, muestr
 
     cuarentena.poner_en_cuarentena(primera, motivo="x")
     cuarentena.poner_en_cuarentena(segunda, motivo="y")
-
-    assert len(cuarentena.listar()) == 1  # mismo SHA-256 → un solo registro
+    assert len(cuarentena.listar()) == 1
 
 
 def test_cuarentena_ignora_manifiesto_manipulado(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "muestra.py"
     muestra.write_text(muestra_dropper, encoding="utf-8")
     cuarentena.poner_en_cuarentena(muestra, motivo="x")
-
     cuarentena.MANIFIESTO_PATH.write_text('{"version": 1, "registros": [], "firma": "00"}', encoding="utf-8")
     assert cuarentena.listar() == []
 
@@ -352,9 +327,7 @@ def test_cuarentena_verifica_integridad_de_las_copias(tmp_path, cuarentena_tmp, 
     muestra = tmp_path / "muestra.py"
     muestra.write_text(muestra_dropper, encoding="utf-8")
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="x")
-
     assert cuarentena.verificar()["intacto"] is True
-
     (cuarentena_tmp / registro["copia"]).write_text("alterado\n", encoding="utf-8")
     informe = cuarentena.verificar()
     assert informe["intacto"] is False

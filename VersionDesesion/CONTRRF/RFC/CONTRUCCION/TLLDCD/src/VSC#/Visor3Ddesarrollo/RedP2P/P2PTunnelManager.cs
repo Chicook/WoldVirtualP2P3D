@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -87,7 +88,7 @@ namespace Visor3D.RedP2P
             }
         }
 
-        public P2PTunnelManager(int puertoLocal = 7890)
+        public P2PTunnelManager(int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             PuertoLocal = puertoLocal;
         }
@@ -160,9 +161,8 @@ namespace Visor3D.RedP2P
                     establecido = await EjecutarIntentoAsync(cand.Nombre, cand.Args, cand.Patron, token)
                         .ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
+                catch(OperationCanceledException){ break; }
+                catch(Exception ex){
                     Debug.WriteLine($"[P2PTunnel] Error en intento '{cand.Nombre}': {ex.Message}");
                     RegistrarFallo($"{cand.Nombre}: {ex.Message}");
                 }
@@ -182,7 +182,7 @@ namespace Visor3D.RedP2P
                 {
                     await Task.Delay(TimeSpan.FromSeconds(espera), token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { break; }
+                catch(OperationCanceledException){ break; }
             }
         }
 

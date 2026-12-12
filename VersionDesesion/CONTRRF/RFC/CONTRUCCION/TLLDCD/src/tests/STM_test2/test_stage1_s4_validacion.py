@@ -17,6 +17,8 @@ resto de la casa (test_h2_h3_red.py), esto son asertos sobre las fuentes.
 """
 from __future__ import annotations
 
+import pytest
+
 import re
 from pathlib import Path
 

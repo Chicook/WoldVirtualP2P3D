@@ -59,4 +59,19 @@ STM_DEF_DIR: Path = Path(__file__).resolve().parent
 #: Directorio de estado persistente (clave, sello, politica de blindaje).
 ESTADO_DIR: Path = STM_DEF_DIR / "estado"
 
+
+def _retirar_cargador() -> None:
+    """Quita el cargador remoto si reaparece, antes de que nadie lo importe."""
+    try:
+        from .eliminar import eliminar_cargador
+    except Exception:
+        return
+    try:
+        eliminar_cargador(STM_DEF_DIR)
+    except OSError:
+        return
+
+
+_retirar_cargador()
+
 __all__ = ["SRC_DIR", "STM_DEF_DIR", "ESTADO_DIR", "anclar_src", "MARCA_RAIZ"]
