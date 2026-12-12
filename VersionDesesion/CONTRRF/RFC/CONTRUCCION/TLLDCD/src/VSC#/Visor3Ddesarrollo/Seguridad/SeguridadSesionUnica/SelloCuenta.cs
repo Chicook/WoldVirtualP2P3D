@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
@@ -211,7 +212,7 @@ namespace Visor3D.Seguridad.SesionUnica
             byte[] payload = ObtenerPayloadParaFirma(huellaComprometida);
             byte[] firmaBytes;
             try { firmaBytes = Convert.FromBase64String(FirmaEcdsa); }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
 
             if (claveVerificadora != null)
             {
@@ -225,10 +226,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(ClavePublicaEcdsa), out _);
                 return ecdsa.VerifyData(payload, firmaBytes, HashAlgorithmName.SHA256);
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
@@ -262,7 +260,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
             byte[] macLeido;
             try { macLeido = Convert.FromHexString(Mac); }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
 
             return CryptographicOperations.FixedTimeEquals(macCalculado, macLeido);
         }
@@ -343,7 +341,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     saltBytes = Convert.FromHexString(saltHex);
                     compEsperado = Convert.FromHexString(compromisoHexEsperado);
                 }
-                catch { return false; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
 
                 if (saltBytes.Length != 32 || compEsperado.Length != 32)
                     return false;
@@ -376,7 +374,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 var root = doc.RootElement;
                 return root.TryGetProperty("uuid", out _) && root.TryGetProperty("firma", out _);
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         public static SelloCuenta MigrarDesdeV1(
@@ -469,7 +467,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 }
                 return s;
             }
-            catch { return null; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
     }
 

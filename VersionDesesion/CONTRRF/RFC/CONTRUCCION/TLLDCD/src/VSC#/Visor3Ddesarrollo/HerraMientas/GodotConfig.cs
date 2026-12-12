@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -30,7 +31,7 @@ namespace Visor3D
                 if (string.IsNullOrWhiteSpace(inicio)) continue;
                 DirectoryInfo? dir;
                 try { dir = new DirectoryInfo(inicio); }
-                catch { continue; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); continue; }
 
                 while (dir != null)
                 {
@@ -42,7 +43,7 @@ namespace Visor3D
                                 return dir.FullName;
                         }
                     }
-                    catch { }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                     dir = dir.Parent;
                 }
             }
@@ -106,11 +107,11 @@ namespace Visor3D
                         if (!Directory.Exists(src)) continue;
                         DateTime fecha;
                         try { fecha = Directory.GetLastWriteTimeUtc(anterior); }
-                        catch { fecha = DateTime.MinValue; }
+                        catch{ fecha = DateTime.MinValue; }
                         encontrados.Add((fecha, src));
                     }
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             string pry = Path.Combine(sistema, "PRY");
@@ -136,8 +137,11 @@ namespace Visor3D
         /// <summary>Python autónomo de LucIA o, en desarrollo, el del entorno/repositorio.</summary>
         public static string? GetPythonExePath()
         {
-            if (AppExtractor.EmbebeLucia)
-                return File.Exists(AppExtractor.LuciaPythonPath) ? AppExtractor.LuciaPythonPath : null;
+            // La distribución prioriza su runtime embebido. En una vista previa
+            // desde el checkout puede no existir aún; en ese caso continuar con
+            // WVP_PYTHON y las rutas de desarrollo conocidas.
+            if (AppExtractor.EmbebeLucia && File.Exists(AppExtractor.LuciaPythonPath))
+                return AppExtractor.LuciaPythonPath;
 
             string? envPython = Environment.GetEnvironmentVariable("WVP_PYTHON");
             if (!string.IsNullOrWhiteSpace(envPython) && File.Exists(envPython)) return envPython;
@@ -201,7 +205,8 @@ namespace Visor3D
 
         public static string GetGodotExePath()
         {
-            const string godotName = "Godot_v4.7.2-stable_win64.exe";
+            string godotName = AppExtractor.NombreMotorWin;
+            string godotName = $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
 
             // 1. Recursos extraidos al LocalAppData (exe standalone)
             if (File.Exists(AppExtractor.GodotExePath)) return AppExtractor.GodotExePath;

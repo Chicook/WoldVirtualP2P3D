@@ -6,6 +6,7 @@
 // ZeroMemory sobre arrays de clave al salir de cada operación.
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -98,8 +99,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     File.AppendAllText(LogFilePath, json + "\n", Encoding.UTF8);
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] Registrar error: {ex.Message}");
             }
         }
@@ -174,8 +174,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] VerificarIntegridadCadena error: {ex.Message}");
                 return false;
             }
@@ -213,8 +212,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return resultado.AsReadOnly();
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] ObtenerUltimasEntradas error: {ex.Message}");
                 return Array.Empty<string>();
             }
@@ -270,8 +268,7 @@ namespace Visor3D.Seguridad.SesionUnica
                                         ultimoHashViejo, mac);
                 File.AppendAllText(LogFilePath, json + "\n", Encoding.UTF8);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] RotarSiNecesario error: {ex.Message}");
             }
         }
@@ -310,8 +307,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return ComputarHashEntrada(ultimaLinea);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] ObtenerUltimoHash error: {ex.Message}");
                 return string.Empty;
             }
@@ -366,8 +362,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 // AlmacenSeguro.ObtenerSecretoMaestro() se define en el mismo namespace.
                 return AlmacenSeguro.ObtenerOcrearSecretoMaestro();
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AuditoriaSeguridad] ObtenerSecretoMaestro error: {ex.Message}");
                 return null;
             }
@@ -478,10 +473,7 @@ namespace Visor3D.Seguridad.SesionUnica
                        !string.IsNullOrEmpty(resultado) &&
                        !string.IsNullOrEmpty(mac);
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>

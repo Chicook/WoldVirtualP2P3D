@@ -33,7 +33,7 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado antes de cada reintento de reconexión (intento, segundos de espera).</summary>
         public event Action<int, int>? TunelReintentando;
 
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890)
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             Nodo  = new P2PNodo(puertoLocal, nombreUsuario);
             Tunel = new P2PTunnelManager(puertoLocal);
@@ -59,6 +59,9 @@ namespace Visor3D.RedP2P
             await Nodo.IniciarAsync().ConfigureAwait(false);
             await Tunel.IniciarAsync().ConfigureAwait(false);
         }
+
+        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
+        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
 
         /// <summary>
         /// Si el usuario pegó la URL de un amigo, intenta hacer ping y luego anuncio.
