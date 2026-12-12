@@ -35,7 +35,8 @@ var _capas_plantilla: Array = []
 ## túneles efímeros (cloudflared / serveo / localhost.run) que levanta el Visor C#,
 ## y también funciona en LAN. ENet (UDP 8910) queda descartado porque ningún
 ## túnel HTTP transporta UDP, por lo que los clientes remotos nunca conectarían.
-const PUERTO_WS := 8911
+const PUERTO_WS := Red.PUERTO_WS
+const PUERTO_BEACON := Red.PUERTO_BEACON
 var ws_peer: WebSocketMultiplayerPeer = WebSocketMultiplayerPeer.new()
 var next_island_index = 0
 var active_islands = {} # Diccionario: player_id -> island_index
@@ -141,6 +142,11 @@ func _declarar_avatar(ruta: String) -> void:
 	if id == 0 or id == multiplayer.get_unique_id():
 		return
 	_asignar_avatar(id, ruta, true)
+	# El invitado ya terminó el onboarding en la DAO anfitriona. Avisar para
+	# incorporarlo a la sede única; el mundo conserva su isla personal alrededor.
+	var dao := get_tree().get_first_node_in_group("isla_unica_lucia")
+	if dao != null and dao.has_method("incorporar_vecino_remoto"):
+		dao.call("incorporar_vecino_remoto", id, ruta)
 
 
 ## Respuesta del anfitrion: avatar definitivo (puede ser un sustituto).
@@ -222,6 +228,9 @@ func _limpiar_turnos_obsoletos() -> void:
 	for pid in _reciclados.keys():
 		if not vivos.has(int(pid)):
 			_reciclados.erase(pid)
+	var dao := get_tree().get_first_node_in_group("isla_unica_lucia")
+	if dao != null and dao.has_method("sincronizar_vecinos_p2p"):
+		dao.call("sincronizar_vecinos_p2p", vivos)
 
 
 ## No inicializar la caché RPC del mundo mientras el peer siga en la sonda.
@@ -1379,7 +1388,7 @@ func _iniciar_lan_beacon() -> void:
 	if _beacon_udp == null:
 		_beacon_udp = PacketPeerUDP.new()
 		_beacon_udp.set_broadcast_enabled(true)
-		_beacon_udp.set_dest_address("255.255.255.255", 8912)
+		_beacon_udp.set_dest_address("255.255.255.255", PUERTO_BEACON)
 		print("[ChunkManager/WS] Beacon LAN activo en puerto UDP 8912 para auto-descubrimiento.")
 
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using Visor3D.Services;
 
 namespace Visor3D.CargaVolatil
 {
@@ -171,8 +172,9 @@ namespace Visor3D.CargaVolatil
                             Directory.Delete(_tempDir, recursive: true);
                             break;
                         }
-                        catch
+                        catch (Exception exFallo)
                         {
+                            VisorLog.FalloMudo(exFallo);
                             System.Threading.Thread.Sleep(120);
                         }
                     }

@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -185,7 +186,7 @@ namespace Visor3D
                 if (cuantos > 0)
                     PostMessage(_childHwnd, WM_CHAR, (IntPtr)buffer[0], lParam);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>Devuelve true si <paramref name="child"/> es descendiente de <paramref name="parent"/>.</summary>
@@ -319,8 +320,8 @@ namespace Visor3D
                             using var parent = Process.GetProcessById(parentId);
                             if (!parent.HasExited) continue;
                         }
-                        catch (ArgumentException) { }
-                        catch (InvalidOperationException) { }
+                        catch(ArgumentException){ }
+                        catch(InvalidOperationException){ }
                     }
 
                     try
@@ -329,14 +330,12 @@ namespace Visor3D
                         proceso.Kill();
                         huerfanos.Add(proceso);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         Debug.WriteLine($"[GodotHwndHost] No se pudo terminar el motor huérfano {pid}: {ex.Message}");
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GodotHwndHost] Limpieza de motores huérfanos: {ex.Message}");
             }
 
@@ -351,7 +350,7 @@ namespace Visor3D
                     if (!proceso.WaitForExit(2000))
                         Console.WriteLine($"[GodotHwndHost] El motor {proceso.Id} no confirmó la salida en 2 s.");
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
@@ -398,7 +397,11 @@ namespace Visor3D
                         FileName         = _godotExePath,
                         Arguments        = args,
                         UseShellExecute  = false,
-                        CreateNoWindow   = false
+                        // Godot se integra dentro del visor; no debe abrir otra
+                        // ventana de consola encima del mundo 3D.
+                        CreateNoWindow   = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
                     };
 
                     bool esParcheDao = !_editorMode &&
@@ -465,16 +468,23 @@ namespace Visor3D
                         return;
                     }
 
+                    // Mantener los diagnósticos de Godot en el log persistente
+                    // del visor, aunque su consola no se muestre al usuario.
+                    _godotProcess.OutputDataReceived += (_, e) => RegistrarLogGodot(e.Data, esError: false);
+                    _godotProcess.ErrorDataReceived += (_, e) => RegistrarLogGodot(e.Data, esError: true);
+                    _godotProcess.BeginOutputReadLine();
+                    _godotProcess.BeginErrorReadLine();
+
                     try
                     {
                         _godotProcess.EnableRaisingEvents = true;
                         _godotProcess.Exited += (_, _) =>
                         {
                             if (_parando) return;
-                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { }
+                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                         };
                     }
-                    catch { /* si no se puede observar el proceso, seguimos igual */ }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                     // Polling: esperar hasta 12 s a que Godot cree su ventana
                     IntPtr hwnd = IntPtr.Zero;
@@ -508,11 +518,25 @@ namespace Visor3D
                         }
                     });
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[GodotHwndHost] Error: {ex.Message}");
                 }
             }, token);
+        }
+
+        private static void RegistrarLogGodot(string? linea, bool esError)
+        {
+            if (string.IsNullOrWhiteSpace(linea)) return;
+            string texto = linea.Trim();
+            if (esError || texto.Contains("ERROR", StringComparison.OrdinalIgnoreCase))
+                Visor3D.Services.VisorLog.Error($"[Godot] {texto}");
+            else if (texto.Contains("WARNING", StringComparison.OrdinalIgnoreCase) || texto.Contains("WARN", StringComparison.OrdinalIgnoreCase))
+                Visor3D.Services.VisorLog.Warn($"[Godot] {texto}");
+            else if (texto.Contains("tunel", StringComparison.OrdinalIgnoreCase) ||
+                     texto.Contains("cloudflare", StringComparison.OrdinalIgnoreCase) ||
+                     texto.Contains("websocket", StringComparison.OrdinalIgnoreCase) ||
+                     texto.Contains("[DAO modular]", StringComparison.OrdinalIgnoreCase))
+                Visor3D.Services.VisorLog.Info($"[Godot] {texto}");
         }
 
         private static IntPtr FindGodotWindow(int pid)
@@ -631,7 +655,7 @@ namespace Visor3D
                     AttachThreadInput(wpfThread, godotThread, true);
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public void ActivateGodotFocus()
@@ -643,7 +667,7 @@ namespace Visor3D
                 SetFocus(_childHwnd);
                 SetActiveWindow(_childHwnd);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ──────────────────────────────────────────────────────────────
@@ -758,7 +782,7 @@ namespace Visor3D
                     _godotProcess = null;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ──────────────────────────────────────────────────────────────

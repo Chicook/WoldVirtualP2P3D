@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -65,7 +66,7 @@ namespace Visor3D.Chat
             string carpeta = carpetaBase ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WoldVirtualP2P3D", "user");
-            try { Directory.CreateDirectory(carpeta); } catch { }
+            try { Directory.CreateDirectory(carpeta); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             string ruta = Path.Combine(carpeta, "friends_" + SanearArchivo(dueno) + ".json");
             FriendsData datos = new();
@@ -77,7 +78,7 @@ namespace Visor3D.Chat
                     if (leido != null) datos = leido;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             datos.Owner = dueno;
             datos.Friends ??= new List<FriendRecord>();
@@ -97,10 +98,7 @@ namespace Visor3D.Chat
                 File.Move(temporal, _ruta, true);
                 return true;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         public FriendRecord? BuscarAmigo(string uid)
