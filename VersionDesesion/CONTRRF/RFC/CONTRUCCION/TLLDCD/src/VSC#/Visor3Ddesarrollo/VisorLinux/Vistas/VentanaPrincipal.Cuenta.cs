@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Visor3D.Linux;
@@ -144,7 +144,7 @@ namespace Visor3D.Linux.Vistas
             }
             catch (Exception ex)
             {
-                Estado($"Error al archivar restos: {ex.Message}", error: true);
+                Estado($"No se pudieron archivar los restos: {ex.Message}", error: true);
             }
         }
 
@@ -177,7 +177,7 @@ namespace Visor3D.Linux.Vistas
             }
             catch (Exception ex)
             {
-                Estado($"Error al reiniciar cuenta: {ex.Message}", error: true);
+                Estado($"No se pudo reiniciar la cuenta: {ex.Message}", error: true);
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -10,7 +11,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SMTPLC
 {
@@ -106,8 +106,7 @@ namespace Visor3D.Seguridad.SMTPLC
 
                 await InspectPublicIpReputationAsync(result, cts.Token);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Salto de verificación ASN externa por timeout o red: {ex.Message}");
             }
 
@@ -161,8 +160,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando interfaces de red: {ex.Message}");
             }
         }
@@ -207,8 +205,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando configuración de proxy: {ex.Message}");
             }
         }
@@ -242,8 +239,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando MTU: {ex.Message}");
             }
         }
@@ -270,15 +266,14 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando servidores DNS: {ex.Message}");
             }
         }
 
         private static async Task InspectPublicIpReputationAsync(VpnDetectionResult result, CancellationToken ct)
         {
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2.5));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(2.5));
             http.DefaultRequestHeaders.Add("User-Agent", "WoldVirtualP2P3D-Security/2.5.5");
 
             string? json = null;
@@ -293,10 +288,7 @@ namespace Visor3D.Seguridad.SMTPLC
                         break;
                     }
                 }
-                catch
-                {
-                    // Intentar con el siguiente endpoint de respaldo
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             if (string.IsNullOrWhiteSpace(json)) return;
@@ -325,8 +317,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error parseando respuesta de reputación IP: {ex.Message}");
             }
         }

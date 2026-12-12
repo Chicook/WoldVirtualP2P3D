@@ -7,9 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>woldvirtual-linux</AssemblyName>
     <RootNamespace>Visor3D.Linux</RootNamespace>
-    <Version>2.8.0</Version>
+    <Version>$(WoldVersion)</Version>
     <AssemblyTitle>Wold Virtual P2P 3D — visor Linux</AssemblyTitle>
-    <Description>Visor adaptado para Linux v2.8.0: cuenta local, portal WebNodo con tunel P2P, invitacion, chat de texto, amigos, lanzamiento del motor Godot y comprobacion de actualizaciones. Incluye el subsistema defensivo STM_DEF (escaneo estatico, historial Git, integridad HMAC, cuarentena firmada, arranque fail-closed, servicio de vigilancia y firma Ed25519).</Description>
+    <Description>Visor adaptado para Linux $(WoldVersion): cuenta local, portal WebNodo con tunel P2P, invitacion, chat de texto, amigos, lanzamiento del motor Godot y comprobacion de actualizaciones. Incluye el subsistema defensivo STM_DEF (escaneo estatico, historial Git, integridad HMAC, cuarentena firmada, arranque fail-closed, servicio de vigilancia y firma Ed25519).</Description>
+    <Description>Visor adaptado para Linux v$(WoldVersion): cuenta local, portal WebNodo con tunel P2P, invitacion, chat de texto, amigos, lanzamiento del motor Godot y comprobacion de actualizaciones. Incluye el subsistema defensivo STM_DEF (escaneo estatico, historial Git, integridad HMAC, cuarentena firmada, arranque fail-closed, servicio de vigilancia y firma Ed25519).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,8 +30,7 @@
     <Compile Include="../Services/DescubrimientoP2P.cs" Link="Comun/Services/DescubrimientoP2P.cs" />
     <Compile Include="../Services/RateLimiter.cs" Link="Comun/Services/RateLimiter.cs" />
     <Compile Include="../Services/VisorLog.cs" Link="Comun/Services/VisorLog.cs" />
-    <!-- Fábrica única de HttpClient (R-03): la usan DescubrimientoP2P, RedP2P y STM_actualizar. -->
-    <Compile Include="../Services/HttpClientesVisor.cs" Link="Comun/Services/HttpClientesVisor.cs" />
+    <Compile Include="../Services/HttpClientFactory.cs" Link="Comun/Services/HttpClientFactory.cs" />
     <Compile Include="../RedP2P/*.cs" Link="Comun/RedP2P/%(Filename)%(Extension)" />
     <Compile Include="../Chat/ChatProtocol.cs" Link="Comun/Chat/ChatProtocol.cs" />
     <Compile Include="../Chat/ChatRelayServer.cs" Link="Comun/Chat/ChatRelayServer.cs" />

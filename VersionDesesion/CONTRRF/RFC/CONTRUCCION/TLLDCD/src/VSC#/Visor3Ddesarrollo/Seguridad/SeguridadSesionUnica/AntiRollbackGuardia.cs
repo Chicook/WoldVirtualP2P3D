@@ -6,6 +6,7 @@
 // Compatible: .NET 8 Windows — sin dependencias NuGet externas.
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -15,7 +16,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -128,8 +128,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 }
                 finally { _rw.ExitReadLock(); }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AntiRollback] ObtenerContadorActual error: {ex.Message}");
                 return -1L;
             }
@@ -173,8 +172,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 _ = tpmOk; // suprimir warning; TPM es best-effort
                 return res;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AntiRollback] IncrementarContador error: {ex.Message}");
                 return ResultadoAntiRollback.ErrorIo;
             }
@@ -213,8 +211,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return ResultadoAntiRollback.Ok;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AntiRollback] VerificarNoRetroceso error: {ex.Message}");
                 return ResultadoAntiRollback.ErrorIo;
             }
@@ -234,8 +231,7 @@ namespace Visor3D.Seguridad.SesionUnica
             {
                 return TpmNvComprobar();
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AntiRollback] TpmNvDisponible error: {ex.Message}");
                 return false;
             }
@@ -289,8 +285,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 _ = hashAnterior;
                 return (true, $"Cadena íntegra. {entradas.Count} entradas verificadas.");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[AntiRollback] VerificarIntegridadCadenaLocal error: {ex.Message}");
                 return (false, $"Error interno: {ex.Message}");
             }
@@ -324,7 +319,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     EntradaCadena? e = DeserializarEntrada(linea);
                     if (e.HasValue) ultima = e;
                 }
-                catch { /* línea corrupta, seguir */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return ultima;
         }
@@ -345,10 +340,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     EntradaCadena? e = DeserializarEntrada(linea);
                     if (e.HasValue) lista.Add(e.Value);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AntiRollbackGuardia: error deserializando entrada de cadena", ex);
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return lista;
         }
@@ -391,8 +383,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return ResultadoAntiRollback.Ok;
             }
-            catch (IOException ex)
-            {
+            catch(IOException ex){
                 Debug.WriteLine($"[AntiRollback] AgregarEntradaCadena IO error: {ex.Message}");
                 return ResultadoAntiRollback.ErrorIo;
             }
@@ -480,7 +471,7 @@ namespace Visor3D.Seguridad.SesionUnica
         {
             if (buf == null) return;
             try { CryptographicOperations.ZeroMemory(buf); }
-            catch { /* never throws */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -591,8 +582,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 int dataOffset = 10 + 2; // paramSize(2 bytes) para TPM2B_MAX_NV_BUFFER size
                 return (long)ReadBE64(rsp, dataOffset);
             }
-            catch
-            {
+            catch{
                 return -1L;
             }
             finally
@@ -633,10 +623,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 uint rc = ReadBE32(rsp, 6);
                 return rc == 0;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
             finally
             {
                 if (ctx != IntPtr.Zero) Tbsip_Context_Close(ctx);
@@ -657,7 +644,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     cmd, (uint)cmd.Length, rsp, ref rspLen);
                 // Ignoramos el resultado: si ya existe, el error TPM_RC_NV_DEFINED es esperado.
             }
-            catch { /* best-effort */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ─────────────────────────────────────────────────────────────────────

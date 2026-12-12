@@ -20,6 +20,7 @@ from .blockchain_mgr import (
 )
 from .entorno import (
     actualizar_vscode_config,
+    buscar_archivos_dev_desperdigados,
     configurar_variables_entorno,
     ejecutar_pytest,
     limpiar_cache_raiz,
@@ -27,6 +28,7 @@ from .entorno import (
     obtener_pythonw_activo,
     traer_pytest_ini,
 )
+from .github_actions import centralizar_workflows_github
 from .lucia_mgr import (
     detener_lucia,
     estado_lucia,
@@ -34,11 +36,14 @@ from .lucia_mgr import (
     reiniciar_lucia,
 )
 from .rutas import (
+    GestorRutas,
+    RUTAS,
     BLOCKCHAIN_DIR,
     BLOCKCHAIN_SCRIPT,
     CONTRRF_DIR,
     CONTRUCCION_DIR,
     DEV_DIR,
+    GESTOR_ENTORNO_PY,
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
@@ -56,7 +61,10 @@ from .rutas import (
     PYTHON_EXE,
     PYTHONW_EXE,
     PYCACHE_DIR,
+    PIP_CACHE_DIR,
     REPO_ROOT,
+    REQUIREMENTS_TXT,
+    DEPENDENCIAS_JSON,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -80,12 +88,21 @@ from .rutas import (
     REINICIO_CUENTA_CS,
     SESION_UNICA_GUARDA_CS,
     VSCODE_DIR,
+    DEV_GITHUB_DIR,
+    DEV_GITHUB_WORKFLOWS_DIR,
+    REPO_GITHUB_DIR,
+    REPO_GITHUB_WORKFLOWS_DIR,
+    ESCENA_CANONICA_VISOR,
+    ESCENA_CANONICA_RES,
+    ESCENA_CANONICA_UID,
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
+    obtener_version_python_dev,
+    verificar_centralizacion_dev,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -100,6 +117,7 @@ from .visor_mgr import (
     estado_visor,
     lanzar_visor,
     reconstruir_visor,
+    verificar_fijacion_escena,
 )
 from .temporales import (
     DIR_BUNDLE,
@@ -114,6 +132,8 @@ from .temporales import (
 
 __all__ = [
     # Rutas
+    "GestorRutas",
+    "RUTAS",
     "DEV_DIR",
     "CONTRUCCION_DIR",
     "RFC_DIR",
@@ -122,6 +142,9 @@ __all__ = [
     "REPO_ROOT",
     "PYTHON_DIR",
     "PYTHON_EXE",
+    "GESTOR_ENTORNO_PY",
+    "REQUIREMENTS_TXT",
+    "DEPENDENCIAS_JSON",
     "PYTHONW_EXE",
     "VENV_DIR",
     "VENV_PYTHON",
@@ -129,6 +152,7 @@ __all__ = [
     "PYTEST_CACHE_DIR",
     "RUFF_CACHE_DIR",
     "PYCACHE_DIR",
+    "PIP_CACHE_DIR",
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
@@ -179,6 +203,7 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
+    "centralizar_workflows_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",

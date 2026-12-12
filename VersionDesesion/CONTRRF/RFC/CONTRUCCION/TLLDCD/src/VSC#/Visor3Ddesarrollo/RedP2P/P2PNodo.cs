@@ -1,11 +1,11 @@
 using System;
+using Visor3D.Services;
 using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -48,8 +48,7 @@ namespace Visor3D.RedP2P
             {
                 _listener.Start();
             }
-            catch (HttpListenerException ex)
-            {
+            catch(HttpListenerException ex){
                 System.Diagnostics.Debug.WriteLine($"[P2PNodo] No se pudo iniciar listener: {ex.Message}");
                 return Task.CompletedTask;
             }
@@ -67,13 +66,9 @@ namespace Visor3D.RedP2P
                     var ctx = await _listener!.GetContextAsync().ConfigureAwait(false);
                     _ = ProcesarPeticionAsync(ctx);
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (HttpListenerException) { break; }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("P2PNodo: error en bucle de escucha", ex);
-                    break;
-                }
+                catch(ObjectDisposedException){ break; }
+                catch(HttpListenerException){ break; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
         }
 
@@ -120,10 +115,7 @@ namespace Visor3D.RedP2P
                         }
                     }
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("P2PNodo: error procesando /peer", ex);
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
@@ -145,13 +137,13 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
                 var payload = new StringContent(
                     JsonSerializer.Serialize(new { url = miUrlPublica }),
                     Encoding.UTF8, "application/json");
                 await http.PostAsync($"{urlPar.TrimEnd('/')}/peer", payload).ConfigureAwait(false);
             }
-            catch { /* el par puede no estar disponible aún */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>
@@ -161,24 +153,17 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(5));
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
                 var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
                 return resp.IsSuccessStatusCode;
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         public void Detener()
         {
             _cts?.Cancel();
-            try
-            {
-                _listener?.Stop();
-            }
-            catch (Exception ex)
-            {
-                VisorLog.Error("P2PNodo: error al detener listener", ex);
-            }
+            try { _listener?.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public void Dispose()

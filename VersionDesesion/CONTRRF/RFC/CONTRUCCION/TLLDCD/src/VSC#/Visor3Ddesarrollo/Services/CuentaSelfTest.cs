@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Visor3D.Seguridad;
@@ -167,14 +166,13 @@ namespace Visor3D.Services
                       estadoCompleto.Necesario["motor"],
                       $"{estadoCompleto.Equipo}/{estadoCompleto.Accion}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Prueba de arranque de cuenta", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
                 try { if (Directory.Exists(raizBase)) Directory.Delete(raizBase, recursive: true); }
-                catch (Exception ex) { Debug.WriteLine($"[cuenta-selftest] limpieza incompleta: {ex.Message}"); }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             salida.AppendLine(fallos == 0
@@ -186,7 +184,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "cuenta-selftest.log"), salida.ToString());
             }
-            catch (Exception ex) { Debug.WriteLine($"[cuenta-selftest] no se pudo escribir el log: {ex.Message}"); }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return fallos == 0 ? 0 : 1;
         }
 
