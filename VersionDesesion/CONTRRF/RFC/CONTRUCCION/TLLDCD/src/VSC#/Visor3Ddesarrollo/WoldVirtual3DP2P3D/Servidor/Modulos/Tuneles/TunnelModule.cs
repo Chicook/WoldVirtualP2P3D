@@ -29,18 +29,18 @@ public sealed class TunnelModule : IAsyncDisposable
         if (_loop is not null) return Task.CompletedTask;
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando cloudflared o OpenSSH.");
+        Console.WriteLine("[tunel] Módulo iniciado; buscando proveedor de túnel configurado.");
         return Task.CompletedTask;
     }
 
     public async Task DetenerAsync()
     {
         if (_stop is null) return;
-        try { _stop.Cancel(); } catch { }
+        try { _stop.Cancel(); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { }
-        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { } }
+        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
+        if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); } }
         _stop.Dispose(); _stop = null; _loop = null;
     }
 
@@ -52,12 +52,17 @@ public sealed class TunnelModule : IAsyncDisposable
         while (!ct.IsCancellationRequested)
         {
             var preferencia = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
-            var launch = string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
-                ? FindSsh()
-                : FindCloudflared() ?? FindSsh();
+            var soloCloudflare = string.Equals(preferencia, "cloudflare", StringComparison.OrdinalIgnoreCase);
+            var launch = soloCloudflare
+                ? FindCloudflared()
+                : string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
+                    ? FindSsh()
+                    : FindCloudflared() ?? FindSsh();
             if (launch is null)
             {
-                SetError("Instala cloudflared o activa OpenSSH para publicar el host.");
+                SetError(soloCloudflare
+                    ? "No se encontró cloudflared.exe para publicar el host."
+                    : "Instala cloudflared o activa OpenSSH para publicar el host.");
                 await PauseAsync(TimeSpan.FromSeconds(10), ct);
                 continue;
             }
@@ -86,7 +91,7 @@ public sealed class TunnelModule : IAsyncDisposable
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) { Console.WriteLine($"[tunel] catch RunLoopAsync: {ex.GetType().Name}: {ex.Message}"); }
                 process.Dispose();
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
                 await PauseAsync(delay, ct);
