@@ -1,0 +1,22 @@
+[run]
+source =
+    STM_HRTS
+    LC_STM
+    STM_CH
+    STM_BKCH
+    STM_GNRL
+    STM_IA
+    SBSTM
+    STM_SGR
+    STM_JSON
+    STMIPFS
+omit =
+    tests/*
+    */__pycache__/*
+    */venv/*
+    */.python/*
+
+[report]
+precision = 1
+skip_covered = True
+fail_under = 28

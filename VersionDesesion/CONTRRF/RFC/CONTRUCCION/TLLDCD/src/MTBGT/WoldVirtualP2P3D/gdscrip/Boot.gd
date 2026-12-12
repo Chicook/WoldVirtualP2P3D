@@ -1,22 +1,32 @@
 extends Node3D
-## Arranque del metaverso (demo local, discusión #86):
-## 0. RECEPCIÓN EN LA DAO: LucIA recibe en su despacho. Allí se crea la cuenta
-##    (un bloque = un hash) o se saluda al que ya la tiene en este PC. No hay
-##    contraseña, ni semilla, ni validación de túnel.
-## 1. ALTA EN LA DAO: el ciudadano recorre el despacho de LucIA, la plaza
-##    de registro, el carrusel, el espejo del avatar y el portal.      [solo alta]
-## 2. Ventana de carga hasta que aparece MI isla, ya registrada por el portal.
-## 3. Se cierra la carga y queda el mundo jugable en su isla.
+## ES: Arranque del metaverso (demo local, discusión #86):
+##     0. RECEPCIÓN EN LA DAO: LucIA recibe en su despacho. Allí se crea la cuenta
+##        (un bloque = un hash) o se saluda al que ya la tiene en este PC. No hay
+##        contraseña, ni semilla, ni validación de túnel.
+##     1. ALTA EN LA DAO: el ciudadano recorre el despacho de LucIA, la plaza
+##        de registro, el carrusel, el espejo del avatar y el portal.   [solo alta]
+##     2. Ventana de carga hasta que aparece MI isla, ya registrada por el portal.
+##     3. Se cierra la carga y queda el mundo jugable en su isla.
+##     Si ya hay cuenta (user://cuenta.json) y avatar (user://registro.cfg),
+##     se entra directamente a la isla sin pasar por recepción ni alta.
 ##
-## Si ya hay cuenta (user://cuenta.json) y avatar (user://registro.cfg),
-## se entra directamente a la isla sin pasar por recepción ni alta.
+## EN: Metaverse bootstrapper (local demo, discussion #86):
+##     0. DAO RECEPTION: LucIA greets the user in her office. The account is created
+##        there (one block = one hash) or returning users on this PC are welcomed.
+##        No password, seed phrase, or tunnel validation is required.
+##     1. DAO ONBOARDING: the citizen walks through LucIA's office, the registration
+##        plaza, avatar carousel, mirror editor, and portal.         [first-time only]
+##     2. Loading overlay until MY island (registered by the portal) is ready.
+##     3. Loading closes and the playable world opens on the user's island.
+##     If an account (user://cuenta.json) and avatar (user://registro.cfg) already
+##     exist, the user enters their island directly, skipping reception/onboarding.
 
-const ONBOARDING_SCENE: PackedScene = preload("res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn")
-const CARRUSEL_SCENE: PackedScene = preload("res://avatares/CarruselAvatares.tscn")
-const EDITOR_ASPECTO_SCENE: PackedScene = preload("res://avatares/EditorAspecto.tscn")
-const REGISTRO_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/registro.tscn")
-const PORTAL_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/entornodeprueba.tscn")
-const MUNDO_SCENE: PackedScene = preload("res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn")
+const ONBOARDING_PATH: String = "res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn"
+const CARRUSEL_PATH: String = "res://avatares/CarruselAvatares.tscn"
+const EDITOR_ASPECTO_PATH: String = "res://avatares/EditorAspecto.tscn"
+const REGISTRO_PATH: String = "res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/registro.tscn"
+const PORTAL_PATH: String = "res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/entornodeprueba.tscn"
+const MUNDO_PATH: String = "res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn"
 const Sonda = preload("res://gdscrip/Sonda.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Firma = preload("res://gdscrip/AvatarFirma.gd")
@@ -24,6 +34,8 @@ const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Catalogo = preload("res://avatares/CatalogoAvatares.gd")
 
 const URL_AVATAR := "http://127.0.0.1:8545/avatar-original"
+
+var _escenas_cache: Dictionary = {}
 
 var _carrusel: Node3D
 var _editor_aspecto: Node3D
@@ -220,19 +232,46 @@ func _process(delta: float) -> void:
 ## El alta completa se vive dentro de la DAO (despacho, plaza, carrusel, espejo
 ## y portal). Antes de montar el mundo se libera la DAO del alta: la del mundo
 ## es la única copia viva de la isla.
+func _precargar_en_segundo_plano(ruta: String) -> void:
+	if ruta.is_empty() or _escenas_cache.has(ruta):
+		return
+	var estado: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(ruta)
+	if estado == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_request(ruta, "PackedScene")
+
+
+func _cargar_escena(ruta: String) -> PackedScene:
+	if ruta.is_empty():
+		return null
+	if _escenas_cache.has(ruta):
+		return _escenas_cache[ruta] as PackedScene
+	var estado: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(ruta)
+	var escena: PackedScene = null
+	if estado == ResourceLoader.THREAD_LOAD_LOADED:
+		escena = ResourceLoader.load_threaded_get(ruta) as PackedScene
+	else:
+		escena = ResourceLoader.load(ruta, "PackedScene") as PackedScene
+	if escena != null:
+		_escenas_cache[ruta] = escena
+	return escena
+
+
 func _mostrar_onboarding() -> void:
 	if _nick.strip_edges().is_empty():
 		_nick = "Invitado"
-	if ONBOARDING_SCENE == null:
-		_mostrar_carrusel()
-		return
+	_precargar_en_segundo_plano(ONBOARDING_PATH)
 	_mostrar_carga("Preparando la Sede de la DAO")
 	var ocupados: Array = await _sonda.consultar()
+	var onboarding_scene: PackedScene = _cargar_escena(ONBOARDING_PATH)
 	_ocultar_carga()
-	_onboarding = ONBOARDING_SCENE.instantiate() as Node3D
+	if onboarding_scene == null:
+		_mostrar_carrusel()
+		return
+	_onboarding = onboarding_scene.instantiate() as Node3D
 	if _onboarding == null:
 		_mostrar_carrusel()
 		return
+	_precargar_en_segundo_plano(MUNDO_PATH)
 	if _onboarding.has_method("set_nick"):
 		_onboarding.call("set_nick", _nick)
 	if _onboarding.has_method("set_ocupados"):
@@ -253,8 +292,22 @@ func _on_onboarding_completado(avatar_scene: String) -> void:
 	if _onboarding != null and is_instance_valid(_onboarding):
 		_onboarding.queue_free()
 		_onboarding = null
-	# La DAO del alta debe salir del grupo `isla_unica_lucia` antes de montar el
-	# mundo, o la DAO real se descartaría a sí misma como copia duplicada.
+	# Solo el anfitrión de desarrollo integra la recepción en la escena raíz.
+	# El invitado debe pasar a la escena P2P para ver la DAO del anfitrión, no
+	# conservar una DAO local duplicada en su recepción.
+	var red := preload("res://gdscrip/Red.gd")
+	if bool(red.resolver_objetivo().get("is_client", false)):
+		var marca := FileAccess.open("user://onboarding_dao_completado.flag", FileAccess.WRITE)
+		if marca != null:
+			marca.store_string("1")
+			marca.close()
+		get_tree().call_deferred("change_scene_to_file", "res://WoldVirtual3DP2P.tscn")
+		return
+	# Mantener la única DAO del anfitrión actual y añadir el mundo común.
+	var cfg := ConfigFile.new()
+	cfg.load("user://registro.cfg")
+	cfg.set_value("jugador", "nick", _nick)
+	cfg.save("user://registro.cfg")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_entrar_a_isla()
@@ -302,7 +355,8 @@ func _mostrar_carrusel() -> void:
 	_mostrar_carga("Buscando jugadores en la red")
 	var ocupados: Array = await _sonda.consultar()
 	_ocultar_carga()
-	_carrusel = CARRUSEL_SCENE.instantiate() as Node3D
+	var carrusel_scene: PackedScene = _cargar_escena(CARRUSEL_PATH)
+	_carrusel = carrusel_scene.instantiate() as Node3D
 	if _carrusel.has_method("set_ocupados"):
 		_carrusel.call("set_ocupados", ocupados)
 	if _carrusel.has_method("set_nick"):
@@ -330,7 +384,8 @@ func _on_avatar_confirmed(scene_path: String) -> void:
 
 
 func _mostrar_editor_aspecto(id: String) -> void:
-	_editor_aspecto = EDITOR_ASPECTO_SCENE.instantiate() as Node3D
+	var editor_scene: PackedScene = _cargar_escena(EDITOR_ASPECTO_PATH)
+	_editor_aspecto = editor_scene.instantiate() as Node3D
 	if _editor_aspecto.has_method("set_avatar"):
 		_editor_aspecto.call("set_avatar", id)
 	if _editor_aspecto.has_method("set_nick"):
@@ -347,7 +402,8 @@ func _on_aspecto_confirmado() -> void:
 
 
 func _mostrar_registro() -> void:
-	_registro = REGISTRO_SCENE.instantiate() as Control
+	var registro_scene: PackedScene = _cargar_escena(REGISTRO_PATH)
+	_registro = registro_scene.instantiate() as Control
 	add_child(_registro)
 	_registro.connect("registro_completado", _on_registro_completado)
 	# El nick ya lo fijó la cadena al crear la cuenta: aquí no se vuelve a pedir.
@@ -463,7 +519,9 @@ func _pers_a_json(pers: Dictionary) -> Dictionary:
 
 
 func _mostrar_zona_portal() -> void:
-	_zona_portal = PORTAL_SCENE.instantiate() as Node3D
+	_precargar_en_segundo_plano(MUNDO_PATH)
+	var portal_scene: PackedScene = _cargar_escena(PORTAL_PATH)
+	_zona_portal = portal_scene.instantiate() as Node3D
 	add_child(_zona_portal)
 	if _avatar_scene != "" and _zona_portal.has_method("set_player_avatar"):
 		_zona_portal.set_player_avatar(_avatar_scene)
@@ -488,7 +546,8 @@ func _entrar_a_isla() -> void:
 			_mostrar_aviso(str(resultado.get("error", "Mundo no disponible")))
 			return
 	_sonda.liberar_eco()
-	var mundo: Node3D = MUNDO_SCENE.instantiate() as Node3D
+	var mundo_scene: PackedScene = _cargar_escena(MUNDO_PATH)
+	var mundo: Node3D = mundo_scene.instantiate() as Node3D
 	mundo.name = "ISLA3Dblock"
 	_mundo = mundo
 	mundo.connect("mi_isla_lista", _on_mi_isla_lista)
@@ -560,7 +619,7 @@ func _on_mi_isla_lista() -> void:
 	_mostrar_bienvenida()
 	if _invitar_lucia:
 		_invitar_lucia = false
-		_spawn_lucia_invitada()
+		_mostrar_aviso("LucIA ya está en la DAO única. Tu isla está conectada al mismo mundo.")
 
 
 ## Reubica solo al jugador local en la DAO compartida; no altera el índice ni la

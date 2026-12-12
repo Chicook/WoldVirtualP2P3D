@@ -323,6 +323,8 @@ VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*
 !VersionDesesion/**/.dev/.vscode/**
 !VersionDesesion/**/.dev/.trae/
 !VersionDesesion/**/.dev/.trae/**
+!VersionDesesion/**/.dev/.github/
+!VersionDesesion/**/.dev/.github/**
 .idea/
 .DS_Store
 Thumbs.db

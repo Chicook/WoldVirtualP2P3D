@@ -26,8 +26,12 @@ SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 HEX_SHA = re.compile(r"^[0-9a-f]{64}$")
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-CSPROJ = ("Visor3D.csproj", "Nucleo/Nucleo.csproj", "VisorLinux/VisorLinux.csproj", "Tests/Visor3DTests.csproj")
-PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion")
+CSPROJ = (
+    "Visor3Ddesarrollo/HerraMientas/Visor3D.csproj",
+    "Visor3Ddesarrollo/VisorLinux/VisorLinux.csproj",
+    "Visor3Ddesarrollo/Tests/Visor3DTests.csproj",
+)
+PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion", "Product", "Title", "Description")
 
 
 def leer() -> Dict[str, Any]:
@@ -100,7 +104,11 @@ def comprobar() -> list[str]:
         problemas += _csproj_sin_literal(rel)
 
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
-        if "/obj/" in str(fuente).replace("\\", "/") or "/bin/" in str(fuente).replace("\\", "/"):
+        partes = set(fuente.relative_to(VSC_DIR).parts)
+        # bin/obj son salida. Actualizaciones guarda exe ya publicados.
+        if partes & {"obj", "bin", "Actualizaciones"}:
+        rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
+        if "/obj/" in rel_str or "/bin/" in rel_str or "Actualizaciones/" in rel_str or "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue
         texto = fuente.read_text(encoding="utf-8", errors="ignore")
         for numero, linea in enumerate(texto.splitlines(), start=1):
@@ -192,7 +200,12 @@ def main(argv: list[str]) -> int:
         for problema in problemas:
             print(f"FALLO {problema}")
         return 1
-    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero y el PCK esta anclado")
+    estado_pck = (
+        "PCK presente y anclado"
+        if PCK.is_file()
+        else "PCK ausente en este arbol (ancla no verificable)"
+    )
+    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero; {estado_pck}.")
     return 0
 
 

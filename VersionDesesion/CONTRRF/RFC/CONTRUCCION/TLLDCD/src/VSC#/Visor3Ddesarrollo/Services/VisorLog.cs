@@ -23,6 +23,15 @@ namespace Visor3D.Services
         public static void Error(string mensaje, Exception? ex = null) =>
             Escribir("ERROR", ex == null ? mensaje : $"{mensaje} :: {ex.GetType().Name}: {ex.Message}");
 
+        /// <summary>
+        /// Deja rastro de un catch que antes seguía en silencio.
+        /// El propio log no lanza: si no puede escribir, el visor continúa.
+        /// </summary>
+        public static void FalloMudo(Exception ex,
+            [System.Runtime.CompilerServices.CallerMemberName] string miembro = "",
+            [System.Runtime.CompilerServices.CallerLineNumber] int linea = 0) =>
+            Warn($"catch {miembro}:{linea} :: {ex.GetType().Name}: {ex.Message}");
+
         private static void Escribir(string nivel, string mensaje)
         {
             try
