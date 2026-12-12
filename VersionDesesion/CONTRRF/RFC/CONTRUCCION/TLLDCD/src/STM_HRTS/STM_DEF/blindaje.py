@@ -197,7 +197,9 @@ def aplicar_firewall(aplicar: bool = False, dominios: Optional[Sequence[str]] = 
             ejecutados.append({"comando": " ".join(comando), "codigo": proceso.returncode})
         except Exception as exc:  # noqa: BLE001 - se reporta, no se oculta
             ejecutados.append({"comando": " ".join(comando), "error": str(exc)})
-    resultado["aplicado"] = bool(ejecutados)
+    # ``aplicado`` solo si TODAS las reglas se crearon: darlo por bueno con
+    # netsh fallando firmaria una politica que no blinda nada.
+    resultado["aplicado"] = bool(ejecutados) and all(e.get("codigo") == 0 for e in ejecutados)
     resultado["ejecutados"] = ejecutados
     return resultado
 

@@ -105,13 +105,11 @@ namespace Visor3D.Services.P2PIPFS
 
                 return true;
             }
-            catch (OperationCanceledException)
-            {
+            catch(OperationCanceledException){
                 LogStatus("ÔÅ╣ Inicializaci├│n IPFS cancelada.");
                 return false;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"ÔÜá´©Å Error iniciando IPFS: {ex.Message}");
                 return false;
             }
@@ -149,9 +147,8 @@ namespace Visor3D.Services.P2PIPFS
                 await proc.WaitForExitAsync(cts.Token);
                 return stdout.Trim();
             }
-            catch (OperationCanceledException)
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+            catch(OperationCanceledException){
+                try { proc.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 throw new TimeoutException($"El comando 'ipfs {args}' super├│ el tiempo l├¡mite de {timeoutMs}ms.");
             }
         }
@@ -170,8 +167,7 @@ namespace Visor3D.Services.P2PIPFS
                 _daemon = null;
                 LogStatus("ÔÅ╣ Daemon IPFS detenido.");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"ÔÜá´©Å Error al detener daemon IPFS: {ex.Message}");
             }
         }
@@ -196,10 +192,10 @@ namespace Visor3D.Services.P2PIPFS
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(2000);
                     }
-                    catch { }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private void CleanStaleLocks()
@@ -221,7 +217,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private async Task DownloadKuboAsync(CancellationToken token)
@@ -231,7 +227,7 @@ namespace Visor3D.Services.P2PIPFS
 
             string zipPath = Path.Combine(extractRoot, "kubo.zip");
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var http = HttpClientesVisor.Obtener(TimeSpan.FromMinutes(10));
             LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
 
             var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
@@ -273,8 +269,7 @@ namespace Visor3D.Services.P2PIPFS
                 // Esto acelera que las pasarelas p├║blicas encuentren el contenido en el DHT
                 await RunCliAsync("config --json Routing.Type \"\\\"dhtserver\\\"\"", token);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[ConfigureApi] Advertencia de configuraci├│n: {ex.Message}");
             }
         }
@@ -297,7 +292,7 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task<bool> WaitForApiAsync(int maxAttempts, CancellationToken token)
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(3));
 
             for (int i = 0; i < maxAttempts; i++)
             {
@@ -307,7 +302,7 @@ namespace Visor3D.Services.P2PIPFS
                     var resp = await http.PostAsync(ApiUrl + "/api/v0/id", null, token);
                     if (resp.IsSuccessStatusCode) return true;
                 }
-                catch { /* Esperando arranque... */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 await Task.Delay(1000, token);
             }

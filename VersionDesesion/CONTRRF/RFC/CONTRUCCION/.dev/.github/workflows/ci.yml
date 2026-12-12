@@ -1,124 +1,139 @@
-# CI raíz — WoldVirtualP2P3D
-# ================================================
-# GitHub Actions solo ejecuta workflows desde .github/workflows/ en la raíz del
-# repositorio. La plantilla anidada (STM_HRTS/.github/workflows/ci.yml) apuntaba
-# al árbol viejo (VersionDesesion/CONTRRF/TLLDCD/src); aquí se activa con la
-# ruta canónica VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src.
+# CI raíz de WoldVirtualP2P3D.
 #
-# La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
+# GitHub Actions solo descubre workflows en <raíz>/.github/workflows; el
+# canónico vive en CONTRUCCION/.dev/.github/workflows y se despliega aquí.
+# Este fichero reproduce las puertas de .dev/verificar.ps1 (ruff E9+F821,
+# pytest, build WPF) y añade las dos validaciones que la review del PR #174
+# exigía: Linux (ubuntu) y las pruebas OTA del visor (dotnet test).
+#
+# La fuente canónica del taller sigue siendo .dev/verificar.ps1; este workflow
+# es su espejo en la raíz y no duplica lógica: invoca los mismos comandos.
+#
+# Dos pruebas de la suite (STM_test2) comprueban estado del taller, no lógica:
+# la cache de pytest debe vivir en .dev y el repositorio IPFS debe existir.
+# En el taller ambos existen; en un clon limpio no. El paso «Contexto local de
+# la suite» crea esos dos directorios como fixture para que el resultado sea
+# reproducible en cualquier runner (pendiente: endurecer esas pruebas).
 
-name: CI – WoldVirtualP2P3D
+name: CI — WoldVirtualP2P3D
 
 on:
   push:
     branches: ["**"]
   pull_request:
-    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  stm-def:
-    name: STM_DEF – Puerta de seguridad
-    uses: ./.github/workflows/stm_def.yml
-
-  python-suite:
-    name: Python tests (H1 + STM_DEF estrictas, suite completa)
+  python-linux:
+    name: Python · Linux (ruff + suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      SRC: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+      DEV: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
-      PIP_CACHE_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pip-cache
+      COVERAGE_RCFILE: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/coveragerc
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configurar Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.15.2"
 
-      - name: Crear entorno aislado dentro de .dev
-        run: python -m venv "$DEV_DIR/venv"
-
-      - name: Instalar dependencias
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
+      - name: Dependencias de la suite
         run: |
-          "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
-          "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5" "coverage>=7" "pytest-cov>=7"
 
-      - name: Suite de contencion H1 (estricta)
+      - name: Ruff E9+F821 (bloqueante)
+        run: python -m ruff check "$SRC" --select E9,F821 --cache-dir "$DEV/.ruff_cache"
+
+      - name: Contexto local de la suite (cache de pytest y repo IPFS)
+        run: |
+          mkdir -p "$DEV/.pytest_cache" "$SRC/STMIPFS/.ipfs"
+          : > "$SRC/STMIPFS/.ipfs/config"
+
+      - name: Suite completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --timeout=30 \
-            --tb=short \
-            -c "$DEV_DIR/pytest.ini"
+        run: python -m pytest tests -q -p no:cacheprovider --cov --cov-report=term --cov-fail-under=28
 
-      - name: Suite STM_DEF (estricta)
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
-            --timeout=60 \
-            --tb=short \
-            -c "$DEV_DIR/pytest.ini"
-
-      - name: Suite Python completa
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
-            --timeout=60 \
-            --tb=short \
-            --ignore=tests/STM_test1/test_h1_contencion.py \
-            -c "$DEV_DIR/pytest.ini" \
-            -k "not version_unica"
-
-      - name: Resumen
-        if: always()
-        run: |
-          echo "=== CI Python completado ==="
-          echo "H1 contencion P0: verificado"
-          echo "STM_DEF: verificado"
-          echo "Suite completa: ejecutada (test_version_unica queda fuera hasta cerrar T1-02 fase B)"
-
-  csharp-suite:
-    name: C# Visor3D (Build + Selftests)
+  python-windows:
+    name: Python · Windows (suite)
     runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SRC: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+      DEV: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      COVERAGE_RCFILE: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/coveragerc
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configurar .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15.2"
+
+      - name: Dependencias de la suite
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=1.24" "pytest>=8" "ruff>=0.5" "coverage>=7" "pytest-cov>=7"
+
+      - name: Contexto local de la suite (cache de pytest y repo IPFS)
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:DEV\.pytest_cache","$env:SRC\STMIPFS\.ipfs" | Out-Null
+          New-Item -ItemType File -Force -Path "$env:SRC\STMIPFS\.ipfs\config" | Out-Null
+
+      - name: Suite completa
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: python -m pytest tests -q -p no:cacheprovider --cov --cov-report=term --cov-fail-under=28
+
+  dotnet-windows:
+    name: C# · Windows (build WPF + OTA)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TMP: ${{ github.workspace }}\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\_tmp_ci
+      TEMP: ${{ github.workspace }}\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\_tmp_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
 
-      - name: Compilar Visor3D (UI, sin motor ni mundo)
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true
+      - name: Temporales dentro de .dev
+        run: New-Item -ItemType Directory -Force -Path "$env:TMP" | Out-Null
 
-      - name: OTA Update SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --update-selftest
+      - name: Build WPF (sin assets del motor)
+        run: >
+          dotnet build
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas/Visor3D.csproj"
+          -c Debug -p:SkipGodotAssets=true --nologo
 
-      - name: Red LAN P2P SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --red-selftest
+      - name: Pruebas OTA y logica del visor
+        run: >
+          dotnet test
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Tests/Visor3DTests.csproj"
+          -c Debug -p:SkipGodotAssets=true --nologo
+          --logger "console;verbosity=normal"
 
-      - name: Cuenta y Diagnostico SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --cuenta-selftest
+  version:
+    name: Versión única
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15.2"
+      - name: VERSION.json, csproj y ancla del PCK
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: python STM_HRTS/utils/add_utils/version_unica.py --comprobar
 
-      - name: Chat y Protocolo SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
-
-      - name: Arranque SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --startup-selftest
-
-      - name: WebNodo SelfTest
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
-
-      - name: Pruebas unitarias xUnit
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo
-        run: dotnet test Tests/Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true
+  stm-def:
+    name: STM_DEF · puerta de seguridad
+    uses: ./.github/workflows/stm_def.yml

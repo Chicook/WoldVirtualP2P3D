@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
@@ -54,8 +55,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 System.Diagnostics.Debug.WriteLine($"[RegistroPcUnico] Error evaluando estado: {ex.Message}");
                 return true;
             }
@@ -175,10 +175,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return null;
             }
-            catch
-            {
-                return null;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
         /// <summary>

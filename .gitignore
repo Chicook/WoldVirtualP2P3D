@@ -13,6 +13,12 @@
 *.dylib
 *.app
 
+# Raíz limpia: herramientas y dependencias viven en
+# VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+/.dev/
+/_build/
+/_hook_test/
+
 # .NET build output
 **/bin/
 **/obj/
@@ -297,11 +303,24 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.python/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.pytest_cache/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.ruff_cache/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/deuda_reporte_cs.json
 # A de ir en .dev
+# Salvaguarda: cachés de herramientas que aparezcan sueltas en la raiz
+# (la ubicacion canonica es CONTRUCCION/.dev; gestor_entorno.py sincronizar
+# las limpia y las devuelve a .dev).
+/.ruff_cache/
+/.pytest_cache/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.ipfs/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/build/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_backup_renombrado/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
+# Artefactos de trabajo que viven solo en .dev (no versionar)
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CopiaDeReferencia/
+# Bytecode espejado fuera de .dev (debe regenerarse en .dev/pycache)
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_CH/pycache/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
@@ -327,6 +346,8 @@ VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*
 /_tmp_*/**
 !VersionDesesion/**/.dev/.vscode/
 !VersionDesesion/**/.dev/.vscode/**
+!VersionDesesion/**/.dev/.trae/
+!VersionDesesion/**/.dev/.trae/**
 !VersionDesesion/**/.dev/.github/
 !VersionDesesion/**/.dev/.github/**
 .idea/
@@ -345,6 +366,10 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/Publicacion/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/tmp/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/runtime/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CopiaDeReferencia/
 
 **/.godot/
 
+
+# Proyecto Godot generado por el flujo de construccion
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/*/ISLA3D/

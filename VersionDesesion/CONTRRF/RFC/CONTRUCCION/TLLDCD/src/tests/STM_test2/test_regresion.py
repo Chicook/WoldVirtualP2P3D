@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import ast
+import base64
 import pathlib
 import sys
+
+import pytest
 
 SRC_DIR = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SRC_DIR))
@@ -62,6 +65,10 @@ def test_sin_sintaxis_rota_en_todo_el_src():
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        # Copias congeladas dentro de payloads de actualización (.exe) y
+        # espejos en Actualizaciones/: no son fuente viva del taller.
+        if any(part.lower().endswith(".exe") or part == "Actualizaciones" for part in p.parts):
+            continue
         try:
             ast.parse(p.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError as exc:
@@ -95,10 +102,25 @@ def test_vault_pbkdf2_determinista_opcional():
     assert cifrar_key(key, salt=salt) == cifrar_key(key, salt=salt)
 
 
+def test_vault_legado_queda_detras_del_flag(monkeypatch):
+    from STM_SGR.STM_CNX.vault_openrouter import _keystream_legado, descifrar_blob
+
+    master = "pw-prueba"
+    plano = b"sk-legado-prueba"
+    cifrado = bytes(a ^ b for a, b in zip(plano, _keystream_legado(master, len(plano))))
+    blob = base64.urlsafe_b64encode(cifrado).decode()
+    monkeypatch.delenv("OPENROUTER_VAULT_LEGACY", raising=False)
+    with pytest.raises(ValueError, match="OPENROUTER_VAULT_LEGACY"):
+        descifrar_blob(blob, master=master)
+    monkeypatch.setenv("OPENROUTER_VAULT_LEGACY", "1")
+    assert descifrar_blob(blob, master=master) == plano.decode()
+
+
 def test_config_pytest_unica_en_raiz():
-    """pytest.ini viaja con el paquete, en STM_HRTS/utils/add_utils/."""
+    """pytest.ini viaja con el paquete; la cache se centraliza en .dev."""
     from STM_HRTS.utils.add_utils.rutas import (
         ADD_UTILS_DIR,
+        DEV_DIR,
         PYTEST_CACHE,
         PYTEST_INI,
         STM_HRTS_DIR,
@@ -114,11 +136,11 @@ def test_config_pytest_unica_en_raiz():
     assert not (STM_HRTS_DIR / "pytest.ini").exists(), (
         "No debe duplicarse pytest.ini en STM_HRTS/"
     )
-    assert PYTEST_CACHE == ADD_UTILS_DIR / "STM_HRTS" / ".pytest_cache", (
-        "La cache de pytest debe vivir junto al paquete (add_utils/STM_HRTS/)"
+    assert str(PYTEST_CACHE).startswith(str(DEV_DIR)), (
+        f"La cache de pytest se centraliza en .dev, no en {PYTEST_CACHE}"
     )
-    assert "STM_HRTS" in PYTEST_INI.read_text(encoding="utf-8"), (
-        "pytest.ini debe redirigir la cache a STM_HRTS/"
+    assert ".dev" in PYTEST_INI.read_text(encoding="utf-8"), (
+        "pytest.ini debe redirigir la cache a .dev"
     )
 
 
