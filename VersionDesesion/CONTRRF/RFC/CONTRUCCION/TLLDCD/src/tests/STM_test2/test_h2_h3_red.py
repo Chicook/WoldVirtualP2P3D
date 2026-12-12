@@ -48,10 +48,18 @@ def test_app_extractor_valida_hashes_e_impide_zip_slip():
 
 
 def test_mainwindow_usa_puerto_dinamico_en_nodos_lan():
-    """MainWindow.xaml.cs debe propagar el puerto descubierto en la baliza LAN (H3)."""
-    main_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.xaml.cs"
+    """La clase MainWindow debe propagar el puerto descubierto en la baliza LAN (H3).
+
+    Desde la partición F3 la clase vive en ficheros parciales: los campos en
+    MainWindow.xaml.cs y los métodos en MainWindow.*.cs (Red, Mundo, Chat...).
+    """
+    herra = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas"
+    main_cs = herra / "MainWindow.xaml.cs"
     assert main_cs.is_file(), "MainWindow.xaml.cs no encontrado"
-    contenido = main_cs.read_text(encoding="utf-8")
+
+    contenido = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(herra.glob("MainWindow*.cs"))
+    )
 
     assert "_puertosRedLan" in contenido
     assert "_indiceNodoSeleccionado" in contenido

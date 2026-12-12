@@ -12,6 +12,7 @@ Centraliza y orquesta:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -76,6 +77,8 @@ from modulos import (  # noqa: E402
     actualizar_vscode_config,
     comprobar_dotnet,
     configurar_variables_entorno,
+    informe_deuda,
+    verificar_deuda,
     detener_blockchain,
     detener_lucia,
     ejecutar_pytest,
@@ -93,6 +96,7 @@ from modulos import (  # noqa: E402
     reiniciar_lucia,
     sincronizar_github_workflows,
     traer_pytest_ini,
+    verificar_github,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
     verificar_fijacion_escena,
@@ -153,7 +157,7 @@ def mostrar_informe() -> None:
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
-        ("Workflows CI (.dev/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
+        ("Workflows CI (.dev/SubSistemaRTS/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
         ("Escena Visor WoldVirtual3DP2P", ESCENA_CANONICA_VISOR, ESCENA_CANONICA_VISOR.is_file()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -212,7 +216,7 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [sinc|estado] (Gestiona y centraliza .github en .dev)")
+    print("    python gestor_entorno.py github [sincronizar|desplegar|verificar] (Consolida .github en .dev; despliegue a raíz solo explícito)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
@@ -292,7 +296,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         res_gh = sincronizar_github_workflows()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/.github).")
+        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/SubSistemaRTS/.github).")
         mostrar_informe()
         return 0
 
@@ -419,26 +423,37 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "centralizar"
+        accion = argv[1].lower() if len(argv) > 1 else "sincronizar"
         print("=" * 76)
-        print("  GESTIÓN Y CENTRALIZACIÓN DE WORKFLOWS GITHUB ACTIONS (.dev/.github)")
+        print("  GESTIÓN DE WORKFLOWS GITHUB (canónico en .dev/SubSistemaRTS; raíz limpia por defecto)")
         print("=" * 76)
-        exportar = accion in ("desplegar-ci", "exportar", "desplegar")
-        eliminar = not exportar and accion in ("centralizar", "sincronizar", "limpiar", "borrar-raiz")
-        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
         print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
-        print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+        if accion in ("verificar", "estado"):
+            res = verificar_github()
+            print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+            print(f"Desplegados en raíz: {', '.join(res['desplegados']) if res['desplegados'] else 'Ninguno'}")
+            if res["faltantes"]:
+                print(f"[INFO] Solo en .dev (raíz limpia): {', '.join(res['faltantes'])}")
+            if res["desactualizados"]:
+                print(f"[AVISO] Desactualizados: {', '.join(res['desactualizados'])}")
+            for e in res["errores"]:
+                print(f"[ERROR] {e}")
+            return 1 if (res["faltantes"] or res["desactualizados"] or res["errores"]) else 0
+        exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar")
+        eliminar = not exportar
+        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
+        print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+        if res["absorbidos"]:
+            print(f"[OK] Absorbidos desde la raíz: {', '.join(res['absorbidos'])}")
+        if res["exportados"]:
+            print(f"[OK] Desplegados en {REPO_ROOT / '.github' / 'workflows'}: {', '.join(res['exportados'])}")
         if res["eliminados_de_raiz"]:
-            print("[OK] Carpeta .github eliminada de la raíz del repositorio (confinada en .dev).")
-        elif res["exportados_a_raiz"]:
-            print(f"[OK] Workflows desplegados temporalmente en {REPO_ROOT / '.github' / 'workflows'} para CI.")
-        else:
-            print(f"Estado en raíz     : {'Presente' if (REPO_ROOT / '.github').is_dir() else 'Limpia (sin .github en raíz)'}")
+            print("[OK] Raíz limpia: carpeta .github eliminada tras absorber sus workflows.")
         if res["errores"]:
             for e in res["errores"]:
                 print(f"[ERROR] {e}")
             return 1
-        print("[OK] Centralización de GitHub Actions completada.")
+        print("[OK] Workflows de GitHub Actions actualizados.")
         return 0
 
     elif sub in ("escena", "escena-visor", "escena_visor", "fijacion"):
@@ -516,6 +531,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"PYTEST_ADDOPTS        : {os.environ.get('PYTEST_ADDOPTS', 'No configurado')}")
         print("[OK] Pytest configurado para operar exclusivamente dentro de .dev/.pytest_cache.")
         return 0
+
+    elif sub in ("deuda", "deuda-tecnica", "deuda_tecnica"):
+        accion = argv[1].lower() if len(argv) > 1 else "informe"
+        if accion in ("informe", "verificar", "status"):
+            print(informe_deuda())
+            return 0
+        if accion in ("json", "datos"):
+            print(json.dumps(verificar_deuda(), ensure_ascii=False, indent=2))
+            return 0
+        print(f"Acción de deuda desconocida: {accion} (usar: informe | json)")
+        return 1
 
     elif sub == "limpiar":
         borrado = limpiar_cache_raiz()

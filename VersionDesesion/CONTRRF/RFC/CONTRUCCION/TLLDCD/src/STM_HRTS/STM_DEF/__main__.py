@@ -20,14 +20,6 @@ Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
 from __future__ import annotations
 
-# Modulos del subsistema defensivo STM_DEF: red, clientes, sesion HTTP,
-# transporte y sesion. / STM_DEF defensive subsystem modules: network,
-# clients, HTTP session, transport and session.
-import utils.net
-import utils.clients
-import utils.http_session
-import utils.transport
-import utils.session
 import argparse
 import json
 import sys
@@ -39,18 +31,11 @@ if __package__ in (None, ""):
         if _padre.joinpath("STM_HRTS", "utils", "add_utils").is_dir():
             sys.path.insert(0, str(_padre))
             break
-    import STM_HRTS.STM_DEF.utils.clients  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.http_session  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.net  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.session  # noqa: E402
-    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, iocs, servicio  # noqa: E402
+    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, historial, iocs, servicio  # noqa: E402
     from STM_HRTS.STM_DEF import SRC_DIR  # noqa: E402
     from STM_HRTS.STM_DEF.motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario  # noqa: E402
 else:
-    # `import utils.*` no ve STM_DEF/utils cuando el modulo entra con -m:
-    # sys.path[0] es src/, no este paquete. session.py sigue nombrado.
-    from .utils import clients, http_session, net, session  # noqa: F401
-    from . import arranque, blindaje, firma_release, iocs, servicio
+    from . import arranque, blindaje, firma_release, historial, iocs, servicio
     from . import SRC_DIR
     from .motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario
 
@@ -101,7 +86,12 @@ def _cmd_escanear(args: argparse.Namespace) -> int:
 
 
 def _cmd_historial(args: argparse.Namespace) -> int:
-    informe = MotorDefensa().escanear_historial(limite=args.limite)
+    try:
+        informe = MotorDefensa().escanear_historial(limite=args.limite)
+    except historial.ErrorGit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print("historial NO verificado", file=sys.stderr)
+        return 2
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:

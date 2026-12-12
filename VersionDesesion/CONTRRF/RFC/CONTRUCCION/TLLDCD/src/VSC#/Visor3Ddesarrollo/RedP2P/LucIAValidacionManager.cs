@@ -1,10 +1,9 @@
-using System;
-using Visor3D.Services;
-using System.IO;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using Visor3D.Services;
+using System;                      // Tipos base / Base types (Action, Console, IDisposable)
+using System.IO;                   // Archivos y rutas / Files and paths
+using System.Text.Json;            // Serialización JSON / JSON serialization
+using System.Threading;            // CancellationTokenSource
+using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
+using Visor3D.Services;            // VisorLog
 
 namespace Visor3D.RedP2P
 {
