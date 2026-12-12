@@ -7,6 +7,7 @@ estos migran gradualmente a consumir la instancia.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -75,11 +76,14 @@ class GestorRutas:
         self.VISOR_BASE_DIR = self.TLLDCD_SRC / "VSC#" / "Visor3Ddesarrollo"
         self.VISOR_HERRAMIENTAS_DIR = self.VISOR_BASE_DIR / "HerraMientas"
         self.VISOR_CSPROJ = self.VISOR_HERRAMIENTAS_DIR / "Visor3D.csproj"
+        version_visor = json.loads(
+            (self.TLLDCD_SRC / "VERSION.json").read_text(encoding="utf-8")
+        )["version"]
         self.VISOR_OUTPUT_DIR = (
             self.VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64"
         )
-        self.VISOR_OUTPUT_DLL = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.dll"
-        self.VISOR_OUTPUT_EXE = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.exe"
+        self.VISOR_OUTPUT_DLL = self.VISOR_OUTPUT_DIR / f"DAOLCDMWoldVirtualP2P3Dv{version_visor}.dll"
+        self.VISOR_OUTPUT_EXE = self.VISOR_OUTPUT_DIR / f"DAOLCDMWoldVirtualP2P3Dv{version_visor}.exe"
         self.SEGURIDAD_DIR = self.VISOR_BASE_DIR / "Seguridad"
         self.SEGURIDAD_SESION_UNICA_DIR = self.SEGURIDAD_DIR / "SeguridadSesionUnica"
         self.SMTPLC_DIR = self.VISOR_BASE_DIR / "Seguridad" / "SMTPLC"

@@ -12,6 +12,7 @@ Centraliza y orquesta:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -78,6 +79,8 @@ from modulos import (  # noqa: E402
     actualizar_vscode_config,
     comprobar_dotnet,
     configurar_variables_entorno,
+    informe_deuda,
+    verificar_deuda,
     detener_blockchain,
     detener_lucia,
     ejecutar_pytest,
@@ -739,6 +742,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"PYTEST_ADDOPTS        : {os.environ.get('PYTEST_ADDOPTS', 'No configurado')}")
         print("[OK] Pytest configurado para operar exclusivamente dentro de .dev/.pytest_cache.")
         return 0
+
+    elif sub in ("deuda", "deuda-tecnica", "deuda_tecnica"):
+        accion = argv[1].lower() if len(argv) > 1 else "informe"
+        if accion in ("informe", "verificar", "status"):
+            print(informe_deuda())
+            return 0
+        if accion in ("json", "datos"):
+            print(json.dumps(verificar_deuda(), ensure_ascii=False, indent=2))
+            return 0
+        print(f"Acción de deuda desconocida: {accion} (usar: informe | json)")
+        return 1
 
     elif sub == "limpiar":
         borrado = limpiar_cache_raiz()

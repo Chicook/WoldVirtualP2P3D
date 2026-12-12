@@ -353,6 +353,7 @@ namespace Visor3D
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
+            // Método síncrono reutilizado por App.OnStartup; mantener el bloqueo breve.
             Thread.Sleep(300);
             return huerfanos.Count;
         }
@@ -362,7 +363,7 @@ namespace Visor3D
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
 
-            Task.Run(() =>
+            Task.Run(async () =>
             {
                 try
                 {
@@ -479,7 +480,9 @@ namespace Visor3D
                     int elapsed = 0;
                     while (!token.IsCancellationRequested && !_godotProcess.HasExited && elapsed < (_editorMode ? 30000 : 12000))
                     {
-                        Thread.Sleep(100);
+                        // Task.Delay cancelable: al cerrar el visor el sondeo termina
+                        // de inmediato en vez de quedarse hasta 100 ms bloqueado.
+                        await Task.Delay(100, token).ConfigureAwait(false);
                         elapsed += 100;
                         _godotProcess.Refresh();
 
@@ -505,6 +508,10 @@ namespace Visor3D
                             EmbedChildWindow();
                         }
                     });
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cierre normal: el token se canceló mientras se sondeaba la ventana.
                 }
                 catch (Exception ex)
                 {

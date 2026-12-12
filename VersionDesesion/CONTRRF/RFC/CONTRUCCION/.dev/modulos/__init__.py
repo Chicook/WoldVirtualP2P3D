@@ -103,6 +103,11 @@ from .rutas import (
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
+from .deuda import (
+    construir_registro,
+    informe as informe_deuda,
+    verificar_todo as verificar_deuda,
+)
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
@@ -260,6 +265,10 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    # Deuda técnica
+    "construir_registro",
+    "informe_deuda",
+    "verificar_deuda",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",

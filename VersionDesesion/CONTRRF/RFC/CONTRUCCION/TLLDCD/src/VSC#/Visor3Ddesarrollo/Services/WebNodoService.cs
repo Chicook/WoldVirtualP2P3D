@@ -166,7 +166,14 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { }
+                    try
+                    {
+                        if (File.Exists(temporal)) File.Delete(temporal);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("WebNodo: no se pudo borrar temporal en finally", ex);
+                    }
                 }
             }
         }
@@ -529,9 +536,11 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch { }
+                try { _proxyListener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener", ex); }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener", ex); }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
@@ -564,9 +573,11 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch { }
+                        try { _proxyListener?.Stop(); }
+                        catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener en fallback", ex); }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch { }
+                        try { _listener?.Close(); }
+                        catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener en fallback", ex); }
                         _listener = null;
                     }
                 }
@@ -623,11 +634,15 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch { }
-                try { _proxyListener?.Stop(); } catch { }
+                try { _cts?.Cancel(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cancelar CTS", ex); }
+                try { _proxyListener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener proxy listener", ex); }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch { }
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Stop(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al detener listener", ex); }
+                try { _listener?.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error al cerrar listener", ex); }
                 _listener = null;
             }
         }
@@ -727,8 +742,25 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    // El cliente cierra la conexion a mitad del puente con normalidad;
+                    // sin traza no se distingue eso de un fallo real del proxy.
+                    VisorLog.Warn($"Puente WebSocket interrumpido: {ex.GetType().Name}: {ex.Message}");
+                }
             }
+        }
+
+        /// <summary>
+        /// Compara dos tokens en tiempo constante. Un Equals ordinal permite
+        /// reconstruir el token byte a byte midiendo los tiempos de respuesta.
+        /// </summary>
+        private static bool TokenValido(string? recibido, string? esperado)
+        {
+            if (recibido is null || esperado is null) return false;
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(recibido),
+                Encoding.UTF8.GetBytes(esperado));
         }
 
         private static int FindBytes(byte[] src, byte[] pattern)
@@ -777,7 +809,14 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { }
+                try
+                {
+                    return File.ReadAllText(pathOnDisk, Encoding.UTF8);
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("WebNodo: error leyendo index.html de disco", ex);
+                }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -791,7 +830,10 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error leyendo index.html embebido", ex);
+            }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -805,7 +847,14 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch { }
+                try
+                {
+                    return File.ReadAllBytes(pathOnDisk);
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("WebNodo: error leyendo metaverso.jpg de disco", ex);
+                }
             }
 
             // 2. Probar recurso embebido
@@ -820,7 +869,10 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error leyendo metaverso.jpg embebido", ex);
+            }
 
             return null;
         }
@@ -842,7 +894,7 @@ namespace Visor3D.Services
                     // Sin la invitación de esta sesión no se reenvía nada al motor:
                     // copiar la URL del portal no abre una sesión de metaverso.
                     string? invitacion = req.QueryString["invitacion"];
-                    if (!string.Equals(invitacion, TokenInvitacion, StringComparison.Ordinal))
+                    if (!TokenValido(invitacion, TokenInvitacion))
                     {
                         VisorLog.Warn($"WS rechazado por invitación no válida desde {req.RemoteEndPoint} ({path})");
                         res.StatusCode = 403;
@@ -871,14 +923,12 @@ namespace Visor3D.Services
                     return;
                 }
 
-                // /api/* exige el token de esta sesión (evita llamadas cruzadas desde webs ajenas).
-                // Excepción: /api/p2p-status es la señal de presencia que otro visor consulta
-                // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
-                // que su página ya publica; no expone la API de descarga.
+                // /api/p2p-status es una señal pública de presencia. La URL de
+                // invitación solo se devuelve a quien ya presenta el token válido.
                 bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
                 if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal))
+                    !TokenValido(req.QueryString["token"], _apiToken))
                 {
                     res.StatusCode = 403;
                     var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
@@ -999,14 +1049,14 @@ namespace Visor3D.Services
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
                     string? hostRaiz = req.QueryString["host"];
                     string? invitacionRecibida = req.QueryString["invitacion"];
-                    string invitacion = EsTokenInvitacion(invitacionRecibida)
-                        ? invitacionRecibida!
-                        : TokenInvitacion;
+                    bool puedeInvitar = TokenValido(invitacionRecibida, TokenInvitacion);
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
-                        invitacion_url = ConstruirEnlaceInvitacion(tunnel, hostRaiz, invitacion),
+                        invitacion_url = puedeInvitar
+                            ? ConstruirEnlaceInvitacion(tunnel, hostRaiz, TokenInvitacion)
+                            : "",
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -1020,28 +1070,22 @@ namespace Visor3D.Services
                     res.StatusDescription = "Not Found";
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                try { ctx.Response.StatusCode = 500; } catch { }
+                VisorLog.Error("Fallo sirviendo la peticion HTTP", ex);
+                try { ctx.Response.StatusCode = 500; }
+                catch (Exception ex2) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", ex2); }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch { }
+                    try { _descargaUnica.Release(); }
+                    catch (Exception ex) { VisorLog.Error("WebNodo: error liberando semáforo de descarga", ex); }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch { }
+                try { ctx.Response.OutputStream.Close(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error cerrando OutputStream", ex); }
             }
-        }
-
-        private static bool EsTokenInvitacion(string? token)
-        {
-            if (token == null || token.Length != 32) return false;
-            foreach (char c in token)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-            }
-            return true;
         }
 
         private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
@@ -1098,7 +1142,10 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("WebNodo: error en rate limiting", ex);
+            }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1151,7 +1198,8 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch { }
+                try { _cts?.Dispose(); }
+                catch (Exception ex) { VisorLog.Error("WebNodo: error disposing CTS", ex); }
                 _disposed = true;
             }
         }

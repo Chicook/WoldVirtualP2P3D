@@ -1,3 +1,4 @@
+using WoldVirtual.Servidor;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.Dao;
 using WoldVirtual.Servidor.Modulos.Sesiones;
@@ -21,7 +22,7 @@ app.UseWebSockets();
 app.MapGet("/", () => Results.Ok(new
 {
     producto = "WoldVirtualP2P3D",
-    version = "2.9.3-preview",
+    version = VersionInfo.ProductVersion,
     estado = "activo",
     modulos = new[] { "blockchain-local", "dao-presencia", "tunel-efimero", "sesiones-p2p" }
 }));
@@ -30,7 +31,7 @@ app.MapGet("/api/health", (BlockchainModule blockchain, DaoModule dao, TunnelMod
     Results.Ok(new
     {
         ok = true,
-        version = "2.9.3-preview",
+        version = VersionInfo.ProductVersion,
         blockchain = blockchain.Estado,
         dao = new { miembros = dao.TotalMiembrosEnLinea },
         tunel = tunnel.Estado,

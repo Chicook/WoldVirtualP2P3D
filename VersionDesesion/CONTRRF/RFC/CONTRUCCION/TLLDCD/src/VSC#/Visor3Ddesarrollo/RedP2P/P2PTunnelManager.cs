@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -104,7 +105,7 @@ namespace Visor3D.RedP2P
                 // Barrido de restos de una ejecución previa que no pudo limpiarse (crash).
                 TunnelProcessRegistry.BarrerHuerfano(Slot);
 
-                if (_bucle != null) return Task.CompletedTask;
+                if (_bucle is { IsCompleted: false }) return Task.CompletedTask;
 
                 _deseaActivo = true;
                 _cts = new CancellationTokenSource();
@@ -124,8 +125,18 @@ namespace Visor3D.RedP2P
             if (bucleAnterior != null)
             {
                 try { await bucleAnterior.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
-                catch (TimeoutException) { }
                 catch (OperationCanceledException) { }
+                catch (TimeoutException)
+                {
+                    // El bucle anterior sigue vivo: conservar la referencia impide
+                    // que IniciarAsync cree un segundo vigilante antes de que cierre.
+                    lock (_sync)
+                    {
+                        if (_bucle is null) _bucle = bucleAnterior;
+                    }
+                    RegistrarFallo("El bucle anterior del túnel no se cerró en 5 s; no se reinicia.");
+                    return;
+                }
             }
 
             await IniciarAsync().ConfigureAwait(false);
@@ -328,8 +339,15 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { }
-            try { proc?.Dispose(); } catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error matando proceso", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error disposing proceso", ex);
+            }
         }
 
         private bool QuiereActivo()
@@ -354,9 +372,11 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error cancelando CTS", ex); }
             MatarProceso(proc);
-            try { cts?.Dispose(); } catch { }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error disposing CTS", ex); }
             TunnelProcessRegistry.Olvidar(Slot);
         }
 

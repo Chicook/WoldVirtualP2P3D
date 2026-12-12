@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -63,14 +64,18 @@ def _copiar(origen: Path, destino: Path) -> None:
     try:
         shutil.copyfile(origen, destino)
     except PermissionError:
-        # En el sandbox el proceso Python recibe EACCES en estos arboles aunque la ACL
-        # permita escribir; PowerShell usa otro token y si puede.
+        # En el sandbox Python recibe EACCES aunque la ACL permita escribir.
         import subprocess
+        entorno = os.environ.copy()
+        entorno["WVP_COPY_ORIGEN"] = str(origen)
+        entorno["WVP_COPY_DESTINO"] = str(destino)
         subprocess.run(
             ["powershell", "-NoProfile", "-Command",
-             f"Copy-Item -LiteralPath '{origen}' -Destination '{destino}' -Force"],
-            check=True, capture_output=True,
+             "Copy-Item -LiteralPath $env:WVP_COPY_ORIGEN -Destination $env:WVP_COPY_DESTINO -Force"],
+            check=True, capture_output=True, timeout=120, env=entorno,
         )
+    if _hash(origen) != _hash(destino):
+        raise RuntimeError(f"copia incompleta: {destino}")
 
 
 def aplicar() -> int:

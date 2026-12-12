@@ -148,6 +148,13 @@ DEFECTOS_CONOCIDOS = {
         "Recorre res://avtrnCRS/GTLF_GODOT/... en busca de `*_anim.glb` y no hay ninguno en este "
         "arbol ni en el PCK: «== 0 modelos, 0 con fallo ==». Verde que no comprueba nada. Medido 2026-11-05."
     ),
+    "validar_personalizacion": (
+        "Re-medido 2026-12-04 con el PCK 2.9.6 real (5d1ddef9...): los dos DIRS "
+        "existen pero contienen 0 Ch3D.tscn (fixtures fuera del PCK exportado). "
+        "El guion ahora cuenta escenas y falla con 0 (antes era verde ciego y "
+        "con strict=True producia XPASS=FAILED). Pendiente: exportar los "
+        "fixtures Ch3D.tscn dentro del PCK."
+    ),
     "probar_construccion": (
         "232 OK, 1 FALLOS en modo arbol sin PCK exportado. Medido 2026-11-30."
     ),

