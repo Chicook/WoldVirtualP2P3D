@@ -23,7 +23,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
-using Visor3D.RedP2P;
 using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
@@ -145,13 +144,13 @@ namespace Visor3D
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
-                try { _constructorHost?.StopGodot(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
                 _timerLucia?.Stop();
-                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -336,60 +335,6 @@ namespace Visor3D
             // anteriores en el próximo arranque.
             RuntimeCleaner.MarcarArranqueCorrecto();
 
-            // Un perfil oficial completo entra como jugador, con su avatar, en
-            // el vestíbulo común de la DAO. Los perfiles nuevos siguen llegando
-            // a la recepción interactiva de LucIA.
-            bool perfilDaoListo = PerfilUsuario.TieneCuentaOficial && TieneAvatarGuardadoValido();
-            bool recepcionSolicitada = File.Exists(Path.Combine(_rutaDatosGodot, "abrir_recepcion.flag"));
-            _ = Dispatcher.BeginInvoke(new Action(() =>
-            {
-#if GODOT_SOURCE_PREVIEW
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
-                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
-                else AbrirOficinaLucia();
-#else
-                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
-                else AbrirOficinaLucia();
-#endif
-            }));
-        }
-
-        private bool TieneAvatarGuardadoValido()
-        {
-            try
-            {
-                string ruta = Path.Combine(PerfilUsuario.GodotUserDataDir, "registro.cfg");
-                if (!File.Exists(ruta)) return false;
-                string nick = "";
-                string escena = "";
-                bool enJugador = false;
-                foreach (string linea in File.ReadLines(ruta))
-                {
-                    string texto = linea.Trim();
-                    if (texto.StartsWith("[", StringComparison.Ordinal) && texto.EndsWith("]", StringComparison.Ordinal))
-                    {
-                        enJugador = texto.Equals("[jugador]", StringComparison.OrdinalIgnoreCase);
-                        continue;
-                    }
-                    if (!enJugador) continue;
-                    int separador = texto.IndexOf('=');
-                    if (separador < 0) continue;
-                    string clave = texto[..separador].Trim();
-                    string valor = texto[(separador + 1)..].Trim().Trim('"');
-                    if (clave.Equals("nick", StringComparison.OrdinalIgnoreCase)) nick = valor;
-                    else if (clave.Equals("avatar_scene", StringComparison.OrdinalIgnoreCase)) escena = valor;
-                }
-                if (nick.Length == 0 || !escena.StartsWith("res://avatares/", StringComparison.Ordinal)) return false;
-                string nombre = Path.GetFileNameWithoutExtension(escena);
-                string[] ids = { "AVH1", "AVH2", "AVH3", "AVH4", "AVMJ1", "AVMJ2", "AVMJ3", "AVMJ4" };
-                if (!ids.Contains(nombre, StringComparer.OrdinalIgnoreCase)) return false;
-                string proyecto = GodotConfig.GetProjectPath();
-                return File.Exists(Path.Combine(proyecto, "avatares", nombre + ".tscn"));
-            }
-            catch(Exception ex){
-                Log($"[DAO] No se pudo validar el avatar guardado: {ex.Message}");
-                return false;
-            }
             // La nueva experiencia empieza siempre en la oficina de LucIA:
             // recepción, registro, conexión de túnel y avatares viven allí.
             _ = Dispatcher.BeginInvoke(new Action(AbrirOficinaLucia));
@@ -420,7 +365,7 @@ namespace Visor3D
                 File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
                 Console.WriteLine($"[Updater] {message}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { }
         }
 
         /// <summary>
@@ -443,7 +388,7 @@ namespace Visor3D
                 var v = asm.GetName().Version;
                 if (v != null) return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { }
             return "0.0.0";
         }
 
@@ -470,7 +415,8 @@ namespace Visor3D
                     Dispatcher.Invoke(MostrarActualizadorAlDia);
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"Error crítico: {ex.Message}");
                 Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
             }
@@ -667,7 +613,8 @@ namespace Visor3D
 
                 Application.Current.Shutdown();
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
             }
         }
@@ -769,7 +716,8 @@ namespace Visor3D
                     BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(127, 29, 29));
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Blockchain] Error en IniciarServidorBlockchainAsync: {ex.Message}");
             }
         }
@@ -788,7 +736,8 @@ namespace Visor3D
                 if (!ok)
                     Log($"[LucIA] El cerebro no arrancó: {_servidorLucia.UltimoError ?? "desconocido"}");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[LucIA] Error al iniciar el cerebro: {ex.Message}");
             }
         }
@@ -869,7 +818,8 @@ namespace Visor3D
                 string uuid = ObtenerUuidDelPerfil(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"Error al entrar al Metaverso:\n{ex.Message}",
                     "Error al Iniciar Metaverso", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -884,7 +834,8 @@ namespace Visor3D
                 File.WriteAllText(Path.Combine(ruta, "abrir_recepcion.flag"), "1");
                 Log("[Lucía 3D] Flag abrir_recepcion.flag activado para recepción de Lucía 3D.");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Lucía 3D] Error al escribir flag de recepción: {ex.Message}");
             }
 
@@ -951,7 +902,8 @@ namespace Visor3D
                 _constructorHost.GodotExited += (_, _) => Dispatcher.BeginInvoke(new Action(CerrarConstructorGodot));
                 ContenedorEditor.Child = _constructorHost;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"No se pudo abrir el constructor dentro del visor:\n{ex.Message}",
                     "Construcción", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -1085,7 +1037,8 @@ namespace Visor3D
                     File.WriteAllText(prueba, "ok");
                     File.Delete(prueba);
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     string alternativa = RutaIsla3DEscribible();
                     if (!string.IsNullOrEmpty(alternativa))
                     {
@@ -1129,7 +1082,10 @@ namespace Visor3D
                 File.Delete(prueba);
                 return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string RutaIsla3DEscribible()
@@ -1187,7 +1143,7 @@ namespace Visor3D
                 // El plugin ya no autoguarda (evita parpadeos al editar shaders),
                 // así que hay que pedirle la escena siempre. Exigir antes que
                 // isla_construida.tscn existiera bloqueaba el primer guardado.
-                try { File.Delete(flag); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { File.Delete(flag); } catch { }
                 File.WriteAllText(solicitud, "1");
 
                 bool listo = false;
@@ -1205,7 +1161,7 @@ namespace Visor3D
 
                 // El flag contiene la ruta user:// de la escena recién guardada.
                 string guardada = "";
-                try { guardada = File.ReadAllText(flag).Trim(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { guardada = File.ReadAllText(flag).Trim(); } catch { }
                 const string prefijoUser = "user://";
                 if (guardada.StartsWith(prefijoUser, StringComparison.OrdinalIgnoreCase))
                     guardada = Path.Combine(ruta, guardada.Substring(prefijoUser.Length));
@@ -1223,7 +1179,8 @@ namespace Visor3D
                 // Al cerrar el constructor se vuelve al mundo y se ve la pieza.
                 CerrarConstructorGodot();
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"No se pudo aplicar la construcción:\n{ex.Message}",
                     "Construcción", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -1231,12 +1188,12 @@ namespace Visor3D
 
         private void CerrarConstructorGodot()
         {
-            try { _constructorHost?.StopGodot(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _constructorHost?.StopGodot(); } catch { }
             _constructorHost = null;
             ContenedorEditor.Child = null;
             PanelConstructorEditor.Visibility = Visibility.Collapsed;
             ContenedorGodotMain.Visibility = Visibility.Visible;
-            try { _godotHostMain?.ActivateGodotFocus(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _godotHostMain?.ActivateGodotFocus(); } catch { }
         }
 
         /// <summary>
@@ -1251,7 +1208,8 @@ namespace Visor3D
                 File.WriteAllText(Path.Combine(ruta, "abrir_oficina_avatar.flag"), "1");
                 Log("[Lucía 3D] Oficina con avatar solicitada.");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Lucía 3D] No se pudo marcar la oficina con avatar: {ex.Message}");
             }
             AbrirOficinaLucia();
@@ -1269,7 +1227,8 @@ namespace Visor3D
                 File.WriteAllText(Path.Combine(ruta, "invitar_lucia.flag"), "1");
                 Log("[Lucía 3D] Invitación a la isla solicitada.");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Lucía 3D] No se pudo marcar la invitación: {ex.Message}");
             }
             if (_godotHostMain != null) ReiniciarMotor3D();
@@ -1338,7 +1297,8 @@ namespace Visor3D
                     $"Ya puedes entrar al metaverso con tu identidad oficial.",
                     "Cuenta Importada", MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"Error al importar la cuenta:\n{ex.Message}",
                     "Error al importar", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -1363,7 +1323,8 @@ namespace Visor3D
                     File.WriteAllText(Path.Combine(_rutaDatosGodot, "abrir_recepcion.flag"), "1");
                 }
             }
-            catch(Exception error){
+            catch (Exception error)
+            {
                 Console.WriteLine($"[cuenta] no se pudo marcar la recepcion: {error.Message}");
             }
             ReiniciarMotor3D();
@@ -1382,7 +1343,7 @@ namespace Visor3D
         /// </summary>
         private void CerrarSesionYVolverOficina()
         {
-            try { DetenerChatSesion(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { DetenerChatSesion(); } catch { }
             _chatActivo = false;
             // Cerrar sesión cierra el visor; el cierre ordenado detiene Godot,
             // blockchain, LucIA y el portal auxiliar.
@@ -1472,7 +1433,8 @@ namespace Visor3D
                         ?? "No se detectaron nodos. Al entrar se creará la sesión y podrás copiar tu enlace para invitar.";
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 TxtEstadoRed.Text = "○ Metaverso vacío: serás el primero";
                 TxtDetalleRed.Text = $"No se pudo completar la búsqueda: {ex.Message}";
             }
@@ -1639,7 +1601,8 @@ namespace Visor3D
                 if (string.IsNullOrWhiteSpace(uuid)) uuid = ObtenerUuidDelPerfil(user);
                 IniciarChatSesion(user, uuid);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"Error al validar o rotar la llave:\n{ex.Message}",
                                 "Error de Llave", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -1657,48 +1620,6 @@ namespace Visor3D
                     string projectDir = GodotConfig.GetProjectPath();
                     string scenePath  = GodotConfig.GetScenePath();
                     string mainPack   = GodotConfig.GetMainPackPath();
-
-                    // ── v2.9.4: si el árbol de desarrollo activo existe, cargamos SIEMPRE desde fuente
-                    // para que los cambios en los scripts GDScript surtan efecto (nunca el wvp3d.pck viejo).
-                    string? srcActivo = GodotConfig.SrcActivo();
-                    string srcProjectDir = string.IsNullOrWhiteSpace(srcActivo)
-                        ? ""
-                        : System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
-                    if (!string.IsNullOrWhiteSpace(srcProjectDir)
-                        && System.IO.File.Exists(System.IO.Path.Combine(srcProjectDir, "project.godot")))
-                    {
-                        projectDir = srcProjectDir;
-                        mainPack   = "";   // nunca cargar el PCK empaquetado en versiones anteriores
-                        // Buscar el Godot del árbol de desarrollo (si está disponible)
-                        string motorWin = AppExtractor.NombreMotorWin;
-                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", motorWin);
-                        if (!System.IO.File.Exists(godotSrc))
-                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", motorWin);
-                        if (System.IO.File.Exists(godotSrc ?? ""))
-                            godotExe = godotSrc!;
-                        string? envGodot = System.Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
-                        if (!string.IsNullOrWhiteSpace(envGodot) && System.IO.File.Exists(envGodot))
-                            godotExe = envGodot;
-                    }
-
-#if GODOT_SOURCE_PREVIEW
-                    // Esta configuración solo se usa en la vista previa de
-                    // desarrollo. Carga el árbol Godot activo, nunca un PCK
-                    // antiguo empacado dentro de una actualización publicada.
-                    if (!string.IsNullOrWhiteSpace(srcActivo))
-                        projectDir = System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
-                    mainPack = "";
-                    string? godotPreview = Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
-                    if (!string.IsNullOrWhiteSpace(godotPreview) && File.Exists(godotPreview))
-                        godotExe = godotPreview;
-                    else
-                    {
-                        string godotFuente = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                            "Desktop", "AreaDeTrabajo", AppExtractor.NombreMotorWin);
-                        if (File.Exists(godotFuente)) godotExe = godotFuente;
-                    }
-#endif
 
                     // Guardar p2p_session.json para que Godot siempre lo tenga accesible
                     GuardarP2PSessionConfig();
@@ -1766,7 +1687,8 @@ namespace Visor3D
                     ContenedorGodotMain.Children.Add(_godotHostMain);
                     BtnReiniciar3D.Visibility = Visibility.Collapsed;
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     MessageBox.Show($"No se pudo incrustar la escena 3D:\n{ex.Message}",
                                     "Aviso", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -1788,7 +1710,7 @@ namespace Visor3D
         /// <summary>Reincrusta Godot sin cerrar el visor (tras un cierre inesperado).</summary>
         private void ReiniciarMotor3D()
         {
-            try { _godotHostMain?.StopGodot(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _godotHostMain?.StopGodot(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
             BtnReiniciar3D.Visibility = Visibility.Collapsed;
@@ -1819,7 +1741,8 @@ namespace Visor3D
                 await Task.Delay(3000);
                 if (TxtEstadoP2P.Text.StartsWith("🩺")) TxtEstadoP2P.Text = previo;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Error("No se pudo copiar el diagnóstico", ex);
             }
         }
@@ -1832,7 +1755,7 @@ namespace Visor3D
                     ? (new FileInfo(path).Length / 1048576.0).ToString("0.0")
                     : "0";
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return "?"; }
+            catch { return "?"; }
         }
 
         /// <summary>
@@ -1871,7 +1794,7 @@ namespace Visor3D
                 TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{nuevo}\n\nTu portal: {_urlPublica}";
                 Log($"[Migracion] Nuevo anfitrión de sesión: {nuevo}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { }
         }
 
         /// <summary>
@@ -1982,7 +1905,40 @@ namespace Visor3D
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
-            return ConfigRed.ProbarDestino(input, out host, out port);
+            host = "";
+            port = 8911; // WebSocket del motor Godot (TCP)
+            if (string.IsNullOrWhiteSpace(input)) return false;
+
+            string s = input.Trim().Trim('"', '\'');
+            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
+            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
+            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
+
+            int slashIdx = s.IndexOf('/');
+            if (slashIdx >= 0) s = s.Substring(0, slashIdx);
+
+            int colonIdx = s.LastIndexOf(':');
+            if (colonIdx >= 0 && colonIdx < s.Length - 1)
+            {
+                string portPart = s.Substring(colonIdx + 1);
+                if (int.TryParse(portPart, out int parsedPort))
+                {
+                    // Si el puerto recibido es el del WebNodo HTTP (3030-3040) o de la API P2P (7890),
+                    // el tráfico del motor Godot viaja por WebSocket (TCP 8911) del anfitrión.
+                    if ((parsedPort >= 3030 && parsedPort <= 3040) || parsedPort == 7890 || parsedPort == 80 || parsedPort == 443)
+                    {
+                        port = 8911;
+                    }
+                    else
+                    {
+                        port = parsedPort;
+                    }
+                }
+                s = s.Substring(0, colonIdx);
+            }
+
+            host = s.Trim();
+            return !string.IsNullOrEmpty(host);
         }
 
         /// <summary>
@@ -2090,40 +2046,15 @@ namespace Visor3D
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { }
             return resultado;
         }
 
-        private string GuardarWebNodoRelay()
-        {
-            string dir = Path.Combine(TestUserDataDir, "user");
-            Directory.CreateDirectory(dir);
-            string ruta = Path.Combine(dir, "webnodo_relay.json");
-            string temporal = ruta + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllBytes(temporal, JsonSerializer.SerializeToUtf8Bytes(new
-                {
-                    invitacion = App.WebNodo.TokenInvitacion,
-                    chat_enabled = App.WebNodo.ChatEnabled,
-                    chat_port = App.WebNodo.ChatLocalPort
-                }));
-                File.Move(temporal, ruta, true);
-            }
-            catch(UnauthorizedAccessException ex){
-                System.Diagnostics.Debug.WriteLine($"[WebNodo] No se pudo guardar el estado del relay: {ex.Message}");
-            }
-            catch(IOException ex){
-                System.Diagnostics.Debug.WriteLine($"[WebNodo] No se pudo guardar el estado del relay: {ex.Message}");
-            }
-            finally
-            {
-                try { if (File.Exists(temporal)) File.Delete(temporal); }
-                catch(IOException){ }
-                catch(UnauthorizedAccessException){ }
-            }
-            return ruta;
-        }
+        /// <summary>
+        /// ES: Devuelve la URL pública activa del relay WebNodo (o cadena vacía si no hay túnel).
+        /// EN: Returns the active public WebNodo relay URL (or empty string if no tunnel is active).
+        /// </summary>
+        private string GuardarWebNodoRelay() => App.WebNodo.PublicTunnelUrl ?? "";
 
         private void GuardarP2PSessionConfig()
         {
@@ -2144,13 +2075,13 @@ namespace Visor3D
                     peerUrl,
                     invitacion = TokenSesionP2P,
                     remoteIp = hasTarget ? targetHost : "",
-                    remotePort = hasTarget ? targetPort : ConfigRed.PuertoMotorWs,
+                    remotePort = hasTarget ? targetPort : 8911,
                     esCliente = esClienteRemoto,
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
                     myTunnelUrl = App.WebNodo.PublicTunnelUrl ?? "",
-                    puertoLocal = ConfigRed.PuertoApiP2P,
-                    puertoGodot = ConfigRed.PuertoMotorWs,
+                    puertoLocal = 7890,
+                    puertoGodot = 8911,
                     esPrimerUsuario = !hasTarget,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
@@ -2176,12 +2107,13 @@ namespace Visor3D
                         File.WriteAllText(Path.Combine(pDir, "p2p_session.json"), json, Encoding.UTF8);
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { }
 
                 Console.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] Error guardando p2p_session.json: {ex.Message}");
             }
         }
@@ -2222,7 +2154,8 @@ namespace Visor3D
 
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] ubicacion_smtplc.json generado: {hash[..Math.Min(16, hash.Length)]}...");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] Error guardando ubicacion_smtplc.json: {ex.Message}");
             }
         }
@@ -2311,7 +2244,8 @@ namespace Visor3D
                     });
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[P2P] Error al iniciar: {ex.Message}");
             }
         }
@@ -2334,7 +2268,8 @@ namespace Visor3D
             {
                 _amigos = FriendsStore.Load(_chatUid);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 _amigos = null;
                 Log($"[Chat] No se pudo cargar la lista de amigos: {ex.Message}");
             }
@@ -2352,12 +2287,13 @@ namespace Visor3D
             {
                 _chatServer = new ChatRelayServer();
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
-                if (_chatServer.Start(ConfigRed.PuertoChat, ConfigRed.RangoChat))
+                if (_chatServer.Start(8920, 10))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
                 else
                     Log("[Chat] No se pudo abrir el relay local; este visor solo podrá unirse como cliente.");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Chat] Relay local no disponible: {ex.Message}");
                 _chatServer = null;
             }
@@ -2387,7 +2323,7 @@ namespace Visor3D
 
             foreach (var ventana in _ventanasPrivadas.Values.ToArray())
             {
-                try { ventana.CerrarPorSesion(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { ventana.CerrarPorSesion(); } catch { }
             }
             _ventanasPrivadas.Clear();
             _privadosNoLeidos.Clear();
@@ -2395,7 +2331,7 @@ namespace Visor3D
             _uidPorId.Clear();
             _uidsEnLinea.Clear();
             _reenviosAmistad.Clear();
-            try { _amigos?.Guardar(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _amigos?.Guardar(); } catch { }
             _amigos = null;
             _chatUid = "";
 
@@ -2404,15 +2340,15 @@ namespace Visor3D
 
             var cliente = _chatClient;
             _chatClient = null;
-            try { cliente?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cliente?.Dispose(); } catch { }
 
-            try { _chatWebcam?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _chatWebcam?.Dispose(); } catch { }
             _chatWebcam = null;
 
-            try { _chatVoice?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _chatVoice?.Dispose(); } catch { }
             _chatVoice = null;
 
-            try { _chatServer?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _chatServer?.Dispose(); } catch { }
             _chatServer = null;
 
             App.WebNodo.ChatEnabled = false;
@@ -2459,7 +2395,7 @@ namespace Visor3D
         /// </summary>
         private string ResolverEndpointChat()
         {
-            int puertoLocal = _chatServer?.Port ?? ConfigRed.PuertoChat;
+            int puertoLocal = _chatServer?.Port ?? 8920;
             if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat";
 
             string anfitrion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
@@ -2509,7 +2445,10 @@ namespace Visor3D
                 return !string.IsNullOrWhiteSpace(_urlPublica) &&
                        actual.Equals(_urlPublica, StringComparison.OrdinalIgnoreCase);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         private async Task ConectarChatAsync()
@@ -2528,7 +2467,7 @@ namespace Visor3D
                 if (actual != null)
                 {
                     _chatClient = null;
-                    try { actual.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { actual.Dispose(); } catch { }
                 }
 
                 // La presencia se limpia antes de crear el cliente: el saludo
@@ -2549,7 +2488,7 @@ namespace Visor3D
                 if (!ok)
                 {
                     if (ReferenceEquals(_chatClient, cliente)) _chatClient = null;
-                    try { cliente.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { cliente.Dispose(); } catch { }
                     _chatProximoIntento = DateTime.UtcNow.AddSeconds(5);
                     TxtChatEstado.Text = $"🔴 Sin conexión con el anfitrión del chat. Reintentando…";
                     return;
@@ -2558,7 +2497,8 @@ namespace Visor3D
                 _chatProximoIntento = DateTime.MinValue;
                 await cliente.SendStateAsync(_chatVoice?.IsMicOn == true, _chatWebcam?.IsRunning == true);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Chat] Error al conectar: {ex.Message}");
                 _chatProximoIntento = DateTime.UtcNow.AddSeconds(5);
             }
@@ -2964,7 +2904,8 @@ namespace Visor3D
                 Clipboard.SetText(codigo);
                 TxtEstadoAmigos.Text = "Código copiado al portapapeles.";
             }
-            catch{
+            catch
+            {
                 TxtEstadoAmigos.Text = "No se pudo copiar. Código: " + codigo;
             }
         }
@@ -3125,7 +3066,7 @@ namespace Visor3D
             if (_ventanasPrivadas.TryGetValue(id, out var ventana))
             {
                 _ventanasPrivadas.Remove(id);
-                try { ventana.CerrarPorSesion(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { ventana.CerrarPorSesion(); } catch { }
             }
             _privadosNoLeidos.Remove(id);
             _historialPrivado.Remove(id);
@@ -3679,7 +3620,10 @@ namespace Visor3D
                 imagen.Freeze();
                 return imagen;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
+            catch
+            {
+                return null;
+            }
         }
 
         private void MostrarTileVideo(int id, BitmapImage imagen)
@@ -3877,7 +3821,8 @@ namespace Visor3D
                     Clipboard.SetText(texto);
                     return true;
                 }
-                catch{
+                catch
+                {
                     Thread.Sleep(60);
                 }
             }
@@ -3949,7 +3894,7 @@ namespace Visor3D
                         return candidato!;
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* archivo de sesión ilegible o aún no escrito */ }
             }
 
             // Última opción: mi propio túnel efímero (soy el anfitrión raíz).
@@ -3992,7 +3937,7 @@ namespace Visor3D
                         if (root.TryGetProperty(campo, out var v) && !string.IsNullOrEmpty(v.GetString()))
                             return v.GetString()!;
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { }
             }
             return string.Empty;
         }
@@ -4019,7 +3964,10 @@ namespace Visor3D
                 if (migrar) MigrarHashPassword(path, pass);
                 return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>Re-hashea una cuenta antigua (SHA-256 sin sal) a PBKDF2 sin pedir nada.</summary>
@@ -4041,7 +3989,8 @@ namespace Visor3D
 
                 Log($"[Seguridad] Hash de contraseña migrado a PBKDF2 en {Path.GetFileName(path)}");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[Seguridad] No se pudo migrar el hash: {ex.Message}");
             }
         }
@@ -4076,7 +4025,8 @@ namespace Visor3D
                 byte[] hashBytes = sha.ComputeHash(Encoding.UTF8.GetBytes(rawId));
                 return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
             }
-            catch{
+            catch
+            {
                 // WMI no disponible: devolver vacío → la comprobación de hardware se omite.
                 return string.Empty;
             }
@@ -4093,7 +4043,7 @@ namespace Visor3D
                     if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { }
             return "Desconocido";
         }
 
@@ -4161,16 +4111,14 @@ namespace Visor3D
                     try
                     {
                         using var cliente = new TcpClient();
-                        var tarea = cliente.ConnectAsync("127.0.0.1", ConfigRed.PuertoPortal);
+                        var tarea = cliente.ConnectAsync("127.0.0.1", 3030);
                         if (tarea.Wait(300) && cliente.Connected)
                         {
-                            App.WebNodo.MarcarExterno(ConfigRed.PuertoPortal);
+                            App.WebNodo.MarcarExterno(3030);
                             VisorLog.Info("[WebNodo] Portal auxiliar listo en http://localhost:3030/");
                             return true;
                         }
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                    if (_webNodoHelper != null && _webNodoHelper.HasExited) break;
                     catch { }
                     if (_webNodoHelper.HasExited)
                     {
@@ -4179,7 +4127,8 @@ namespace Visor3D
                     }
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Info($"[WebNodo] No se pudo abrir el portal auxiliar: {ex.Message}");
             }
             return false;
@@ -4211,7 +4160,7 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    try { Clipboard.SetText(publicUrl); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { Clipboard.SetText(publicUrl); } catch { }
 
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
                     {
@@ -4247,7 +4196,8 @@ namespace Visor3D
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"No se pudo abrir el portal WebNodo:\n{ex.Message}",
                                 "WebNodo", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -4275,11 +4225,11 @@ namespace Visor3D
                         System.Windows.Media.Color.FromRgb(6, 78, 59));
                     BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                         System.Windows.Media.Color.FromRgb(34, 197, 94));
-                    try { Clipboard.SetText(pubUrl); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 });
                 return;
             }
 
+            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             try
             {
                 VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; proveedores SSH desactivados.");
@@ -4334,7 +4284,6 @@ namespace Visor3D
                                 System.Windows.Media.Color.FromRgb(6, 78, 59));
                             BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                                 System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                         });
                         return;
                     }
@@ -4342,46 +4291,6 @@ namespace Visor3D
                 else
                 {
                     fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
-                }
-
-                // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
-                {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
-
-                foreach (var c in candidates)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, CancellationToken.None,
-                        detalle => fallosProveedor[c.Name] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
-                    {
-                        _tunnelProcess = res.Process;
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        Dispatcher.Invoke(() =>
-                        {
-                            TxtEstadoP2P.Text = $"🌍 Túnel público ({c.Name})";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público ({c.Name}):\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                        });
-                        EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
-                        return;
-                    }
                     VisorLog.Warn("[Tunel/Cloudflare] No se pudo localizar o ejecutar cloudflared.exe.");
                 }
 
@@ -4397,7 +4306,8 @@ namespace Visor3D
                     Console.WriteLine($"[Tunel/Cloudflare] No se pudo publicar la URL: {detalleCompleto}");
                 });
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 _ultimoErrorTunelPublico = ex.Message;
                 VisorLog.Error("[Tunel/Cloudflare] Excepción al iniciar el túnel.", ex);
                 Console.WriteLine($"[Tunel/Cloudflare] Error: {ex.Message}");
@@ -4610,7 +4520,7 @@ namespace Visor3D
                             return loc;
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { }
             }
 
             // Descargar cloudflared si no está instalado (a LocalAppData para asegurar permisos de escritura)
@@ -4630,7 +4540,8 @@ namespace Visor3D
                     return downloadTarget;
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[Cloudflare-Download] {ex.Message}");
             }
 
@@ -4685,7 +4596,8 @@ namespace Visor3D
                     }));
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[PollValidacion] Error: {ex.Message}");
             }
         }
@@ -4719,8 +4631,8 @@ namespace Visor3D
                     {
                         PollIpcDao();
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                    try { await Task.Delay(100, token); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { }
+                    try { await Task.Delay(100, token); } catch { }
                 }
             }, token);
         }
@@ -4778,7 +4690,7 @@ namespace Visor3D
                         var    body   = doc.RootElement.TryGetProperty("body",   out var jBody)   ? jBody : default;
 
                         // Eliminar la petición antes de procesarla para no procesarla dos veces
-                        try { File.Delete(reqFile); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        try { File.Delete(reqFile); } catch { }
 
                         object? responseBody = ProcesarLlamadaDao(method, path, body);
                         int     status       = responseBody != null ? 200 : 404;
@@ -4797,18 +4709,21 @@ namespace Visor3D
                         {
                             File.Move(tmpFile, resFile, overwrite: true);
                         }
-                        catch{
+                        catch
+                        {
                             File.Copy(tmpFile, resFile, overwrite: true);
-                            try { File.Delete(tmpFile); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                            try { File.Delete(tmpFile); } catch { }
                         }
                     }
-                    catch(Exception exReq){
+                    catch (Exception exReq)
+                    {
                         System.Diagnostics.Debug.WriteLine($"[IpcDao] Error procesando {reqFile}: {exReq.Message}");
-                        try { File.Delete(reqFile); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        try { File.Delete(reqFile); } catch { }
                     }
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[IpcDao] Error general: {ex.Message}");
             }
         }
@@ -4957,7 +4872,8 @@ namespace Visor3D
                     TxtEstadoP2P.Text = ok ? $"🟢 Conectado · {_urlPublica}" : "🔴 Sin túnel WebNodo";
                 });
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 EscribirResultadoValidacion(false, $"Error al conectar: {ex.Message}");
             }
             finally
@@ -5022,7 +4938,7 @@ namespace Visor3D
                 // Iniciar el servicio P2P si no está activo
                 if (_p2pServicio == null)
                 {
-                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P);
+                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", 7890);
                     await _p2pServicio.IniciarAsync();
                 }
 
@@ -5049,7 +4965,8 @@ namespace Visor3D
                     EscribirResultadoValidacion(false, "Timeout: no se pudo establecer el túnel SSH");
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 EscribirResultadoValidacion(false, $"Error al iniciar túnel: {ex.Message}");
             }
             finally
@@ -5059,7 +4976,8 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// ES: Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// EN: Writes the validation result to validacion_resultado.json for Godot to read.
         /// </summary>
         private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {
@@ -5067,6 +4985,10 @@ namespace Visor3D
             {
                 if (string.IsNullOrEmpty(_rutaDatosGodot))
                     return;
+
+                string urlFinal = exito ? (App.WebNodo.PublicTunnelUrl ?? "") : "";
+                string modoGlobal = !string.IsNullOrWhiteSpace(urlFinal) ? "online" : "local";
+                bool esDegradado = exito && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
                 var datos = new
@@ -5127,12 +5049,14 @@ namespace Visor3D
                 {
                     File.Move(tempTunel, rutaTunelLucia, overwrite: true);
                 }
-                catch{
+                catch
+                {
                     File.Copy(tempTunel, rutaTunelLucia, overwrite: true);
-                    try { File.Delete(tempTunel); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { File.Delete(tempTunel); } catch { }
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[EscribirResultado] Error: {ex.Message}");
             }
         }

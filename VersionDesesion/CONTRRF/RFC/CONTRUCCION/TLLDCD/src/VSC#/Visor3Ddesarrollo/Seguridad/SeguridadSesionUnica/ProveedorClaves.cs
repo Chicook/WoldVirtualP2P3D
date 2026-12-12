@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -112,7 +111,11 @@ namespace Visor3D.Seguridad.SesionUnica
                 }
                 return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                // Fallo esperado en sistemas estándar sin elevación o sin TPM 2.0 Owner Auth
+                return false;
+            }
         }
 
         /// <summary>
@@ -138,7 +141,8 @@ namespace Visor3D.Seguridad.SesionUnica
                         _claveActiva = new ECDsaCng(key);
                         return _claveActiva;
                     }
-                    catch{
+                    catch
+                    {
                         // Si no existe, crear en TPM
                         try
                         {
@@ -152,7 +156,8 @@ namespace Visor3D.Seguridad.SesionUnica
                             _claveActiva = new ECDsaCng(key);
                             return _claveActiva;
                         }
-                        catch(Exception ex){
+                        catch (Exception ex)
+                        {
                             // Degradación controlada a DPAPI
                             NivelActivo = NivelProteccion.Dpapi;
                             MotivoDegradacion = $"Fallo al crear clave en TPM ({ex.Message}); degradando a DPAPI.";
@@ -190,7 +195,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: clave ausente o ilegible; se genera una nueva */ }
 
             // Generar nueva clave ECDSA P-256
             var nuevaClave = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -241,7 +246,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 ecdsa.ImportSubjectPublicKeyInfo(spki, out _);
                 return ecdsa.VerifyData(payload, firma, HashAlgorithmName.SHA256);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         public void Dispose()

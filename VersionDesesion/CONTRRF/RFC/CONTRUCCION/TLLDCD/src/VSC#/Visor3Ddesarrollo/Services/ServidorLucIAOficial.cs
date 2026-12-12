@@ -40,7 +40,7 @@ namespace Visor3D.Services
                     saludo.RootElement.TryGetProperty("protocolo", out var protocolo) &&
                     protocolo.GetInt32() == 1;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch { return false; }
         }
 
         public ServidorLucIAOficial(int puerto = PuertoPorDefecto) => _puerto = puerto;
@@ -128,17 +128,17 @@ namespace Visor3D.Services
                 return Fallar("LucIA no respondió al saludo dentro de 30 segundos. Revisa el registro del visor.");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch(Exception ex){ return Fallar($"Error al iniciar LucIA: {ex.Message}"); }
+            catch (Exception ex) { return Fallar($"Error al iniciar LucIA: {ex.Message}"); }
             finally { _inicio.Release(); }
         }
 
         private async Task<bool> PrepararOllamaAsync(CancellationToken ct)
         {
             string url = (Environment.GetEnvironmentVariable("LUCIA_OLLAMA_URL") ?? "http://127.0.0.1:11434").TrimEnd('/');
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
             string? datos = null;
             try { datos = await http.GetStringAsync(url + "/api/tags", ct); }
-            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: Ollama aun no responde; se intenta arrancarlo o se degrada sin LUCIA */ }
             if (datos == null && url == "http://127.0.0.1:11434")
             {
                 string? ejecutable = new[]
@@ -165,7 +165,7 @@ namespace Visor3D.Services
                     {
                         await Task.Delay(500, ct);
                         try { datos = await http.GetStringAsync(url + "/api/tags", ct); break; }
-                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: sondeo de arranque; si aun no responde se reintenta o se aborta */ }
                         if (_ollama.HasExited) break;
                     }
                 }
@@ -208,7 +208,7 @@ namespace Visor3D.Services
                 using var cliente = new TcpClient();
                 return cliente.ConnectAsync("127.0.0.1", _puerto).Wait(400) && cliente.Connected;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch { return false; }
         }
 
         private static string? BuscarScript()
@@ -237,7 +237,7 @@ namespace Visor3D.Services
                         proceso.WaitForExit(3000);
                     }
                 }
-                catch(Exception ex){ VisorLog.Info($"[LucIA] No se pudo cerrar el proceso propio: {ex.Message}"); }
+                catch (Exception ex) { VisorLog.Info($"[LucIA] No se pudo cerrar el proceso propio: {ex.Message}"); }
                 finally { proceso.Dispose(); }
             }
             EstaEnLinea = false;

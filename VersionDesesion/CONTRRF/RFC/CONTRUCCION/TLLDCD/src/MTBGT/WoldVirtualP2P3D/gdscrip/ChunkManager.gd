@@ -13,6 +13,7 @@ const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Red = preload("res://gdscrip/Red.gd")
 const Identidad = preload("res://gdscrip/Identidad.gd")
+const ISLAND_TERRAIN: PackedScene = preload("res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf")
 
 ## Registro exclusivo del anfitrión: UUID estable -> índice de isla.
 const REGISTRO_ISLAS := "user://islas_registro.cfg"
@@ -950,7 +951,15 @@ func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: Stri
 		spawned_indices[index] = true
 		print("Generando isla ", index, " para el jugador ", id)
 		var centro := _centro_isla(index)
-		new_island = original_island.duplicate()
+		# Instanciar el GLTF original evita heredar el estado oculto y las capas
+		# de colisión desactivadas de la plantilla que se oculta en _ready().
+		new_island = ISLAND_TERRAIN.instantiate()
+		if new_island == null:
+			spawned_indices.erase(index)
+			push_error("No se pudo instanciar el terreno GLTF de la isla %d" % index)
+			return
+		new_island.name = "IslaJugador_%d" % index
+		new_island.transform = original_island.transform
 		new_island.show()
 		add_child(new_island)
 		new_island.position.x += centro.x
