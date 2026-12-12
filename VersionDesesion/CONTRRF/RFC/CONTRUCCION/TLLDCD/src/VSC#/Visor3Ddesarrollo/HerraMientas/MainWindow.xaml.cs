@@ -10,7 +10,6 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -49,10 +48,11 @@ namespace Visor3D
         private GodotHwndHost? _godotHostMain;
         private RedP2PServicio? _p2pServicio;
         private Process? _tunnelProcess;
+        private CancellationTokenSource? _ctsTunelWebNodo;
+        private long _generacionTunel;
+        private static readonly HttpClient HttpSondaTunel = new() { Timeout = TimeSpan.FromSeconds(2.5) };
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
-        private bool _reiniciandoConexion;
-        private bool _cerrandoVentana;
         private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
         private string _urlAmigoPendiente = "";
         private string _ipsLanFallback = "";
@@ -76,11 +76,17 @@ namespace Visor3D
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
         private bool _validacionTunelEnCurso = false;
-        private string _rutaDatosGodot = "";  // Ruta al directorio user:// de Godot
+        private string _rutaDatosGodot = "";  // Ruta al directorio user:// activo de Godot
         private string _rutaProyectoIsla3D = ""; // Proyecto elegido por el creador
+        private readonly SesionSemillaManager _sesionSemilla = new();
+        private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
+        private string _huellaReplicaPublicada = "";
+        private string _origenReplicaMundo = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
+        private readonly object _candadoBlockchain = new();
+        private Task<bool>? _tareaBlockchain;
         private readonly ServidorLucIAOficial _servidorLucia = new();
         private System.Diagnostics.Process? _webNodoHelper;
         private GodotHwndHost? _constructorHost;
@@ -141,7 +147,6 @@ namespace Visor3D
             this.SizeChanged += (s, e) => AjustarBarraResponsive();
             this.Closing += (s, e) =>
             {
-                _cerrandoVentana = true;
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
@@ -152,6 +157,7 @@ namespace Visor3D
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
+                _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
@@ -189,6 +195,7 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
+            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -202,18 +209,16 @@ namespace Visor3D
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
 
+            // Copiar diagnóstico al portapapeles
+            BtnDiagnostico.Click += OnDiagnosticoClicked;
+
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
             _rutaDatosGodot = Path.Combine(
                 AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
+            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
 #endif
 
             // Vigilar si Godot migró el anfitrión (otro peer asumió la sesión)
@@ -227,10 +232,17 @@ namespace Visor3D
             // Vigilar solicitudes de validación de túnel SSH desde LucIA (Godot)
             _timerValidacionTunel = new System.Windows.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(1)  // Poll cada segundo
+                Interval = TimeSpan.FromMilliseconds(250)  // Poll cada 250 ms
             };
-            _timerValidacionTunel.Tick += (s, e) => PollSolicitudValidacionTunel();
+            _timerValidacionTunel.Tick += (s, e) =>
+            {
+                PollSolicitudValidacionTunel();
+                PollIpcDao();   // v2.9.4: responder llamadas IPC del ServicioConexionModular
+            };
             _timerValidacionTunel.Start();
+
+            // v2.9.4: Iniciar bucle en segundo plano para respuesta IPC ultrarrápida (100 ms)
+            IniciarBucleIpcDao();
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
@@ -240,7 +252,7 @@ namespace Visor3D
             };
             _timerLucia.Tick += async (s, e) =>
             {
-                if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
+                if (_iniciandoLucia) return;
                 _iniciandoLucia = true;
                 try { await IniciarServidorLuciaAsync(); }
                 finally { _iniciandoLucia = false; }
@@ -317,8 +329,11 @@ namespace Visor3D
                 : $"[WebNodo] No se pudo abrir: {App.WebNodo.StartError ?? "sin detalle"}");
 
             ActualizarEstadoCuentaUI();
-            _ = IniciarServidorBlockchainAsync();
+            _ = IniciarBlockchainUnaVezAsync();
             _ = IniciarServidorLuciaAsync();
+            // ── v2.9.4: mostrar el banner inmediatamente (⏳ generando…) y lanzar túnel ──
+            Dispatcher.Invoke(() => MostrarDireccionAnfitrion());
+            _ = EstablecerTunelEfimeroAsync();
 
             // Arranque directo en el despacho: no mostrar la antigua ventana
             // de bienvenida ni siquiera durante un frame.
@@ -340,9 +355,61 @@ namespace Visor3D
             // anteriores en el próximo arranque.
             RuntimeCleaner.MarcarArranqueCorrecto();
 
-            // La nueva experiencia empieza siempre en la oficina de LucIA:
-            // recepción, registro, conexión de túnel y avatares viven allí.
-            _ = Dispatcher.BeginInvoke(new Action(AbrirOficinaLucia));
+            // Un perfil oficial completo entra como jugador, con su avatar, en
+            // el vestíbulo común de la DAO. Los perfiles nuevos siguen llegando
+            // a la recepción interactiva de LucIA.
+            bool perfilDaoListo = PerfilUsuario.TieneCuentaOficial && TieneAvatarGuardadoValido();
+            bool recepcionSolicitada = File.Exists(Path.Combine(_rutaDatosGodot, "abrir_recepcion.flag"));
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+#if GODOT_SOURCE_PREVIEW
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
+                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                else AbrirOficinaLucia();
+#else
+                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                else AbrirOficinaLucia();
+#endif
+            }));
+        }
+
+        private bool TieneAvatarGuardadoValido()
+        {
+            try
+            {
+                string ruta = Path.Combine(PerfilUsuario.GodotUserDataDir, "registro.cfg");
+                if (!File.Exists(ruta)) return false;
+                string nick = "";
+                string escena = "";
+                bool enJugador = false;
+                foreach (string linea in File.ReadLines(ruta))
+                {
+                    string texto = linea.Trim();
+                    if (texto.StartsWith("[", StringComparison.Ordinal) && texto.EndsWith("]", StringComparison.Ordinal))
+                    {
+                        enJugador = texto.Equals("[jugador]", StringComparison.OrdinalIgnoreCase);
+                        continue;
+                    }
+                    if (!enJugador) continue;
+                    int separador = texto.IndexOf('=');
+                    if (separador < 0) continue;
+                    string clave = texto[..separador].Trim();
+                    string valor = texto[(separador + 1)..].Trim().Trim('"');
+                    if (clave.Equals("nick", StringComparison.OrdinalIgnoreCase)) nick = valor;
+                    else if (clave.Equals("avatar_scene", StringComparison.OrdinalIgnoreCase)) escena = valor;
+                }
+                if (nick.Length == 0 || !escena.StartsWith("res://avatares/", StringComparison.Ordinal)) return false;
+                string nombre = Path.GetFileNameWithoutExtension(escena);
+                string[] ids = { "AVH1", "AVH2", "AVH3", "AVH4", "AVMJ1", "AVMJ2", "AVMJ3", "AVMJ4" };
+                if (!ids.Contains(nombre, StringComparer.OrdinalIgnoreCase)) return false;
+                string proyecto = GodotConfig.GetProjectPath();
+                return File.Exists(Path.Combine(proyecto, "avatares", nombre + ".tscn"));
+            }
+            catch (Exception ex)
+            {
+                Log($"[DAO] No se pudo validar el avatar guardado: {ex.Message}");
+                return false;
+            }
         }
 
         /// <summary>
@@ -402,6 +469,7 @@ namespace Visor3D
             DetenerChatSesion();
 
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -444,6 +512,7 @@ namespace Visor3D
         public void ActivarModoLogin(string username = "")
         {
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -470,7 +539,22 @@ namespace Visor3D
 
         // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
 
-        private async Task IniciarServidorBlockchainAsync()
+        /// <summary>
+        /// Comparte una sola inicialización entre el arranque y la entrada al
+        /// mundo; si la anterior falló, el siguiente intento vuelve a probar.
+        /// </summary>
+        private Task<bool> IniciarBlockchainUnaVezAsync()
+        {
+            lock (_candadoBlockchain)
+            {
+                if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                _tareaBlockchain = IniciarServidorBlockchainAsync();
+                return _tareaBlockchain;
+            }
+        }
+
+        private async Task<bool> IniciarServidorBlockchainAsync()
         {
             try
             {
@@ -478,6 +562,10 @@ namespace Visor3D
                 IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
 
                 bool ok = await _servidorBlockchain.IniciarAsync();
+                // Segunda opinión antes de pintar: si el puerto responde, está en línea
+                // aunque la ruta del script no se haya podido resolver.
+                if (!ok)
+                    ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
@@ -493,10 +581,12 @@ namespace Visor3D
                     TxtEstadoBlockchainTop.Text = "⚠️ Blockchain: Offline";
                     BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(127, 29, 29));
                 }
+                return ok;
             }
             catch (Exception ex)
             {
                 Log($"[Blockchain] Error en IniciarServidorBlockchainAsync: {ex.Message}");
+                return false;
             }
         }
 
@@ -505,7 +595,9 @@ namespace Visor3D
             try
             {
                 bool ok = await _servidorLucia.IniciarAsync();
-                TxtEstadoLuciaTop.Text = ok ? "🧠 LucIA: 8765" : "🔴 LucIA: parada";
+                TxtEstadoLuciaTop.Text = ok ? "LucIA: conectada" :
+                    (_servidorLucia.UltimoError?.Contains("Ollama", StringComparison.OrdinalIgnoreCase) == true
+                        ? "LucIA: revisar Ollama/modelo" : "LucIA: error de arranque");
                 TxtEstadoLuciaTop.ToolTip = ok
                     ? "Cerebro de LucIA escuchando en 127.0.0.1:8765"
                     : (_servidorLucia.UltimoError ?? "No se pudo arrancar LucIA");
@@ -561,7 +653,7 @@ namespace Visor3D
                 if (!_servidorBlockchain.EstaEnLinea)
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
-                    await IniciarServidorBlockchainAsync();
+                    await IniciarBlockchainUnaVezAsync();
                 }
 
                 BarraInferiorLogin.Visibility = Visibility.Collapsed;
@@ -592,8 +684,10 @@ namespace Visor3D
                 AjustarBarraResponsive();
 
                 IniciarGodotMain();
-                IniciarP2P(usuario);
+                _ = EstablecerTunelEfimeroAsync();
                 string uuid = ObtenerUuidDelPerfil(usuario);
+                _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
+                IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)
@@ -616,6 +710,8 @@ namespace Visor3D
             {
                 Log($"[Lucía 3D] Error al escribir flag de recepción: {ex.Message}");
             }
+
+            _ = EstablecerTunelEfimeroAsync();
 
             if (_godotHostMain != null)
             {

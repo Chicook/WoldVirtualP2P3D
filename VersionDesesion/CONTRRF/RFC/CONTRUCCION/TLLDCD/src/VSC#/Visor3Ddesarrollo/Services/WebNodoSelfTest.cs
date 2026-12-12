@@ -40,8 +40,7 @@ namespace Visor3D.Services
                 ComprobarFallbackSinRelease(Check, raiz);
                 ComprobarPortalSirveBinarioLocal(Check);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Autoprueba WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
@@ -185,8 +184,7 @@ namespace Visor3D.Services
                 check("redirect no etiqueta bytes antiguos como nuevos",
                     nueva.Content.Headers.ContentDisposition == null, "sin attachment local");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Portal sirve el binario local", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally

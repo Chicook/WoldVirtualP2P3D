@@ -82,6 +82,13 @@ if not CSPROJ.is_file():
 PCK_EMBEBIDO: Path = VSC_DIR / "wvp3d.pck"
 GODOT_EXE_ZIP: Path = VSC_DIR / "godot_exe.zip"
 
+# ----------------------------------------------------- subsistemas STM_HRTS
+
+STM_QA_DIR: Path = STM_HRTS_DIR / "STM_QA"
+STM_QA_CATALOGO: Path = STM_QA_DIR / "catalogo.json"
+STM_QA_CSHARP: Path = STM_QA_DIR / "csharp"
+STM_QA_CSPROJ: Path = STM_QA_CSHARP / "StmQa.csproj"
+
 # ---------------------------------------------------------------- documentos
 
 DOCS_DIR: Path = SRC_DIR / "STM_DOC"
@@ -217,6 +224,8 @@ RUTAS_CLAVE: tuple[tuple[str, Path], ...] = (
     ("shaders Godot", GODOT_SHADERS),
     ("preset de exportacion", GODOT_EXPORT_PRESETS),
     ("visor C#", CSPROJ),
+    ("catalogo STM_QA", STM_QA_CATALOGO),
+    ("consola STM_QA", STM_QA_CSPROJ),
     ("documentacion", DOCS_DIR),
     ("reglas de actualizacion", DOCS_REGLAS),
     ("herramientas", HERRAMIENTAS_DIR),
@@ -244,4 +253,7 @@ def como_diccionario() -> Dict[str, str]:
 
 
 def python_actual() -> Path:
+    """CPython del taller: `.dev/.python/python.exe` (3.15) si el fichero existe."""
+    if PYTHON_EXE.is_file():
+        return PYTHON_EXE
     return Path(sys.executable)

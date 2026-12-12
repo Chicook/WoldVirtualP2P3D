@@ -318,7 +318,7 @@ def test_proxy_comparte_el_token_con_el_helper_de_sesion():
 @pytest.mark.xfail(strict=True, reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_visor_linux_adopta_el_token_antes_de_arrancar_el_relay():
     """VentanaPrincipal.Chat adopta la invitación en el helper antes de Start()."""
-    ventana = _leer(SRC_DIR / "VSC#" / "VisorLinux" / "Vistas" / "VentanaPrincipal.Chat.cs")
+    ventana = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Vistas" / "VentanaPrincipal.Chat.cs")
     assert "TokenSesionChat.Establecer(_portal.TokenInvitacion);" in ventana
     assert "bool ok = _relay.Start(ConfigRed.PuertoChat, ConfigRed.RangoChat);" in ventana
     assert ventana.index("TokenSesionChat.Establecer(_portal.TokenInvitacion);") < ventana.index("_relay.Start(ConfigRed.PuertoChat")

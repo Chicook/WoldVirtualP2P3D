@@ -128,7 +128,17 @@ Por defecto: `8545` (configurable en `P2PTunnelManager`)
 
 ### Hosts de Túnel SSH
 
-1. **localhost.run** (prioridad 1)
+> **Fuente única de verdad:** los proveedores, sus argumentos, el patrón de URL y los timeouts
+> viven en [`CatalogoProveedoresTunel.cs`](./CatalogoProveedoresTunel.cs). Los cuatro motores
+> (`P2PTunnelManager`, `P2PWebNode`, `HerraMientas/MainWindow` y el `TunnelModule` del Servidor)
+> lo consumen para evitar parámetros divergentes. Orden de preferencia: **Cloudflare → localhost.run → serveo.net**.
+
+0. **Cloudflare Quick Tunnel** (prioridad cuando `cloudflared.exe` está disponible)
+   - URL: `https://[random].trycloudflare.com`
+   - Sin límite de túneles por IP; HTTPS sin página de advertencia
+   - Timeout de publicación: 25 s
+
+1. **localhost.run** (prioridad 1 de los SSH)
    - URL: `https://[random].lhr.life`
    - Sin autenticación
    - Máximo 1 túnel por IP
@@ -159,6 +169,27 @@ mainWindow.Show();
 7. LucIA lee el resultado y actualiza UI
 
 ## Seguridad
+
+### Verificación de host SSH (riesgo MITM aceptado)
+
+Los túneles SSH se abren con el cliente OpenSSH de Windows y estos argumentos:
+
+```
+-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30
+-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes
+```
+
+Es decir, **no se verifica la clave del host** de `localhost.run` / `serveo.net`. Esto es
+intencional en túneles efímeros (el host y su clave cambian y el túnel dura minutos), pero
+implica que **un atacante con capacidad de interceptar la conexión SSH podría suplantar al
+proveedor (MITM)** y leer o alterar el tráfico reenviado.
+
+**Decisión (D4, `plan_desarrollo_tuneles_efimeros_2026-12-07.md`):** se **mantiene**
+`StrictHostKeyChecking=no` mientras el túnel sea solo para validación de conexión efímera.
+Antes de llevar este túnel a producción se debe **fijar el fingerprint** de los hosts conocidos
+o migrar a un proveedor con autenticación (p. ej. Cloudflare con hostname propio). Se mitiga
+parcialmente con `TCPKeepAlive=yes` + `ServerAliveInterval/CountMax` (detectan un túnel muerto
+en silencio) y con el health-check periódico de la URL pública.
 
 ### Validación de Token
 

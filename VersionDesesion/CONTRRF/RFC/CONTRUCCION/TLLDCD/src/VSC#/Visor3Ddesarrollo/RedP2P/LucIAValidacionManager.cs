@@ -199,6 +199,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_lucia_url.json → exito={exito}, url={url}");
             }
+            catch(Exception ex){
             catch (Exception ex)
             {
                 // ES: Un fallo de escritura no debe tumbar la app; solo se registra.
@@ -235,8 +236,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_dao_url.json → exito={exito}, url={url}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Error escribiendo tunel_dao_url.json: {ex.Message}");
             }
         }
@@ -263,8 +263,7 @@ namespace Visor3D.RedP2P
                 _watcherLegado.Changed += _OnValidacionLegadaSolicitada;
                 _watcherLegado.EnableRaisingEvents = true;   // ES: empezar a escuchar / EN: start listening
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Watcher legado no disponible: {ex.Message}");
             }
         }

@@ -1,4 +1,5 @@
 ﻿using System;
+using Visor3D.Services;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -107,8 +108,7 @@ namespace Visor3D.Services.P2PIPFS
                 _proxyListener.Start();
                 Task.Run(() => ProxyLoop(_cts.Token));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[Proxy-Start] Error: {ex.Message}");
                 LogStatus($"ÔÜá´©Å Error iniciando proxy local: {ex.Message}");
             }
@@ -127,28 +127,30 @@ namespace Visor3D.Services.P2PIPFS
             // Detener proxy TCP
             if (_proxyListener != null)
             {
-                try { _proxyListener.Stop(); } catch { }
+                try { _proxyListener.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _proxyListener = null;
             }
 
             // Matar túnel SSH — cuando muere, la URL pública deja de funcionar y se limpia el PID
             if (_tunnelProcess != null)
             {
+                try { _tunnelProcess.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _tunnelProcess.Dispose(); }                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 Visor3D.RedP2P.TunnelProcessRegistry.MatarYOlvidar("webnodo", _tunnelProcess);
                 _tunnelProcess = null;
             }
 
             if (_listener?.IsListening == true)
-                try { _listener.Stop(); _listener.Close(); } catch { }
+                try { _listener.Stop(); _listener.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (_ipfsManager != null)
             {
-                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { }
+                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _ipfsManager = null;
             }
 
             if (File.Exists(ZipPath))
-                try { File.Delete(ZipPath); } catch { }
+                try { File.Delete(ZipPath); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             LogStatus("ÔÅ╣ Nodo P2P apagado.");
         }
@@ -306,7 +308,7 @@ namespace Visor3D.Services.P2PIPFS
                         return loc;
                     }
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             // ÔöÇÔöÇ 2. No encontrado ÔåÆ descargar autom├íticamente ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -328,8 +330,7 @@ namespace Visor3D.Services.P2PIPFS
                 }
                 LogStatus($"ÔÜá´©Å Descarga de cloudflared fall├│: HTTP {(int)resp.StatusCode}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"ÔÜá´©Å No se pudo descargar cloudflared: {ex.Message}");
                 Debug.WriteLine($"[Cloudflared-DL] {ex}");
             }
@@ -411,7 +412,7 @@ namespace Visor3D.Services.P2PIPFS
 
             bool ipfsReady = false;
             try   { ipfsReady = await _ipfsManager.EnsureReadyAsync(token); }
-            catch (Exception ex) { LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
+            catch(Exception ex){ LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
 
             if (ipfsReady && _ipfsPublisher != null)
             {
@@ -427,7 +428,7 @@ namespace Visor3D.Services.P2PIPFS
                         Encoding.UTF8);
 
                     string? landingCid = await _ipfsPublisher.PublishDirectoryAsync(tempDir, token);
-                    try { Directory.Delete(tempDir, true); } catch { }
+                    try { Directory.Delete(tempDir, true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                     if (!string.IsNullOrEmpty(landingCid))
                     {
@@ -512,8 +513,7 @@ namespace Visor3D.Services.P2PIPFS
                         using var resp = await httpClient.SendAsync(req, cts.Token);
                         return (gw, true);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         Debug.WriteLine($"[GatewayTest] {gw} bloqueado o inactivo: {ex.Message}");
                         return (gw, false);
                     }
@@ -566,8 +566,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.GetAsync($"{gw}{landingCid}");
                             Debug.WriteLine($"[Preload-Landing] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Landing-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -582,8 +581,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.SendAsync(req);
                             Debug.WriteLine($"[Preload-Zip] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Zip-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -652,7 +650,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
             return null;
         }
 
@@ -672,7 +670,7 @@ namespace Visor3D.Services.P2PIPFS
                         server = servers[0].GetProperty("name").GetString() ?? server;
                     }
                 }
-                catch { /* usar server por defecto */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 Debug.WriteLine($"[GoFile] Usando servidor: {server}");
 
@@ -700,7 +698,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
             return null;
         }
 
@@ -724,7 +722,7 @@ namespace Visor3D.Services.P2PIPFS
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
             return null;
         }
 
@@ -750,7 +748,7 @@ namespace Visor3D.Services.P2PIPFS
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
             return null;
         }
 
@@ -772,10 +770,10 @@ namespace Visor3D.Services.P2PIPFS
                              pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response);
                     else                                    await ServeLandingAsync(ctx.Response);
 
-                    try { ctx.Response.OutputStream.Close(); } catch { }
+                    try { ctx.Response.OutputStream.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex) { Debug.WriteLine($"[HTTP] {ex.Message}"); }
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){ Debug.WriteLine($"[HTTP] {ex.Message}"); }
             }
         }
 
@@ -823,8 +821,7 @@ namespace Visor3D.Services.P2PIPFS
                 await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync();
                 await upstreamStream.CopyToAsync(r.OutputStream);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IPFS-Proxy] Error: {ex.Message}");
                 byte[] err = Encoding.UTF8.GetBytes(
                     $"Error al obtener contenido IPFS (Kubo puede estar iniciando): {ex.Message}");
@@ -912,8 +909,7 @@ namespace Visor3D.Services.P2PIPFS
                 AddDirectoryToZip(archive, _repoPath, _repoPath);
                 ZipReady = true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"Error al comprimir: {ex.Message}");
                 Debug.WriteLine($"[ZIP] {ex}");
             }
@@ -930,7 +926,7 @@ namespace Visor3D.Services.P2PIPFS
 
                 string rel = Path.GetRelativePath(rootDir, file);
                 try { archive.CreateEntryFromFile(file, rel); }
-                catch (Exception ex) { Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
+                catch(Exception ex){ Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
             }
             foreach (string dir in Directory.GetDirectories(sourceDir))
             {
@@ -1035,7 +1031,7 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
         // ÔöÇÔöÇ Utilidades ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private double GetFileSizeMB(string path)
         {
-            try { return new FileInfo(path).Length / 1_048_576.0; } catch { return 0; }
+            try { return new FileInfo(path).Length / 1_048_576.0; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
         }
 
         private int FindAvailablePort(int start)
@@ -1053,9 +1049,8 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
                     TcpClient client = await _proxyListener!.AcceptTcpClientAsync(token);
                     _ = Task.Run(() => HandleProxyClientAsync(client, token));
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex)
-                {
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy] Error de aceptaci├│n: {ex.Message}");
                 }
             }
@@ -1140,8 +1135,7 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
 
                     await Task.WhenAll(clientToTarget, targetToClient);
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy-Session] Error de comunicaci├│n: {ex.Message}");
                 }
             }

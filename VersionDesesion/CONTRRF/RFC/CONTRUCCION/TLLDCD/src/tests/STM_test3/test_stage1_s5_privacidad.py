@@ -8,6 +8,8 @@ es la fuga G4 y queda fuera de estas prohibiciones.
 """
 from __future__ import annotations
 
+import pytest
+
 import re
 from pathlib import Path
 

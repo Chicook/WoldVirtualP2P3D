@@ -26,6 +26,8 @@ Estilo de la casa (inspección de fuente), como test_stage1_s3_ip.py.
 """
 from __future__ import annotations
 
+import pytest
+
 import re
 from pathlib import Path
 

@@ -12,7 +12,9 @@ import re
 import secrets
 import select
 import socket
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, urlparse
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def leer_json(ruta: Path | None) -> dict:
@@ -163,11 +165,61 @@ def main() -> int:
                 except (OSError, UnicodeError):
                     self.close_connection = True
 
+        def _proxy_control_p2p(self, solicitud):
+            relay = leer_json(relay_path)
+            esperado = relay.get("invitacion", "")
+            recibido = parse_qs(solicitud.query).get("invitacion", [""])[0] or self.headers.get("X-WVP-Invitacion", "")
+            if not isinstance(esperado, str) or not esperado or not hmac.compare_digest(esperado.encode(), recibido.encode()):
+                self._json(403, {"error": "forbidden"})
+                return
+            subruta = solicitud.path[4:] if len(solicitud.path) > 4 else "/"
+            if not subruta.startswith("/"):
+                subruta = "/" + subruta
+            consulta = f"?{solicitud.query}" if solicitud.query else ""
+            try:
+                puerto_ctrl = int(os.environ.get("WVP_P2P_CONTROL_PORT", "7890"))
+            except ValueError:
+                puerto_ctrl = 7890
+            if not 1 <= puerto_ctrl <= 65535:
+                puerto_ctrl = 7890
+            cuerpo = None
+            cabeceras = {}
+            if self.command == "POST":
+                try:
+                    largo = max(0, min(int(self.headers.get("Content-Length", "0")), 48 * 1024 * 1024))
+                except ValueError:
+                    largo = 0
+                cuerpo = self.rfile.read(largo) if largo > 0 else b""
+                cabeceras["Content-Type"] = self.headers.get("Content-Type", "application/json; charset=utf-8")
+            destino = f"http://127.0.0.1:{puerto_ctrl}{subruta}{consulta}"
+            opener = build_opener(ProxyHandler({}))
+            try:
+                peticion = Request(destino, data=cuerpo, headers=cabeceras, method=self.command)
+                with opener.open(peticion, timeout=8) as remota:
+                    respuesta = remota.read()
+                    tipo = remota.headers.get("Content-Type", "application/json; charset=utf-8")
+                    self._enviar(remota.status, respuesta, tipo)
+            except HTTPError as err:
+                self._enviar(err.code, err.read(), err.headers.get("Content-Type", "application/json; charset=utf-8"))
+            except (URLError, OSError):
+                self._json(503, {"error": "control_p2p_no_disponible"})
+
+        def do_POST(self):
+            solicitud = urlparse(self.path)
+            ruta = solicitud.path
+            if ruta == "/p2p" or ruta.startswith("/p2p/"):
+                self._proxy_control_p2p(solicitud)
+                return
+            self._json(404, {"error": "not found"})
+
         def do_GET(self):
             solicitud = urlparse(self.path)
             ruta = solicitud.path
             if self.headers.get("Upgrade", "").lower() == "websocket":
                 self._websocket(solicitud)
+                return
+            if ruta == "/p2p" or ruta.startswith("/p2p/"):
+                self._proxy_control_p2p(solicitud)
                 return
             datos = estado_release()
             token = datos.get("api_token", token_independiente)

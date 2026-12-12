@@ -105,8 +105,7 @@ namespace Visor3D.Services
                 if (File.Exists(AppExtractor.GodotExePath))
                     ComprobarMotor(Check, modoDelta);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Prueba de arranque", false, $"{ex.GetType().Name}: {ex.Message}");
             }
 
@@ -272,12 +271,10 @@ namespace Visor3D.Services
                 Exigir(turnosCorrectos == 2, "Dos consultas reales completadas; servicio propio cerrado");
                 correcto = true;
             }
-            catch (OperationCanceledException)
-            {
+            catch(OperationCanceledException){
                 Registrar($"[FALLO] {fase}: tiempo agotado; prueba interrumpida sin reintentos");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Registrar($"[FALLO] {fase}: {ex.GetType().Name}: {ResumirLucia(ex.Message)}");
             }
             finally
@@ -295,8 +292,7 @@ namespace Visor3D.Services
                 File.WriteAllText(Path.Combine(logDir, "lucia-selftest.log"),
                     salida.ToString() + Resultado() + Environment.NewLine);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 correcto = false;
                 Registrar("[FALLO] No se pudo guardar lucia-selftest.log: " + ResumirLucia(ex.Message));
             }
@@ -350,8 +346,7 @@ namespace Visor3D.Services
                                                     .GetAwaiter().GetResult();
                 check("/api/p2p-status sin token (presencia)", presencia, baseUrl);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Portal WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
@@ -404,8 +399,7 @@ namespace Visor3D.Services
                 check("Recolector de runtimes (conserva vigente y anterior)", ok,
                       $"borradas=[{string.Join(", ", borradas)}] fallos={fallos.Count}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Recolector de runtimes", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
@@ -459,8 +453,7 @@ namespace Visor3D.Services
                 psi.Environment["WOLD_BASE_PCK"] = DeltaPackManager.BasePckPath;
 
             try { Directory.CreateDirectory(Path.GetDirectoryName(log)!); }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Motor arranca desde el PCK", false, $"no se pudo preparar el directorio de prueba: {ex.Message}");
                 return;
             }
@@ -473,8 +466,7 @@ namespace Visor3D.Services
                     "avatar_scene=\"res://avatares/AVH1.tscn\"\n" +
                     "nick=\"Prueba\"\n");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Motor arranca desde el PCK", false, $"no se pudo crear el perfil de prueba: {ex.Message}");
                 return;
             }
@@ -519,7 +511,7 @@ namespace Visor3D.Services
         private static string Tamano(string ruta)
         {
             try { return new FileInfo(ruta).Exists ? $"{new FileInfo(ruta).Length / 1048576.0:0.0} MiB" : "no existe"; }
-            catch { return "no legible"; }
+            catch{ return "no legible"; }
         }
 
         private static int Cerrar(StringBuilder salida, int fallos)

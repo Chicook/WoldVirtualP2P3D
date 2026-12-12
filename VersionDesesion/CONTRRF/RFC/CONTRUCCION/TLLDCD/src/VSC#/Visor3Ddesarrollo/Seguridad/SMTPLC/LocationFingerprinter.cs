@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -99,8 +100,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error resolviendo Gateway MAC: {ex.Message}");
             }
 
@@ -126,8 +126,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     return string.Join(":", macBytes.Select(b => b.ToString("X2")));
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Falló SendARP para {ipAddress}: {ex.Message}");
             }
 
@@ -209,8 +208,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     currentIntfPtr = new IntPtr(currentIntfPtr.ToInt64() + Marshal.SizeOf(typeof(SmtplcNativeMethods.WLAN_INTERFACE_INFO)));
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Excepción escaneando Wi-Fi ambiental: {ex.Message}");
             }
             finally
@@ -253,10 +251,7 @@ namespace Visor3D.Seguridad.SMTPLC
                         return ip;
                     }
                 }
-                catch
-                {
-                    // Intentar siguiente endpoint
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             return "127.0.0.1";
@@ -302,10 +297,7 @@ namespace Visor3D.Seguridad.SMTPLC
                 string guid = key?.GetValue("MachineGuid")?.ToString() ?? "";
                 if (!string.IsNullOrWhiteSpace(guid)) return guid;
             }
-            catch
-            {
-                // Fallback
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             return Environment.MachineName;
         }

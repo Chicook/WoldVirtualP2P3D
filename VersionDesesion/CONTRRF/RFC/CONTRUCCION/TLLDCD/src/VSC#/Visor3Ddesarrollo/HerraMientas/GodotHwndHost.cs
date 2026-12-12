@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -41,6 +42,7 @@ namespace Visor3D
         private readonly string? _userArgs;
         private readonly string? _mainPack;
         private readonly bool _editorMode;
+        private readonly string? _appDataOverride;
 
         // Flag para el hook global de teclado
         private bool _preprocessHookRegistrado = false;
@@ -50,7 +52,7 @@ namespace Visor3D
             _childHwnd = childHwnd;
         }
 
-        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false)
+        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false, string? appDataOverride = null)
         {
             _godotExePath = godotExePath;
             _projectPath  = projectPath;
@@ -58,6 +60,7 @@ namespace Visor3D
             _userArgs     = userArgs;
             _mainPack     = mainPack;
             _editorMode   = editorMode;
+            _appDataOverride = appDataOverride;
         }
 
         public IntPtr ChildHwnd => _childHwnd;
@@ -183,7 +186,7 @@ namespace Visor3D
                 if (cuantos > 0)
                     PostMessage(_childHwnd, WM_CHAR, (IntPtr)buffer[0], lParam);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>Devuelve true si <paramref name="child"/> es descendiente de <paramref name="parent"/>.</summary>
@@ -317,8 +320,8 @@ namespace Visor3D
                             using var parent = Process.GetProcessById(parentId);
                             if (!parent.HasExited) continue;
                         }
-                        catch (ArgumentException) { }
-                        catch (InvalidOperationException) { }
+                        catch(ArgumentException){ }
+                        catch(InvalidOperationException){ }
                     }
 
                     try
@@ -327,14 +330,12 @@ namespace Visor3D
                         proceso.Kill();
                         huerfanos.Add(proceso);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         Debug.WriteLine($"[GodotHwndHost] No se pudo terminar el motor huérfano {pid}: {ex.Message}");
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GodotHwndHost] Limpieza de motores huérfanos: {ex.Message}");
             }
 
@@ -349,7 +350,7 @@ namespace Visor3D
                     if (!proceso.WaitForExit(2000))
                         Console.WriteLine($"[GodotHwndHost] El motor {proceso.Id} no confirmó la salida en 2 s.");
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
@@ -418,6 +419,17 @@ namespace Visor3D
                         psi.Environment["WOLD_BASE_PCK"] = DeltaPackManager.BasePckPath;
                     }
 
+                    if (!_editorMode && !string.IsNullOrWhiteSpace(_appDataOverride))
+                    {
+                        // Ciclo de carpeta semilla: el proceso de juego recibe un APPDATA
+                        // temporal y su user:// queda aislado de la carpeta fija durante
+                        // toda la sesión. Al cerrar, MainWindow consolida ese temporal.
+                        Directory.CreateDirectory(_appDataOverride);
+                        psi.Environment["APPDATA"] = _appDataOverride;
+                        psi.Environment["WVP_GODOT_USER_DATA_DIR"] = Path.Combine(
+                            _appDataOverride, "Godot", "app_userdata", "WoldVirtualP2P3D");
+                    }
+
                     if (_editorMode)
                     {
                         // La caché de miniaturas del editor va a %LOCALAPPDATA%\Godot.
@@ -470,10 +482,10 @@ namespace Visor3D
                         _godotProcess.Exited += (_, _) =>
                         {
                             if (_parando) return;
-                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { }
+                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                         };
                     }
-                    catch { /* si no se puede observar el proceso, seguimos igual */ }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                     // Polling: esperar hasta 12 s a que Godot cree su ventana
                     IntPtr hwnd = IntPtr.Zero;
@@ -651,7 +663,7 @@ namespace Visor3D
                     AttachThreadInput(wpfThread, godotThread, true);
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public void ActivateGodotFocus()
@@ -663,7 +675,7 @@ namespace Visor3D
                 SetFocus(_childHwnd);
                 SetActiveWindow(_childHwnd);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ──────────────────────────────────────────────────────────────
@@ -778,7 +790,7 @@ namespace Visor3D
                     _godotProcess = null;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         // ──────────────────────────────────────────────────────────────

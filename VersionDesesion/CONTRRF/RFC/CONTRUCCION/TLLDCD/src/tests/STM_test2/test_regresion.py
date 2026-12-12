@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import ast
+import base64
 import pathlib
 import sys
+
+import pytest
 
 SRC_DIR = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SRC_DIR))
@@ -97,6 +100,20 @@ def test_vault_pbkdf2_determinista_opcional():
     assert descifrar_blob(cifrar_key(key)) == key
     salt = b"0123456789abcdef"
     assert cifrar_key(key, salt=salt) == cifrar_key(key, salt=salt)
+
+
+def test_vault_legado_queda_detras_del_flag(monkeypatch):
+    from STM_SGR.STM_CNX.vault_openrouter import _keystream_legado, descifrar_blob
+
+    master = "pw-prueba"
+    plano = b"sk-legado-prueba"
+    cifrado = bytes(a ^ b for a, b in zip(plano, _keystream_legado(master, len(plano))))
+    blob = base64.urlsafe_b64encode(cifrado).decode()
+    monkeypatch.delenv("OPENROUTER_VAULT_LEGACY", raising=False)
+    with pytest.raises(ValueError, match="OPENROUTER_VAULT_LEGACY"):
+        descifrar_blob(blob, master=master)
+    monkeypatch.setenv("OPENROUTER_VAULT_LEGACY", "1")
+    assert descifrar_blob(blob, master=master) == plano.decode()
 
 
 def test_config_pytest_unica_en_raiz():

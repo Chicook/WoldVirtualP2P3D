@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services
 {
@@ -19,8 +20,8 @@ namespace Visor3D.Services
     /// </summary>
     public static class DescubrimientoP2P
     {
-        public const int PuertoBeacon = 8912;
-        public const int PuertoGodot = 8911;
+        public const int PuertoBeacon = ConfigRed.PuertoBalizaUdp;
+        public const int PuertoGodot = ConfigRed.PuertoMotorWs;
         private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
 
         public sealed class ResultadoLan
@@ -46,8 +47,7 @@ namespace Visor3D.Services
                 udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 udp.Client.Bind(new IPEndPoint(IPAddress.Any, PuertoBeacon));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 res.Error = $"No se pudo escuchar el puerto {PuertoBeacon}: {ex.Message}";
                 return res;
             }
@@ -58,7 +58,7 @@ namespace Visor3D.Services
                 foreach (var ip in Dns.GetHostAddresses(Dns.GetHostName()))
                     if (ip.AddressFamily == AddressFamily.InterNetwork) propias.Add(ip.ToString());
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             udp.Client.ReceiveTimeout = 200;
             var fin = DateTime.UtcNow.AddMilliseconds(Math.Max(300, timeoutMs));
@@ -87,8 +87,7 @@ namespace Visor3D.Services
                 {
                     // ventana de escucha: seguir hasta agotar el tiempo
                 }
-                catch (SocketException)
-                {
+                catch(SocketException){
                     break;
                 }
             }
@@ -111,10 +110,7 @@ namespace Visor3D.Services
                 return doc.RootElement.TryGetProperty("online", out var online)
                        && online.ValueKind == JsonValueKind.True;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
@@ -175,10 +171,7 @@ namespace Visor3D.Services
                 await conexion.ConfigureAwait(false);
                 return tcp.Connected;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
     }
 }
