@@ -1,1 +1,0 @@
-{"id":"15032-9616149-1","status":200,"body":[{"id":"lucia","nick":"LucIA","avatar":"anfitriona","position":0,"lastSeen":"2026-11-20T13:36:45.5448213+00:00","isHost":true}]}

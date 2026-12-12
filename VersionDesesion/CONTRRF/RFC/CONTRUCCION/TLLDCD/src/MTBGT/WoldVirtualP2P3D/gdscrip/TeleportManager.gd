@@ -139,7 +139,7 @@ func get_islands() -> Array:
 		out.append({
 			"index": idx,
 			"position": island_history[idx],
-			"offline": owner_offline.get(idx, false),
+			"offline": _owner_is_offline(int(idx)),
 			"nombre": _nombre_dueno(int(idx), active, names),
 			"uuid": _uuid_corto(int(idx)),
 			"propia": int(idx) == mi_isla,
@@ -256,14 +256,27 @@ func _posicion_dao() -> Vector3:
 	var sede := arbol.get_first_node_in_group("isla_unica_lucia") as Node3D
 	return sede.global_position if sede != null else Vector3.ZERO
 
+## Una isla está offline si su dueño estable ya no es un peer vivo. Las claves
+## ficticias negativas representan reservas de islas cuyo creador se desconectó.
+func _owner_is_offline(idx: int) -> bool:
+	if _chunk_manager == null or _chunk_manager.get("island_owners") == null:
+		return false
+	var owners: Dictionary = _chunk_manager.get("island_owners")
+	if not owners.has(idx):
+		return false
+	var dato: Array = owners[idx]
+	if dato.is_empty():
+		return false
+	var oid := int(dato[0])
+	if oid < 0:
+		return true
+	var mi_id := multiplayer.get_unique_id() if multiplayer != null else -1
+	return oid != mi_id and not multiplayer.get_peers().has(oid)
+
+
 func mark_owner_left(_player_id: int) -> void:
-	# Llamar en el futuro desde peer_disconnected sin borrar la isla.
-	if _chunk_manager == null:
-		return
-	var _active: Dictionary = {}
-	if _chunk_manager.get("active_islands") != null:
-		_active = _chunk_manager.get("active_islands")
-	# La isla queda en island_history para visita publica.
+	# La isla queda en island_history para visita pública; el estado offline se
+	# calcula dinámicamente desde island_owners y los peers vivos.
 	islands_updated.emit(get_islands())
 
 ## La isla se retiró del mundo al quedar sin dueño conectado: deja de listarse.

@@ -1,4 +1,0 @@
-SCRIPT ERROR: Parse Error: Invalid argument for "request()" function: argument 4 should be "String" but is "PackedByteArray".
-   at: GDScript::reload (res://scripts/dao_preview.gd:379)
-ERROR: Failed to load script "res://scripts/dao_preview.gd" with error "Parse error".
-   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
