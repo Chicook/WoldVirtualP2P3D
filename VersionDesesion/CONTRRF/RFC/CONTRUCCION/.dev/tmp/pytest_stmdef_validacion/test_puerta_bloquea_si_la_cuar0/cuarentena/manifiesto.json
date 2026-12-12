@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "registros": [
+    {
+      "origen": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\.dev\\tmp\\pytest_stmdef_validacion\\test_puerta_bloquea_si_la_cuar0\\nota.py",
+      "copia": "fb175fcfabc568bb__nota.py",
+      "sha256": "fb175fcfabc568bb00fe74ebb2c8e4996842464fda77605908e7bc42dd48987b",
+      "bytes": 111,
+      "motivo": "x",
+      "fecha": "2026-11-17T14:03:59"
+    }
+  ],
+  "firma": "9fe739ee561a0bcb2645bf97c1f12f253f46e743c789c0a31ca55351980fa85a"
+}

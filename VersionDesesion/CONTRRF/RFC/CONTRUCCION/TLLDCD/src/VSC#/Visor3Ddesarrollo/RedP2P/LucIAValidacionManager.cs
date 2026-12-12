@@ -1,8 +1,9 @@
-using System;                      // Tipos base / Base types (Action, Console, IDisposable)
-using System.IO;                   // Archivos y rutas / Files and paths
-using System.Text.Json;            // Serialización JSON / JSON serialization
-using System.Threading;            // CancellationTokenSource
-using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Visor3D.RedP2P
 {
@@ -23,6 +24,11 @@ namespace Visor3D.RedP2P
     /// </summary>
     public class LucIAValidacionManager : IDisposable
     {
+        private static readonly HttpClient ClienteSondaWebNodo = new()
+        {
+            Timeout = TimeSpan.FromSeconds(2)
+        };
+
         // ES: Carpeta user:// de Godot y ruta del JSON del túnel principal.
         // EN: Godot's user:// folder and path of the main tunnel's JSON.
         private readonly string _godotUserDir;
@@ -111,11 +117,13 @@ namespace Visor3D.RedP2P
 
                 _cts = new CancellationTokenSource();
 
-                // ES: Túnel principal en el puerto 8545 (servidor blockchain, el mismo
-                //     puerto por defecto de P2PTunnelManager).
-                // EN: Main tunnel on port 8545 (blockchain server, same default port
-                //     as P2PTunnelManager).
-                _tunnelManager = new P2PTunnelManager(puertoLocal: 8545);
+                // Usar el puerto que el WebNodo realmente enlazó (3030..3040),
+                // nunca el 8545 de la API blockchain.
+                int puertoWebNodo = Visor3D.App.WebNodo.ActivePort;
+                _tunnelManager = new P2PTunnelManager(
+                    puertoLocal: puertoWebNodo,
+                    slot: "webnodo-lucia",
+                    sondaServicio: ComprobarWebNodoAsync);
 
                 // ES: Al obtener URL pública → escribir JSON para Godot y avisar al suscriptor.
                 // EN: On public URL → write JSON for Godot and notify the subscriber.
@@ -140,11 +148,11 @@ namespace Visor3D.RedP2P
                 _ = Task.Run(() => _tunnelManager.IniciarAsync());
 
                 // ── Túnel Cloudflare de la DAO (puerto 8766) ──────────────────
-                // ES: Mismo cloudflared, otro puerto → URL pública propia de la DAO.
-                //     Godot la lee desde user://tunel_dao_url.json.
-                // EN: Same cloudflared, different port → the DAO's own public URL.
-                //     Godot reads it from user://tunel_dao_url.json.
-                _tunnelManagerDao = new P2PTunnelManager(puertoLocal: 8766);
+                // Mismo cloudflared, puerto diferente → URL pública propia de la DAO.
+                // Godot la lee desde user://tunel_dao_url.json.
+                _tunnelManagerDao = new P2PTunnelManager(
+                    puertoLocal: 8766,
+                    slot: "dao-p2p");
 
                 _tunnelManagerDao.UrlObtenida += url =>
                 {
@@ -165,6 +173,19 @@ namespace Visor3D.RedP2P
                 // EN: Keep the legacy watcher for backward compatibility.
                 _IniciarWatcherLegado();
             }
+        }
+
+        private static async Task<bool> ComprobarWebNodoAsync(CancellationToken token)
+        {
+            if (!Visor3D.App.WebNodo.IsRunning) return false;
+
+            int puerto = Visor3D.App.WebNodo.ActivePort;
+            using var respuesta = await ClienteSondaWebNodo.GetAsync(
+                $"http://127.0.0.1:{puerto}/", token).ConfigureAwait(false);
+            if (!respuesta.IsSuccessStatusCode) return false;
+
+            string contenido = await respuesta.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            return contenido.Contains("Portal WebNodo", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

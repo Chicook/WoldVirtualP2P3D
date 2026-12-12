@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -30,7 +31,7 @@ namespace Visor3D.Chat
             get
             {
                 try { return WaveIn.DeviceCount; }
-                catch { return 0; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
             }
         }
 
@@ -50,8 +51,7 @@ namespace Visor3D.Chat
                     LastError = null;
                     return true;
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     LastError = $"Audio de salida no disponible: {ex.Message}";
                     _salida?.Dispose();
                     _salida = null;
@@ -85,8 +85,7 @@ namespace Visor3D.Chat
                     LastError = null;
                     return true;
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     LastError = $"Micrófono no disponible: {ex.Message}";
                     DetenerMicroLocked();
                     return false;
@@ -112,7 +111,7 @@ namespace Visor3D.Chat
                 micro.DataAvailable -= OnMicData;
                 micro.Dispose();
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private void OnMicData(object? sender, WaveInEventArgs e)
@@ -163,7 +162,7 @@ namespace Visor3D.Chat
             lock (_gate)
             {
                 if (!_remotos.TryGetValue(emisor, out var entrada)) return;
-                try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                try { _mezcla?.RemoveMixerInput(entrada.input); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _remotos.Remove(emisor);
             }
         }
@@ -174,7 +173,7 @@ namespace Visor3D.Chat
             {
                 foreach (var entrada in _remotos.Values)
                 {
-                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
                 _remotos.Clear();
             }
@@ -189,11 +188,11 @@ namespace Visor3D.Chat
                 DetenerMicroLocked();
                 foreach (var entrada in _remotos.Values)
                 {
-                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
                 _remotos.Clear();
-                try { _salida?.Stop(); } catch { }
-                try { _salida?.Dispose(); } catch { }
+                try { _salida?.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _salida?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _salida = null;
                 _mezcla = null;
                 PlaybackReady = false;

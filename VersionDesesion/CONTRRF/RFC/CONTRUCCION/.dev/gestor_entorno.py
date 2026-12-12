@@ -54,9 +54,7 @@ from modulos import (  # noqa: E402
     PYTHON_DIR,
     PYTHON_EXE,
     PYTHONW_EXE,
-    REPO_GITHUB_DIR,
     REPO_ROOT,
-    RUTAS,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -93,8 +91,6 @@ from modulos import (  # noqa: E402
     reconstruir_visor,
     reiniciar_blockchain,
     reiniciar_lucia,
-    desplegar_github_workflows,
-    estado_github,
     sincronizar_github_workflows,
     traer_pytest_ini,
     validar_ledger_en_disco,
@@ -117,45 +113,6 @@ from modulos import (  # noqa: E402
     lanzar_vista_previa,
     formatear_informe_temporales,
 )
-
-
-class GestorGithubDev:
-    """Centraliza el directorio ``.github`` dentro de ``.dev``.
-
-    La copia editable y versionada vive en ``.dev/.github/workflows``; la
-    carpeta ``<raíz>/.github`` solo se materializa para que GitHub Actions
-    descubra la CI. Esta clase es el punto único para consultar el estado,
-    absorber la raíz y volver a desplegarla cuando haga falta.
-    """
-
-    def __init__(self) -> None:
-        self.dev_dir: Path = DEV_DIR
-        self.canonico: Path = DEV_GITHUB_DIR
-        self.workflows: Path = DEV_GITHUB_WORKFLOWS_DIR
-        self.raiz_github: Path = REPO_GITHUB_DIR
-        self.raiz_workflows: Path = REPO_GITHUB_DIR / "workflows"
-
-    def estado(self) -> dict:
-        """Estado de ``.dev/.github`` y de la copia de descubrimiento."""
-        return estado_github()
-
-    def sincronizar(self, exportar_a_raiz: bool = False) -> dict:
-        """Absorbe ``<raíz>/.github`` en ``.dev/.github`` y retira la raíz."""
-        return sincronizar_github_workflows(exportar_a_raiz=exportar_a_raiz)
-
-    def desplegar(self) -> dict:
-        """Copia lo canónico a la raíz para activar el descubrimiento de GitHub."""
-        return desplegar_github_workflows()
-
-    def resumen(self) -> str:
-        """Línea corta de estado para informes y consola."""
-        est = self.estado()
-        workflows = ", ".join(est["workflows"]) or "ninguno"
-        raiz = "presente" if est["raiz_github_presente"] else "retirada"
-        return (
-            f"{est['directorio_canonico']} ({workflows}); "
-            f"raíz {raiz}; CI {'activa' if est['ci_activa'] else 'inactiva'}"
-        )
 
 
 @auditar_operacion_entorno("informe_general")
@@ -182,7 +139,6 @@ def mostrar_informe() -> None:
 
     # 1. Rutas del Entorno
     print("\n--- [1] JERARQUÍA DE DIRECTORIOS Y CONFIGURACIÓN (.dev) ---")
-    gh = GestorGithubDev()
     rutas_info = [
         ("Raíz Repositorio", REPO_ROOT, REPO_ROOT.is_dir()),
         ("Versión de Sesión", VERSION_DIR, VERSION_DIR.is_dir()),
@@ -197,8 +153,7 @@ def mostrar_informe() -> None:
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
-        ("Workflows CI (.dev/.github)", gh.workflows, gh.workflows.is_dir()),
-        ("Descubrimiento GitHub (raíz, opcional)", gh.raiz_workflows, gh.raiz_workflows.is_dir()),
+        ("Workflows CI (.dev/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
         ("Escena Visor WoldVirtual3DP2P", ESCENA_CANONICA_VISOR, ESCENA_CANONICA_VISOR.is_file()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -236,7 +191,7 @@ def mostrar_informe() -> None:
         print(f"  [INFO]     Modelos Ollama disponibles: {', '.join(st_lucia['modelos_ollama'][:5])}")
 
     # 4. Visor 3D (.NET 8 WPF)
-    print("\n--- [4] VISOR 3D (versión de VERSION.json · .NET 8 WPF) ---")
+    print("\n--- [4] VISOR 3D (LCDMWoldVirtualP2P3Dv2.8.4 · .NET 8 WPF) ---")
     st_visor = estado_visor()
     print(f"  {'[OK]' if st_visor['dotnet_disponible'] else '[FALTA]':<10} Compilador .NET: {st_visor['dotnet_version']}")
     print(f"  {'[OK]' if st_visor['csproj_existe'] else '[FALTA]':<10} Proyecto C#: {st_visor['ruta_csproj']}")
@@ -277,7 +232,7 @@ def mostrar_informe() -> None:
 def comando_todo() -> int:
     """Orquesta la sincronización completa, arranque de servicios y compilación del visor."""
     print(">>> 0/5 Comprobando contención de fronteras del repositorio...")
-    f_ok, f_errs = RUTAS.validar_frontera_carpetas()
+    f_ok, f_errs = validar_frontera_carpetas()
     if not f_ok:
         print("  [ERROR FATAL] Se detectaron violaciones en la jerarquía de directorios:")
         for e in f_errs:
@@ -288,11 +243,10 @@ def comando_todo() -> int:
     print("\n>>> 1/5 Sincronizando entorno, CI y variables...")
     configurar_variables_entorno()
     traer_pytest_ini()
-    gh = GestorGithubDev()
-    res_gh = gh.sincronizar()
-    print(f"  [INFO CI] {gh.resumen()}")
-    for error_gh in res_gh["errores"]:
-        print(f"  [AVISO CI] {error_gh}")
+    res_gh = sincronizar_github_workflows()
+    if res_gh["errores"]:
+        for err in res_gh["errores"]:
+            print(f"  [AVISO CI] {err}")
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -335,16 +289,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if sub == "sincronizar":
         configurar_variables_entorno()
         traer_pytest_ini()
-        gh = GestorGithubDev()
-        res_gh = gh.sincronizar()
+        res_gh = sincronizar_github_workflows()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print(
-            f"[OK] Workflows centralizados ({len(res_gh['canonicos'])} en .dev/.github); "
-            f"raíz retirada: {'sí' if res_gh['eliminados_de_raiz'] else 'no'}."
-        )
-        for error_gh in res_gh["errores"]:
-            print(f"[AVISO] {error_gh}")
+        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/.github).")
         mostrar_informe()
         return 0
 
@@ -471,36 +419,31 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "estado"
-        gh = GestorGithubDev()
+        accion = argv[1].lower() if len(argv) > 1 else "centralizar"
         print("=" * 76)
         print("  GESTIÓN Y CENTRALIZACIÓN DE WORKFLOWS GITHUB ACTIONS (.dev/.github)")
         print("=" * 76)
-        if accion in ("estado", "status", "centralizar"):
-            res = gh.estado()
-            print(f"Directorio canónico: {res['directorio_canonico']}")
-            print(f"Workflows en .dev  : {', '.join(res['workflows']) if res['workflows'] else 'Ninguno'}")
-            print(f"Carpeta raíz existe: {'Sí' if res['raiz_github_presente'] else 'No'}")
-            print(f"CI activa          : {'Sí' if res['ci_activa'] else 'No'}")
-            print(f"[AVISO] {res['aviso']}")
-            return 0
-        if accion in ("sincronizar", "absorber"):
-            res = gh.sincronizar()
-            print(f"Absorbidos         : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")
-            print(f"Canónicos en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
-            print(f"Raíz retirada      : {'Sí' if res['eliminados_de_raiz'] else 'No'}")
-            for error_gh in res["errores"]:
-                print(f"[AVISO] {error_gh}")
-            return 0 if not res["errores"] else 1
-        if accion in ("desplegar", "publicar"):
-            res = gh.desplegar()
-            print(f"Desplegados en raíz: {', '.join(res['exportados']) if res['exportados'] else 'Ninguno'}")
-            print(f"Destino            : {res['destino']}")
-            for error_gh in res["errores"]:
-                print(f"[AVISO] {error_gh}")
-            return 0 if not res["errores"] else 1
-        print("Uso: gestor_entorno.py github [estado|sincronizar|desplegar]")
-        return 1
+        exportar = accion in ("desplegar-ci", "exportar", "desplegar")
+        eliminar = not exportar and accion in ("centralizar", "sincronizar", "limpiar", "borrar-raiz")
+        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
+        print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
+        print(f"Workflows en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+        if res["eliminados_de_raiz"]:
+            print("[OK] Workflows idénticos centralizados; el contenido ajeno de .github se preservó.")
+        elif res["exportados_a_raiz"]:
+            print(f"[OK] Workflows desplegados temporalmente en {REPO_ROOT / '.github' / 'workflows'} para CI.")
+        else:
+            print(f"Estado en raíz     : {'Presente' if (REPO_ROOT / '.github').is_dir() else 'Limpia (sin .github en raíz)'}")
+        if res["obsoletos_en_raiz"]:
+            print(f"[AVISO] Workflows sin fuente canónica en .dev (preservados): {', '.join(res['obsoletos_en_raiz'])}")
+        if res["divergencias"]:
+            print(f"[AVISO] Workflows divergentes (sin sobrescritura): {', '.join(sorted(set(res['divergencias'])))}")
+        if res["errores"]:
+            for e in res["errores"]:
+                print(f"[ERROR] {e}")
+            return 1
+        print("[OK] Sincronización de GitHub Actions completada.")
+        return 0
 
     elif sub in ("escena", "escena-visor", "escena_visor", "fijacion"):
         info_e = verificar_fijacion_escena()
@@ -536,7 +479,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("validar-frontera", "validar_frontera", "frontera", "aislamiento"):
-        ok, errs = RUTAS.validar_frontera_carpetas()
+        ok, errs = validar_frontera_carpetas()
         print("=" * 76)
         print("  VALIDACIÓN DE AISLAMIENTO Y FRONTERAS DEL REPOSITORIO (.dev)")
         print("=" * 76)

@@ -3,6 +3,7 @@
 // Generado automáticamente — no editar manualmente sin autorización.
 
 using System;
+using Visor3D.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -178,13 +179,11 @@ namespace Visor3D.Seguridad.SesionUnica
                     var pipeCap = pipe;
                     _ = Task.Run(() => ManejarConexionAsync(pipeCap, ct), ct);
                 }
-                catch (OperationCanceledException)
-                {
+                catch(OperationCanceledException){
                     pipe?.Dispose();
                     break;
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[IpcCanalSeguro] Error aceptando conexión: {ex.Message}");
                     pipe?.Dispose();
                     // Breve pausa para evitar spin en caso de error persistente.
@@ -221,13 +220,11 @@ namespace Visor3D.Seguridad.SesionUnica
                 var msg  = JsonSerializer.Deserialize<MensajeIpc>(json);
                 return msg is not null ? (true, msg) : (false, null);
             }
-            catch (TimeoutException)
-            {
+            catch(TimeoutException){
                 Debug.WriteLine("[IpcCanalSeguro] LeerMensaje: timeout.");
                 return (false, null);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] LeerMensaje error: {ex.Message}");
                 return (false, null);
             }
@@ -259,8 +256,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 pipe.Flush();
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarRespuesta error: {ex.Message}");
                 return false;
             }
@@ -293,8 +289,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return valido;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
                 return false;
             }
@@ -399,8 +394,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return respuesta;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarSolicitudAsync error: {ex.Message}");
                 return null;
             }
@@ -476,35 +470,60 @@ namespace Visor3D.Seguridad.SesionUnica
                     var respuesta = ProcesarOperacion(msg, secreto);
                     EnviarRespuesta(pipe, respuesta, secreto);
                 }
-                catch (OperationCanceledException)
-                {
+                catch(OperationCanceledException){
                     Debug.WriteLine("[IpcCanalSeguro] Conexión cancelada por timeout de handshake.");
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[IpcCanalSeguro] ManejarConexionAsync error: {ex.Message}");
                 }
             }
         }
 
         /// <summary>
-        /// Punto de extensión: procesa la operación solicitada.
-        /// En la integración real se delega a <c>MotorAutorizacion</c>.
+        /// Procesa la operación solicitada con autorización real vía MotorAutorizacion.
+        /// Fail-closed: deniega si el token no existe, está expirado, el tipo de operación
+        /// no es reconocido o el token no tiene permiso.
         /// </summary>
         private static RespuestaIpc ProcesarOperacion(MensajeIpc msg, byte[] secreto)
         {
-            // TODO: Integrar con MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)
-            //       y con NucleoSeguroLucia para ejecutar la operación.
-            // Por ahora se devuelve un resultado de eco para pruebas de integración.
-            Debug.WriteLine($"[IpcCanalSeguro] Operación recibida: {msg.Type} token={msg.TokenId}");
+            // Validar que el tipo de operación es un valor conocido del enum.
+            if (!Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion))
+            {
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op desconocida={msg.Type}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = $"OP_UNKNOWN:{msg.Type}",
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
+            }
 
-            return new RespuestaIpc
+            // Nonce de 32 bytes para la comprobación anti-replay del motor de autorización.
+            var nonceBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+
+            var (ok, razon) = MotorAutorizacion.AutorizarOperacion(msg.TokenId, operacion, nonceBytes);
+            if (!ok)
+            {
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op={operacion} razon={razon}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = razon,
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
+            }
+
+            var respuestaOk = new RespuestaIpc
             {
                 Ok      = true,
                 Payload = msg.Payload,
                 Nonce   = msg.Nonce,
                 Error   = null
             };
+            respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
+            return respuestaOk;
         }
 
         // ── Helpers criptográficos ───────────────────────────────────────────────
@@ -545,10 +564,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return string.Equals(macEsperadoStr, macRecibidoStr, StringComparison.Ordinal);
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
