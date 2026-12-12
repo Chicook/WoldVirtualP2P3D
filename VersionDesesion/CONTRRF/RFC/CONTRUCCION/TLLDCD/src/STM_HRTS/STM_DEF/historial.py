@@ -46,6 +46,10 @@ RUTAS_VIGILADAS: Tuple[str, ...] = (
 _GIT_BASE = ("git", "-c", "commit.gpgsign=false")
 
 
+class ErrorGit(RuntimeError):
+    """``git`` no pudo ejecutarse o devolvio un error: el escaneo no es fiable."""
+
+
 def git_disponible() -> bool:
     """True si el ejecutable ``git`` esta en el PATH."""
     return shutil.which("git") is not None
@@ -61,15 +65,25 @@ def raiz_git(inicio: Optional[Path] = None) -> Optional[Path]:
 
 
 def _git(repo: Path, *args: str) -> str:
-    """Ejecuta ``git`` en modo lectura; devuelve la salida o cadena vacia."""
+    """Ejecuta ``git`` en modo lectura y devuelve su salida.
+
+    Falla en cerrado: si ``git`` no arranca, agota el tiempo o devuelve un
+    codigo distinto de 0 se lanza :class:`ErrorGit`. Devolver una cadena vacia
+    haria que un historial ilegible se reportara como historial limpio.
+    """
     try:
         proceso = subprocess.run(
             [*_GIT_BASE, "-C", str(repo), *args],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=180,
         )
-    except OSError:
-        return ""
-    return proceso.stdout if proceso.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ErrorGit(f"no se pudo ejecutar git {' '.join(args)}: {exc}") from exc
+    if proceso.returncode != 0:
+        raise ErrorGit(
+            f"git {' '.join(args)} devolvio {proceso.returncode}: {proceso.stderr.strip()[:300]}"
+        )
+    return proceso.stdout
 
 
 def _filas(salida: str) -> List[Tuple[str, str]]:
@@ -107,7 +121,9 @@ def escanear_historial(
     Devuelve un :class:`~STM_HRTS.STM_DEF.modelos.Hallazgo` por (commit, termino)
     detectado. Si no hay repositorio o no hay ``git``, devuelve una lista vacia
     en lugar de fallar: el escaneo del historial complementa, no sustituye, al
-    barrido del arbol.
+    barrido del arbol. Si hay repositorio y ``git`` pero la consulta falla, se
+    propaga :class:`ErrorGit`: un historial que no se pudo leer no es un
+    historial limpio.
     """
     raiz = raiz_git(repo)
     if raiz is None or not git_disponible():
@@ -149,6 +165,6 @@ def resumen(hallazgos: List[Hallazgo]) -> dict:
 
 
 __all__ = [
-    "escanear_historial", "raiz_git", "git_disponible", "resumen",
+    "escanear_historial", "raiz_git", "git_disponible", "resumen", "ErrorGit",
     "TERMINOS_VIGILADOS", "RUTAS_VIGILADAS",
 ]

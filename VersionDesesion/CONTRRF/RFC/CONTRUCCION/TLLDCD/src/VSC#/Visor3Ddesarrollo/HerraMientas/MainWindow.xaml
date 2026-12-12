@@ -1213,6 +1213,16 @@
                            FontStyle="Italic"
                            VerticalAlignment="Center"
                            Margin="0,0,5,0"/>
+                <ComboBox x:Name="CmbSesionesP2P"
+                          Width="190" Height="24"
+                          FontSize="10.5"
+                          Background="#0D1520"
+                          Foreground="#7ECFFF"
+                          BorderBrush="#1D3A5C"
+                          VerticalContentAlignment="Center"
+                          Margin="0,0,6,0"
+                          ToolTip="Sesiones P2P vivas en el registro de LucIA. Al elegir una, el visor solicita su invitación y entra."
+                          SelectionChanged="OnSesionP2PSeleccionada"/>
                 <TextBox x:Name="TxtUrlAmigo"
                          Width="250" Height="24"
                          FontSize="10.5"

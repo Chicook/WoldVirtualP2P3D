@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets\logo_inicio.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
 
@@ -21,16 +22,16 @@
 
     <NoWarn>$(NoWarn);NU1701</NoWarn>
 
-    <AssemblyName>DAOLCDMWoldVirtualP2P3Dv2.9.6</AssemblyName>
-    <Product>DAOLCDMWoldVirtualP2P3Dv2.9.6</Product>
+    <AssemblyName>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</AssemblyName>
+    <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
 
-    <Version>2.9.6</Version>
-    <AssemblyVersion>2.9.6.0</AssemblyVersion>
-    <FileVersion>2.9.6.0</FileVersion>
+    <Version>$(WoldVersion)</Version>
+    <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
+    <FileVersion>$(WoldVersionFull)</FileVersion>
 
-    <Title>DAOLCDMWoldVirtualP2P3Dv2.9.6</Title>
-    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv2.9.6 (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
+    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
+    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
@@ -206,4 +207,14 @@
            Text="La distribución v2.9.2 requiere el runtime autónomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
   </Target>
 
+
+  <!-- Falla el build si se pide un PCK que no existe: evita publicar un .exe sin mundo. -->
+  <Target Name="ValidarMundoPck" BeforeTargets="PrepareForBuild"
+          Condition="'$(MundoPckPath)' != '' and '$(GodotSourcePreview)' != 'true'">
+    <Error Condition="!Exists('$(MundoPckPath)')"
+           Text="MundoPckPath no existe: $(MundoPckPath). Revisa la ruta antes de publicar." />
+  </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\logo_inicio.png" LogicalName="Visor3D.Assets.logo_inicio.png" />
+  </ItemGroup>
 </Project>

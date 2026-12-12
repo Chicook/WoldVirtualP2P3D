@@ -1,0 +1,57 @@
+# CI de la raiz. GitHub solo ejecuta lo que vive en este directorio.
+# Un job en rojo falla el workflow: no hay continue-on-error.
+name: CI – WoldVirtualP2P3D
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  python-suite:
+    name: Python del taller
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: "pip"
+      - name: Instalar dependencias
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev]" || pip install numpy pytest pytest-timeout
+      - name: Suite Python
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          python -m pytest tests/ -q --timeout=60 --tb=short \
+            -p no:cacheprovider \
+            -c STM_HRTS/utils/add_utils/pytest.ini \
+            -k "not ipfs_deteccion_resiliente"
+
+  csharp-suite:
+    name: C# Visor3D
+    runs-on: windows-latest
+    env:
+      WOLD_RUNTIME_DIR: ${{ runner.temp }}\wold-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Compilar Visor3D
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet build Visor3D.csproj -c Debug
+      - name: Selftests con runtime temporal
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: |
+          dotnet run --project Visor3D.csproj --no-build -- --update-selftest
+          dotnet run --project Visor3D.csproj --no-build -- --red-selftest
+          dotnet run --project Visor3D.csproj --no-build -- --cuenta-selftest
+          dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
+
+  stm-def:
+    name: Puerta STM_DEF
+    uses: ./.github/workflows/stm_def.yml

@@ -84,7 +84,7 @@ namespace Visor3D
                                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                                 $"EX|{ex.GetType().Name}|{ex.Message}");
                         }
-                        catch { }
+                        catch (Exception aviso) { VisorLog.FalloMudo(aviso); }
                         Environment.Exit(3);
                     }
                     try
@@ -93,8 +93,10 @@ namespace Visor3D
                             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                             $"{servicio.IsRunning}|{servicio.ActivePort}|{servicio.StartError}");
                     }
-                    catch { }
+                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
                     if (servicio.IsRunning)
+                        // Proceso auxiliar sin ventana: se mantiene vivo indefinidamente
+                        // sirviendo el portal; aquí no hay operación asíncrona que esperar.
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else
                         Environment.Exit(2);
@@ -272,8 +274,20 @@ namespace Visor3D
             // cualquier subsistema Python sea invocado. No bloquea el arranque.
             RutasSyncService.LanzarEnSegundoPlano();
 
+            // El splash es la unica ventana: sin ShutdownMode explicito WPF
+            // cerraria la aplicacion al pulsar Empezar, antes de abrir el visor.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var inicio = new InicioWindow();
+            if (inicio.ShowDialog() != true)
+            {
+                Shutdown(0);
+                return;
+            }
+
             var mainWindow = new MainWindow(initialConnectionUrl, estadoGlobal.FaltaTodo);
+            MainWindow = mainWindow;
             mainWindow.Show();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
             VisorLog.Info("[Inicio] MainWindow.Show ejecutado.");
             InstanciaUnica.EscucharInvitaciones(enlace =>
                 mainWindow.Dispatcher.BeginInvoke(new Action(() => mainWindow.AbrirInvitacion(enlace))));

@@ -24,6 +24,7 @@ func _initialize() -> void:
 func _correr() -> void:
 	await process_frame
 	var fallos := 0
+	var recorridas := 0
 	for dir in DIRS:
 		var da := DirAccess.open(dir)
 		if da == null:
@@ -36,7 +37,14 @@ func _correr() -> void:
 				nombres.append(f)
 		nombres.sort()
 		for f in nombres:
+			recorridas += 1
 			fallos += await _probar(dir.path_join(f))
+	# Sin escenas no hay validacion: el verde ciego tambien es un fallo
+	# (DQ-2, medido 2026-12-04 con el PCK 2.9.6 real: 0 Ch3D.tscn).
+	if recorridas == 0:
+		print("FALLO 0 Ch3D.tscn recorridos: los fixtures no viajan en el PCK")
+		fallos += 1
+	print("== escenas recorridas: %d ==" % recorridas)
 	print("== fin, fallos=%d ==" % fallos)
 	quit(1 if fallos > 0 else 0)
 

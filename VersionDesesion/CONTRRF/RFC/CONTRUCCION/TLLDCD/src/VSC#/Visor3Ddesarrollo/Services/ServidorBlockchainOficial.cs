@@ -21,7 +21,7 @@ namespace Visor3D.Services
 
         private Process? _proceso;
         private readonly int _puerto;
-        private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+        private readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2));
         private readonly SemaphoreSlim _inicio = new(1, 1);
 
         public bool EstaEnLinea { get; private set; }
@@ -148,8 +148,7 @@ namespace Visor3D.Services
                         }
                     }
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     UltimoError = $"Error al lanzar el servidor oficial: {ex.Message}";
                     VisorLog.Error($"[Blockchain] {UltimoError}");
                     return false;
@@ -181,7 +180,7 @@ namespace Visor3D.Services
                 if (intento < 2)
                 {
                     try { await Task.Delay(400, ct); }
-                    catch (OperationCanceledException) { return false; }
+                    catch(OperationCanceledException){ return false; }
                 }
             }
             return false;
@@ -204,10 +203,7 @@ namespace Visor3D.Services
                     return true;
                 }
             }
-            catch
-            {
-                // Puerto cerrado o timeout
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             EstaEnLinea = false;
             return false;
@@ -224,7 +220,10 @@ namespace Visor3D.Services
                     _proceso.WaitForExit(3000);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error deteniendo proceso", ex);
+            }
             finally
             {
                 _proceso = null;
@@ -256,7 +255,10 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error limpiando huérfano", ex);
+            }
         }
 
         /// <summary>
@@ -318,7 +320,10 @@ namespace Visor3D.Services
                         return salida;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error comprobando python", ex);
+            }
 
             return null;
         }

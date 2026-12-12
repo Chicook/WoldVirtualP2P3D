@@ -28,7 +28,12 @@ from .entorno import (
     obtener_pythonw_activo,
     traer_pytest_ini,
 )
-from .github_actions import centralizar_workflows_github
+from .github_actions import (
+    centralizar_workflows_github,
+    desplegar_github_workflows,
+    estado_github,
+    sincronizar_github_workflows,
+)
 from .lucia_mgr import (
     detener_lucia,
     estado_lucia,
@@ -98,11 +103,18 @@ from .rutas import (
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
+from .deuda import (
+    construir_registro,
+    informe as informe_deuda,
+    verificar_todo as verificar_deuda,
+)
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
+    instalar_requirements,
     obtener_version_python_dev,
     verificar_centralizacion_dev,
+    verificar_requirements,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -129,6 +141,34 @@ from .temporales import (
     limpiar_temporales,
     listar_temporales,
 )
+from .compilacion import (
+    BUILD_ARTIFACTS_DIR,
+    BUILD_DIR,
+    BUILD_RUNTIME_DIR,
+    SERVIDOR_CSPROJ,
+    SERVIDOR_TESTS_CSPROJ,
+    asegurar_build,
+    compilar,
+    entorno_servidor,
+    estado_compilacion,
+    probar,
+)
+from .artefactos import (
+    PCK,
+    VERSION_JSON,
+    verificar_pck,
+)
+from .bootstrap import bootstrap, estado_bootstrap
+from .higiene import formatear_higiene, revisar_raiz
+from .merge_gate import formatear as formatear_merge, revisar_arbol as revisar_merge
+from .cobertura import (
+    ejecutar_suite,
+    formatear_cobertura,
+    guardar_baseline,
+    resumen_por_paquete,
+    verificar_cobertura,
+)
+from .precommit import ejecutar as ejecutar_precommit, instalar as instalar_precommit
 
 __all__ = [
     # Rutas
@@ -188,6 +228,8 @@ __all__ = [
     "validar_frontera_carpetas",
     "comprobar_todas_dependencias",
     "formatear_informe_dependencias",
+    "verificar_requirements",
+    "instalar_requirements",
     # Seguridad y Contención de Entorno
     "ValidadorFronteraSegura",
     "GestorVenvSeguro",
@@ -204,6 +246,9 @@ __all__ = [
     "limpiar_cache_raiz",
     "ejecutar_pytest",
     "centralizar_workflows_github",
+    "sincronizar_github_workflows",
+    "desplegar_github_workflows",
+    "estado_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
@@ -220,6 +265,10 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    # Deuda técnica
+    "construir_registro",
+    "informe_deuda",
+    "verificar_deuda",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",
@@ -229,4 +278,31 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
+    # Compilación (.dev/build)
+    "BUILD_DIR",
+    "BUILD_ARTIFACTS_DIR",
+    "BUILD_RUNTIME_DIR",
+    "SERVIDOR_CSPROJ",
+    "SERVIDOR_TESTS_CSPROJ",
+    "asegurar_build",
+    "entorno_servidor",
+    "compilar",
+    "probar",
+    "estado_compilacion",
+    "PCK",
+    "VERSION_JSON",
+    "verificar_pck",
+    "bootstrap",
+    "estado_bootstrap",
+    "revisar_raiz",
+    "formatear_higiene",
+    "revisar_merge",
+    "formatear_merge",
+    "resumen_por_paquete",
+    "formatear_cobertura",
+    "guardar_baseline",
+    "verificar_cobertura",
+    "ejecutar_suite",
+    "ejecutar_precommit",
+    "instalar_precommit",
 ]

@@ -95,8 +95,7 @@ namespace Visor3D.Chat
                     lista.Add((i, coleccion[i].Name, coleccion[i].MonikerString));
                 LastEnumerationError = null;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LastEnumerationError = $"{ex.GetType().Name}: {ex.Message}";
                 VisorLog.Error("[Webcam] la enumeración DirectShow falló", ex);
             }
@@ -178,8 +177,7 @@ namespace Visor3D.Chat
                 ArrancarVigia(candidato.Name);
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 fallo = $"{ex.GetType().Name}: {ex.Message}";
                 if (dispositivo != null) DetenerDispositivo(dispositivo);
                 return false;
@@ -260,7 +258,7 @@ namespace Visor3D.Chat
             var espera = _esperaTrama;
             if (espera != null)
             {
-                try { espera.Set(); } catch { }
+                try { espera.Set(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             if (_throttle.ElapsedMilliseconds < 1000 / ChatProtocol.VideoFps) return;
@@ -291,8 +289,7 @@ namespace Visor3D.Chat
 
                 FrameJpeg?.Invoke(ms.ToArray());
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LastError = $"Webcam: {ex.Message}";
                 Error?.Invoke(LastError);
             }
@@ -332,14 +329,14 @@ namespace Visor3D.Chat
                 if (NativeLibrary.TryLoad("ntdll.dll", out IntPtr modulo) &&
                     NativeLibrary.TryGetExport(modulo, "wine_get_version", out _)) return true;
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             try
             {
                 using var clave = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Wine");
                 if (clave != null) return true;
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             return false;
         }
@@ -354,7 +351,7 @@ namespace Visor3D.Chat
                     using var clave = colmena.OpenSubKey(ConsentimientoCamara);
                     if (clave?.GetValue("Value") is string valor) return valor;
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return null;
         }
@@ -366,10 +363,7 @@ namespace Visor3D.Chat
                 using var clave = Registry.LocalMachine.OpenSubKey(InterfazCamara);
                 return clave?.GetSubKeyNames().Count(n => !n.Equals("Properties", StringComparison.OrdinalIgnoreCase)) ?? 0;
             }
-            catch
-            {
-                return 0;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
         }
 
         public void Stop()
@@ -407,12 +401,14 @@ namespace Visor3D.Chat
                 {
                     dispositivo.SignalToStop();
                     var limite = Stopwatch.StartNew();
+                    // DetenerDispositivo se ejecuta bajo _gate y desde Start()/Stop()
+                    // síncronos: no puede await, así que la espera es bloqueante.
                     while (dispositivo.IsRunning && limite.ElapsedMilliseconds < 1200)
                         Thread.Sleep(25);
                     if (dispositivo.IsRunning) dispositivo.Stop();
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public void Dispose()

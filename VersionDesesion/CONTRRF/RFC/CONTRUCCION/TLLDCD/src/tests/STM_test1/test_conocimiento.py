@@ -52,5 +52,5 @@ def test_listar_fuentes():
 
 
 def test_conocimiento_no_supera_450_lineas():
-    n = len((SRC_DIR / "STM_IA" / "conocimiento.py").read_text(encoding="utf-8").splitlines())
+    n = len((SRC_DIR / "STM_IA" / "STM_Informacion" / "conocimiento.py").read_text(encoding="utf-8").splitlines())
     assert n <= 450, f"conocimiento.py tiene {n} lineas"
