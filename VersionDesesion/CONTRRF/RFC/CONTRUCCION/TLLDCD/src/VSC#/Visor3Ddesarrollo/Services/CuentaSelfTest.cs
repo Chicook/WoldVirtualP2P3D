@@ -173,7 +173,7 @@ namespace Visor3D.Services
             finally
             {
                 try { if (Directory.Exists(raizBase)) Directory.Delete(raizBase, recursive: true); }
-                catch { }
+                catch { /* intencional: borrado del directorio de prueba; limpieza best-effort */ }
             }
 
             salida.AppendLine(fallos == 0
@@ -185,7 +185,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "cuenta-selftest.log"), salida.ToString());
             }
-            catch { }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
             return fallos == 0 ? 0 : 1;
         }
 

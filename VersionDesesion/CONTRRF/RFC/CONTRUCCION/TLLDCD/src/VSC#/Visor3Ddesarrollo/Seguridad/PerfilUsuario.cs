@@ -116,7 +116,7 @@ namespace Visor3D.Seguridad
                     return (nick, hash, fecha);
                 }
             }
-            catch { }
+            catch { /* intencional: lectura opcional; se degrada a valores por defecto */ }
             return ("", "", "");
         }
 

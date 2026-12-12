@@ -134,14 +134,14 @@ namespace Visor3D.Linux.Vistas
 
         private void DetenerChat()
         {
-            try { _amigos?.Guardar(); } catch { }
+            try { _amigos?.Guardar(); } catch { /* intencional: guardado de amigos; best-effort */ }
             _amigos = null;
 
             var cliente = _chat;
             _chat = null;
-            try { cliente?.Dispose(); } catch { }
+            try { cliente?.Dispose(); } catch { /* intencional: dispose del cliente; defensivo */ }
 
-            try { _relay?.Dispose(); } catch { }
+            try { _relay?.Dispose(); } catch { /* intencional: dispose del relay; defensivo */ }
             _relay = null;
 
             _portal.ChatEnabled = false;
@@ -214,7 +214,7 @@ namespace Visor3D.Linux.Vistas
                 if (actual != null)
                 {
                     _chat = null;
-                    try { actual.Dispose(); } catch { }
+                    try { actual.Dispose(); } catch { /* intencional: dispose del cliente previo; defensivo */ }
                 }
 
                 _presentes.Clear();
@@ -230,7 +230,7 @@ namespace Visor3D.Linux.Vistas
                 if (!ok)
                 {
                     if (ReferenceEquals(_chat, cliente)) _chat = null;
-                    try { cliente.Dispose(); } catch { }
+                    try { cliente.Dispose(); } catch { /* intencional: dispose tras fallo de conexión; defensivo */ }
                     _chatProximoIntento = DateTime.UtcNow.AddSeconds(5);
                     EnUi(() =>
                     {

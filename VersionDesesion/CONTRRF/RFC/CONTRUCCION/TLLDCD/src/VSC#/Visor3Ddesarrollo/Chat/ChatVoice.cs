@@ -112,7 +112,7 @@ namespace Visor3D.Chat
                 micro.DataAvailable -= OnMicData;
                 micro.Dispose();
             }
-            catch { }
+            catch { /* intencional: parada/liberación defensiva del micrófono */ }
         }
 
         private void OnMicData(object? sender, WaveInEventArgs e)
@@ -163,7 +163,7 @@ namespace Visor3D.Chat
             lock (_gate)
             {
                 if (!_remotos.TryGetValue(emisor, out var entrada)) return;
-                try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                try { _mezcla?.RemoveMixerInput(entrada.input); } catch { /* intencional: desconexión best-effort del mezclador */ }
                 _remotos.Remove(emisor);
             }
         }
@@ -174,7 +174,7 @@ namespace Visor3D.Chat
             {
                 foreach (var entrada in _remotos.Values)
                 {
-                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { /* intencional: desconexión best-effort del mezclador */ }
                 }
                 _remotos.Clear();
             }
@@ -189,11 +189,11 @@ namespace Visor3D.Chat
                 DetenerMicroLocked();
                 foreach (var entrada in _remotos.Values)
                 {
-                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { }
+                    try { _mezcla?.RemoveMixerInput(entrada.input); } catch { /* intencional: desconexión best-effort del mezclador */ }
                 }
                 _remotos.Clear();
-                try { _salida?.Stop(); } catch { }
-                try { _salida?.Dispose(); } catch { }
+                try { _salida?.Stop(); } catch { /* intencional: parada defensiva de la salida de audio */ }
+                try { _salida?.Dispose(); } catch { /* intencional: liberación defensiva de la salida de audio */ }
                 _salida = null;
                 _mezcla = null;
                 PlaybackReady = false;

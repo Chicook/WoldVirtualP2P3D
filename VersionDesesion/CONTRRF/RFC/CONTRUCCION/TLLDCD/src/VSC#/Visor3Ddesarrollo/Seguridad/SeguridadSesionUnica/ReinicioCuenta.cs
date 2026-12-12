@@ -111,8 +111,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 VisorLog.Info($"[cuenta] Base de usuarios reiniciada para {version}. Respaldo: {destino}");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Error($"[cuenta] No se pudo reiniciar la base de usuarios para {version}", ex);
                 return false;
             }
@@ -198,8 +197,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     $"[cuenta] Reset total {version}: {archivados} elementos archivados en {destino}. Base local vacía; el registro que se haga ahora persiste.");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Error($"[cuenta] Reset total {version} fallido", ex);
                 return false;
             }
@@ -220,7 +218,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 string marcador = MarcadorTotal(baseDir ?? BaseDir);
                 return File.Exists(marcador) && !string.IsNullOrWhiteSpace(File.ReadAllText(marcador));
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         private static bool SeConserva(string ruta, string[] carpetas, string[] archivos)
@@ -274,8 +272,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 VisorLog.Info($"[cuenta] Estado del motor archivado ({motivo}). Respaldo: {destino}");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[cuenta] No se pudo archivar el estado del motor ({motivo}): {ex.Message}");
                 return false;
             }
@@ -314,8 +311,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return true; // no existía: nada que archivar
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[cuenta] No se pudo archivar {ruta}: {ex.Message}");
                 return false;
             }

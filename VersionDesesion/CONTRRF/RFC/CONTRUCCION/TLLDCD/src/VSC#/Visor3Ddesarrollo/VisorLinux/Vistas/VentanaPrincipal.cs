@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -167,11 +167,11 @@ namespace Visor3D.Linux.Vistas
         private void CerrarTodo()
         {
             _reloj.Stop();
-            try { _chat?.Dispose(); } catch { }
-            try { _relay?.Dispose(); } catch { }
-            try { _red?.Dispose(); } catch { }
-            try { _motor.Dispose(); } catch { }
-            try { _portal.Dispose(); } catch { }
+            try { _chat?.Dispose(); } catch { /* intencional: dispose del chat; defensivo */ }
+            try { _relay?.Dispose(); } catch { /* intencional: dispose del relay; defensivo */ }
+            try { _red?.Dispose(); } catch { /* intencional: dispose de la red; defensivo */ }
+            try { _motor.Dispose(); } catch { /* intencional: dispose del motor; defensivo */ }
+            try { _portal.Dispose(); } catch { /* intencional: dispose del portal; defensivo */ }
             VisorLog.Info("[visor] Visor Linux cerrado.");
         }
 

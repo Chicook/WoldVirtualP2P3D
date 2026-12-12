@@ -42,7 +42,7 @@ namespace Visor3D
                                 return dir.FullName;
                         }
                     }
-                    catch { }
+                    catch { /* intencional: búsqueda de carpeta; se ignora si no es accesible */ }
                     dir = dir.Parent;
                 }
             }
@@ -110,7 +110,7 @@ namespace Visor3D
                         encontrados.Add((fecha, src));
                     }
                 }
-                catch { }
+                catch { /* intencional: escaneo de versiones legado; best-effort */ }
             }
 
             string pry = Path.Combine(sistema, "PRY");

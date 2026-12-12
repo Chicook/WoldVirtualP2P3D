@@ -35,6 +35,7 @@ from modulos import (  # noqa: E402
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
+    GITHUB_DIR,
     IPFS_DIR,
     LEDGER_PATH,
     LUCIA_BAT_VISOR,
@@ -85,6 +86,7 @@ from modulos import (  # noqa: E402
     reconstruir_visor,
     reiniciar_blockchain,
     reiniciar_lucia,
+    traer_github_config,
     traer_pytest_ini,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
@@ -142,6 +144,7 @@ def mostrar_informe() -> None:
         ("Entorno venv", VENV_DIR, VENV_DIR.is_dir()),
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
+        ("Config GitHub (.dev/.github)", GITHUB_DIR, (GITHUB_DIR / "workflows").is_dir()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -196,6 +199,7 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py vista-previa <exe> [args]  (Extracción del paquete en .dev)")
     print("    python gestor_entorno.py blockchain [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py lucia [iniciar|detener|reiniciar|estado]")
+    print("    python gestor_entorno.py traer-github         (Trae .github de la raíz a .dev/.github)")
     print("    python gestor_entorno.py todo                 (Sincroniza, inicia servicios y compila)")
     print("    python gestor_entorno.py pytest               (Ejecuta suite de pruebas)")
     print("=" * 76)
@@ -217,6 +221,7 @@ def comando_todo() -> int:
     print("\n>>> 1/5 Sincronizando entorno y variables...")
     configurar_variables_entorno()
     traer_pytest_ini()
+    traer_github_config()
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -259,6 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if sub == "sincronizar":
         configurar_variables_entorno()
         traer_pytest_ini()
+        traer_github_config()
         actualizar_vscode_config()
         limpiar_cache_raiz()
         print("[OK] Entorno sincronizado y variables aplicadas.")
@@ -381,6 +387,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     elif sub in ("traer-pytest", "traer_pytest"):
         traer_pytest_ini()
+        return 0
+
+    elif sub in ("traer-github", "traer_github"):
+        traer_github_config()
         return 0
 
     elif sub == "vscode":

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -50,7 +50,7 @@ namespace Visor3D.Services.P2PIPFS
         private HttpListener             _listener;
         private CancellationTokenSource? _cts;
         private readonly string          _repoPath;
-        private static readonly HttpClient _http = new HttpClient();
+        private static readonly HttpClient _http = Visor3D.Services.HttpClientFactory.Crear();
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
@@ -118,29 +118,29 @@ namespace Visor3D.Services.P2PIPFS
             // Detener proxy TCP
             if (_proxyListener != null)
             {
-                try { _proxyListener.Stop(); } catch { }
+                try { _proxyListener.Stop(); } catch { /* intencional: parada del proxy best-effort */ }
                 _proxyListener = null;
             }
 
             // Matar t├║mel SSH ÔÇö cuando muere, la URL p├║blica deja de funcionar (dise├▒o intencional)
             if (_tunnelProcess != null)
             {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { }
-                try { _tunnelProcess.Dispose(); }                    catch { }
+                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+                try { _tunnelProcess.Dispose(); }                    catch { /* intencional: dispose defensivo del proceso */ }
                 _tunnelProcess = null;
             }
 
             if (_listener?.IsListening == true)
-                try { _listener.Stop(); _listener.Close(); } catch { }
+                try { _listener.Stop(); _listener.Close(); } catch { /* intencional: cierre del listener best-effort */ }
 
             if (_ipfsManager != null)
             {
-                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { }
+                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { /* intencional: parada/limpieza de IPFS best-effort */ }
                 _ipfsManager = null;
             }
 
             if (File.Exists(ZipPath))
-                try { File.Delete(ZipPath); } catch { }
+                try { File.Delete(ZipPath); } catch { /* intencional: borrado del zip temporal best-effort */ }
 
             LogStatus("ÔÅ╣ Nodo P2P apagado.");
         }
@@ -218,18 +218,18 @@ namespace Visor3D.Services.P2PIPFS
             {
                 new {
                     Name = "serveo.net",
-                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{Port} serveo.net",
+                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
                     Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
                 },
                 new {
                     Name = "serveo.net:443",
-                    Args = $"-p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{Port} serveo.net",
+                    Args = $"-p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
                     Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
                 },
                 new {
                     Name = "localhost.run",
-                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{Port} nokey@localhost.run",
-                    Pat  = @"https://[\w\-]+\.lhr\\.rocks"
+                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} nokey@localhost.run",
+                    Pat  = @"https://[\w\-]+\.lhr\.life"
                 }
             };
 
@@ -290,7 +290,7 @@ namespace Visor3D.Services.P2PIPFS
                         return loc;
                     }
                 }
-                catch { }
+                catch { /* intencional: candidato no ejecutable; se prueba el siguiente */ }
             }
 
             // ÔöÇÔöÇ 2. No encontrado ÔåÆ descargar autom├íticamente ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -298,7 +298,7 @@ namespace Visor3D.Services.P2PIPFS
             try
             {
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
                 dl.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
 
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
@@ -363,7 +363,7 @@ namespace Visor3D.Services.P2PIPFS
                         Encoding.UTF8);
 
                     string? landingCid = await _ipfsPublisher.PublishDirectoryAsync(tempDir, token);
-                    try { Directory.Delete(tempDir, true); } catch { }
+                    try { Directory.Delete(tempDir, true); } catch { /* intencional: borrado del directorio temporal best-effort */ }
 
                     if (!string.IsNullOrEmpty(landingCid))
                     {
@@ -424,7 +424,7 @@ namespace Visor3D.Services.P2PIPFS
             LogStatus("­ƒöì Verificando pasarelas IPFS libres de bloqueo ISP...");
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            using var httpClient = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(4));
             httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
             var testTasks = new List<Task<(string gw, bool reachable)>>();
@@ -483,7 +483,7 @@ namespace Visor3D.Services.P2PIPFS
 
             Task.Run(async () =>
             {
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+                using var client = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(25));
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
                 LogStatus("­ƒôí Enrutando contenido con pasarelas IPFS p├║blicas...");
@@ -706,7 +706,7 @@ namespace Visor3D.Services.P2PIPFS
                              pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response);
                     else                                    await ServeLandingAsync(ctx.Response);
 
-                    try { ctx.Response.OutputStream.Close(); } catch { }
+                    try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre del stream de respuesta best-effort */ }
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (Exception ex) { Debug.WriteLine($"[HTTP] {ex.Message}"); }

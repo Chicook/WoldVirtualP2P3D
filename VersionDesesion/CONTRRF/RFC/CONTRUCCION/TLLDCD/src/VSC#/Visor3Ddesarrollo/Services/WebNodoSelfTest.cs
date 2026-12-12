@@ -45,7 +45,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch { }
+                try { Directory.Delete(raiz, recursive: true); } catch { /* intencional: borrado del directorio temporal; limpieza best-effort */ }
             }
 
             Cerrar(salida, fallos);
@@ -126,8 +126,8 @@ namespace Visor3D.Services
                 if (!nodo.IsRunning) return;
 
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
-                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-                    { Timeout = TimeSpan.FromSeconds(15) };
+                using var http = Visor3D.Services.HttpClientFactory
+                    .CrearSinRedireccion(TimeSpan.FromSeconds(15));
 
                 int sinToken = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", sinToken == 403, $"HTTP {sinToken}");
@@ -182,7 +182,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch { }
+                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
             }
         }
 
@@ -199,7 +199,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
         }
     }
 }

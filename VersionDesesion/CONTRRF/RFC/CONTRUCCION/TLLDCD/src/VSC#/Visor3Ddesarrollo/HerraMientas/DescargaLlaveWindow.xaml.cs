@@ -89,7 +89,7 @@ namespace Visor3D
                 Directory.CreateDirectory(TestUserDir);
                 File.WriteAllText(Path.Combine(TestUserDir, "llave_acceso.json"), jsonContent, Encoding.UTF8);
             }
-            catch { }
+            catch { /* intencional: creación de usuario de prueba; best-effort */ }
         }
 
         private void OnDescargarLlaveClicked(object sender, RoutedEventArgs e)
