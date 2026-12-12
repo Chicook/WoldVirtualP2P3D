@@ -11,8 +11,6 @@ const DIR_CACHE := "user://voz_lucia"
 const RUTA_SCRIPT := "res://lucia3D/GLTF_lucIA/celebro_3D/puente_3D/voz_lucia.py"
 
 var _reproductor: AudioStreamPlayer
-var _bus_labios: StringName
-var _apertura := 0.0
 var _python := ""
 var _cola: Array[String] = []
 var _sintetizando := false
@@ -26,11 +24,6 @@ var _guion := ""
 func _ready() -> void:
 	_reproductor = AudioStreamPlayer.new()
 	_reproductor.name = "ReproductorVozLucIA"
-	# Medir solo la voz: la musica y los efectos no deben mover la boca.
-	_bus_labios = StringName("VozLucIA_%d" % get_instance_id())
-	AudioServer.add_bus()
-	AudioServer.set_bus_name(AudioServer.bus_count - 1, _bus_labios)
-	_reproductor.bus = _bus_labios
 	add_child(_reproductor)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR_CACHE))
 	_python = _buscar_python()
@@ -56,24 +49,6 @@ func decir(texto: String) -> bool:
 	_reproductor.stream = audio
 	_reproductor.play()
 	return true
-
-
-func apertura_labios(delta: float) -> float:
-	var objetivo := 0.0
-	var bus := AudioServer.get_bus_index(_bus_labios)
-	if bus >= 0 and _reproductor != null and _reproductor.playing:
-		var db := maxf(AudioServer.get_bus_peak_volume_left_db(bus, 0),
-				AudioServer.get_bus_peak_volume_right_db(bus, 0))
-		objetivo = 0.86 * smoothstep(-46.0, -8.0, db)
-	var rapidez := 30.0 if objetivo > _apertura else 17.0
-	_apertura = lerpf(_apertura, objetivo, 1.0 - exp(-rapidez * delta))
-	return _apertura if _apertura > 0.005 else 0.0
-
-
-func _exit_tree() -> void:
-	var bus := AudioServer.get_bus_index(_bus_labios)
-	if bus > 0:
-		AudioServer.remove_bus(bus)
 
 
 func _process(_delta: float) -> void:
