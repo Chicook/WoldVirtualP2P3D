@@ -244,6 +244,7 @@ def test_h1_ota_fail_closed_en_codigo_csharp():
     strict=False,
     reason="test_user_data pertenece a la zona unificada y nunca aterrizo en esta base",
 )
+@pytest.mark.xfail(strict=True, reason="H1 (contencion de datos) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_h1_fixtures_sinteticos_sin_secretos_reales():
     """Los fixtures en test_user_data deben ser 100% sintéticos (H1 / P0-2)."""
     test_user_dir = SRC_DIR / "STM_HRTS" / "utils" / "test_user_data"

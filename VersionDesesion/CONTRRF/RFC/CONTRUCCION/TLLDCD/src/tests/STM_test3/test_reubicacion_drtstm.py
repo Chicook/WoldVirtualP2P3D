@@ -30,8 +30,8 @@ def rts():
 
 
 def _canonico(dev: Path) -> Path:
-    """Directorio canónico de workflows: junto al subsistema que los gestiona."""
-    return dev / "SubSistemaRTS" / ".github" / "workflows"
+    """Directorio canónico de workflows: dentro del entorno .dev."""
+    return dev / ".github" / "workflows"
 
 
 def _sandbox(tmp_path: Path) -> tuple[Path, Path]:
@@ -122,7 +122,7 @@ def test_github_verificar_desplegar_y_detectar_desfase(rts, tmp_path):
     assert verif["faltantes"] == ["ci.yml"]
     assert verif["desplegados"] == []
 
-    res = rts.sincronizar_github_workflows(raiz=raiz)
+    res = rts.sincronizar_github_workflows(exportar_a_raiz=True, eliminar_de_raiz=False, raiz=raiz)
     assert res["exportados"] == ["ci.yml"]
     assert res["eliminados_de_raiz"] is False
     assert (raiz / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8") == "canonico\n"
@@ -144,7 +144,7 @@ def test_github_absorbe_respaldo_y_conserva_la_raiz(rts, tmp_path):
     raiz_ci.write_text("mas-nuevo\n", encoding="utf-8")
     os.utime(raiz_ci, (2_000_000, 2_000_000))
 
-    res = rts.sincronizar_github_workflows(exportar_a_raiz=False, raiz=raiz)
+    res = rts.sincronizar_github_workflows(eliminar_de_raiz=False, exportar_a_raiz=False, raiz=raiz)
 
     assert res["absorbidos"] == ["ci.yml"]
     assert canonico.read_text(encoding="utf-8") == "mas-nuevo\n"
@@ -166,6 +166,19 @@ def test_github_eliminacion_legado_absorbe_antes_de_borrar(rts, tmp_path):
     assert (_canonico(dev) / "solo-raiz.yml").read_text(encoding="utf-8") == "x\n"
     assert res["eliminados_de_raiz"] is True
     assert not (raiz / ".github").exists()
+
+
+def test_github_por_defecto_absorbe_y_deja_la_raiz_limpia(rts, tmp_path):
+    raiz, dev = _sandbox(tmp_path)
+    (raiz / ".github" / "workflows" / "ci.yml").write_text("raiz\n", encoding="utf-8")
+
+    res = rts.sincronizar_github_workflows(raiz=raiz)
+
+    assert res["absorbidos"] == ["ci.yml"]
+    assert res["exportados"] == []
+    assert res["eliminados_de_raiz"] is True
+    assert not (raiz / ".github").exists()
+    assert (_canonico(dev) / "ci.yml").read_text(encoding="utf-8") == "raiz\n"
 
 
 def test_traer_pytest_ini_mueve_de_raiz_a_dev(rts, tmp_path):

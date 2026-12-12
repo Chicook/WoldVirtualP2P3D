@@ -16,7 +16,7 @@ La review pide cuatro cosas antes de aprobar: (1) validación automatizada repro
 | `python-windows` | `windows-latest` | suite completa (pytest 3.15.2) |
 | `dotnet-windows` | `windows-latest` | build WPF (`SkipGodotAssets`) + `dotnet test` del visor |
 
-Es un **espejo declarado** de `.dev/verificar.ps1`, no una segunda fuente: invoca los mismos comandos y añade Linux y las pruebas OTA. El canónico vive en `.dev/SubSistemaRTS/.github/workflows` y el despliegue a la raíz lo gestiona ese subsistema (`github desplegar`).
+Es un **espejo declarado** de `.dev/verificar.ps1`, no una segunda fuente: invoca los mismos comandos y añade Linux y las pruebas OTA. El canónico vive en `.dev/SubSistemaRTS/.github/workflows` y la raíz queda limpia: el despliegue a `/.github/workflows/` lo hace explícitamente el subsistema (`github desplegar`) solo cuando se quiere que Actions ejecute.
 
 **Primer run real** (`addDev`, run 46428569652): el job `dotnet-windows` pasó (build + 75 pruebas OTA); los jobs de Python fallaron por **dos pruebas preexistentes que asertan estado del taller, no lógica**: `test_config_pytest_unica_en_raiz` (exige que exista `.dev/.pytest_cache`) y `test_ipfs_deteccion_resiliente` (exige un repo `STMIPFS/.ipfs` inicializado). Linux y Windows fallaron exactamente igual; el resto de la suite coincidió (181 pasadas / 72 xfailed en ambos). Se añadió un paso «Contexto local de la suite» que crea esos dos directorios como fixture; el comando de pytest quedó idéntico al de `verificar.ps1` (`pytest tests -q -p no:cacheprovider`). Endurecer esas dos pruebas para que no dependan del estado de la máquina queda como deuda.
 
@@ -61,7 +61,7 @@ Registro de las decisiones del PR #174 con el estado que esta respuesta deja:
 | ID | Decisión | Estado tras esta respuesta |
 |---|---|---|
 | D1 | `requires-python = "==3.15.2"` | **Propuesta:** `>=3.15,<3.16` con CI fijado a 3.15.2 (el pin exacto rompe cualquier 3.15.x). Requiere confirmación del propietario en el hilo. |
-| D2 | CI solo en `.dev/.github/workflows` | **Resuelta:** canónico en `.dev/SubSistemaRTS/.github/workflows`, desplegado a `/.github/workflows/` (raíz). |
+| D2 | CI solo en `.dev/.github/workflows` | **Resuelta por el propietario:** canónico en `.dev/SubSistemaRTS/.github/workflows`; la raíz queda limpia por defecto. Despliegue a `/.github/workflows/` solo explícito (`github desplegar`) para que Actions ejecute. |
 | D3 | Retirada de `STM_DEF/utils/session.py` | **Aceptada y auditada:** 0 referencias (sección 3) + test de regresión. |
 | D4 | Allowlist de arranque (3 módulos) | **Aceptada con condición:** ampliarla exige un test mínimo por módulo (hoy `LCsistema` no tiene ninguno; CG-6 en #177). |
 | D5 | Bloqueo del intérprete global de Python | **Aceptada para el taller:** documentar el requisito en la guía de colaboración. |

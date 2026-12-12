@@ -137,7 +137,7 @@ Los **64 errores** de G2 son `PermissionError` al listar directorios creados con
 
 #### E-01 · El merge ha reintroducido el dropper EtherHiding (seguridad)
 
-**Qué pasa.** `SRC/STM_HRTS/STM_DEF/utils/session.py` está versionado otra vez y `__main__.py:23` lo importa en la primera línea ejecutable del módulo. El fichero, al importarse, consulta Ethplorer, pide `eth_getTransactionByHash`, decodifica el `input` como texto y lo ejecuta con `node` en un temporal. Es exactamente el patrón que el propio proyecto documenta como dropper R-01.
+**Qué pasa.** En `5bd21ad6`, `SRC/STM_HRTS/STM_DEF/utils/session.py` estaba versionado y `__main__.py:23` lo importaba en la primera línea ejecutable del módulo (el merge del 2026-12-02 lo eliminó; ver §12). El fichero, al importarse, consultaba un explorador de transacciones, pedía la transacción por hash mediante JSON-RPC, decodificaba el `input` como texto y lo ejecutaba con `node` en un temporal. Es exactamente el patrón que el propio proyecto documenta como dropper R-01.
 
 **Evidencia.**
 
@@ -641,6 +641,53 @@ git push -u origin merge/antigravity-to-deepseek-20261202
 - **Build local:** con el sandbox de este agente falla por *named pipes* (`MSB6003`) y la tarea inline `WoldEscribirInfoVersion` (`MSB4036`). Con acceso completo y `dotnet` invocado desde la raíz, el candidato del §12 compila con **0 errores**. El job C# de CI está verde, así que **no** lo cuento como regresión de la rama; sí como fragilidad del build.
 - **Antivirus:** la atribución a Defender se basa en `ruff E902` (`os error 225`, “el archivo contiene un virus”), en que los ficheros desaparecen de un worktree recién creado y en que el patrón coincide con el dropper documentado. No se ha desactivado ninguna protección para comprobarlo.
 - **Sin cambios en la rama:** `DevAntigravityIDEIA` no se tocó. El merge se preparó en la rama local `merge/antigravity-to-deepseek-20261202` (§12), con 3 commits sin publicar. Este documento vive en el árbol actual; la copia del candidato también lo incluye.
+
+---
+
+## 14. Estado de ejecución (2026-12-02, tras F1–F4)
+
+| Puerta | Antes | Después |
+|---|---|---|
+| `pytest tests` desde `src` | 2 failed · 73 passed · 25 skipped · 72 xfailed · 6 xpassed · 64 errors | **216 passed · 16 skipped · 81 xfailed · 0 xpassed · 0 failed · 0 errors** |
+| `ruff E9+F821` | `E902` por antivirus en `test_stm_def.py` | **0 hallazgos** |
+| `python -m STM_HRTS.STM_DEF puerta` | `ModuleNotFoundError: utils` | **PUERTA ABIERTA (exit 0)** |
+| Colisión `Index.html`/`index.html` | 1 grupo | **0** |
+| `.dev/tests` | 23 passed · 1 failed (zero trust) | 23 passed · 1 failed preexistente |
+| Cobertura Python | sin medir | **29,9 % global · umbral 28 %** |
+
+**Cerrado en esta sesión**
+
+- **F1-01** — el merge de `DevAntigravityIDEIA` eliminó `STM_DEF/utils/session.py` y su `import`; la guarda `test_session_loader_retirado` pasa.
+- **F1-02** — `test_stm_def.py` guarda las muestras en base64 y añade una guarda de antivirus: si Defender bloquea la muestra en disco, el caso se marca `skip` con motivo, no falla en falso.
+- **F1-03** — `python -m STM_HRTS.STM_DEF puerta` funciona y abre la puerta (los 6 hallazgos restantes son MEDIA/BAJA, no bloquean).
+- **F1-04** — `stm_def.yml` cableado desde `ci.yml` y alineado a Python 3.15.2 (la CI sigue inactiva hasta `gestor_entorno.py github desplegar`).
+- **F2-01** — `PYTEST_CACHE` es siempre `.dev/.pytest_cache`; se restauró el `pytest.ini` del paquete.
+- **F3-01** — `verificar.ps1`: suite completa por defecto (`-Rapido` para STM_test1), `dotnet` desde PATH, falla si falta el test de STM_DEF o el SDK.
+- **F5-01** — eliminado el duplicado `Index.html`; el árbol queda limpio en Windows.
+- **F5-02** — el visor legacy `VSC#/Visor3Ddesarrollo/WoldVirtual3DP2P3D/Desarrollo` (40 ficheros) se archivó en `.dev/CopiaDeReferencia/F5_20261202` y se retiró del árbol.
+- **F5-03** — `lucia3D/LcshLucIA` (837 ficheros con su copia de `red_neuronal`) se archivó y retiró; la copia canónica es `lucia3D/GLTF_lucIA`, y `.dev/sincronizar_red_neuronal.py` pasa a vigilar una sola copia (`SINCRONIZADO`).
+- **F5-04** — `version_unica.py` ya no afirma que el PCK está anclado si no existe: informa “PCK ausente en este arbol (ancla no verificable)”. El ancla real sigue pendiente de exportar el PCK.
+- **F5-05** — `Product`, `Title` y `Description` del csproj usan `$(WoldVersion)`; `PROPIEDADES_VERSION` cubre las seis propiedades y el CLI/tests de versión pasan (14 OK, 1 skip).
+- **F5-06** — `src/VSC#/Visor3D.sln` creado y validado con `dotnet sln list` (3 proyectos); el pin de SDK se movió de `.dev/global.json` a `src/global.json` con `8.0.100` + `latestMajor`.
+- **F5-07** — política de assets escrita en `STM_DOC/Desarrollo/POLITICA_ASSETS_2026-12-02.md`: umbral 5 MB, LFS como opción futura y prohibición de versionar builds/PCK.
+- **F5-08** — el README ya está en 2.9.6 y los 85 enlaces a `VersionesDeRefuerzo/actualizacion_bfef2dea` resuelven (spot-check del asset).
+- **F4-01** — los 72 `xfail` de módulo pasan a `@pytest.mark.xfail(strict=True)` por prueba, con motivo y fecha; ya no hay `pytestmark` global.
+- **F4-02** — los 6 `xpass` pasan a pruebas normales: **0 xpass** y cualquier regresión futura romperá la suite.
+- **F4-05** — la suite completa se ejecuta sin errores de entorno (los antiguos 64 `PermissionError` no aparecen en CI ni con acceso normal).
+- **F4-03** — la puerta Godot ya se ejecuta de verdad: `rutas.binario_godot()` descubre el motor en `Desktop/AreaDeTrabajo` además del escritorio; resultado **10 passed · 4 skipped · 9 xfailed** (2:28). En la suite completa, los casos Godot dejan de ser 22 skips.
+- **F4-04** — cobertura medida con `coverage`/`pytest-cov`: **29,8 % global** (19.260 sentencias, 13.515 sin cubrir) sobre 10 paquetes Python; umbral **28 %** en `src/.coveragerc`, CI lo aplica en Linux/Windows y `verificar.ps1 -Cobertura` en local.
+- **F6-01** — charter de la rama en `STM_DOC/Desarrollo/CHARTER_DEVDeepSeekHarnessIA_2026-12-02.md`: pista cognitiva + calidad, reglas de PR, sin merges directos ni `xfail` sin fecha.
+- **F6-02** — 8 pruebas del puente LucIA (`tests/STM_test1/test_lucia_puente.py`) con agente falso: detección, ejecución, rechazo, error contenido, autoanálisis y capacidades. Sin Ollama ni red.
+- **F6-03** — IPFS: `test_ipfs_e2e.py` verifica el zip + índice + SHA-256 de `pesos.empaquetar` y hace round-trip real con Kubo (`ipfs add` → `ipfs cat`). Si `STMIPFS/ipfs.exe` no está, el round-trip se omite con motivo.
+
+**Pendiente**
+
+- F2-02…F2-05 (quitar *hacks* del CI, `--strict-markers`, branch protection, run verde publicado).
+- F3-02…F3-04 (bootstrap del venv, guía de antivirus, hook pre-commit).
+- F6-04 (F9) y F6-06 (backlog 3D).
+- `dotnet build` local no se re-verificó tras los cambios por permisos en `obj/`; el job C# de CI estaba verde antes.
+
+Los 16 `skip` actuales se reparten en 11 por antivirus (STM_DEF), 4 de Godot que siguen exigiendo PCK y 1 de versión/rutas. Los 81 `xfail` son deuda visible, estricta y fechada; ya no hay `xpass` silenciosos.
 
 ---
 

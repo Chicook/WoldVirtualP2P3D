@@ -70,8 +70,8 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
         return {"disponible": False, "version": "No instalado", "ruta": None}
 
     try:
-        # Fuera de .dev: su global.json fija SDK 8.0.400 y bloquea la consulta
-        # de versión si esa revisión no está instalada.
+        # El pin de SDK vive en src/global.json (minimo 8.0, latestMajor).
+        # Se consulta desde la raiz para no heredar pins de subdirectorios.
         res = subprocess.run(
             [str(dotnet_exe), "--version"],
             cwd=str(REPO_ROOT),
@@ -226,7 +226,7 @@ def formatear_informe_dependencias() -> str:
     cd = datos["centralizacion_dev"]
     st_gh = "[OK]" if cd["github_workflows_existe"] else "[FALTA]"
     lineas.append(f"\n--- [4] ORGANIZACIÓN MODULAR Y CENTRALIZACIÓN (.dev) ---")
-    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/SubSistemaRTS/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
+    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
     lineas.append(f"  {'[OK]' if cd['pytest_ini_existe'] else '[FALTA]':<8} Config Pytest (.dev/pytest.ini)")
     lineas.append(f"  {'[OK]' if cd['vscode_config_existe'] else '[FALTA]':<8} Config VSCode (.dev/.vscode)")
 

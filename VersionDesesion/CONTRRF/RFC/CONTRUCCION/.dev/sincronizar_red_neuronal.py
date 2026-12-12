@@ -1,7 +1,8 @@
 """Sincroniza los arboles duplicados de red_neuronal desde la copia canonica.
 
 Canonica: TLLDCD/src/LC_STM/red_neuronal
-Copias  : TLLDCD/src/MTBGT/WoldVirtualP2P3D/lucia3D/<cerebro>/.../red_neuronal
+Copia   : TLLDCD/src/MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/.../red_neuronal
+          (la copia legacy LcshLucIA se retiro en F5-03 el 2026-12-02)
 
     python .dev/sincronizar_red_neuronal.py            # verifica (exit 1 si hay deriva)
     python .dev/sincronizar_red_neuronal.py --aplicar  # copia canonica -> copias
@@ -22,7 +23,6 @@ SRC = RAIZ / "TLLDCD" / "src"
 CANONICA = SRC / "LC_STM" / "red_neuronal"
 COPIAS = (
     SRC / "MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/red_neuronal3D/red_neuronal",
-    SRC / "MTBGT/WoldVirtualP2P3D/lucia3D/LcshLucIA/GLTF_lucIA/celebro_3D/red_neuronal3D/red_neuronal",
 )
 # Divergencias legitimas: el fichero resuelve rutas segun su propia ubicacion.
 EXCEPCIONES = {

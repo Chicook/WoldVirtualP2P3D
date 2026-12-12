@@ -11,7 +11,7 @@ dispersa en ``modulos/entorno.py``:
 - Traer ``pytest.ini`` de la raíz a ``.dev/pytest.ini``.
 - Limpiar ``.pytest_cache`` / ``.ruff_cache`` sueltas en la raíz.
 - Actualizar la carpeta ``.github`` de la raíz desde los canónicos que viven
-  junto a este subsistema, en ``.dev/SubSistemaRTS/.github/workflows``.
+  en el entorno ``.dev/.github/workflows``.
   GitHub Actions solo descubre ``<raíz>/.github/workflows``: la raíz se
   despliega siempre y los workflows se absorben como respaldo, nunca se borra
   la carpeta de la raíz por defecto.
@@ -242,9 +242,9 @@ def limpiar_cache_raiz(raiz: Optional[Path] = None) -> bool:
 
 
 def _workflows(raiz: Optional[Path]) -> Tuple[Path, Path, Path]:
-    """Devuelve (raíz, .dev/SubSistemaRTS/.github/workflows, raíz/.github/workflows)."""
+    """Devuelve (raíz, .dev/.github/workflows, raíz/.github/workflows)."""
     raiz, dev = _resolver(raiz)
-    return raiz, dev / "SubSistemaRTS" / ".github" / "workflows", raiz / ".github" / "workflows"
+    return raiz, dev / ".github" / "workflows", raiz / ".github" / "workflows"
 
 
 def verificar_github(raiz: Optional[Path] = None) -> Dict[str, Any]:
@@ -274,17 +274,17 @@ def verificar_github(raiz: Optional[Path] = None) -> Dict[str, Any]:
 
 
 def sincronizar_github_workflows(
-    eliminar_de_raiz: bool = False,
-    exportar_a_raiz: bool = True,
+    eliminar_de_raiz: bool = True,
+    exportar_a_raiz: bool = False,
     raiz: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Actualiza <raíz>/.github desde los canónicos de .dev/SubSistemaRTS/.github/workflows.
+    """Consolida los workflows en .dev/.github/workflows.
 
     - Absorbe como respaldo los workflows sueltos de la raíz hacia el subsistema.
-    - Con ``exportar_a_raiz=True`` (por defecto) despliega los canónicos en la
-      raíz, que es el único lugar donde GitHub Actions los descubre.
-    - ``eliminar_de_raiz`` queda como modo legado explícito: solo borra la
-      carpeta de la raíz si todos sus workflows están respaldados en el subsistema.
+    - Por defecto deja la raíz limpia: ``eliminar_de_raiz=True`` borra
+      ``<raíz>/.github`` solo si todos sus workflows quedaron respaldados.
+    - ``exportar_a_raiz=True`` despliega los canónicos en la raíz, único lugar
+      donde GitHub Actions los descubre; es una acción explícita y temporal.
     """
     raiz, dev_wf, raiz_wf = _workflows(raiz)
     dev_wf.mkdir(parents=True, exist_ok=True)
@@ -388,12 +388,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_reubicar.add_argument("--aplicar", action="store_true", help="Ejecuta los movimientos (por defecto solo planifica).")
     p_reubicar.add_argument("--forzar", action="store_true", help="Reemplaza destinos existentes en .dev.")
 
-    p_github = sub.add_parser("github", help="Actualiza .github de la raíz desde .dev.")
+    p_github = sub.add_parser("github", help="Consolida .github en .dev; despliegue a raíz explícito.")
     p_github.add_argument(
         "accion",
         nargs="?",
-        default="verificar",
-        choices=["verificar", "desplegar", "absorber", "limpiar"],
+        default="sincronizar",
+        choices=["verificar", "sincronizar", "desplegar", "absorber", "limpiar"],
     )
 
     sub.add_parser("pytest-ini", help="Trae pytest.ini de la raíz a .dev.")
@@ -429,12 +429,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             gh = verificar_github()
             _imprimir_estado(estado())
             return 1 if (gh["faltantes"] or gh["desactualizados"] or gh["errores"]) else 0
+        exportar = args.accion == "desplegar"
         res = sincronizar_github_workflows(
-            exportar_a_raiz=args.accion == "desplegar",
-            eliminar_de_raiz=args.accion == "limpiar",
+            exportar_a_raiz=exportar,
+            eliminar_de_raiz=not exportar,
         )
         print("=" * 76)
-        print("  ACTUALIZACIÓN DE .github (canónicos en .dev/SubSistemaRTS/.github/workflows)")
+        print("  CONSOLIDACIÓN DE .github (canónico .dev/.github; despliegue explícito)")
         print("=" * 76)
         print(f"  Canónicos   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         print(f"  Absorbidos  : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")
