@@ -42,11 +42,12 @@ static func genero_de(i: int) -> String:
 	return "mujer" if NOMBRES[i].begins_with("AVMJ") else "hombre"
 
 
-## Turno 1-based; 0 si el indice no es valido.
+## [ES] Turno 1-based; 0 si el índice no es válido.
+## [EN] 1-based shift index; 0 if the index is invalid.
 static func turno_de(i: int) -> int:
 	if i < 0 or i >= AVATARES.size():
 		return 0
-	return i / POR_TURNO + 1
+	return int(floor(float(i) / float(POR_TURNO))) + 1
 
 
 static func primera_libre(ocupacion: Dictionary) -> int:
@@ -98,7 +99,7 @@ static func limpiar(ocupacion: Dictionary, conectados: Dictionary) -> void:
 
 
 static func _sustituto(ocupacion: Dictionary, pedido: int) -> int:
-	var turno_pedido := pedido / POR_TURNO
+	var turno_pedido: int = int(floor(float(pedido) / float(POR_TURNO)))
 	var orden_turnos := []
 	for k in TURNOS:
 		orden_turnos.append((turno_pedido + k) % TURNOS)

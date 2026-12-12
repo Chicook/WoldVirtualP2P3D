@@ -1,0 +1,207 @@
+{
+  "version": "1.0",
+  "descripcion": "Catalogo unico del subsistema de calidad preventiva STM_QA. Lo consumen por igual la implementacion Python (STM_QA/catalogo.py) y la C# (STM_QA/csharp/Catalogo.cs).",
+  "diagnosticos": [
+    {
+      "codigo": "CS0103",
+      "titulo": "El nombre 'X' no existe en el contexto actual",
+      "categoria": "compilacion",
+      "severidad": "ALTA",
+      "preventivo": "Declara el campo/metodo o usa el calificador correcto (using/namespace). Si el simbolo nace en XAML (x:Name), regenera el .g.cs antes de tocar el code-behind."
+    },
+    {
+      "codigo": "CS0117",
+      "titulo": "'T' no contiene una definicion para el miembro 'M'",
+      "categoria": "compilacion",
+      "severidad": "ALTA",
+      "preventivo": "Alinea la API en ambos lados: el miembro debe existir en el tipo. Suele romperse al renombrar o mover una pieza y actualizar solo un consumidor."
+    },
+    {
+      "codigo": "CS0234",
+      "titulo": "El tipo o nombre de espacio 'X' no existe en el espacio de nombres 'Y'",
+      "categoria": "compilacion",
+      "severidad": "ALTA",
+      "preventivo": "Revisa el using y el namespace real del tipo movido; corrige la referencia, no la invocacion."
+    },
+    {
+      "codigo": "CS0246",
+      "titulo": "No se encuentra el tipo o el nombre del espacio de nombres",
+      "categoria": "compilacion",
+      "severidad": "ALTA",
+      "preventivo": "Falta un using o una referencia de proyecto; anadelo en la fuente en vez de usar nombres totalmente cualificados sueltos."
+    },
+    {
+      "codigo": "CS8602",
+      "titulo": "Desreferencia de una referencia posiblemente NULL",
+      "categoria": "nullable",
+      "severidad": "MEDIA",
+      "preventivo": "Usa ?. o un patron de comprobacion; propaga la no-nulabilidad en lugar de silenciar con '!'."
+    },
+    {
+      "codigo": "CS8604",
+      "titulo": "Posible argumento de referencia nulo",
+      "categoria": "nullable",
+      "severidad": "MEDIA",
+      "preventivo": "Valida en la frontera (metodo publico/entrada externa) y propaga la no-nulabilidad hacia dentro."
+    },
+    {
+      "codigo": "CS8625",
+      "titulo": "No se puede convertir un literal NULL a un tipo que no acepta valores NULL",
+      "categoria": "nullable",
+      "severidad": "MEDIA",
+      "preventivo": "Usa el valor por defecto del dominio (string.Empty, coleccion vacia) en vez de null."
+    },
+    {
+      "codigo": "CS8618",
+      "titulo": "El miembro no anulable debe contener un valor no nulo al salir del constructor",
+      "categoria": "nullable",
+      "severidad": "MEDIA",
+      "preventivo": "Inicializa el campo en la declaracion o en el constructor; evita '= null!' salvo justificacion."
+    },
+    {
+      "codigo": "CA1835",
+      "titulo": "Prefiere las sobrecargas basadas en Memory de Stream",
+      "categoria": "rendimiento",
+      "severidad": "MEDIA",
+      "preventivo": "Usa WriteAsync(ReadOnlyMemory<byte>) / ReadAsync(Memory<byte>) en vez de las sobrecargas con offset."
+    },
+    {
+      "codigo": "CA1849",
+      "titulo": "Llama a la version asincrona cuando ya estas en un metodo asincrono",
+      "categoria": "rendimiento",
+      "severidad": "MEDIA",
+      "preventivo": "Sustituye la llamada sincrona bloqueante por su equivalente *Async."
+    },
+    {
+      "codigo": "CA1869",
+      "titulo": "Evita crear nuevas instancias de JsonSerializerOptions",
+      "categoria": "rendimiento",
+      "severidad": "MEDIA",
+      "preventivo": "Cachea un JsonSerializerOptions 'static readonly' compartido."
+    },
+    {
+      "codigo": "CA1822",
+      "titulo": "Marca los miembros como estaticos",
+      "categoria": "diseno",
+      "severidad": "BAJA",
+      "preventivo": "Si el miembro no usa estado de instancia, marcalo static o extraelo a un servicio."
+    },
+    {
+      "codigo": "CA1859",
+      "titulo": "Usa tipos concretos cuando sea posible para mejorar el rendimiento",
+      "categoria": "rendimiento",
+      "severidad": "BAJA",
+      "preventivo": "Cambia la interfaz/base por el tipo concreto solo si no necesitas la abstraccion."
+    },
+    {
+      "codigo": "CA1866",
+      "titulo": "Usa la sobrecarga de char de StartsWith/EndsWith",
+      "categoria": "rendimiento",
+      "severidad": "BAJA",
+      "preventivo": "Usa la sobrecarga que recibe un char cuando el argumento es un unico caracter."
+    },
+    {
+      "codigo": "IDE0028",
+      "titulo": "Usa inicializadores o expresiones de coleccion",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Simplifica la construccion de colecciones vacias o con elementos."
+    },
+    {
+      "codigo": "IDE0057",
+      "titulo": "Usa el operador de rango",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "s.Substring(i) -> s[i..]; evita el calculo manual de indices."
+    },
+    {
+      "codigo": "IDE0300",
+      "titulo": "Usa expresion de coleccion para el array",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "new[] { a, b } -> [a, b]."
+    },
+    {
+      "codigo": "IDE0301",
+      "titulo": "Usa expresion de coleccion para el valor vacio",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Array.Empty<T>() / new List<T>() -> []."
+    },
+    {
+      "codigo": "IDE0044",
+      "titulo": "Agregar el modificador readonly",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Marca readonly el campo que solo se asigna en la declaracion o el constructor."
+    },
+    {
+      "codigo": "IDE0037",
+      "titulo": "Usa el nombre de miembro inferido",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Omite el nombre repetido cuando coincide con el del origen."
+    },
+    {
+      "codigo": "IDE0090",
+      "titulo": "Simplifica la expresion 'new'",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "new T() -> new() cuando el tipo se infiere."
+    },
+    {
+      "codigo": "IDE0017",
+      "titulo": "Simplifica la inicializacion de objetos",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Usa un inicializador de objeto en la construccion."
+    },
+    {
+      "codigo": "IDE0060",
+      "titulo": "Quita el parametro no usado",
+      "categoria": "estilo",
+      "severidad": "INFO",
+      "preventivo": "Elimina el parametro o documenta por que se conserva la firma."
+    }
+  ],
+  "reglas": [
+    {
+      "id": "QA-HTTPCLIENTE-DIRECTO",
+      "categoria": "convencion",
+      "severidad": "ALTA",
+      "patron": "new\\s+HttpClient\\s*\\(",
+      "descripcion": "Instanciacion directa de HttpClient (agota puertos efimeros TIME_WAIT)",
+      "preventivo": "Usa HttpClientFactory (SocketsHttpHandler compartido, PooledConnectionLifetime=5m).",
+      "extensiones": [".cs"],
+      "excluir": ["HttpClientFactory.cs"]
+    },
+    {
+      "id": "QA-CATCH-VACIO",
+      "categoria": "convencion",
+      "severidad": "MEDIA",
+      "descripcion": "Bloque catch vacio sin ningun comentario que declare la intencion",
+      "preventivo": "Documenta el catch vacio (cualquier comentario que explique la omision, p. ej. /* intencional: ... */) o maneja/loguea la excepcion.",
+      "extensiones": [".cs"],
+      "excluir": []
+    },
+    {
+      "id": "QA-ASYNC-VOID",
+      "categoria": "convencion",
+      "severidad": "ALTA",
+      "descripcion": "Metodo async void sin try/catch (excepcion no capturada y sin guarda de reentrada)",
+      "preventivo": "Envuelve el cuerpo en try/catch y anade una guarda contra reentrada.",
+      "extensiones": [".cs"],
+      "excluir": []
+    },
+    {
+      "id": "QA-TUNEL-MOTOR-UNICO",
+      "categoria": "convencion",
+      "severidad": "ALTA",
+      "patron": "(nokey@|-R\\s+80:localhost|tunnel\\s+--no-autoupdate)",
+      "descripcion": "Lanzamiento de tuneles efimeros fuera del motor unificado (plantillas de proveedor duplicadas)",
+      "preventivo": "Anade o ajusta el proveedor en CatalogoProveedoresTunel.cs y consume ObtenerCandidatos() desde el motor unico; no dupliques plantillas de args de tunel.",
+      "extensiones": [".cs"],
+      "excluir": ["CatalogoProveedoresTunel.cs"]
+    }
+  ]
+}

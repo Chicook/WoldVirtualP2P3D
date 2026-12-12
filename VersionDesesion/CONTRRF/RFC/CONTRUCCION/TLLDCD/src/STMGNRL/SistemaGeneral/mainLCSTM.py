@@ -7,6 +7,7 @@ import atexit
 import importlib
 import json
 import logging
+import math
 import os
 import sys
 import threading
@@ -200,8 +201,8 @@ class Comunidad:
     que recibe eventos, pruebas de presencia 3D y propuestas en tiempo real.
 
     Propuestas integradas desde la carpeta Comunidad/ aplicables al metaverso:
-      · ProofOfPresence (C#)       → PresenceClaim / PresenceProof / NonceCache
-        Equivalente Python: registrar_prueba_presencia()
+      · Registro de presencia Python → registrar_prueba_presencia()
+        Comprueba frescura/nonce local; no verifica sig_issuer/sig_witness y no es PoP autenticado.
       · PresenceLedger (C#)        → Libro mayor de encuentros P2P (en memoria y seguro)
         Equivalente Python: ledger_presencia (dict thread-safe)
       · PresenceArea (C# / GDScript) → Detección física 3D en Godot
@@ -223,8 +224,8 @@ class Comunidad:
     receiving real-time events, 3D presence proofs, and proposals.
 
     Integrated proposals from Comunidad/ applied to the metaverse:
-      · ProofOfPresence (C#)       → PresenceClaim / PresenceProof / NonceCache
-        Python equivalent: registrar_prueba_presencia()
+      · Python presence ledger → registrar_prueba_presencia()
+        Checks local freshness/nonce only; does not verify sig_issuer/sig_witness and is not authenticated PoP.
       · PresenceLedger (C#)        → P2P encounter ledger (thread-safe in-memory)
         Python equivalent: ledger_presencia
       · PresenceArea (C# / GDScript) → 3D physical encounter detection in Godot
@@ -263,6 +264,10 @@ class Comunidad:
         host: str = "127.0.0.1",
         puerto: int = 9876,
         arrancar_servidor: bool = False,
+        *,
+        presence_verifier: Optional[Callable[[Dict[str, Any]], bool]] = None,
+        presence_authorizer: Optional[Callable[[str, str, str], bool]] = None,
+        presence_audience: str = "",
     ) -> None:
         """[ES] Inicializa el gestor de comunidad, libro mayor de presencia e índice de propuestas.
         [EN] Initializes the community manager, presence ledger, and proposals index.
@@ -276,6 +281,10 @@ class Comunidad:
         # Valor / Value: dict PresenceProof
         self.ledger_presencia: Dict[str, Dict[str, Any]] = {}
         self._nonces_vistos: Dict[str, float] = {}   # nonce_key -> timestamp
+        # Fail-closed: el listener no autentica presencia hasta recibir adaptadores reales.
+        self._presence_verifier = presence_verifier
+        self._presence_authorizer = presence_authorizer
+        self._presence_audience = presence_audience
 
         # [ES] Servidor socket TCP / [EN] TCP socket server
         self.host = host
@@ -321,6 +330,20 @@ class Comunidad:
     # [EN] Zero-Trust Proof of Presence (ProofOfPresence)                 #
     # ------------------------------------------------------------------ #
 
+    def configurar_verificacion_presencia(
+        self,
+        verifier: Callable[[Dict[str, Any]], bool],
+        authorizer: Callable[[str, str, str], bool],
+        *,
+        audience: str,
+    ) -> None:
+        """Inyecta adaptadores productivos; no instala mocks ni claves implícitas."""
+        if not callable(verifier) or not callable(authorizer) or not isinstance(audience, str) or not audience.strip():
+            raise ValueError("Verificador, ACL y audiencia son obligatorios")
+        self._presence_verifier = verifier
+        self._presence_authorizer = authorizer
+        self._presence_audience = audience
+
     @staticmethod
     def _claim_id(issuer: str, witness: str, ts: float) -> str:
         """[ES] Genera la clave única por par de peers por minuto (a+b@minuto).
@@ -333,8 +356,8 @@ class Comunidad:
     def _canonical(issuer: str, witness: str, chunk: str,
                    x: float, y: float, z: float,
                    ts: float, nonce: str) -> str:
-        """[ES] Genera la cadena canónica de serialización compatible con C# ECDSA.
-        [EN] Generates canonical serialization string compatible with C# ECDSA.
+        """[ES] Genera una cadena candidata; no existe verificador C#-Python conectado aún.
+        [EN] Generates a candidate canonical string; no C#-Python verifier is connected yet.
         """
         return "|".join([
             "WVP1", issuer, witness, chunk,
@@ -360,24 +383,69 @@ class Comunidad:
     def registrar_prueba_presencia(self, prueba: Dict[str, Any]) -> Dict[str, Any]:
         """[ES] Recibe, valida y almacena una prueba PresenceProof transmitida por socket.
         Valida frescura temporal (<=60s), unicidad de nonce y no duplicación por minuto.
+        Las firmas recibidas se conservan, pero no se verifican: esta ruta no autentica identidad.
         Auto-registra al emisor y al testigo como miembros activos de la comunidad.
 
         [EN] Receives, validates, and stores a PresenceProof received via socket.
         Checks time freshness (<=60s), nonce uniqueness, and per-minute deduplication.
         Auto-registers issuer and witness as active community members.
         """
-        ahora = time.time()
-        issuer = str(prueba.get("issuer_id", ""))
-        witness = str(prueba.get("witness_id", ""))
-        chunk = str(prueba.get("chunk", ""))
-        ts = float(prueba.get("ts", 0.0))
-        nonce = str(prueba.get("nonce", ""))
-        pos = prueba.get("pos", {})
+        if not isinstance(prueba, dict):
+            return {"ok": False, "motivo": "claim de presencia inválido"}
+        if (self._presence_verifier is None or self._presence_authorizer is None
+                or not self._presence_audience):
+            return {"ok": False, "motivo": "PoP/ACL no configurados; denegación fail-closed"}
 
-        if abs(ahora - ts) > 60:
+        issuer = prueba.get("issuer_id")
+        witness = prueba.get("witness_id")
+        chunk = prueba.get("chunk")
+        nonce = prueba.get("nonce")
+        audience = prueba.get("audience")
+        issuer_key_id = prueba.get("issuer_key_id")
+        witness_key_id = prueba.get("witness_key_id")
+        sig_issuer = prueba.get("sig_issuer")
+        sig_witness = prueba.get("sig_witness")
+        pos = prueba.get("pos")
+        try:
+            ts_raw, exp_raw = prueba.get("ts"), prueba.get("expires_at")
+            if isinstance(ts_raw, bool) or isinstance(exp_raw, bool):
+                raise ValueError("boolean timestamp")
+            ts, expires_at = float(ts_raw), float(exp_raw)
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False, "motivo": "timestamp/caducidad inválidos"}
+
+        if (not all(isinstance(value, str) and value.strip() for value in
+                    (issuer, witness, chunk, nonce, issuer_key_id, witness_key_id, sig_issuer, sig_witness))
+                or issuer == witness or not isinstance(pos, dict)
+                or any(axis not in pos or isinstance(pos[axis], bool)
+                       or not isinstance(pos[axis], (int, float)) or not math.isfinite(float(pos[axis]))
+                       for axis in ("x", "y", "z"))):
+            return {"ok": False, "motivo": "claim o firmas requeridas ausentes"}
+        if (len(nonce) < 32 or len(nonce) > 128 or len(nonce) % 2
+                or any(c not in "0123456789abcdefABCDEF" for c in nonce)):
+            return {"ok": False, "motivo": "nonce debe ser hexadecimal estricto de 128–512 bits"}
+        if audience != self._presence_audience:
+            return {"ok": False, "motivo": "audiencia de presencia incorrecta"}
+
+        ahora = time.time()
+        if (not math.isfinite(ts) or not math.isfinite(expires_at) or ts > ahora + 5.0
+                or expires_at <= ahora or expires_at <= ts or expires_at - ts > 30.0):
+            return {"ok": False, "motivo": "claim de presencia caducado o fuera de TTL"}
+        if abs(ahora - ts) > 60.0:
             return {"ok": False, "motivo": "timestamp demasiado antiguo / timestamp too old"}
-        if not issuer or not witness or issuer == witness:
-            return {"ok": False, "motivo": "ids de peer invalidos / invalid peer ids"}
+
+        # El adaptador productivo debe validar ambas firmas sobre el claim versionado,
+        # sus key_id confiables y la canonicalización acordada C#-Python.
+        try:
+            if self._presence_verifier(prueba) is not True:
+                return {"ok": False, "motivo": "firma PoP ausente o inválida"}
+            recurso = f"chunk:{chunk}"
+            if (self._presence_authorizer(issuer, "presence.issuer.attest", recurso) is not True
+                    or self._presence_authorizer(witness, "presence.witness.attest", recurso) is not True):
+                return {"ok": False, "motivo": "ACL denegó la atestación de presencia"}
+        except Exception:
+            return {"ok": False, "motivo": "fallo del verificador/ACL; denegación fail-closed"}
+
         if not self._nonce_fresco(issuer, nonce):
             return {"ok": False, "motivo": "nonce repetido (replay attack) / repeated nonce"}
 
@@ -795,7 +863,75 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         self.memoria = get_memoria(self.sesion_id) if _MEMORIA_DISPONIBLE and get_memoria else None
         self.constructor_lucia = LucIAConstructor()
         self.comunidad: Comunidad = Comunidad()   # red de miembros + PoP + socket propuestas
+        # La fachada permanece deshabilitada hasta inyectar verificadores/ACL y claves reales.
+        self.world_store_facade: Any = None
+        self.world_lifecycle_manager: Any = None
         atexit.register(self.cerrar_sistema)
+
+    def configurar_fachada_world(self, fachada: Any) -> None:
+        """Conecta la fachada protegida; nunca crea verificadores o claves de desarrollo."""
+        from STM_HRTS.estado import LucIAWorldFacade
+
+        if not isinstance(fachada, LucIAWorldFacade):
+            raise TypeError("Se requiere LucIAWorldFacade con PoP/ACL y claves explícitos")
+        self.world_store_facade = fachada
+
+    def configurar_seguridad_presencia(
+        self,
+        verifier: Callable[[Dict[str, Any]], bool],
+        authorizer: Callable[[str, str, str], bool],
+        *,
+        audience: str,
+    ) -> None:
+        """Configura Comunidad antes de arrancar su socket de presencia."""
+        self.comunidad.configurar_verificacion_presencia(
+            verifier, authorizer, audience=audience,
+        )
+
+    def aplicar_delta_mundo(self, proof: Any, delta: Dict[str, Any]) -> bool:
+        """Único punto de entrada de LucIA para persistir deltas del mundo."""
+        if self.world_store_facade is None:
+            raise RuntimeError("WorldStore deshabilitado: no hay fachada PoP/ACL configurada")
+        return self.world_store_facade.aplicar_delta(proof, delta)
+
+    def guardar_asset_mundo(self, proof: Any, content: bytes) -> str:
+        if self.world_store_facade is None:
+            raise RuntimeError("WorldStore deshabilitado: no hay fachada PoP/ACL configurada")
+        return self.world_store_facade.guardar_asset(proof, content)
+
+    def crear_snapshot_mundo(self, proof: Any, destino: Union[str, Path]) -> str:
+        if self.world_store_facade is None:
+            raise RuntimeError("WorldStore deshabilitado: no hay fachada PoP/ACL configurada")
+        return self.world_store_facade.crear_snapshot(proof, destino)
+
+    def restaurar_snapshot_mundo(self, proof: Any, snapshot: Union[str, Path],
+                                 destino: Union[str, Path]) -> Any:
+        if self.world_store_facade is None:
+            raise RuntimeError("WorldStore deshabilitado: no hay fachada PoP/ACL configurada")
+        return self.world_store_facade.restaurar_snapshot(proof, snapshot, destino)
+
+    def configurar_ciclo_vida_world(self, manager: Any) -> None:
+        """Inyecta el scheduler con PoP/ACL y callback de snapshots ya configurados."""
+        from STM_HRTS.estado import WorldLifecycleManager
+
+        if not isinstance(manager, WorldLifecycleManager):
+            raise TypeError("Se requiere WorldLifecycleManager configurado explícitamente")
+        self.world_lifecycle_manager = manager
+
+    def iniciar_scheduler_world(self) -> None:
+        if self.world_lifecycle_manager is None:
+            raise RuntimeError("Scheduler deshabilitado: falta WorldLifecycleManager")
+        self.world_lifecycle_manager.start_scheduler()
+
+    def heartbeat_mundo(self, proof: Any, lease_id: str, *, ttl_s: float = 60.0) -> int:
+        if self.world_lifecycle_manager is None:
+            raise RuntimeError("Leases deshabilitados: falta WorldLifecycleManager")
+        return self.world_lifecycle_manager.heartbeat(proof, lease_id, ttl_s=ttl_s)
+
+    def salir_mundo(self, proof: Any, lease_id: str) -> int:
+        if self.world_lifecycle_manager is None:
+            raise RuntimeError("Leases deshabilitados: falta WorldLifecycleManager")
+        return self.world_lifecycle_manager.leave(proof, lease_id)
 
     def preparar_constructor_automatico(self) -> None:
         """LucIA crea sus jerarquías sola al arrancar, sin que se lo pidan."""
@@ -1150,6 +1286,12 @@ class OrquestadorSistemaLucIA(SelectorModelos):
 
     def cerrar_sistema(self) -> None:
         """Cierre ordenado: minado de bloques pendientes y conservación de datos (H1)."""
+        manager = getattr(self, "world_lifecycle_manager", None)
+        if manager is not None:
+            try:
+                manager.stop_scheduler()
+            except Exception as exc:
+                print(f"  [WORLD] Scheduler no pudo detenerse limpiamente: {exc}")
         with self.lock:
             if not self.servidor_bks:
                 return

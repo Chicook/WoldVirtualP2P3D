@@ -13,6 +13,7 @@ const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Red = preload("res://gdscrip/Red.gd")
 const Identidad = preload("res://gdscrip/Identidad.gd")
+const ISLAND_TERRAIN: PackedScene = preload("res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf")
 
 ## Registro exclusivo del anfitrión: UUID estable -> índice de isla.
 const REGISTRO_ISLAS := "user://islas_registro.cfg"
@@ -35,7 +36,8 @@ var _capas_plantilla: Array = []
 ## túneles efímeros (cloudflared / serveo / localhost.run) que levanta el Visor C#,
 ## y también funciona en LAN. ENet (UDP 8910) queda descartado porque ningún
 ## túnel HTTP transporta UDP, por lo que los clientes remotos nunca conectarían.
-const PUERTO_WS := 8911
+const PUERTO_WS := Red.PUERTO_WS
+const PUERTO_BEACON := Red.PUERTO_BEACON
 var ws_peer: WebSocketMultiplayerPeer = WebSocketMultiplayerPeer.new()
 var next_island_index = 0
 var active_islands = {} # Diccionario: player_id -> island_index
@@ -949,7 +951,15 @@ func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: Stri
 		spawned_indices[index] = true
 		print("Generando isla ", index, " para el jugador ", id)
 		var centro := _centro_isla(index)
-		new_island = original_island.duplicate()
+		# Instanciar el GLTF original evita heredar el estado oculto y las capas
+		# de colisión desactivadas de la plantilla que se oculta en _ready().
+		new_island = ISLAND_TERRAIN.instantiate()
+		if new_island == null:
+			spawned_indices.erase(index)
+			push_error("No se pudo instanciar el terreno GLTF de la isla %d" % index)
+			return
+		new_island.name = "IslaJugador_%d" % index
+		new_island.transform = original_island.transform
 		new_island.show()
 		add_child(new_island)
 		new_island.position.x += centro.x
@@ -1332,7 +1342,7 @@ func _iniciar_lan_beacon() -> void:
 	if _beacon_udp == null:
 		_beacon_udp = PacketPeerUDP.new()
 		_beacon_udp.set_broadcast_enabled(true)
-		_beacon_udp.set_dest_address("255.255.255.255", 8912)
+		_beacon_udp.set_dest_address("255.255.255.255", PUERTO_BEACON)
 		print("[ChunkManager/WS] Beacon LAN activo en puerto UDP 8912 para auto-descubrimiento.")
 
 

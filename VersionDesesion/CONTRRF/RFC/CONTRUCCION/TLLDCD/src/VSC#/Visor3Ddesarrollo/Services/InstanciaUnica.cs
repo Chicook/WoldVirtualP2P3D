@@ -10,8 +10,10 @@ using System.Threading.Tasks;
 namespace Visor3D.Services
 {
     /// <summary>
-    /// Una sola ventana por instalación: la segunda ejecución enfoca la que ya
-    /// está abierta (con su sesión y su avatar) en lugar de pedir login otra vez.
+    /// ES: Garantiza una sola ventana por instalación: la segunda ejecución enfoca la que ya
+    ///     está abierta (con su sesión y su avatar) en lugar de pedir login otra vez.
+    /// EN: Enforces a single window per installation: a second launch focuses the already
+    ///     open instance (preserving its session and avatar) instead of prompting for login again.
     /// </summary>
     internal static class InstanciaUnica
     {
@@ -136,6 +138,8 @@ namespace Visor3D.Services
                         return;
                     }
                 }
+                // Arranque síncrono (App.OnStartup): se bloquea a propósito mientras
+                // la otra instancia publica su MainWindowHandle.
                 Thread.Sleep(200);
             }
         }

@@ -4,6 +4,7 @@ Centraliza la preparación de variables de entorno, configuración de VS Code y 
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ from typing import Dict, List, Optional
 
 from .rutas import (
     DEV_DIR,
+    DEV_GITHUB_DIR,
+    DEV_GITHUB_WORKFLOWS_DIR,
     DEV_PYTEST_INI,
     PRY_DIR,
     PYCACHE_DIR,
@@ -20,6 +23,8 @@ from .rutas import (
     PYTHON_DIR,
     PYTHON_EXE,
     PYTHONW_EXE,
+    REPO_GITHUB_DIR,
+    REPO_GITHUB_WORKFLOWS_DIR,
     REPO_ROOT,
     RFC_DIR,
     RUFF_CACHE_DIR,
@@ -34,34 +39,42 @@ from .rutas import (
 
 
 def obtener_python_activo(estricto: bool = False) -> Path:
-    """Selecciona Python 3.15.2 en .dev; no cae al intérprete global del sistema."""
-    for candidato in (PYTHON_EXE, VENV_PYTHON):
-        if not candidato.is_file():
-            continue
-        res = subprocess.run(
-            [str(candidato), "--version"], capture_output=True, text=True, timeout=5, check=False
-        )
-        version = (res.stdout or res.stderr).strip()
-        if res.returncode == 0 and version == "Python 3.15.2":
-            return candidato
+    """Devuelve el ejecutable de Python prioritario (.python > venv).
+    Si estricto=True, rechaza caer a sys.executable si no está contenido en .dev."""
+    if PYTHON_EXE.is_file():
+        return PYTHON_EXE
+    if VENV_PYTHON.is_file():
+        return VENV_PYTHON
+
+    interp_actual = Path(sys.executable).resolve()
+    dev_res = DEV_DIR.resolve()
+    es_contenido = dev_res in interp_actual.parents
+
+    if estricto and not es_contenido:
         raise RuntimeError(
-            f"Se requiere Python 3.15.2 dentro de .dev; {candidato} informa {version or res.returncode}."
+            f"[VIOLACIÓN DE AISLAMIENTO ZERO TRUST] Fallback a sys.executable bloqueado: "
+            f"'{interp_actual}' reside fuera del entorno aislado '{dev_res}'. "
+            f"Instale las dependencias en .dev/.python o .dev/venv."
         )
 
-    raise RuntimeError(
-        f"No se encontró Python 3.15.2 en {PYTHON_EXE} ni en {VENV_PYTHON}; "
-        "no se usará Python global."
-    )
+    if not es_contenido:
+        print(
+            f"[AVISO SEGURIDAD ENTORNO] Fallback temporal a sys.executable ({interp_actual}) fuera de .dev. "
+            f"Se recomienda utilizar el entorno aislado canónico en {DEV_DIR}.",
+            file=sys.stderr
+        )
+
+    return interp_actual
 
 
 def obtener_pythonw_activo(estricto: bool = False) -> Path:
     """Devuelve el ejecutable de Python sin ventana prioritario."""
     if PYTHONW_EXE.is_file():
         return PYTHONW_EXE
-    if PYTHON_EXE.is_file():
-        return PYTHON_EXE
     if VENV_PYTHONW.is_file():
         return VENV_PYTHONW
+    if PYTHON_EXE.is_file():
+        return PYTHON_EXE
     return obtener_python_activo(estricto=estricto)
 
 
@@ -75,6 +88,8 @@ def configurar_variables_entorno() -> Dict[str, str]:
     py_activo = obtener_python_activo()
 
     nuevos_valores = {
+        "VIRTUAL_ENV": str(VENV_DIR),
+        "PYTHONHOME": str(PYTHON_DIR),
         "WVP_PYTHON": str(py_activo),
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",  # Evita errores de registro/seguridad en Windows
         "PYTEST_CACHE_DIR": str(PYTEST_CACHE_DIR),
@@ -87,17 +102,6 @@ def configurar_variables_entorno() -> Dict[str, str]:
         "WVP_DEV_DIR": str(DEV_DIR),
         "WVP_SRC": str(TLLDCD_SRC),
     }
-
-    if py_activo.resolve() == PYTHON_EXE.resolve():
-        nuevos_valores["PYTHONHOME"] = str(PYTHON_DIR)
-    else:
-        os.environ.pop("PYTHONHOME", None)
-
-    # VIRTUAL_ENV solo debe anunciarse si el intérprete elegido es realmente el venv.
-    if VENV_DIR.resolve() in py_activo.resolve().parents:
-        nuevos_valores["VIRTUAL_ENV"] = str(VENV_DIR)
-    else:
-        os.environ.pop("VIRTUAL_ENV", None)
 
     for clave, valor in nuevos_valores.items():
         os.environ[clave] = valor
@@ -162,6 +166,118 @@ def traer_pytest_ini() -> bool:
         print(f"[OK] pytest.ini inicializado en: {ini_dev}")
 
     return movido
+
+
+def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz: bool = False) -> Dict[str, Any]:
+    """Sincroniza workflows con .dev como fuente canónica.
+
+    Divergencias de contenido se reportan y no se sobrescriben. La exportación
+    no elimina workflows raíz obsoletos: los informa para revisión. La
+    centralización solo retira archivos .yml idénticos y respaldados; nunca
+    elimina recursivamente .github ni su contenido ajeno.
+    """
+    DEV_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
+
+    resultado: Dict[str, Any] = {
+        "canonicos": [],
+        "eliminados_de_raiz": False,
+        "exportados_a_raiz": False,
+        "obsoletos_en_raiz": [],
+        "divergencias": [],
+        "errores": [],
+    }
+
+    canonicos_iniciales = {
+        ruta.name for ruta in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml")
+    }
+
+    # 1. Comparar por contenido; los mtimes no son fuente fiable de precedencia.
+    if not exportar_a_raiz and REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+        for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
+            destino_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
+            if not destino_dev.exists():
+                try:
+                    shutil.copy2(ruta_raiz, destino_dev)
+                    resultado["canonicos"].append(destino_dev.name)
+                except Exception as err:
+                    resultado["errores"].append(f"Error al absorber {ruta_raiz.name} hacia .dev: {err}")
+            else:
+                resultado["canonicos"].append(destino_dev.name)
+                try:
+                    hash_raiz = hashlib.sha256(ruta_raiz.read_bytes()).digest()
+                    hash_dev = hashlib.sha256(destino_dev.read_bytes()).digest()
+                    if hash_raiz != hash_dev:
+                        resultado["divergencias"].append(ruta_raiz.name)
+                        resultado["errores"].append(
+                            f"Workflow divergente entre raíz y .dev: {ruta_raiz.name}; resolver manualmente, no se sobrescribe"
+                        )
+                except OSError as err:
+                    resultado["errores"].append(f"No se pudo comparar {ruta_raiz.name}: {err}")
+
+    # Registrar todos los workflows canónicos presentes en .dev
+    for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
+        resultado["canonicos"].append(ruta_dev.name)
+
+    # 2. Manejo de la carpeta en la raíz del repositorio
+    if exportar_a_raiz:
+        REPO_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
+        canonicos = sorted(
+            DEV_GITHUB_WORKFLOWS_DIR / nombre
+            for nombre in canonicos_iniciales
+            if (DEV_GITHUB_WORKFLOWS_DIR / nombre).is_file()
+        )
+        nombres_canonicos = {ruta.name for ruta in canonicos}
+        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+            resultado["obsoletos_en_raiz"] = sorted(
+                ruta.name for ruta in REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")
+                if ruta.name not in nombres_canonicos
+            )
+            if resultado["obsoletos_en_raiz"]:
+                resultado["errores"].append(
+                    "Workflows raíz sin equivalente canónico en .dev: "
+                    + ", ".join(resultado["obsoletos_en_raiz"])
+                )
+        for ruta_dev in canonicos:
+            destino_raiz = REPO_GITHUB_WORKFLOWS_DIR / ruta_dev.name
+            try:
+                if destino_raiz.exists() and destino_raiz.read_bytes() != ruta_dev.read_bytes():
+                    resultado["divergencias"].append(ruta_dev.name)
+                    resultado["errores"].append(
+                        f"Exportación bloqueada por divergencia en raíz: {ruta_dev.name}; resolver manualmente"
+                    )
+                    continue
+                if not destino_raiz.exists():
+                    shutil.copy2(ruta_dev, destino_raiz)
+            except Exception as err:
+                resultado["errores"].append(f"Error al exportar {ruta_dev.name} a raíz: {err}")
+        resultado["exportados_a_raiz"] = not resultado["errores"]
+    elif eliminar_de_raiz and REPO_GITHUB_DIR.is_dir():
+        # No borrar el árbol completo: solo retirar workflows .yml iguales,
+        # respaldados y administrados en .dev. Lo desconocido se conserva.
+        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
+            for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
+                ruta_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
+                try:
+                    if ruta_dev.is_file() and ruta_dev.read_bytes() == ruta_raiz.read_bytes():
+                        ruta_raiz.unlink()
+                        resultado["eliminados_de_raiz"] = True
+                    else:
+                        resultado["errores"].append(
+                            f"Se conserva workflow raíz no idéntico o sin respaldo: {ruta_raiz.name}"
+                        )
+                except OSError as err:
+                    resultado["errores"].append(f"No se pudo retirar {ruta_raiz.name}: {err}")
+
+        # Quitar solo directorios vacíos gestionados; nunca contenido ajeno.
+        for carpeta in (REPO_GITHUB_WORKFLOWS_DIR, REPO_GITHUB_DIR):
+            try:
+                carpeta.rmdir()
+            except OSError:
+                pass
+
+    # Deduplicar
+    resultado["canonicos"] = sorted(list(set(resultado["canonicos"])))
+    return resultado
 
 
 def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
@@ -240,7 +356,6 @@ def actualizar_vscode_config() -> Path:
                 "program": "${workspaceFolder}/../STM_RFC/STM_RFPRMN/RFPRMN.py",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["--arranque"],
-                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}/../STM_RFC/STM_RFPRMN"
             },
@@ -251,7 +366,6 @@ def actualizar_vscode_config() -> Path:
                 "program": "${workspaceFolder}/gestor_entorno.py",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["sincronizar"],
-                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}"
             },
@@ -262,7 +376,6 @@ def actualizar_vscode_config() -> Path:
                 "module": "pytest",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["-c", "${workspaceFolder}/pytest.ini", "-o", "cache_dir=${workspaceFolder}/.pytest_cache"],
-                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}"
             }

@@ -1,5 +1,22 @@
 <Project>
   <!--
+    Puente unico con src/VERSION.json. Los .csproj no escriben el semver:
+    leen $(WoldVersion) y $(WoldMotor). Dos guardas: sin tabla, o sin
+    semver, el build se detiene en vez de inventar un numero.
+  -->
+  <PropertyGroup>
+    <WoldVersionFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\VERSION.json'))</WoldVersionFile>
+    <WoldVersionJson Condition="Exists('$(WoldVersionFile)')">$([System.IO.File]::ReadAllText('$(WoldVersionFile)'))</WoldVersionJson>
+    <WoldVersion>$([System.Text.RegularExpressions.Regex]::Match($(WoldVersionJson), 'version&quot;\s*:\s*&quot;([0-9]+\.[0-9]+\.[0-9]+)').Groups.get_Item(1).Value)</WoldVersion>
+    <WoldMotor>$([System.Text.RegularExpressions.Regex]::Match($(WoldVersionJson), 'motor&quot;\s*:\s*&quot;([0-9]+\.[0-9]+\.[0-9]+)').Groups.get_Item(1).Value)</WoldMotor>
+    <Version>$(WoldVersion)</Version>
+    <AssemblyVersion>$(WoldVersion).0</AssemblyVersion>
+    <FileVersion>$(WoldVersion).0</FileVersion>
+  </PropertyGroup>
+
+  <Target Name="ExigirVersionUnica" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(WoldVersionFile)')" Text="Falta VERSION.json en $(WoldVersionFile)" />
+    <Error Condition="'$(WoldVersion)' == ''" Text="VERSION.json no contiene un semver en el campo version" />
     Fuente única de versión (U5.1): src/VERSION.json. Este fichero vive en
     VSC#/ para que todos los proyectos C# del visor lo hereden subiendo por el
     árbol. Lee la tabla con ReadAllText y extrae 'version' y 'motor' con una

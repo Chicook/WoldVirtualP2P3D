@@ -17,6 +17,8 @@ Uso desde la consola:
 from __future__ import annotations
 
 import ast
+import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -37,6 +39,7 @@ class Herramienta:
     tipo: str
     resumen: str
     headless: bool = True
+    montar_pck: bool = False
     extra: Tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -188,6 +191,18 @@ def _por_nombre() -> Dict[str, Herramienta]:
     return indice
 
 
+_LINEA_VEREDICTO = re.compile(r"fallos\s*=|con fallo|\bFALLOS\b", re.IGNORECASE)
+
+
+def emite_veredicto(archivo: Path) -> bool:
+    """True si el guion imprime un contador de fallos que la puerta puede leer."""
+    try:
+        texto = Path(archivo).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return _LINEA_VEREDICTO.search(texto) is not None
+
+
 def buscar(nombre: str) -> Herramienta:
     herramienta = _por_nombre().get(nombre.lower())
     if herramienta is None:
@@ -231,7 +246,7 @@ def comando(nombre: str, extra: Sequence[str] = ()) -> Dict[str, object]:
         argv = ["sh", str(herramienta.archivo), *extra]
     else:  # pragma: no cover - el tipo sale del mapa de sufijos
         raise ErrorHerramienta(f"Tipo sin comando: {herramienta.tipo}")
-    return {"argv": argv, "cwd": str(rutas.SRC_DIR)}
+    return {"argv": argv, "cwd": str(rutas.SRC_DIR), "env": os.environ.copy()}
 
 
 def comando_pytest(extra: Sequence[str] = ()) -> Dict[str, object]:
