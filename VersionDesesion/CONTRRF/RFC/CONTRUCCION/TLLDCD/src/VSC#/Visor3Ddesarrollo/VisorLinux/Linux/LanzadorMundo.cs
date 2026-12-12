@@ -98,7 +98,8 @@ namespace Visor3D.Linux
                 proceso.Exited += (_, _) =>
                 {
                     int codigo = -1;
-                    try { codigo = proceso.ExitCode; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { codigo = proceso.ExitCode; }
+                    catch (Exception ex) { Debug.WriteLine($"[motor] no se pudo leer el codigo de salida: {ex.Message}"); }
                     Salida?.Invoke($"[motor] proceso terminado (código {codigo}).");
                     Terminado?.Invoke(codigo);
                 };

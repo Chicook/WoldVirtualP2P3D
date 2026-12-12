@@ -136,6 +136,8 @@ namespace Visor3D.Services
                         return;
                     }
                 }
+                // Arranque síncrono (App.OnStartup): se bloquea a propósito mientras
+                // la otra instancia publica su MainWindowHandle.
                 Thread.Sleep(200);
             }
         }

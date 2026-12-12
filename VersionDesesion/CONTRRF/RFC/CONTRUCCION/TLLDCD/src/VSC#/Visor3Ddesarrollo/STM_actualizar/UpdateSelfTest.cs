@@ -1,5 +1,5 @@
 using System;
-using Visor3D.Services;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -74,7 +74,7 @@ namespace Visor3D.Update
                     if (Directory.Exists(testDir))
                         Directory.Delete(testDir, recursive: true);
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch (Exception ex) { Debug.WriteLine($"[update-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             string salida = log.ToString();
@@ -82,7 +82,7 @@ namespace Visor3D.Update
             {
                 File.WriteAllText(Path.Combine(Path.GetTempPath(), "woldvirtual_update_selftest.log"), salida, Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex) { Debug.WriteLine($"[update-selftest] no se pudo escribir el log: {ex.Message}"); }
 
             Console.WriteLine($"== Fin UpdateSelfTest: {fallos} fallo(s) ==");
             return fallos == 0 ? 0 : 1;

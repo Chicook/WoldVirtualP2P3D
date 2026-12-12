@@ -30,7 +30,8 @@
     <Compile Include="../Services/DescubrimientoP2P.cs" Link="Comun/Services/DescubrimientoP2P.cs" />
     <Compile Include="../Services/RateLimiter.cs" Link="Comun/Services/RateLimiter.cs" />
     <Compile Include="../Services/VisorLog.cs" Link="Comun/Services/VisorLog.cs" />
-    <Compile Include="../Services/HttpClientFactory.cs" Link="Comun/Services/HttpClientFactory.cs" />
+    <!-- Fábrica única de HttpClient (R-03): la usan DescubrimientoP2P, RedP2P y STM_actualizar. -->
+    <Compile Include="../Services/HttpClientesVisor.cs" Link="Comun/Services/HttpClientesVisor.cs" />
     <Compile Include="../RedP2P/*.cs" Link="Comun/RedP2P/%(Filename)%(Extension)" />
     <Compile Include="../Chat/ChatProtocol.cs" Link="Comun/Chat/ChatProtocol.cs" />
     <Compile Include="../Chat/ChatRelayServer.cs" Link="Comun/Chat/ChatRelayServer.cs" />

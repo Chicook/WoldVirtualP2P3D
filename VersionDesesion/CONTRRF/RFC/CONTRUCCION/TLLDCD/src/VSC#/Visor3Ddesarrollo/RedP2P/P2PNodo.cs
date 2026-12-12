@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -210,7 +211,11 @@ namespace Visor3D.RedP2P
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (HttpListenerException) { break; }
-                catch { }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("P2PNodo: error en bucle de escucha", ex);
+                    break;
+                }
             }
         }
 
@@ -248,10 +253,26 @@ namespace Visor3D.RedP2P
             }
             else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
             {
-                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
-                string url = LeerCadenaJson(body, "url");
-                string usuario = LeerCadenaJson(body, "usuario");
-                RegistrarPar(url, usuario);
+                // Registrar par remoto
+                using var reader = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("url", out var urlProp))
+                    {
+                        string? urlPar = urlProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(urlPar) && !Pares.Contains(urlPar!))
+                        {
+                            Pares.Add(urlPar!);
+                            NuevoPar?.Invoke(urlPar!);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("P2PNodo: error procesando /peer", ex);
+                }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
@@ -323,30 +344,9 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var doc = JsonDocument.Parse(body);
-                return doc.RootElement.TryGetProperty(propiedad, out var prop) ? prop.GetString() ?? "" : "";
-            }
-            catch { return ""; }
-        }
-
-        private void DepurarPresenciaBloqueado()
-        {
-            var limite = DateTime.UtcNow - ExpiracionPresencia;
-            foreach (var clave in _presencia.Where(p => p.Value.UltimoLatidoUtc < limite).Select(p => p.Key).ToList())
-                _presencia.Remove(clave);
-        }
-
-        /// <summary>Intenta contactar al par en <paramref name="urlPar"/> para anunciarse.</summary>
-        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica, string invitacion = "")
-        {
-            try
-            {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{NormalizarUrl(urlPar)}/peer");
-                if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
-                mensaje.Content = new StringContent(
-                    JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
+                var payload = new StringContent(
+                    JsonSerializer.Serialize(new { url = miUrlPublica }),
                     Encoding.UTF8, "application/json");
                 using var respuesta = await http.SendAsync(mensaje).ConfigureAwait(false);
                 if (respuesta.IsSuccessStatusCode)
@@ -371,14 +371,9 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{NormalizarUrl(urlPar)}/ping");
-                if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
-                var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
-                if (!resp.IsSuccessStatusCode) return false;
-                string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                return body.Contains("\"pong\"", StringComparison.OrdinalIgnoreCase);
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(5));
+                var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
+                return resp.IsSuccessStatusCode;
             }
             catch { return false; }
         }
@@ -386,7 +381,14 @@ namespace Visor3D.RedP2P
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { }
+            try
+            {
+                _listener?.Stop();
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PNodo: error al detener listener", ex);
+            }
         }
 
         public void Dispose()

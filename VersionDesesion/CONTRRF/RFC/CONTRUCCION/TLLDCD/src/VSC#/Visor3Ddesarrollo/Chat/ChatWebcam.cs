@@ -401,6 +401,8 @@ namespace Visor3D.Chat
                 {
                     dispositivo.SignalToStop();
                     var limite = Stopwatch.StartNew();
+                    // DetenerDispositivo se ejecuta bajo _gate y desde Start()/Stop()
+                    // síncronos: no puede await, así que la espera es bloqueante.
                     while (dispositivo.IsRunning && limite.ElapsedMilliseconds < 1200)
                         Thread.Sleep(25);
                     if (dispositivo.IsRunning) dispositivo.Stop();

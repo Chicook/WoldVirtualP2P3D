@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -81,7 +82,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ITestigoContador: error comprobando disponibilidad TPM", ex);
+            }
             return false;
         }
 

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -328,8 +329,15 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { proc?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error matando proceso", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error disposing proceso", ex);
+            }
         }
 
         private bool QuiereActivo()
@@ -354,9 +362,11 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error cancelando CTS", ex); }
             MatarProceso(proc);
-            try { cts?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error disposing CTS", ex); }
             TunnelProcessRegistry.Olvidar(Slot);
         }
 
