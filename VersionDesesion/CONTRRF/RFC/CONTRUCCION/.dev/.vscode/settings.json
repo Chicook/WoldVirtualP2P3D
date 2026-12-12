@@ -21,6 +21,7 @@
         "-o",
         "cache_dir=${workspaceFolder}/.pytest_cache"
     ],
+    "dotnet.defaultSolution": "${workspaceFolder}/../TLLDCD/src/VSC#/Visor3Ddesarrollo/Visor3D.sln",
     "terminal.integrated.env.windows": {
         "PYTHONHOME": "${workspaceFolder}/.python",
         "WVP_PYTHON": "${workspaceFolder}/.python/python.exe",

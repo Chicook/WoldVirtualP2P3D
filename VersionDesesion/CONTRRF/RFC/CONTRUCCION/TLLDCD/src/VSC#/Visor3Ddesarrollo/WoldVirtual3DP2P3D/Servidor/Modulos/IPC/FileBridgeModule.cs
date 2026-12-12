@@ -18,7 +18,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
     };
     private readonly string _root = Environment.GetEnvironmentVariable("WVP_IPC_DIR") is { Length: > 0 } configured
         ? Path.GetFullPath(configured)
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", WoldVirtual.Servidor.VersionInfo.DataDirVersion, "ipc");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", "2.9.3", "ipc");
     private CancellationTokenSource? _stop;
     private Task? _worker;
 
@@ -38,7 +38,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
     {
         if (_stop is null) return;
         _stop.Cancel();
-        if (_worker is not null) { try { await _worker.WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception ex) { Console.WriteLine($"[ipc] catch StopAsync: {ex.GetType().Name}: {ex.Message}"); } }
+        if (_worker is not null) { try { await _worker.WaitAsync(TimeSpan.FromSeconds(2)); } catch { /* intencional: espera acotada del worker; tiempo agotado tolerable */ } }
         _stop.Dispose();
         _stop = null;
     }
@@ -80,11 +80,10 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
             {
                 File.Move(tempPath, responsePath, overwrite: true);
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"[ipc] catch mover respuesta: {ex.GetType().Name}: {ex.Message}");
                 File.Copy(tempPath, responsePath, overwrite: true);
-                try { File.Delete(tempPath); } catch (Exception borrado) { Console.WriteLine($"[ipc] catch respuesta: {borrado.GetType().Name}: {borrado.Message}"); }
+                try { File.Delete(tempPath); } catch { /* intencional: borrado del temporal tras copia; best-effort */ }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,7 +95,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
             }
             Console.Error.WriteLine($"[ipc] Solicitud fallida: {ex.Message}");
         }
-        finally { try { File.Delete(path); } catch (Exception ex) { Console.WriteLine($"[ipc] catch peticion: {ex.GetType().Name}: {ex.Message}"); } }
+        finally { try { File.Delete(path); } catch { /* intencional: borrado de la petición procesada; limpieza best-effort */ } }
     }
 
     private async Task<(int Status, object Body)> DispatchAsync(BridgeRequest request, CancellationToken ct)
@@ -108,7 +107,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
         string? Get(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) ? value.GetString() : null;
 
         if (method == "GET" && path == "/api/health")
-            return (200, new { ok = true, version = WoldVirtual.Servidor.VersionInfo.ProductVersion, blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
+            return (200, new { ok = true, version = "2.9.3-preview", blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
         if (method == "GET" && path == "/api/tunnel/status") return (200, tunnel.Estado);
         if (method == "POST" && path == "/api/session/connect")
         {

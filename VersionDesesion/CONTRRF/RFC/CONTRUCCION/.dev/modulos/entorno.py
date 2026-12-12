@@ -4,7 +4,6 @@ Centraliza la preparación de variables de entorno, configuración de VS Code y 
 from __future__ import annotations
 
 import json
-import hashlib
 import os
 import shutil
 import subprocess
@@ -14,22 +13,21 @@ from typing import Dict, List, Optional
 
 from .rutas import (
     DEV_DIR,
-    DEV_GITHUB_DIR,
-    DEV_GITHUB_WORKFLOWS_DIR,
     DEV_PYTEST_INI,
+    GITHUB_DIR,
     PRY_DIR,
     PYCACHE_DIR,
     PYTEST_CACHE_DIR,
     PYTHON_DIR,
     PYTHON_EXE,
     PYTHONW_EXE,
-    REPO_GITHUB_DIR,
-    REPO_GITHUB_WORKFLOWS_DIR,
     REPO_ROOT,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
     TLLDCD_SRC,
+    TRAE_DIR,
+    TRAE_RAIZ,
     VENV_DIR,
     VENV_PYTHON,
     VENV_PYTHONW,
@@ -93,7 +91,6 @@ def configurar_variables_entorno() -> Dict[str, str]:
         "WVP_PYTHON": str(py_activo),
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",  # Evita errores de registro/seguridad en Windows
         "PYTEST_CACHE_DIR": str(PYTEST_CACHE_DIR),
-        "PYTEST_ADDOPTS": f"-o cache_dir={PYTEST_CACHE_DIR} -c {DEV_PYTEST_INI}",
         "RUFF_CACHE_DIR": str(RUFF_CACHE_DIR),
         # Todo bytecode compilado del ecosistema se escribe en .dev/pycache
         "PYTHONPYCACHEPREFIX": str(PYCACHE_DIR),
@@ -168,139 +165,103 @@ def traer_pytest_ini() -> bool:
     return movido
 
 
-def sincronizar_github_workflows(eliminar_de_raiz: bool = True, exportar_a_raiz: bool = False) -> Dict[str, Any]:
-    """Sincroniza workflows con .dev como fuente canónica.
+def traer_github_config() -> bool:
+    """Trae la configuración .github (workflows) desde la raíz del repositorio hacia .dev/.github.
 
-    Divergencias de contenido se reportan y no se sobrescriben. La exportación
-    no elimina workflows raíz obsoletos: los informa para revisión. La
-    centralización solo retira archivos .yml idénticos y respaldados; nunca
-    elimina recursivamente .github ni su contenido ajeno.
+    GitHub Actions solo lee .github/workflows en la raíz del repositorio, por lo que
+    esta carpeta se conserva como configuración canónica dentro de .dev (igual que
+    .vscode o pytest.ini) y NO en la raíz del proyecto. Aplica salvaguardas
+    Zero-Trust: validación de contención estricta y rechazo de enlaces simbólicos.
     """
-    DEV_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
+    github_raiz = REPO_ROOT / ".github"
+    github_dev = GITHUB_DIR
 
-    resultado: Dict[str, Any] = {
-        "canonicos": [],
-        "eliminados_de_raiz": False,
-        "exportados_a_raiz": False,
-        "obsoletos_en_raiz": [],
-        "divergencias": [],
-        "errores": [],
-    }
+    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
+    if not (asegurar_ruta_en_repositorio(github_raiz) and asegurar_ruta_en_repositorio(github_dev)):
+        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .github inválida o fuera del repositorio.")
 
-    canonicos_iniciales = {
-        ruta.name for ruta in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml")
-    }
+    movido = False
 
-    # 1. Comparar por contenido; los mtimes no son fuente fiable de precedencia.
-    if not exportar_a_raiz and REPO_GITHUB_WORKFLOWS_DIR.is_dir():
-        for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
-            destino_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
-            if not destino_dev.exists():
-                try:
-                    shutil.copy2(ruta_raiz, destino_dev)
-                    resultado["canonicos"].append(destino_dev.name)
-                except Exception as err:
-                    resultado["errores"].append(f"Error al absorber {ruta_raiz.name} hacia .dev: {err}")
+    if github_raiz.is_symlink():
+        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
+        try:
+            github_raiz.unlink()
+            movido = True
+            print(f"[OK] Enlace simbólico .github eliminado de la raíz: {github_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al eliminar symlink .github: {err}")
+        return movido
+
+    if github_raiz.is_dir():
+        try:
+            if github_dev.exists():
+                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
+                shutil.copytree(github_raiz, github_dev, dirs_exist_ok=True)
+                shutil.rmtree(github_raiz)
             else:
-                resultado["canonicos"].append(destino_dev.name)
-                try:
-                    hash_raiz = hashlib.sha256(ruta_raiz.read_bytes()).digest()
-                    hash_dev = hashlib.sha256(destino_dev.read_bytes()).digest()
-                    if hash_raiz != hash_dev:
-                        resultado["divergencias"].append(ruta_raiz.name)
-                        resultado["errores"].append(
-                            f"Workflow divergente entre raíz y .dev: {ruta_raiz.name}; resolver manualmente, no se sobrescribe"
-                        )
-                except OSError as err:
-                    resultado["errores"].append(f"No se pudo comparar {ruta_raiz.name}: {err}")
+                github_dev.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(github_raiz), str(github_dev))
+            movido = True
+            print(f"[OK] .github traído a: {github_dev}")
+            print(f"[OK] Copia suelta eliminada de la raíz: {github_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al mover .github de raíz a .dev: {err}")
+    elif not github_dev.is_dir():
+        github_dev.mkdir(parents=True, exist_ok=True)
+        movido = True
+        print(f"[OK] .github inicializado en: {github_dev}")
 
-    # Registrar todos los workflows canónicos presentes en .dev
-    for ruta_dev in DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml"):
-        resultado["canonicos"].append(ruta_dev.name)
-
-    # 2. Manejo de la carpeta en la raíz del repositorio
-    if exportar_a_raiz:
-        REPO_GITHUB_WORKFLOWS_DIR.mkdir(parents=True, exist_ok=True)
-        canonicos = sorted(
-            DEV_GITHUB_WORKFLOWS_DIR / nombre
-            for nombre in canonicos_iniciales
-            if (DEV_GITHUB_WORKFLOWS_DIR / nombre).is_file()
-        )
-        nombres_canonicos = {ruta.name for ruta in canonicos}
-        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
-            resultado["obsoletos_en_raiz"] = sorted(
-                ruta.name for ruta in REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")
-                if ruta.name not in nombres_canonicos
-            )
-            if resultado["obsoletos_en_raiz"]:
-                resultado["errores"].append(
-                    "Workflows raíz sin equivalente canónico en .dev: "
-                    + ", ".join(resultado["obsoletos_en_raiz"])
-                )
-        for ruta_dev in canonicos:
-            destino_raiz = REPO_GITHUB_WORKFLOWS_DIR / ruta_dev.name
-            try:
-                if destino_raiz.exists() and destino_raiz.read_bytes() != ruta_dev.read_bytes():
-                    resultado["divergencias"].append(ruta_dev.name)
-                    resultado["errores"].append(
-                        f"Exportación bloqueada por divergencia en raíz: {ruta_dev.name}; resolver manualmente"
-                    )
-                    continue
-                if not destino_raiz.exists():
-                    shutil.copy2(ruta_dev, destino_raiz)
-            except Exception as err:
-                resultado["errores"].append(f"Error al exportar {ruta_dev.name} a raíz: {err}")
-        resultado["exportados_a_raiz"] = not resultado["errores"]
-    elif eliminar_de_raiz and REPO_GITHUB_DIR.is_dir():
-        # No borrar el árbol completo: solo retirar workflows .yml iguales,
-        # respaldados y administrados en .dev. Lo desconocido se conserva.
-        if REPO_GITHUB_WORKFLOWS_DIR.is_dir():
-            for ruta_raiz in sorted(REPO_GITHUB_WORKFLOWS_DIR.glob("*.yml")):
-                ruta_dev = DEV_GITHUB_WORKFLOWS_DIR / ruta_raiz.name
-                try:
-                    if ruta_dev.is_file() and ruta_dev.read_bytes() == ruta_raiz.read_bytes():
-                        ruta_raiz.unlink()
-                        resultado["eliminados_de_raiz"] = True
-                    else:
-                        resultado["errores"].append(
-                            f"Se conserva workflow raíz no idéntico o sin respaldo: {ruta_raiz.name}"
-                        )
-                except OSError as err:
-                    resultado["errores"].append(f"No se pudo retirar {ruta_raiz.name}: {err}")
-
-        # Quitar solo directorios vacíos gestionados; nunca contenido ajeno.
-        for carpeta in (REPO_GITHUB_WORKFLOWS_DIR, REPO_GITHUB_DIR):
-            try:
-                carpeta.rmdir()
-            except OSError:
-                pass
-
-    # Deduplicar
-    resultado["canonicos"] = sorted(list(set(resultado["canonicos"])))
-    return resultado
+    return movido
 
 
-def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
-    """Detecta archivos .yml, configuraciones o artefactos de desarrollo fuera de .dev."""
-    desperdigados = []
-    patrones_sospechosos = ["*.yml", "*.yaml", "pytest.ini", "tox.ini", ".ruff.toml"]
+def traer_trae_config() -> bool:
+    """Trae la configuración .trae (reglas del asistente) desde la raíz del repositorio hacia .dev/.trae.
 
-    dirs_a_revisar = [
-        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "TLLDCD" / "src",
-        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "STM_RFC",
-    ]
-    for d in dirs_a_revisar:
-        if not d.is_dir():
-            continue
-        for patron in patrones_sospechosos:
-            for arch in d.rglob(patron):
-                rel = str(arch.relative_to(REPO_ROOT))
-                desperdigados.append({
-                    "archivo": rel,
-                    "tipo": patron,
-                    "sugerencia": "Reubicar en .dev o gestionar desde gestor_entorno.py",
-                })
-    return desperdigados
+    Trae lee las reglas del asistente desde la carpeta raíz del workspace. Para
+    mantener limpia la raíz del repositorio y centralizar la configuración en .dev
+    (igual que .vscode, .github o pytest.ini), esta carpeta se conserva como
+    configuración canónica dentro de .dev. Aplica salvaguardas Zero-Trust:
+    validación de contención estricta y rechazo de enlaces simbólicos.
+    """
+    trae_raiz = TRAE_RAIZ
+    trae_dev = TRAE_DIR
+
+    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
+    if not (asegurar_ruta_en_repositorio(trae_raiz) and asegurar_ruta_en_repositorio(trae_dev)):
+        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .trae inválida o fuera del repositorio.")
+
+    movido = False
+
+    if trae_raiz.is_symlink():
+        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
+        try:
+            trae_raiz.unlink()
+            movido = True
+            print(f"[OK] Enlace simbólico .trae eliminado de la raíz: {trae_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al eliminar symlink .trae: {err}")
+        return movido
+
+    if trae_raiz.is_dir():
+        try:
+            if trae_dev.exists():
+                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
+                shutil.copytree(trae_raiz, trae_dev, dirs_exist_ok=True)
+                shutil.rmtree(trae_raiz)
+            else:
+                trae_dev.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(trae_raiz), str(trae_dev))
+            movido = True
+            print(f"[OK] .trae traído a: {trae_dev}")
+            print(f"[OK] Copia suelta eliminada de la raíz: {trae_raiz}")
+        except Exception as err:
+            print(f"[AVISO] Error al mover .trae de raíz a .dev: {err}")
+    elif not trae_dev.is_dir():
+        trae_dev.mkdir(parents=True, exist_ok=True)
+        movido = True
+        print(f"[OK] .trae inicializado en: {trae_dev}")
+
+    return movido
 
 
 def actualizar_vscode_config() -> Path:
@@ -332,6 +293,12 @@ def actualizar_vscode_config() -> Path:
             "-c", "${workspaceFolder}/pytest.ini",
             "-o", "cache_dir=${workspaceFolder}/.pytest_cache",
         ],
+        # Motor C# (Roslyn) para el visor WPF. El workspace se ancla en .dev, pero
+        # la solución vive en el árbol de fuentes del visor; se apunta a la .sln
+        # para que el servidor de lenguaje cargue el modelo de proyecto completo
+        # (incluidos los <Compile Include> de módulos hermanos) y no reporte
+        # falsos positivos CS0103/CS0234 por tipos que sí existen en disco.
+        "dotnet.defaultSolution": "${workspaceFolder}/../TLLDCD/src/VSC#/Visor3Ddesarrollo/Visor3D.sln",
         "terminal.integrated.env.windows": {
             "PYTHONHOME": "${workspaceFolder}/.python",
             "WVP_PYTHON": "${workspaceFolder}/.python/python.exe",
@@ -438,18 +405,7 @@ def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
         f"cache_dir={PYTEST_CACHE_DIR}",
     ]
     if args:
-        for a in args:
-            if not a.startswith("-"):
-                p_dev = DEV_DIR / a
-                p_root = REPO_ROOT / a
-                if p_dev.exists():
-                    args_completos.append(str(p_dev))
-                elif p_root.exists():
-                    args_completos.append(str(p_root))
-                else:
-                    args_completos.append(a)
-            else:
-                args_completos.append(a)
+        args_completos.extend(args)
     else:
         args_completos.append(str(DEV_DIR / "tests"))
 

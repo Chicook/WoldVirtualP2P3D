@@ -1,8 +1,6 @@
 using System;
-using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 
 namespace Visor3D.RedP2P
 {
@@ -23,14 +21,25 @@ namespace Visor3D.RedP2P
     /// </summary>
     internal static class TunnelProcessRegistry
     {
-        private static readonly string Carpeta = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WoldVirtualP2P3D");
+        /// <summary>
+        /// Directorio de los ficheros de PID. Se resuelve en cada llamada para que la variable de
+        /// entorno <c>WVP_TUNNEL_PID_DIR</c> (usada por las pruebas, para no tocar el perfil real
+        /// del usuario) surta efecto aunque se fije después de cargar el tipo.
+        /// </summary>
+        private static string Carpeta()
+        {
+            string? overrideDir = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            if (!string.IsNullOrWhiteSpace(overrideDir)) return overrideDir;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D");
+        }
 
         private static string Archivo(string slot)
         {
-            try { Directory.CreateDirectory(Carpeta); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+            string carpeta = Carpeta();
+            try { Directory.CreateDirectory(carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
+            return Path.Combine(carpeta, $"tunnel-{slot}.pid");
         }
 
         /// <summary>Registra el PID y su hora de arranque para poder validarlo más adelante.</summary>
@@ -39,42 +48,21 @@ namespace Visor3D.RedP2P
             try
             {
                 long ticks = 0;
-                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch { /* intencional: hora de arranque opcional; queda en 0 */ }
                 File.WriteAllText(Archivo(slot), $"{pid}|{ticks}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: escritura del PID best-effort */ }
         }
 
         /// <summary>Olvida el PID registrado (tras un cierre limpio).</summary>
         public static void Olvidar(string slot)
         {
-            OlvidarInterno(slot, null);
-        }
-
-        /// <summary>Olvida el registro solo si todavía pertenece al PID indicado.</summary>
-        public static void Olvidar(string slot, int pidEsperado)
-        {
-            OlvidarInterno(slot, pidEsperado);
-        }
-
-        private static void OlvidarInterno(string slot, int? pidEsperado)
-        {
             try
             {
                 string ruta = Archivo(slot);
-                if (!File.Exists(ruta)) return;
-
-                if (pidEsperado.HasValue)
-                {
-                    string? registro = File.ReadAllText(ruta).Trim();
-                    string? pidRegistrado = registro.Split('|').FirstOrDefault();
-                    if (!int.TryParse(pidRegistrado, out int pid) || pid != pidEsperado.Value)
-                        return;
-                }
-
-                File.Delete(ruta);
+                if (File.Exists(ruta)) File.Delete(ruta);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: borrado del PID best-effort */ }
         }
 
         /// <summary>
@@ -97,7 +85,7 @@ namespace Visor3D.RedP2P
 
                 Process viejo;
                 try { viejo = Process.GetProcessById(pid); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }   // el proceso ya no existe
+                catch { return; }   // el proceso ya no existe
 
                 string nombre = viejo.ProcessName.ToLowerInvariant();
                 bool esTunel = nombre.Contains("ssh") || nombre.Contains("cloudflared");
@@ -112,23 +100,20 @@ namespace Visor3D.RedP2P
                 viejo.Kill(entireProcessTree: true);
                 Debug.WriteLine($"[Túnel] Proceso huérfano '{nombre}' (PID {pid}) eliminado al arrancar.");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: barrido de huerfano best-effort */ }
         }
 
         /// <summary>Mata un proceso de túnel de forma defensiva, lo libera y olvida su PID.</summary>
         public static void MatarYOlvidar(string slot, Process? proc)
         {
-            int? pidEsperado = null;
-            try { if (proc != null) pidEsperado = proc.Id; } catch { }
             try
             {
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { proc?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            if (pidEsperado.HasValue)
-                Olvidar(slot, pidEsperado.Value);
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
+            Olvidar(slot);
         }
     }
 }
