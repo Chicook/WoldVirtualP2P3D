@@ -110,6 +110,11 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] Iniciando túnel HOST (Lucía) en {_godotUserDir}");
 
+                // ES: Limpiar URLs de túneles de sesiones anteriores para garantizar una URL nueva por sesión.
+                // EN: Clear tunnel URLs from previous sessions to guarantee a fresh URL per session.
+                try { if (File.Exists(_rutaTunelUrl)) File.Delete(_rutaTunelUrl); } catch { }
+                try { if (File.Exists(_rutaTunelDaoUrl)) File.Delete(_rutaTunelDaoUrl); } catch { }
+
                 _cts = new CancellationTokenSource();
 
                 // Usar el puerto que el WebNodo realmente enlazó (3030..3040),

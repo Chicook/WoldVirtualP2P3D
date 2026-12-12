@@ -93,7 +93,7 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
 
 
 def obtener_version_python_dev() -> Dict[str, Any]:
-    """Inspecciona y valida el intérprete Python canónico en .dev/.python (Python 3.15+)."""
+    """Inspecciona y valida el intérprete canónico .dev/.python (Python 3.15.2)."""
     if not PYTHON_EXE.is_file():
         return {
             "disponible": False,
@@ -110,7 +110,7 @@ def obtener_version_python_dev() -> Dict[str, Any]:
             check=False,
         )
         ver_str = (res.stdout or res.stderr).strip()
-        es_315 = "3.15" in ver_str
+        es_315 = ver_str == "Python 3.15.2"
         return {
             "disponible": True,
             "version": ver_str,
@@ -226,7 +226,7 @@ def formatear_informe_dependencias() -> str:
     cd = datos["centralizacion_dev"]
     st_gh = "[OK]" if cd["github_workflows_existe"] else "[FALTA]"
     lineas.append(f"\n--- [4] ORGANIZACIÓN MODULAR Y CENTRALIZACIÓN (.dev) ---")
-    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
+    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/SubSistemaRTS/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
     lineas.append(f"  {'[OK]' if cd['pytest_ini_existe'] else '[FALTA]':<8} Config Pytest (.dev/pytest.ini)")
     lineas.append(f"  {'[OK]' if cd['vscode_config_existe'] else '[FALTA]':<8} Config VSCode (.dev/.vscode)")
 
