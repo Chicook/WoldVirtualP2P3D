@@ -6,8 +6,6 @@
 # ruta canónica VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src.
 #
 # La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
-# La puerta de calidad preventiva (job stm-qa) reutiliza
-# .github/workflows/stm_qa.yml.
 
 name: CI – WoldVirtualP2P3D
 
@@ -22,13 +20,13 @@ jobs:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
 
-  stm-qa:
-    name: STM_QA – Puerta de calidad preventiva
-    uses: ./.github/workflows/stm_qa.yml
-
   python-suite:
     name: Python tests (H1 + STM_DEF estrictas, suite completa)
     runs-on: ubuntu-latest
+    env:
+      DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pip-cache
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -36,57 +34,42 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: "pip"
+          python-version: "3.15.2"
+
+      - name: Crear entorno aislado dentro de .dev
+        run: python -m venv "$DEV_DIR/venv"
 
       - name: Instalar dependencias
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
         run: |
-          pip install --upgrade pip
-          pip install -e ".[dev]" || pip install numpy pytest pytest-timeout
+          "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
+          "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 
       - name: Suite de contencion H1 (estricta)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
             --timeout=30 \
             --tb=short \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$DEV_DIR/pytest.ini"
 
       - name: Suite STM_DEF (estricta)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/STM_test3/test_stm_def.py -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
             --timeout=60 \
             --tb=short \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$DEV_DIR/pytest.ini"
 
-      - name: Suite STM_QA (estricta)
+      - name: Suite Python completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/STM_test2/test_stm_qa.py -q \
-            --rootdir . \
-            --timeout=60 \
-            --tb=short \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
-
-      - name: Suite Python completa (no bloqueante)
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          python -m pytest tests/ -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
             --timeout=60 \
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini \
+            -c "$DEV_DIR/pytest.ini" \
             -k "not version_unica"
-        continue-on-error: true
 
       - name: Resumen
         if: always()
@@ -94,7 +77,6 @@ jobs:
           echo "=== CI Python completado ==="
           echo "H1 contencion P0: verificado"
           echo "STM_DEF: verificado"
-          echo "STM_QA: verificado"
           echo "Suite completa: ejecutada (test_version_unica queda fuera hasta cerrar T1-02 fase B)"
 
   csharp-suite:
@@ -129,9 +111,14 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
 
-      - name: STM_QA (mitad C#) — build y puerta
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_QA/csharp
-        run: |
-          dotnet build StmQa.csproj -c Release
-          dotnet run --project StmQa.csproj --no-build -c Release -- estado
-          dotnet run --project StmQa.csproj --no-build -c Release -- puerta
+      - name: Arranque SelfTest
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet run --project Visor3D.csproj --no-build -- --startup-selftest
+
+      - name: WebNodo SelfTest
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
+
+      - name: Pruebas unitarias xUnit
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo
+        run: dotnet test Tests/Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true

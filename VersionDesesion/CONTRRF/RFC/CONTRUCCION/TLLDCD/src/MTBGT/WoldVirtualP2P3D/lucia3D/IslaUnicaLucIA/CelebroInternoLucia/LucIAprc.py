@@ -47,7 +47,7 @@ import os
 import socket
 import threading as _threading
 from collections import Counter, deque
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 # Intento de importar numpy; si no está disponible se usa modo fallback puro Python
@@ -879,7 +879,7 @@ class SeguridadNeuronal:
         digest = hashlib.sha256(contenido.encode("utf-8")).hexdigest()
         self._hashes_modulos[nombre_modulo] = {
             "hash": digest,
-            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            "timestamp": datetime.utcnow().isoformat(),
         }
         self._registrar_log("SHA256", f"Módulo '{nombre_modulo}' sellado: {digest[:16]}…")
         return digest
@@ -1452,7 +1452,7 @@ class SeguridadNeuronal:
             "modulos_sellados":       list(self._hashes_modulos.keys()),
             "modulos_en_cuarentena":  list(self._cuarentena.keys()),
             "total_eventos":          len(self._historial_eventos),
-            "timestamp":              datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            "timestamp":              datetime.utcnow().isoformat(),
             "numpy_disponible":       _NUMPY,
         }
 
@@ -1576,8 +1576,9 @@ class SeguridadNeuronal:
 
     def _registrar_log(self, categoria: str, mensaje: str):
         """Registra una entrada de auditoría interna con timestamp."""
+        from datetime import timezone
         entrada = {
-            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "categoria": categoria,
             "mensaje":   mensaje,
         }

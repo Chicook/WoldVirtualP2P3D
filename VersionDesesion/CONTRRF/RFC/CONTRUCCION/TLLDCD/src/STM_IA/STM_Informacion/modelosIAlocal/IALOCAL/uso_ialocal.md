@@ -237,19 +237,19 @@ Pregunta: [ESTADO REAL DEL SISTEMA: Tienes LC_constructor EN CONSTRUCCIÓN y ya 
 Pregunta: ¿teniendo  en cuenta como esta tu codigo  fuente  interno  cual es  la hoja de ruta  que manejarias?
 
 ## qwen2.5:7b — OK
-Pregunta: hola lucia  como estas.
+Pregunta: hola
 
 ## qwen2.5:7b — OK
-Pregunta: ¿puedes  decirme que puedes hacer  hoy en dia ?
+Pregunta: hola lucia  como estas
 
 ## qwen2.5:7b — OK
-Pregunta: ¿actualmente  tienes  memoria  a corto plazo?
+Pregunta: ¿que tal tu calculos de gradientes ?
 
 ## qwen2.5:7b — OK
-Pregunta: ¿puedes  analizar en profundidad  tu  propio  sistema en profundidad?
+Pregunta: si
 
 ## qwen2.5:7b — OK
-Pregunta: se te corto puedes seguir desde donde se corto
+Pregunta: puedes  analizarte  a ti  misma  y darme  una opinion  objetiva?
 
 ## qwen2.5:7b — OK
-Pregunta: por  ejemplo ¿ ya heres consciente  de que tienes  una representacion 3D ?
+Pregunta: ¿que necesitarias  para  optimizar  la ram?

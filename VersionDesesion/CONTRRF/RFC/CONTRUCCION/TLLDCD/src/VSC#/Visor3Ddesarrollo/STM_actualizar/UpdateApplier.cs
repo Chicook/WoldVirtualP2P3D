@@ -192,6 +192,94 @@ namespace Visor3D.Update
         }
 
         /// <summary>
+        /// Ejecuta el reemplazo transaccional en disco con respaldo (.old),
+        /// verificación posterior, restauración ante fallo (restore-on-failure)
+        /// y limpieza de residuos únicamente tras verificar éxito (cleanup-after-verify).
+        /// </summary>
+        internal static bool AplicarConRollback(
+            string exeActual,
+            string nuevoExe,
+            string stateDir,
+            Func<string, bool>? verificador = null)
+        {
+            if (string.IsNullOrWhiteSpace(exeActual) || !File.Exists(exeActual))
+                return false;
+            if (string.IsNullOrWhiteSpace(nuevoExe) || !File.Exists(nuevoExe))
+                return false;
+
+            string backupPath = exeActual + ".old";
+            bool respaldado = false;
+
+            try
+            {
+                if (File.Exists(backupPath))
+                    File.Delete(backupPath);
+
+                File.Move(exeActual, backupPath);
+                respaldado = true;
+
+                File.Copy(nuevoExe, exeActual, overwrite: true);
+
+                bool verificado = verificador != null
+                    ? verificador(exeActual)
+                    : File.Exists(exeActual) && new FileInfo(exeActual).Length > 0;
+
+                if (!verificado)
+                {
+                    RestaurarDesdeRespaldo(exeActual, backupPath);
+                    return false;
+                }
+
+                // Cleanup-after-verify: solo tras verificación exitosa
+                LimpiarResiduos(backupPath, nuevoExe, stateDir);
+                return true;
+            }
+            catch
+            {
+                if (respaldado)
+                    RestaurarDesdeRespaldo(exeActual, backupPath);
+                return false;
+            }
+        }
+
+        private static void RestaurarDesdeRespaldo(string exeActual, string backupPath)
+        {
+            try
+            {
+                if (File.Exists(backupPath))
+                {
+                    if (File.Exists(exeActual))
+                        File.Delete(exeActual);
+                    File.Move(backupPath, exeActual);
+                }
+            }
+            catch
+            {
+                // Best-effort restore
+            }
+        }
+
+        private static void LimpiarResiduos(string backupPath, string nuevoExe, string stateDir)
+        {
+            try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+            try { if (File.Exists(nuevoExe)) File.Delete(nuevoExe); } catch { }
+            try
+            {
+                string pendingDir = Path.Combine(stateDir, "update-pending");
+                if (Directory.Exists(pendingDir))
+                    Directory.Delete(pendingDir, recursive: true);
+            }
+            catch { }
+            try
+            {
+                string stateFile = Path.Combine(stateDir, "state.json");
+                if (File.Exists(stateFile))
+                    File.Delete(stateFile);
+            }
+            catch { }
+        }
+
+        /// <summary>
         /// Genera el .bat de reemplazo. Nada de elevar privilegios: el visor es
         /// portable (se ejecuta desde una carpeta con permiso de escritura), por
         /// lo que basta con reintentar hasta que el .exe quede desbloqueado.
