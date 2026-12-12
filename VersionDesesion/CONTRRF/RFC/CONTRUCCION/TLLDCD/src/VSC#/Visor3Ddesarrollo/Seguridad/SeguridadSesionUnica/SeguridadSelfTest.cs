@@ -245,7 +245,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
 
                 Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                    $"DEP={estadoProc?.DepHabilitado}|DllSearch={estadoProc?.DllSearchRestringido}|Depurador={estadoProc?.DepuradorPresente}");
             }
             catch (Exception ex)
             {
