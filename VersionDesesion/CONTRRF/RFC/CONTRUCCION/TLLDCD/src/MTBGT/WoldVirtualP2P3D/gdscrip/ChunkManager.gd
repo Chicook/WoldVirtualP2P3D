@@ -457,6 +457,7 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 		_mi_isla_guardada = int(_islas_por_uuid[_mi_uuid])
 	owner_names[multiplayer.get_unique_id()] = _nick_unico(_mi_nick, multiplayer.get_unique_id())
 	_register_player(multiplayer.get_unique_id(), _mi_uuid, _mi_isla_guardada)
+	_instanciar_islas_registradas_ausentes()
 
 	_mi_id = multiplayer.get_unique_id()
 	_roster = {_mi_id: {"order": 0, "url": _mi_url, "ip": _mi_ip, "nick": _mi_nick}}
@@ -468,6 +469,8 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 
 func _on_connected_fail():
 	_fallo_migracion = true
+	if _migrando:
+		return # la migración decide el siguiente candidato o la promoción
 	printerr("[ChunkManager/WS] ❌ Falló la conexión WebSocket con ", _last_target_host, ":", _last_target_port)
 	if _is_explicit_client:
 		printerr("[ChunkManager/WS] Rol cliente explícito: NO se degrada a servidor local. Revisar el enlace/túnel y que el anfitrión siga online.")
@@ -494,8 +497,14 @@ func _claim_island(idx: int, nick: String, uuid: String = "") -> void:
 	_sondas.erase(sender)
 	for p_id in active_islands:
 		var existente_idx := int(active_islands[p_id])
+		# En las islas huérfanas la clave activa es ficticia; el nick/UUID fiables
+		# están en island_owners/_uuid_por_isla, no en owner_names de esa clave.
+		var nick_existente := str(owner_names.get(p_id, ""))
+		var dato_owner = island_owners.get(existente_idx, [])
+		if dato_owner is Array and dato_owner.size() > 1 and str(dato_owner[1]) != "":
+			nick_existente = str(dato_owner[1])
 		rpc_id(sender, "_spawn_island_for_player", p_id, existente_idx,
-			str(owner_names.get(p_id, "")), str(_uuid_por_isla.get(existente_idx, "")))
+			nick_existente, str(_uuid_por_isla.get(existente_idx, "")))
 	if not _roster.has(sender):
 		_roster[sender] = {"order": _next_order, "url": "", "ip": "", "nick": nick}
 		_next_order += 1
@@ -626,6 +635,24 @@ func _register_player(id: int, uuid: String = "", preferido: int = -1):
 	_difundir_mundo("_spawn_island_for_player", [id, index, nick, uuid], true)
 
 
+## Al arrancar un anfitrión nuevo se reinstancian también las islas registradas
+## cuyos dueños todavía no han vuelto. Usan claves ficticias negativas: reservan
+## el índice y permiten visitarlas, pero no cuentan como peers vivos ni editores.
+func _instanciar_islas_registradas_ausentes() -> void:
+	if not multiplayer.is_server():
+		return
+	for uuid in _islas_por_uuid.keys():
+		var idx := int(_islas_por_uuid[uuid])
+		if idx < 0 or spawned_indices.has(idx) or idx == my_own_index:
+			continue
+		if _indice_activo(idx):
+			continue
+		var fake := -1000 - idx
+		active_islands[fake] = idx
+		_spawn_island_for_player(fake, idx, "", str(uuid))
+		print("Isla registrada restaurada sin dueño conectado: ", idx)
+
+
 func _indice_activo(index: int) -> bool:
 	for p_id in active_islands.keys():
 		if int(active_islands[p_id]) == index and _peer_vivo(int(p_id)):
@@ -746,20 +773,20 @@ func _sync_island_owner(index: int, id: int, nick: String, uuid: String) -> void
 		if Identidad.uuid_valido(_mi_uuid):
 			Identidad.guardar_mi_isla(index, _mi_uuid)
 
-# El servidor CONSERVA el registro del peer salido (dueño de la isla), pero sus
-# nodos de isla salen de la escena: sin dueño presente no queda isla en el mundo.
+# El servidor CONSERVA el registro del peer salido y también su isla instanciada.
+# Las construcciones de un jugador desconectado siguen siendo visitables por los
+# supervivientes; solo la presencia/avatar sale del mundo. Una clave ficticia
+# negativa recuerda la plaza sin contarla como peer vivo, de modo que el mismo
+# UUID pueda reclamarla al volver.
 func _on_peer_disconnected(id):
 	var tm = get_node_or_null("TeleportManager")
 	if tm != null and tm.has_method("mark_owner_left"):
 		tm.mark_owner_left(id)
 	if multiplayer.is_server():
-		# Sin dueño presente no queda isla en el mundo: se retira en todos los
-		# peers y el índice queda libre para cuando ese UUID vuelva.
 		var isla_saliente := int(active_islands.get(id, -1))
 		active_islands.erase(id)
 		if isla_saliente >= 0 and not _indice_activo(isla_saliente):
-			_drop_fake_key(isla_saliente)
-			_difundir_mundo("_despawn_island", [isla_saliente], true)
+			active_islands[-1000 - isla_saliente] = isla_saliente
 		# La plaza del jugador que se va queda libre para el siguiente.
 		_sondas.erase(id)
 		var liberadas := Turnos.liberar(_turnos, id)
@@ -796,25 +823,25 @@ func _on_server_disconnected():
 		await _promover_a_servidor()
 		return
 
-	# No soy el primero: me conecto al elegido, con reintentos.
-	for intento in 8:
-		candidatos = _candidatos_migracion()
-		if candidatos.is_empty():
+	# No soy el primero: pruebo, en orden, a quienes me preceden. Si ninguno
+	# responde (se fueron a la vez que el anfitrión), el mundo lo asumo yo:
+	# el último superviviente nunca debe quedarse sin sesión.
+	for c in candidatos:
+		if int(c.get("id", 0)) == _mi_id:
 			break
-		primero = candidatos[0]
-		if int(primero.get("id", 0)) == _mi_id:
-			await _promover_a_servidor()
-			return
-		var url := _url_candidato(primero)
-		if not url.is_empty() and await _conectar_como_cliente(url, str(primero.get("url", ""))):
-			_migrando = false
-			print("[Migracion] Reconectado al nuevo anfitrion ", primero.get("id"))
-			return
-		await get_tree().create_timer(2.0).timeout
+		var url := _url_candidato(c)
+		if url.is_empty():
+			continue
+		for intento in 3:
+			if await _conectar_como_cliente(url, str(c.get("url", ""))):
+				_migrando = false
+				print("[Migracion] Reconectado al nuevo anfitrion ", c.get("id"))
+				return
+			await get_tree().create_timer(2.0).timeout
+		multiplayer.multiplayer_peer = null
 
-	# Sin candidato alcanzable: no me proclamo para no partir la sesion.
-	print("[Migracion] Sin anfitrion alcanzable. Esperando un enlace nuevo.")
-	_migrando = false
+	print("[Migracion] Ningun candidato anterior responde; asumo el mundo.")
+	await _promover_a_servidor()
 
 
 func _candidatos_migracion() -> Array:
@@ -891,7 +918,7 @@ func _promover_a_servidor() -> void:
 	if tm2 != null and tm2.has_method("get_max_index"):
 		used_max = tm2.get_max_index()
 	next_island_index = maxi(next_island_index, used_max + 1)
-	my_own_index = _my_island_index(tm2)
+	my_own_index = _indice_mi_isla_conocida(tm2)
 	var new_id := multiplayer.get_unique_id()
 	for old_id in active_islands.keys():
 		if int(old_id) != new_id and int(active_islands[old_id]) == my_own_index and int(old_id) > 0:
@@ -921,8 +948,36 @@ func _promover_a_servidor() -> void:
 	print("[Migracion] Ahora soy el anfitrion. next_island_index=", next_island_index)
 	_migrando = false
 
+## Durante una migración mi isla ya está identificada en memoria/registro; no
+## puede inferirse por proximidad, porque el avatar puede estar visitando otra.
+func _indice_mi_isla_conocida(tm) -> int:
+	if my_own_index >= 0 and _tm_tiene_isla(tm, my_own_index):
+		return my_own_index
+	if _islas_por_uuid.has(_mi_uuid):
+		var registrada := int(_islas_por_uuid[_mi_uuid])
+		if registrada >= 0:
+			return registrada
+	if _mi_isla_guardada >= 0 and _tm_tiene_isla(tm, _mi_isla_guardada):
+		return _mi_isla_guardada
+	return _my_island_index(tm)
+
+
+func _tm_tiene_isla(tm, index: int) -> bool:
+	if index < 0:
+		return false
+	if spawned_indices.has(index):
+		return true
+	if tm == null or not tm.has_method("get_islands"):
+		return false
+	for entry in tm.get_islands():
+		if int(entry.get("index", -1)) == index:
+			return true
+	return false
+
+
 # Recupera el indice de mi propia isla desde el historial (la isla bajo mis pies
 # o la mas cercana a mi avatar). La Isla Única LucIA no cuenta: no es de nadie.
+# Solo es último recurso cuando no hay memoria ni registro de propiedad.
 func _my_island_index(tm) -> int:
 	if tm == null or not tm.has_method("get_islands"):
 		return 0

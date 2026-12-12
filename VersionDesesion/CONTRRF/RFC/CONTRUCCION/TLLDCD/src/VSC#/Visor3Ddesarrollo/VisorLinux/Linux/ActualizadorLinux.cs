@@ -73,7 +73,8 @@ namespace Visor3D.Linux
                     : $"[actualizar] Linux {local} → {elegido.TagName} ({elegido.AssetName}).");
                 return elegido;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 UltimoError = $"No se pudo consultar GitHub: {ex.Message}";
                 VisorLog.Warn("[actualizar] " + UltimoError);
                 return null;
@@ -135,7 +136,7 @@ namespace Visor3D.Linux
                 if (problema != null)
                 {
                     UltimoError = problema;
-                    try { File.Delete(temporal); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { File.Delete(temporal); } catch { /* intencional: borrar paquete corrupto; best-effort */ }
                     return null;
                 }
 
@@ -143,11 +144,13 @@ namespace Visor3D.Linux
                 VisorLog.Info($"[actualizar] Paquete Linux descargado: {destino}");
                 return destino;
             }
-            catch(OperationCanceledException){
+            catch (OperationCanceledException)
+            {
                 UltimoError = "Descarga cancelada.";
                 return null;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 UltimoError = $"No se pudo descargar: {ex.Message}";
                 VisorLog.Warn("[actualizar] " + UltimoError);
                 return null;

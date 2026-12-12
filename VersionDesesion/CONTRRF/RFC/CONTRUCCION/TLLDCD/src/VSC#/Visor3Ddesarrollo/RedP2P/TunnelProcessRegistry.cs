@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 
@@ -28,7 +27,7 @@ namespace Visor3D.RedP2P
 
         private static string Archivo(string slot)
         {
-            try { Directory.CreateDirectory(Carpeta); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { Directory.CreateDirectory(Carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
             return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
         }
 
@@ -38,10 +37,10 @@ namespace Visor3D.RedP2P
             try
             {
                 long ticks = 0;
-                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch { /* intencional: hora de arranque opcional; queda en 0 */ }
                 File.WriteAllText(Archivo(slot), $"{pid}|{ticks}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: escritura del PID best-effort */ }
         }
 
         /// <summary>Olvida el PID registrado (tras un cierre limpio).</summary>
@@ -52,7 +51,7 @@ namespace Visor3D.RedP2P
                 string ruta = Archivo(slot);
                 if (File.Exists(ruta)) File.Delete(ruta);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: borrado del PID best-effort */ }
         }
 
         /// <summary>
@@ -75,7 +74,7 @@ namespace Visor3D.RedP2P
 
                 Process viejo;
                 try { viejo = Process.GetProcessById(pid); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }   // el proceso ya no existe
+                catch { return; }   // el proceso ya no existe
 
                 string nombre = viejo.ProcessName.ToLowerInvariant();
                 bool esTunel = nombre.Contains("ssh") || nombre.Contains("cloudflared");
@@ -90,7 +89,7 @@ namespace Visor3D.RedP2P
                 viejo.Kill(entireProcessTree: true);
                 Debug.WriteLine($"[Túnel] Proceso huérfano '{nombre}' (PID {pid}) eliminado al arrancar.");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: barrido de huerfano best-effort */ }
         }
 
         /// <summary>Mata un proceso de túnel de forma defensiva, lo libera y olvida su PID.</summary>
@@ -101,8 +100,8 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { proc?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
             Olvidar(slot);
         }
     }

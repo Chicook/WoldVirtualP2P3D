@@ -203,20 +203,34 @@ static func resolver_objetivo() -> Dictionary:
 ## En los túneles se añade ?invitacion=... porque el WebNodo del anfitrión
 ## rechaza el handshake sin la credencial de la sesión.
 static func resolver_url_ws(host: String, port: int, invitacion: String = "") -> String:
-	var h := host.strip_edges()
+	var h := host.strip_edges().replace("\"", "").replace("'", "")
 	var final_port := port if (port > 0 and port <= 65535) else PUERTO_WS
+	var token_efectivo := invitacion.strip_edges()
+	var bajo := h.to_lower()
 	var url := ""
-	if h.begins_with("ws://") or h.begins_with("wss://"):
+	if bajo.begins_with("ws://") or bajo.begins_with("wss://"):
 		url = h
+	elif bajo.begins_with("http://") or bajo.begins_with("https://") or bajo.begins_with("woldvirtual://"):
+		if token_efectivo.is_empty():
+			token_efectivo = token_de_url(h)
+		var parsed := parsear_url_host_puerto(h)
+		var host_limpio := str(parsed.get("host", "")).strip_edges()
+		var puerto_limpio := int(parsed.get("port", final_port))
+		if parece_dominio_publico(host_limpio):
+			url = "wss://%s" % host_limpio
+		else:
+			url = "ws://%s:%d" % [host_limpio, puerto_limpio]
 	elif parece_dominio_publico(h):
 		url = "wss://%s" % h
 	else:
 		url = "ws://%s:%d" % [h, final_port]
 
-	if invitacion.is_empty() or not token_de_url(url).is_empty():
+	if token_efectivo.is_empty() or not token_de_url(url).is_empty():
 		return url
-	var sep := "&" if url.contains("?") else ("?" if url.ends_with("/") else "/?")
-	return "%s%sinvitacion=%s" % [url, sep, invitacion.uri_encode()]
+	var pos_esquema := url.find("://")
+	var tiene_ruta := pos_esquema >= 0 and url.find("/", pos_esquema + 3) >= 0
+	var sep := "&" if url.contains("?") else ("?" if tiene_ruta else "/?")
+	return "%s%sinvitacion=%s" % [url, sep, token_efectivo.uri_encode()]
 
 
 ## Extrae ?invitacion=<token> de un enlace de sesión (vacío si no hay).
