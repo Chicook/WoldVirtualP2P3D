@@ -56,7 +56,11 @@ namespace Visor3D
 
         private static readonly string VersionFile = Path.Combine(RuntimeDir, ".extracted");
 
+        public static string NombreMotorWin =>
+            "Godot_v" + WoldInfoVersion.Motor + "-stable_win64.exe";
+
         public static string GodotExePath =>
+            Path.Combine(RuntimeDir, "Servidor3D", NombreMotorWin);
             Path.Combine(RuntimeDir, "Servidor3D", $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe");
 
         /// <summary>Mundo empaquetado que se pasa a Godot con <c>--main-pack</c>.</summary>
@@ -132,7 +136,8 @@ namespace Visor3D
                         // una build delta anterior no puede darse por válido.
                         bool pckOk = !expectsPck ||
                             (!string.IsNullOrEmpty(expectedPckHash) && CalcularSha256(PckPath) == expectedPckHash);
-                        bool godotOk = string.IsNullOrEmpty(expectedGodotHash) || CalcularSha256(GodotExePath) == expectedGodotHash;
+                        bool godotOk = !string.IsNullOrWhiteSpace(expectedGodotHash) &&
+                            CalcularSha256(GodotExePath) == expectedGodotHash;
                         bool patchOk = !expectsPatch ||
                             (!string.IsNullOrEmpty(expectedPatchHash) && CalcularSha256(DaoPatchPath) == expectedPatchHash);
                         bool luciaOk = !expectsLucia ||
@@ -150,8 +155,7 @@ namespace Visor3D
                     {
                         Directory.Delete(RuntimeDir, recursive: true);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         // Un Godot anterior aún ejecutándose mantiene bloqueado el
                         // runtime. Seguir extrayendo dejaría media versión mezclada.
                         throw new IOException(
@@ -170,10 +174,13 @@ namespace Visor3D
                 string godotEnServidor = GodotExePath;
                 if (!File.Exists(godotEnServidor))
                 {
+                    var found = Directory.GetFiles(servidorDir, NombreMotorWin, SearchOption.AllDirectories);
                     var found = Directory.GetFiles(servidorDir, $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe", SearchOption.AllDirectories);
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }
+                if (!File.Exists(godotEnServidor))
+                    throw new InvalidDataException("El runtime embebido no contiene el ejecutable de Godot esperado.");
 
                 // 2. Mundo empaquetado → wvp3d.pck. La 2.8.7 lo embebe completo;
                 //    en builds delta viaja dentro del paquete volátil o no existe.
@@ -196,6 +203,8 @@ namespace Visor3D
                 string pckHash = CalcularSha256(PckPath) ?? "";
                 string godotHash = CalcularSha256(godotEnServidor) ?? "";
                 string patchHash = CalcularSha256(DaoPatchPath) ?? "";
+                if (string.IsNullOrWhiteSpace(godotHash))
+                    throw new InvalidDataException("No se pudo calcular el SHA-256 del ejecutable de Godot.");
                 File.WriteAllLines(VersionFile, new[]
                 {
                     AppVersion,
@@ -207,8 +216,7 @@ namespace Visor3D
                 });
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Info($"[extracción] {ex.GetType().Name}: {ex.Message}");
                 if (!SilentErrors)
                 {
@@ -257,7 +265,7 @@ namespace Visor3D
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        private static string? CalcularSha256(string path)
+        internal static string? CalcularSha256(string path)
         {
             try
             {
@@ -265,13 +273,10 @@ namespace Visor3D
                 using var fs = File.OpenRead(path);
                 return CalcularSha256(fs);
             }
-            catch
-            {
-                return null;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName)
+        internal static string ResolverRutaEntrada(string destDir, string entryName)
         {
             string relativePath = entryName.Replace('\\', '/');
             if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))

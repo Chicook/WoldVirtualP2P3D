@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -216,8 +217,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando Win32_ComputerSystem: {ex.Message}");
             }
         }
@@ -247,8 +247,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando Win32_BIOS: {ex.Message}");
             }
         }
@@ -276,8 +275,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando Win32_DiskDrive: {ex.Message}");
             }
         }
@@ -312,8 +310,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando direcciones MAC: {ex.Message}");
             }
         }
@@ -343,8 +340,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando controladores de kernel: {ex.Message}");
             }
         }
@@ -373,18 +369,14 @@ namespace Visor3D.Seguridad.SMTPLC
                             hypervisors.Add(IdentifyProcessOwner(procName));
                         }
                     }
-                    catch
-                    {
-                        // Proceso del sistema con permisos restringidos, ignorar
-                    }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                     finally
                     {
                         proc.Dispose();
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando procesos activos: {ex.Message}");
             }
         }
@@ -430,8 +422,7 @@ namespace Visor3D.Seguridad.SMTPLC
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[SMTPLC] Error inspeccionando registro: {ex.Message}");
             }
         }

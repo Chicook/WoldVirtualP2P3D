@@ -42,7 +42,7 @@ namespace Visor3D
                                 return dir.FullName;
                         }
                     }
-                    catch { }
+                    catch { /* intencional: búsqueda de carpeta; se ignora si no es accesible */ }
                     dir = dir.Parent;
                 }
             }
@@ -110,7 +110,7 @@ namespace Visor3D
                         encontrados.Add((fecha, src));
                     }
                 }
-                catch { }
+                catch { /* intencional: escaneo de versiones legado; best-effort */ }
             }
 
             string pry = Path.Combine(sistema, "PRY");
@@ -136,11 +136,8 @@ namespace Visor3D
         /// <summary>Python autónomo de LucIA o, en desarrollo, el del entorno/repositorio.</summary>
         public static string? GetPythonExePath()
         {
-            // La distribución prioriza su runtime embebido. En una vista previa
-            // desde el checkout puede no existir aún; en ese caso continuar con
-            // WVP_PYTHON y las rutas de desarrollo conocidas.
-            if (AppExtractor.EmbebeLucia && File.Exists(AppExtractor.LuciaPythonPath))
-                return AppExtractor.LuciaPythonPath;
+            if (AppExtractor.EmbebeLucia)
+                return File.Exists(AppExtractor.LuciaPythonPath) ? AppExtractor.LuciaPythonPath : null;
 
             string? envPython = Environment.GetEnvironmentVariable("WVP_PYTHON");
             if (!string.IsNullOrWhiteSpace(envPython) && File.Exists(envPython)) return envPython;
@@ -204,7 +201,7 @@ namespace Visor3D
 
         public static string GetGodotExePath()
         {
-            string godotName = $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
+            const string godotName = "Godot_v4.7.2-stable_win64.exe";
 
             // 1. Recursos extraidos al LocalAppData (exe standalone)
             if (File.Exists(AppExtractor.GodotExePath)) return AppExtractor.GodotExePath;

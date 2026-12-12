@@ -4,7 +4,10 @@ import atexit
 import json
 import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
+
+if TYPE_CHECKING:
+    from STM_BKCH.stm_bkch1.BKSVCB import CelebroBlockchain
 
 __server_name__ = "CelebroBlockchainServer-BKSVCB"
 

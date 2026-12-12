@@ -58,7 +58,7 @@ namespace Visor3D.Services
                 foreach (var ip in Dns.GetHostAddresses(Dns.GetHostName()))
                     if (ip.AddressFamily == AddressFamily.InterNetwork) propias.Add(ip.ToString());
             }
-            catch { }
+            catch { /* intencional: resolución DNS opcional; solo añade IPs propias */ }
 
             udp.Client.ReceiveTimeout = 200;
             var fin = DateTime.UtcNow.AddMilliseconds(Math.Max(300, timeoutMs));
@@ -105,7 +105,7 @@ namespace Visor3D.Services
             if (!TryConstruirEndpoint(url, out string endpoint)) return false;
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(6));
                 string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(json);
                 return doc.RootElement.TryGetProperty("online", out var online)

@@ -68,9 +68,6 @@ namespace Visor3D.Services
             set => _publicTunnelUrl = value;
         }
 
-        /// <summary>True si el túnel del portal corre en modo degradado (SSH gratuito) vs Cloudflare (T2-06).</summary>
-        public bool IsDegradedMode { get; set; }
-
         /// <summary>Puerto local del relay de chat; /chat se proxya aquí.</summary>
         public int ChatLocalPort { get; set; } = 8920;
 
@@ -166,7 +163,7 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { }
+                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { /* intencional: borrado del temporal; limpieza best-effort */ }
                 }
             }
         }
@@ -458,7 +455,7 @@ namespace Visor3D.Services
           <div class=""val"" id=""val-host"">P2P Host</div>
         </div>
         <div class=""info-box"">
-          <div class=""label""> Invitación para entrar en la sesión de Lucía</div>
+          <div class=""label""> Compartir WebNodo — en LucIA DAO elige tu nick y conexión</div>
           <div class=""val"" id=""link-p2p"">{{TUNNEL_URL}}</div>
         </div>
       </div>
@@ -474,41 +471,18 @@ namespace Visor3D.Services
         btn.innerHTML='OK ¡Copiado!';setTimeout(()=>{{btn.innerHTML=orig;}},2500);
       }}).catch(()=>alert('Enlace: '+url));
     }}
-    const enlaceActual=new URL(window.location.href);
-    const raizSesion=enlaceActual.searchParams.get('host')||enlaceActual.origin;
-    const tokenSesion=enlaceActual.searchParams.get('invitacion');
-    function enlaceApp(){{
-      if(!tokenSesion)return '';
-      const app=new URL('woldvirtual://join');
-      app.searchParams.set('host',raizSesion);app.searchParams.set('invitacion',tokenSesion);
-      return app.toString();
-    }}
     document.getElementById('link-p2p').innerText=window.location.href;
-    if(tokenSesion){{
-      const boton=document.createElement('a');boton.className='btn-download-hero';
-      boton.href=enlaceApp();boton.innerText='Entrar en el mundo con Lucía';
-      document.querySelector('.download-card').appendChild(boton);
-    }}
     fetch('/api/info?token='+WT).then(r=>r.json()).then(d=>{{
       if(d.disponible){{
         document.getElementById('lbl-descarga').innerText=`Descargar ${{d.nombre}} (${{d.tamano_mb}} MB)`;
         document.getElementById('btn-descarga').href=d.url_descarga;
       }}
     }}).catch(()=>{{}});
-    const parametros=new URLSearchParams(window.location.search);parametros.set('token',WT);
-    fetch('/api/p2p-status?'+parametros.toString()).then(r=>r.json()).then(d=>{{
-      // El enlace compartible usa este portal como puente WebSocket y apunta
-      // al anfitrión raíz dentro de host=.
-      if(d.online && d.invitacion_url){{
-        document.getElementById('link-p2p').innerText=d.invitacion_url;
-        const btn=document.createElement('a');btn.className='btn-download-hero';
-        const url=new URL(d.invitacion_url);
-        const app=new URL('woldvirtual://join');
-        app.searchParams.set('host',url.searchParams.get('host')||url.origin);
-        app.searchParams.set('invitacion',url.searchParams.get('invitacion'));
-        btn.href=app.toString();btn.innerText='Entrar en el mundo con Lucía';
-        document.querySelector('.download-card').appendChild(btn);
-      }}
+    fetch('/api/p2p-status?token='+WT).then(r=>r.json()).then(d=>{{
+      // Si la página se abrió desde un enlace de invitación (?host=...&invitacion=...)
+      // se conserva tal cual: es el enlace que hay que reenviar.
+      if(!window.location.search && d.online && d.tunnel_url)
+        document.getElementById('link-p2p').innerText=d.tunnel_url;
     }}).catch(()=>{{}});
   </script>
 </body>
@@ -529,9 +503,9 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch { }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada previa best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Close(); } catch { /* intencional: cierre previo best-effort del listener */ }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
@@ -564,9 +538,9 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch { }
+                        try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort tras fallo de enlace */ }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch { }
+                        try { _listener?.Close(); } catch { /* intencional: cierre best-effort tras fallo de enlace */ }
                         _listener = null;
                     }
                 }
@@ -623,11 +597,11 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch { }
-                try { _proxyListener?.Stop(); } catch { }
+                try { _cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token de parada */ }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch { }
-                try { _listener?.Close(); } catch { }
+                try { _listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
+                try { _listener?.Close(); } catch { /* intencional: cierre best-effort del listener */ }
                 _listener = null;
             }
         }
@@ -727,7 +701,7 @@ namespace Visor3D.Services
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch { }
+                catch { /* intencional: fallo de una conexión proxy; se descarta y sigue */ }
             }
         }
 
@@ -777,7 +751,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { }
+                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { /* intencional: lectura de index.html; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -791,7 +765,7 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch { }
+            catch { /* intencional: recurso embebido opcional; si falla se usa HTML inline */ }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -805,7 +779,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch { }
+                try { return File.ReadAllBytes(pathOnDisk); } catch { /* intencional: lectura de metaverso.jpg; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido
@@ -820,7 +794,7 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch { }
+            catch { /* intencional: recurso embebido opcional; si falla se devuelve null */ }
 
             return null;
         }
@@ -997,16 +971,10 @@ namespace Visor3D.Services
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
-                    string? hostRaiz = req.QueryString["host"];
-                    string? invitacionRecibida = req.QueryString["invitacion"];
-                    string invitacion = EsTokenInvitacion(invitacionRecibida)
-                        ? invitacionRecibida!
-                        : TokenInvitacion;
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
-                        invitacion_url = ConstruirEnlaceInvitacion(tunnel, hostRaiz, invitacion),
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -1022,44 +990,16 @@ namespace Visor3D.Services
             }
             catch
             {
-                try { ctx.Response.StatusCode = 500; } catch { }
+                try { ctx.Response.StatusCode = 500; } catch { /* intencional: fijar estado 500 best-effort; la respuesta ya falló */ }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch { }
+                    try { _descargaUnica.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch { }
+                try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre defensivo del flujo de salida */ }
             }
-        }
-
-        private static bool EsTokenInvitacion(string? token)
-        {
-            if (token == null || token.Length != 32) return false;
-            foreach (char c in token)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-            }
-            return true;
-        }
-
-        private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
-        {
-            if (string.IsNullOrWhiteSpace(tunnel)) return "";
-            var enlace = new StringBuilder(tunnel.TrimEnd('/', '?', '&'));
-            char separador = '?';
-            if (Uri.TryCreate(hostRaiz, UriKind.Absolute, out var hostUri) &&
-                (hostUri.Scheme == Uri.UriSchemeHttp || hostUri.Scheme == Uri.UriSchemeHttps) &&
-                !string.Equals(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
-                    tunnel.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            {
-                enlace.Append(separador).Append("host=")
-                    .Append(Uri.EscapeDataString(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/')));
-                separador = '&';
-            }
-            enlace.Append(separador).Append("invitacion=").Append(Uri.EscapeDataString(token));
-            return enlace.ToString();
         }
 
         /// <summary>
@@ -1098,7 +1038,7 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch { }
+            catch { /* intencional: respuesta 429 best-effort; el cliente pudo desconectarse */ }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1151,7 +1091,7 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch { }
+                try { _cts?.Dispose(); } catch { /* intencional: liberación defensiva del token */ }
                 _disposed = true;
             }
         }
