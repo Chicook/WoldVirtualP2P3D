@@ -1,13 +1,14 @@
 # 🛠️ `.dev` — Entorno de Desarrollo Aislado · WoldVirtualP2P3D
 
 > **Directorio de entorno canónico del taller WoldVirtualP2P3D.**  
-> Este `.dev` es el corazón técnico del proyecto: contiene el intérprete Python privado, el entorno virtual, las herramientas de gestión y toda la configuración de desarrollo. **Nunca uses el Python del sistema.**
+> Este `.dev` contiene el intérprete privado Python 3.15.2, sus módulos, cachés y configuración de desarrollo. **Nunca uses el Python del sistema.** Las fuentes editables de GitHub Actions viven en `.dev/.github/workflows` y el gestor las mantiene allí. GitHub solo descubre workflows en `/.github/workflows`; mientras esa carpeta no exista, la CI remota queda desactivada.
 
 ---
 
 ## 📋 Índice
 
 - [¿Qué es `.dev` y por qué existe?](#-qué-es-dev-y-por-qué-existe)
+- [Resolución central de rutas](#resolución-central-de-rutas)
 - [Estructura del directorio](#-estructura-del-directorio)
 - [Quick-Start para colaboradores nuevos](#-quick-start-para-colaboradores-nuevos)
 - [Activar el entorno correctamente](#-activar-el-entorno-correctamente)
@@ -27,7 +28,7 @@ El directorio `.dev` es un **entorno de desarrollo completamente aislado** del s
 
 1. **Reproducibilidad**: todos los colaboradores usan exactamente la misma versión de Python (3.15.2) y los mismos paquetes, independientemente de lo que haya instalado en su máquina.
 2. **Aislamiento**: el registro PEP 514 de Windows está roto en esta máquina de desarrollo (`py.exe` y el Python global no funcionan de forma fiable). El intérprete privado en `.dev/.python/python.exe` es la única vía garantizada de ejecutar código del proyecto.
-3. **Gestión centralizada**: `gestor_entorno.py` es la fuente de verdad de **todas** las rutas del proyecto y sincroniza automáticamente VS Code, pytest y el entorno virtual.
+3. **Gestión centralizada**: `gestor_entorno.py` es la fuente de verdad de **todas** las rutas del proyecto y configura VS Code, pytest, bytecode y workflows.
 
 > **Regla de oro**: cualquier invocación de Python en este proyecto usa  
 > `.dev/.python/python.exe` — nunca `python`, `py`, `python3` del PATH global.
@@ -104,7 +105,11 @@ cd "E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev"
 .\.python\python.exe gestor_entorno.py sincronizar
 ```
 
-Esto instala/actualiza todos los paquetes de `requirements.txt` en el `venv` y regenera la config de VS Code.
+Esto fija las rutas del intérprete, cachés y bytecode en `.dev`, registra allí los workflows y regenera la configuración de VS Code. GitHub no ejecutará esos workflows mientras no exista `/.github/workflows`. Para instalar las dependencias declaradas, ejecuta `\.python\python.exe -m pip install -r requirements.txt` desde `.dev`.
+
+## Resolución central de rutas
+
+`modulos/rutas.py` define `GestorRutas` y la instancia canónica `RUTAS`. La clase deriva el checkout desde `.dev`, proporciona rutas para runtimes, módulos, servicios, visor, Godot, configuración y cachés, y valida que permanezcan dentro del repositorio. Los nombres de constantes existentes se conservan como aliases para que los módulos previos sigan funcionando mientras se migran a `RUTAS.<ruta>`.
 
 ### 4. Ejecutar los tests
 
@@ -118,11 +123,11 @@ Esto instala/actualiza todos los paquetes de `requirements.txt` en el `venv` y r
 # Regenerar config si es la primera vez:
 .\.python\python.exe gestor_entorno.py vscode
 
-# Luego abrir VS Code desde la raíz del repo:
-code "E:\WoldVirtualP2P3D"
+# Abrir VS Code con .dev como workspace para que aplique esta configuración:
+code .
 ```
 
-VS Code detectará automáticamente el intérprete en `.dev/.python/python.exe`.
+VS Code detectará automáticamente Python 3.15.2 en `.dev/.python/python.exe`; sus cachés pytest, Ruff y bytecode quedarán en `.dev`.
 
 ---
 

@@ -55,7 +55,9 @@ from modulos import (  # noqa: E402
     PYTHON_DIR,
     PYTHON_EXE,
     PYTHONW_EXE,
+    REPO_GITHUB_DIR,
     REPO_ROOT,
+    RUTAS,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -94,9 +96,10 @@ from modulos import (  # noqa: E402
     reconstruir_visor,
     reiniciar_blockchain,
     reiniciar_lucia,
+    desplegar_github_workflows,
+    estado_github,
     sincronizar_github_workflows,
     traer_pytest_ini,
-    verificar_github,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
     verificar_fijacion_escena,
@@ -104,6 +107,8 @@ from modulos import (  # noqa: E402
     obtener_version_python_dev,
     asegurar_ruta_en_repositorio,
     formatear_informe_dependencias,
+    verificar_requirements,
+    instalar_requirements,
     ValidadorFronteraSegura,
     GestorVenvSeguro,
     asegurar_frontera,
@@ -116,7 +121,65 @@ from modulos import (  # noqa: E402
     entorno_bundle_visor,
     lanzar_vista_previa,
     formatear_informe_temporales,
+    BUILD_DIR,
+    asegurar_build,
+    compilar,
+    probar,
+    estado_compilacion,
+    verificar_pck,
+    bootstrap,
+    estado_bootstrap,
+    formatear_higiene,
+    revisar_raiz,
+    resumen_por_paquete,
+    formatear_cobertura,
+    guardar_baseline,
+    verificar_cobertura,
+    revisar_merge,
+    formatear_merge,
+    ejecutar_suite,
+    ejecutar_precommit,
+    instalar_precommit,
 )
+
+
+class GestorGithubDev:
+    """Centraliza el directorio ``.github`` dentro de ``.dev``.
+
+    La copia editable y versionada vive en ``.dev/.github/workflows``; la
+    carpeta ``<raíz>/.github`` solo se materializa para que GitHub Actions
+    descubra la CI. Esta clase es el punto único para consultar el estado,
+    absorber la raíz y volver a desplegarla cuando haga falta.
+    """
+
+    def __init__(self) -> None:
+        self.dev_dir: Path = DEV_DIR
+        self.canonico: Path = DEV_GITHUB_DIR
+        self.workflows: Path = DEV_GITHUB_WORKFLOWS_DIR
+        self.raiz_github: Path = REPO_GITHUB_DIR
+        self.raiz_workflows: Path = REPO_GITHUB_DIR / "workflows"
+
+    def estado(self) -> dict:
+        """Estado de ``.dev/.github`` y de la copia de descubrimiento."""
+        return estado_github()
+
+    def sincronizar(self, exportar_a_raiz: bool = False) -> dict:
+        """Absorbe ``<raíz>/.github`` en ``.dev/.github`` y retira la raíz."""
+        return sincronizar_github_workflows(exportar_a_raiz=exportar_a_raiz)
+
+    def desplegar(self) -> dict:
+        """Copia lo canónico a la raíz para activar el descubrimiento de GitHub."""
+        return desplegar_github_workflows()
+
+    def resumen(self) -> str:
+        """Línea corta de estado para informes y consola."""
+        est = self.estado()
+        workflows = ", ".join(est["workflows"]) or "ninguno"
+        raiz = "presente" if est["raiz_github_presente"] else "retirada"
+        return (
+            f"{est['directorio_canonico']} ({workflows}); "
+            f"raíz {raiz}; CI {'activa' if est['ci_activa'] else 'inactiva'}"
+        )
 
 
 @auditar_operacion_entorno("informe_general")
@@ -143,6 +206,7 @@ def mostrar_informe() -> None:
 
     # 1. Rutas del Entorno
     print("\n--- [1] JERARQUÍA DE DIRECTORIOS Y CONFIGURACIÓN (.dev) ---")
+    gh = GestorGithubDev()
     rutas_info = [
         ("Raíz Repositorio", REPO_ROOT, REPO_ROOT.is_dir()),
         ("Versión de Sesión", VERSION_DIR, VERSION_DIR.is_dir()),
@@ -157,7 +221,8 @@ def mostrar_informe() -> None:
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
-        ("Workflows CI (.dev/SubSistemaRTS/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
+        ("Workflows CI (.dev/.github)", gh.workflows, gh.workflows.is_dir()),
+        ("Descubrimiento GitHub (raíz, opcional)", gh.raiz_workflows, gh.raiz_workflows.is_dir()),
         ("Escena Visor WoldVirtual3DP2P", ESCENA_CANONICA_VISOR, ESCENA_CANONICA_VISOR.is_file()),
         ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
         ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
@@ -195,7 +260,7 @@ def mostrar_informe() -> None:
         print(f"  [INFO]     Modelos Ollama disponibles: {', '.join(st_lucia['modelos_ollama'][:5])}")
 
     # 4. Visor 3D (.NET 8 WPF)
-    print("\n--- [4] VISOR 3D (LCDMWoldVirtualP2P3Dv2.8.4 · .NET 8 WPF) ---")
+    print("\n--- [4] VISOR 3D (versión de VERSION.json · .NET 8 WPF) ---")
     st_visor = estado_visor()
     print(f"  {'[OK]' if st_visor['dotnet_disponible'] else '[FALTA]':<10} Compilador .NET: {st_visor['dotnet_version']}")
     print(f"  {'[OK]' if st_visor['csproj_existe'] else '[FALTA]':<10} Proyecto C#: {st_visor['ruta_csproj']}")
@@ -216,11 +281,25 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [sincronizar|desplegar|verificar] (Consolida .github en .dev; despliegue a raíz solo explícito)")
+    print("    python gestor_entorno.py github [estado|desplegar|sinc] (Gestiona y centraliza .github en .dev)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
-    print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
+    print("    python gestor_entorno.py compilar [servidor|tests] [--limpiar] [--release]")
+    print("                                                  (Compila en .dev/build)")
+    print("    python gestor_entorno.py probar [servidor]    (xUnit con salida en .dev/build)")
+    print("    python gestor_entorno.py estado-build         (Artefactos y rutas de .dev/build)")
+    print("    python gestor_entorno.py verificar-pck        (PCK real frente a VERSION.json)")
+    print("    python gestor_entorno.py bootstrap            (Crea/verifica .dev/venv sin salir de .dev)")
+    print("    python gestor_entorno.py higiene              (Comprueba que la raíz no tiene carpetas de entorno)")
+    print("    python gestor_entorno.py verificar-merge [ruta] (Loader/init/PCK en el árbol de merge)")
+    print("    python gestor_entorno.py cobertura [--guardar|--verificar]")
+    print("                                                  (Cobertura por paquete y línea base)")
+    print("    python gestor_entorno.py cobertura --ejecutar (Suite con cobertura y rc de .dev)")
+    print("    python gestor_entorno.py pre-commit [--instalar]")
+    print("                                                  (Ejecuta o instala el guard de .dev)")
+    print("    python gestor_entorno.py dependencias [estado|verificar|instalar]")
+    print("                                                  (Requirements de .dev frente a .dev/venv)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
     print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
     print("    python gestor_entorno.py vista-previa <exe> [args]  (Extracción del paquete en .dev)")
@@ -236,7 +315,7 @@ def mostrar_informe() -> None:
 def comando_todo() -> int:
     """Orquesta la sincronización completa, arranque de servicios y compilación del visor."""
     print(">>> 0/5 Comprobando contención de fronteras del repositorio...")
-    f_ok, f_errs = validar_frontera_carpetas()
+    f_ok, f_errs = RUTAS.validar_frontera_carpetas()
     if not f_ok:
         print("  [ERROR FATAL] Se detectaron violaciones en la jerarquía de directorios:")
         for e in f_errs:
@@ -247,10 +326,11 @@ def comando_todo() -> int:
     print("\n>>> 1/5 Sincronizando entorno, CI y variables...")
     configurar_variables_entorno()
     traer_pytest_ini()
-    res_gh = sincronizar_github_workflows()
-    if res_gh["errores"]:
-        for err in res_gh["errores"]:
-            print(f"  [AVISO CI] {err}")
+    gh = GestorGithubDev()
+    res_gh = gh.sincronizar()
+    print(f"  [INFO CI] {gh.resumen()}")
+    for error_gh in res_gh["errores"]:
+        print(f"  [AVISO CI] {error_gh}")
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -293,11 +373,129 @@ def main(argv: Optional[List[str]] = None) -> int:
     if sub == "sincronizar":
         configurar_variables_entorno()
         traer_pytest_ini()
-        res_gh = sincronizar_github_workflows()
+        gh = GestorGithubDev()
+        res_gh = gh.sincronizar()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/SubSistemaRTS/.github).")
+        print(
+            f"[OK] Workflows centralizados ({len(res_gh['canonicos'])} en .dev/.github); "
+            f"raíz retirada: {'sí' if res_gh['eliminados_de_raiz'] else 'no'}."
+        )
+        for error_gh in res_gh["errores"]:
+            print(f"[AVISO] {error_gh}")
         mostrar_informe()
+        return 0
+
+    elif sub in ("compilar", "build-servidor", "compilar-servidor"):
+        objetivo = next((a.lower() for a in argv[1:] if not a.startswith("-")), "servidor")
+        limpiar = "--limpiar" in argv or "-l" in argv
+        release = "--release" in argv or "-r" in argv
+        ok, msg = compilar(
+            objetivo,
+            limpiar=limpiar,
+            configuracion="Release" if release else "Debug",
+        )
+        print(msg)
+        if ok:
+            estado = estado_compilacion()
+            print(f"[BUILD] {estado['build']} · {estado['artefactos_net']} artefactos .NET")
+        return 0 if ok else 1
+
+    elif sub in ("probar", "test-servidor", "probar-servidor"):
+        objetivo = next((a.lower() for a in argv[1:] if not a.startswith("-")), "servidor")
+        ok, msg = probar(objetivo)
+        print(msg)
+        return 0 if ok else 1
+
+    elif sub in ("estado-build", "estado_compilacion", "build-estado"):
+        import json
+
+        print(json.dumps(estado_compilacion(), indent=2, ensure_ascii=False))
+        return 0
+
+    elif sub in ("verificar-pck", "pck", "verificar_pck"):
+        import json
+
+        informe = verificar_pck()
+        print(json.dumps(informe, indent=2, ensure_ascii=False))
+        if informe["ok"]:
+            print("[OK] El PCK del árbol coincide con VERSION.json.")
+            return 0
+        print("[ERROR] El PCK no coincide con VERSION.json; no se puede publicar así.")
+        return 1
+
+    elif sub in ("pre-commit", "precommit", "hook"):
+        if "--instalar" in argv:
+            ok, mensaje = instalar_precommit()
+            print(mensaje)
+            return 0 if ok else 1
+        return ejecutar_precommit()
+
+    elif sub in ("verificar-merge", "merge-gate", "merge"):
+        ruta = argv[1] if len(argv) > 1 and not argv[1].startswith("-") else None
+        informe = revisar_merge(ruta)
+        print(formatear_merge(informe))
+        return 0 if informe["ok"] else 1
+
+    elif sub in ("bootstrap", "entorno", "venv"):
+        ok, mensaje = bootstrap()
+        print(mensaje)
+        return 0 if ok else 1
+
+    elif sub in ("higiene", "raiz", "limpieza-raiz"):
+        informe = revisar_raiz()
+        print(formatear_higiene(informe))
+        return 0 if informe["ok"] else 1
+
+    elif sub in ("cobertura", "cov", "coverage"):
+        try:
+            if "--ejecutar" in argv:
+                ok, resumen = ejecutar_suite()
+                print(resumen)
+                if ok:
+                    print(formatear_cobertura(resumen_por_paquete()))
+                return 0 if ok else 1
+            if "--guardar" in argv:
+                destino = guardar_baseline()
+                print(f"[OK] Línea base de cobertura guardada en {destino}")
+                return 0
+            if "--verificar" in argv:
+                ok, regresiones, resumen = verificar_cobertura()
+                print(formatear_cobertura(resumen))
+                for regresion in regresiones:
+                    print(f"  - {regresion}")
+                print("[OK] Sin regresiones de cobertura." if ok else "[ERROR] Cobertura por debajo de la línea base.")
+                return 0 if ok else 1
+            print(formatear_cobertura(resumen_por_paquete()))
+            return 0
+        except FileNotFoundError as error:
+            print(f"[ERROR] {error}")
+            print("        Genera el JSON con: pytest tests --cov --cov-report=json:.dev/build/runtime/coverage.json")
+            return 1
+
+    elif sub in ("github", "gh"):
+        import json
+
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        if accion in ("desplegar", "exportar", "desplegar-ci"):
+            resultado = desplegar_github_workflows()
+            for nombre in resultado.get("exportados", []):
+                print(f"  - {nombre}")
+            for error in resultado.get("errores", []):
+                print(f"  [AVISO] {error}")
+            print(f"[OK] Workflows desplegados en {resultado.get('destino')}")
+            print("      El push de .github/workflows exige un token con scope 'workflow'.")
+            return 0
+        if accion in ("sinc", "sincronizar"):
+            resultado = sincronizar_github_workflows()
+            print(
+                f"[OK] {len(resultado.get('canonicos', []))} workflows canónicos; "
+                f"raíz limpiada: {resultado.get('eliminados_de_raiz')}"
+            )
+            for error in resultado.get("errores", []):
+                print(f"  [AVISO] {error}")
+            return 0
+        print(json.dumps(estado_github(), indent=2, ensure_ascii=False))
         return 0
 
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
@@ -423,38 +621,36 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "sincronizar"
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        gh = GestorGithubDev()
         print("=" * 76)
-        print("  GESTIÓN DE WORKFLOWS GITHUB (canónico en .dev/SubSistemaRTS; raíz limpia por defecto)")
+        print("  GESTIÓN Y CENTRALIZACIÓN DE WORKFLOWS GITHUB ACTIONS (.dev/.github)")
         print("=" * 76)
-        print(f"Directorio canónico: {DEV_GITHUB_WORKFLOWS_DIR}")
-        if accion in ("verificar", "estado"):
-            res = verificar_github()
-            print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
-            print(f"Desplegados en raíz: {', '.join(res['desplegados']) if res['desplegados'] else 'Ninguno'}")
-            if res["faltantes"]:
-                print(f"[INFO] Solo en .dev (raíz limpia): {', '.join(res['faltantes'])}")
-            if res["desactualizados"]:
-                print(f"[AVISO] Desactualizados: {', '.join(res['desactualizados'])}")
-            for e in res["errores"]:
-                print(f"[ERROR] {e}")
-            return 1 if (res["faltantes"] or res["desactualizados"] or res["errores"]) else 0
-        exportar = accion in ("desplegar", "desplegar-ci", "exportar", "centralizar")
-        eliminar = not exportar
-        res = sincronizar_github_workflows(eliminar_de_raiz=eliminar, exportar_a_raiz=exportar)
-        print(f"Canónicos (.dev)   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
-        if res["absorbidos"]:
-            print(f"[OK] Absorbidos desde la raíz: {', '.join(res['absorbidos'])}")
-        if res["exportados"]:
-            print(f"[OK] Desplegados en {REPO_ROOT / '.github' / 'workflows'}: {', '.join(res['exportados'])}")
-        if res["eliminados_de_raiz"]:
-            print("[OK] Raíz limpia: carpeta .github eliminada tras absorber sus workflows.")
-        if res["errores"]:
-            for e in res["errores"]:
-                print(f"[ERROR] {e}")
-            return 1
-        print("[OK] Workflows de GitHub Actions actualizados.")
-        return 0
+        if accion in ("estado", "status", "centralizar"):
+            res = gh.estado()
+            print(f"Directorio canónico: {res['directorio_canonico']}")
+            print(f"Workflows en .dev  : {', '.join(res['workflows']) if res['workflows'] else 'Ninguno'}")
+            print(f"Carpeta raíz existe: {'Sí' if res['raiz_github_presente'] else 'No'}")
+            print(f"CI activa          : {'Sí' if res['ci_activa'] else 'No'}")
+            print(f"[AVISO] {res['aviso']}")
+            return 0
+        if accion in ("sincronizar", "absorber"):
+            res = gh.sincronizar()
+            print(f"Absorbidos         : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")
+            print(f"Canónicos en .dev  : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
+            print(f"Raíz retirada      : {'Sí' if res['eliminados_de_raiz'] else 'No'}")
+            for error_gh in res["errores"]:
+                print(f"[AVISO] {error_gh}")
+            return 0 if not res["errores"] else 1
+        if accion in ("desplegar", "publicar"):
+            res = gh.desplegar()
+            print(f"Desplegados en raíz: {', '.join(res['exportados']) if res['exportados'] else 'Ninguno'}")
+            print(f"Destino            : {res['destino']}")
+            for error_gh in res["errores"]:
+                print(f"[AVISO] {error_gh}")
+            return 0 if not res["errores"] else 1
+        print("Uso: gestor_entorno.py github [estado|sincronizar|desplegar]")
+        return 1
 
     elif sub in ("escena", "escena-visor", "escena_visor", "fijacion"):
         info_e = verificar_fijacion_escena()
@@ -486,11 +682,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("dependencias", "deps"):
+        import json
+
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        if accion in ("verificar", "check", "estado-requirements"):
+            informe = verificar_requirements()
+            print(json.dumps(informe, indent=2, ensure_ascii=False))
+            if informe["ok"]:
+                print(f"[OK] requirements.txt coincide con .dev/venv ({informe['total']} paquetes).")
+                return 0
+            print("[ERROR] requirements.txt y .dev/venv no coinciden.")
+            return 1
+        if accion in ("instalar", "sync", "instalar-requirements"):
+            ok, mensaje = instalar_requirements()
+            print(mensaje)
+            return 0 if ok else 1
         print(formatear_informe_dependencias())
         return 0
 
     elif sub in ("validar-frontera", "validar_frontera", "frontera", "aislamiento"):
-        ok, errs = validar_frontera_carpetas()
+        ok, errs = RUTAS.validar_frontera_carpetas()
         print("=" * 76)
         print("  VALIDACIÓN DE AISLAMIENTO Y FRONTERAS DEL REPOSITORIO (.dev)")
         print("=" * 76)

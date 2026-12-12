@@ -261,15 +261,24 @@ namespace Visor3D.Services
             }
         }
 
+        /// <summary>
+        /// ES: Localiza el intérprete de Python priorizando el entorno aislado en .dev/.python.
+        /// EN: Locates the Python interpreter, prioritizing the isolated environment in .dev/.python.
+        /// </summary>
         private static string? BuscarPython()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string projectDir = GodotConfig.GetProjectPath();
             string? srcDir = Directory.GetParent(Directory.GetParent(projectDir)?.FullName ?? "")?.FullName;
+            string? construccionDir = srcDir != null ? Directory.GetParent(Directory.GetParent(srcDir)?.FullName ?? "")?.FullName : null;
 
             string[] candidatos =
             {
-                // 1. Python embebido en LC_STM (árbol activo y archivo de versiones)
+                // 1. ES: Entorno Python aislado en CONTRUCCION/.dev/.python
+                //    EN: Isolated Python environment in CONTRUCCION/.dev/.python
+                construccionDir != null ? Path.Combine(construccionDir, ".dev", ".python", "python.exe") : "",
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", ".dev", ".python", "python.exe")),
+                // 2. Python embebido en LC_STM (árbol activo y archivo de versiones)
                 GodotConfig.GetPythonExePath() ?? "",
                 srcDir != null ? Path.Combine(srcDir, "LC_STM", "python", "python.exe") : "",
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "LC_STM", "python", "python.exe")),

@@ -25,6 +25,7 @@ from .rutas import (
     GODOT_PROJECT_FILE,
     PYTHON_EXE,
     REPO_ROOT,
+    REQUIREMENTS_TXT,
     VENV_PYTHON,
     VISOR_CSPROJ,
     VISOR_HERRAMIENTAS_DIR,
@@ -70,8 +71,8 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
         return {"disponible": False, "version": "No instalado", "ruta": None}
 
     try:
-        # Fuera de .dev: su global.json fija SDK 8.0.400 y bloquea la consulta
-        # de versión si esa revisión no está instalada.
+        # El pin de SDK vive en src/global.json (minimo 8.0, latestMajor).
+        # Se consulta desde la raiz para no heredar pins de subdirectorios.
         res = subprocess.run(
             [str(dotnet_exe), "--version"],
             cwd=str(REPO_ROOT),
@@ -93,7 +94,7 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
 
 
 def obtener_version_python_dev() -> Dict[str, Any]:
-    """Inspecciona y valida el intérprete Python canónico en .dev/.python (Python 3.15+)."""
+    """Inspecciona y valida el intérprete canónico .dev/.python (Python 3.15.2)."""
     if not PYTHON_EXE.is_file():
         return {
             "disponible": False,
@@ -110,7 +111,7 @@ def obtener_version_python_dev() -> Dict[str, Any]:
             check=False,
         )
         ver_str = (res.stdout or res.stderr).strip()
-        es_315 = "3.15" in ver_str
+        es_315 = ver_str == "Python 3.15.2"
         return {
             "disponible": True,
             "version": ver_str,
@@ -226,7 +227,7 @@ def formatear_informe_dependencias() -> str:
     cd = datos["centralizacion_dev"]
     st_gh = "[OK]" if cd["github_workflows_existe"] else "[FALTA]"
     lineas.append(f"\n--- [4] ORGANIZACIÓN MODULAR Y CENTRALIZACIÓN (.dev) ---")
-    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/SubSistemaRTS/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
+    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
     lineas.append(f"  {'[OK]' if cd['pytest_ini_existe'] else '[FALTA]':<8} Config Pytest (.dev/pytest.ini)")
     lineas.append(f"  {'[OK]' if cd['vscode_config_existe'] else '[FALTA]':<8} Config VSCode (.dev/.vscode)")
 
@@ -241,3 +242,96 @@ def formatear_informe_dependencias() -> str:
 
     lineas.append("\n" + "=" * 76)
     return "\n".join(lineas)
+
+
+# ---------------------------------------------------------------------------
+# Requirements del taller: verificación e instalación desde .dev
+# ---------------------------------------------------------------------------
+
+def _leer_requisitos() -> List[Tuple[str, str]]:
+    """Lee ``.dev/requirements.txt`` y devuelve pares (nombre, versión)."""
+    if not REQUIREMENTS_TXT.is_file():
+        return []
+
+    requisitos: List[Tuple[str, str]] = []
+    for linea in REQUIREMENTS_TXT.read_text(encoding="utf-8").splitlines():
+        limpia = linea.split("#", 1)[0].strip()
+        if not limpia or "==" not in limpia:
+            continue
+        nombre, version = limpia.split("==", 1)
+        requisitos.append((nombre.strip(), version.strip()))
+    return requisitos
+
+
+def _versiones_instaladas(nombres: List[str]) -> Dict[str, Any]:
+    python = VENV_PYTHON if VENV_PYTHON.is_file() else Path(sys.executable)
+    codigo = (
+        "import importlib.metadata as m, json, sys\n"
+        "out = {}\n"
+        "for nombre in sys.argv[1:]:\n"
+        "    try:\n"
+        "        out[nombre] = m.version(nombre)\n"
+        "    except Exception:\n"
+        "        out[nombre] = None\n"
+        "print(json.dumps(out))\n"
+    )
+    resultado = subprocess.run(
+        [str(python), "-c", codigo, *nombres],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    if resultado.returncode != 0:
+        return {nombre: None for nombre in nombres}
+    try:
+        return json.loads(resultado.stdout)
+    except json.JSONDecodeError:
+        return {nombre: None for nombre in nombres}
+
+
+def verificar_requirements() -> Dict[str, Any]:
+    """Compara ``requirements.txt`` con las versiones instaladas en .dev/venv."""
+    requisitos = _leer_requisitos()
+    if not requisitos:
+        return {"ok": False, "error": f"sin requisitos legibles en {REQUIREMENTS_TXT}"}
+
+    instaladas = _versiones_instaladas([nombre for nombre, _ in requisitos])
+    faltan: List[str] = []
+    desajustes: List[Dict[str, str]] = []
+
+    for nombre, esperada in requisitos:
+        actual = instaladas.get(nombre)
+        if actual is None:
+            faltan.append(nombre)
+        elif actual != esperada:
+            desajustes.append({"paquete": nombre, "esperada": esperada, "instalada": str(actual)})
+
+    return {
+        "ok": not faltan and not desajustes,
+        "requirements": str(REQUIREMENTS_TXT),
+        "python": str(VENV_PYTHON if VENV_PYTHON.is_file() else Path(sys.executable)),
+        "total": len(requisitos),
+        "faltan": faltan,
+        "desajustes": desajustes,
+    }
+
+
+def instalar_requirements() -> Tuple[bool, str]:
+    """Instala ``.dev/requirements.txt`` en ``.dev/venv`` (idempotente para pip)."""
+    if not REQUIREMENTS_TXT.is_file():
+        return False, f"[ERROR] Falta {REQUIREMENTS_TXT}"
+    if not VENV_PYTHON.is_file():
+        return False, "[ERROR] Falta .dev/venv; ejecuta antes: gestor_entorno.py bootstrap"
+
+    resultado = subprocess.run(
+        [str(VENV_PYTHON), "-m", "pip", "install", "-r", str(REQUIREMENTS_TXT)],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=900,
+    )
+    salida = ((resultado.stdout or "") + (resultado.stderr or "")).splitlines()
+    resumen = "\n".join([linea for linea in salida if linea.strip()][-10:])
+    if resultado.returncode == 0:
+        return True, f"[OK] Requirements instalados en .dev/venv\n{resumen}"
+    return False, f"[ERROR] pip devolvió {resultado.returncode}\n{resumen}"

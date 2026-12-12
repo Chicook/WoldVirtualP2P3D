@@ -13,6 +13,12 @@
 *.dylib
 *.app
 
+# Raíz limpia: herramientas y dependencias viven en
+# VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+/.dev/
+/_build/
+/_hook_test/
+
 # .NET build output
 **/bin/
 **/obj/
@@ -305,6 +311,7 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/deuda_reporte_cs.json
 /.ruff_cache/
 /.pytest_cache/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.ipfs/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/build/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_backup_renombrado/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
@@ -317,6 +324,11 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_CH/pycache/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
+# Los cachés Python nunca deben quedar en la raíz ni dispersos en fuentes.
+/.pytest_cache/
+/.ruff_cache/
+**/.pytest_cache/
+**/.ruff_cache/
 *.log
 
 # Proyecto de construcción generado en tiempo de ejecución (ISLA3D del usuario)
@@ -354,6 +366,10 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/Publicacion/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/tmp/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/runtime/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CopiaDeReferencia/
 
 **/.godot/
 
+
+# Proyecto Godot generado por el flujo de construccion
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/*/ISLA3D/

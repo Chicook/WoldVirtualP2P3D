@@ -25,11 +25,6 @@ import pytest
 SRC_DIR = Path(__file__).resolve().parents[2]
 
 # U4 (ConfigRed/Nucleo) no aterrizo en esta base: README_PLAN_DE_DESARROLLO B-08.
-pytestmark = pytest.mark.xfail(
-    strict=False,
-    reason="U4 (ConfigRed/Nucleo) sin aterrizar en esta base",
-)
-
 CONFIG_CS = SRC_DIR / "VSC#" / "Nucleo" / "RedP2P" / "ConfigRed.cs"
 RED_GD = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "Red.gd"
 
@@ -92,6 +87,7 @@ def _const_gd(texto: str, nombre: str) -> int:
     return int(m.group(1))
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_config_red_declarara_los_cinco_numeros():
     """La tabla C# existe y dice los números que espera el producto."""
     cs = _leer(CONFIG_CS)
@@ -105,6 +101,7 @@ def test_config_red_declarara_los_cinco_numeros():
     assert _const_cs(cs, "RangoChat") == 10
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_tabla_godot_y_csharp_coinciden_numero_a_numero():
     """U-C8/issue #1: un cambio de puerto en un lenguaje sin el otro se para aquí."""
     cs = _leer(CONFIG_CS)
@@ -118,6 +115,7 @@ def test_tabla_godot_y_csharp_coinciden_numero_a_numero():
         assert valor_cs == PUERTOS[clave], f"{nombre_cs} dejó de valer {PUERTOS[clave]}"
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor():
     """Los consumidores Godot leen el puerto de Red, no su propia copia."""
     cm = _leer(SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "ChunkManager.gd")
@@ -129,6 +127,7 @@ def test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor():
         )
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_los_consumidores_no_llevan_literales_de_puerto_en_codigo():
     """Ningún ficho que *usa* un puerto lo escribe como número suelto.
 
@@ -158,6 +157,7 @@ def test_los_consumidores_no_llevan_literales_de_puerto_en_codigo():
     assert not faltantes, "literales de puerto sueltos en código:\n" + "\n".join(faltantes)
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_la_regla_de_reescritura_es_la_misma_en_los_dos_lenguajes():
     """Portal (3030-3040), API (7890), 80 y 443 se reescriben al motor en ambos lados."""
     cs = _leer(CONFIG_CS)
@@ -177,6 +177,7 @@ def test_la_regla_de_reescritura_es_la_misma_en_los_dos_lenguajes():
         assert literal not in funcion_gd, f"la regla Godot volvió a llevar el literal {literal}"
 
 
+@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
 def test_los_dos_visores_delegan_el_parser_de_destino():
     """H2: WPF y Avalonia ya no mantienen cada uno su corte de esquema y puerto."""
     main_wpf = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.xaml.cs")

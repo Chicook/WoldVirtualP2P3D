@@ -1576,8 +1576,9 @@ class SeguridadNeuronal:
 
     def _registrar_log(self, categoria: str, mensaje: str):
         """Registra una entrada de auditoría interna con timestamp."""
+        from datetime import timezone
         entrada = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "categoria": categoria,
             "mensaje":   mensaje,
         }

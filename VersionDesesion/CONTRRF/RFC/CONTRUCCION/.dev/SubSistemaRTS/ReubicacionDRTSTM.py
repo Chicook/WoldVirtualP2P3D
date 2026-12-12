@@ -10,11 +10,11 @@ dispersa en ``modulos/entorno.py``:
   van a ``.dev/tmp`` y el resto a ``.dev/Reubicados``.
 - Traer ``pytest.ini`` de la raíz a ``.dev/pytest.ini``.
 - Limpiar ``.pytest_cache`` / ``.ruff_cache`` sueltas en la raíz.
-- Mantener los workflows de GitHub en el canónico
-  ``.dev/SubSistemaRTS/.github/workflows``: los que aparezcan en la raíz se
-  absorben como respaldo y la raíz queda limpia. GitHub Actions solo descubre
-  ``<raíz>/.github/workflows``, así que el despliegue a la raíz es una acción
-  explícita (``github desplegar``) para cuando se quiera que Actions ejecute.
+- Actualizar la carpeta ``.github`` de la raíz desde los canónicos que viven
+  en el entorno ``.dev/.github/workflows``.
+  GitHub Actions solo descubre ``<raíz>/.github/workflows``: la raíz se
+  despliega siempre y los workflows se absorben como respaldo, nunca se borra
+  la carpeta de la raíz por defecto.
 
 Jerarquía: este fichero vive en
 ``<raíz>/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/SubSistemaRTS/`` y deriva
@@ -25,7 +25,7 @@ delega aquí de forma perezosa).
 Uso:
     python ReubicacionDRTSTM.py estado
     python ReubicacionDRTSTM.py reubicar [--aplicar] [--forzar]
-    python ReubicacionDRTSTM.py github [verificar|sincronizar|desplegar|limpiar]
+    python ReubicacionDRTSTM.py github [verificar|desplegar|absorber|limpiar]
     python ReubicacionDRTSTM.py pytest-ini
     python ReubicacionDRTSTM.py cache
 """
@@ -242,9 +242,9 @@ def limpiar_cache_raiz(raiz: Optional[Path] = None) -> bool:
 
 
 def _workflows(raiz: Optional[Path]) -> Tuple[Path, Path, Path]:
-    """Devuelve (raíz, .dev/SubSistemaRTS/.github/workflows, raíz/.github/workflows)."""
+    """Devuelve (raíz, .dev/.github/workflows, raíz/.github/workflows)."""
     raiz, dev = _resolver(raiz)
-    return raiz, dev / "SubSistemaRTS" / ".github" / "workflows", raiz / ".github" / "workflows"
+    return raiz, dev / ".github" / "workflows", raiz / ".github" / "workflows"
 
 
 def verificar_github(raiz: Optional[Path] = None) -> Dict[str, Any]:
@@ -278,7 +278,7 @@ def sincronizar_github_workflows(
     exportar_a_raiz: bool = False,
     raiz: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Consolida los workflows en .dev/SubSistemaRTS/.github/workflows.
+    """Consolida los workflows en .dev/.github/workflows.
 
     - Absorbe como respaldo los workflows sueltos de la raíz hacia el subsistema.
     - Por defecto deja la raíz limpia: ``eliminar_de_raiz=True`` borra
@@ -364,9 +364,9 @@ def _imprimir_estado(informe: Dict[str, Any]) -> None:
         print(f"    - {item['archivo']} ({item['tipo']})")
     gh = informe["github"]
     print(f"  Workflows canónicos: {', '.join(gh['canonicos']) if gh['canonicos'] else 'Ninguno'}")
-    print(f"  En raíz (iguales): {', '.join(gh['desplegados']) if gh['desplegados'] else 'Ninguno'}")
+    print(f"  Desplegados     : {', '.join(gh['desplegados']) if gh['desplegados'] else 'Ninguno'}")
     if gh["faltantes"]:
-        print(f"  Solo en .dev    : {', '.join(gh['faltantes'])} (raíz limpia)")
+        print(f"  FALTAN en raíz  : {', '.join(gh['faltantes'])}")
     if gh["desactualizados"]:
         print(f"  DESACTUALIZADOS : {', '.join(gh['desactualizados'])}")
     for err in gh["errores"]:
@@ -379,7 +379,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="ReubicacionDRTSTM",
-        description="Higiene del árbol y gestión del .github canónico (en .dev).",
+        description="Higiene del árbol y actualización de .github del repositorio.",
     )
     sub = parser.add_subparsers(dest="comando")
 
@@ -435,13 +435,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             eliminar_de_raiz=not exportar,
         )
         print("=" * 76)
-        print("  CONSOLIDACIÓN DE .github (canónico .dev/SubSistemaRTS; despliegue explícito)")
+        print("  CONSOLIDACIÓN DE .github (canónico .dev/.github; despliegue explícito)")
         print("=" * 76)
         print(f"  Canónicos   : {', '.join(res['canonicos']) if res['canonicos'] else 'Ninguno'}")
         print(f"  Absorbidos  : {', '.join(res['absorbidos']) if res['absorbidos'] else 'Ninguno'}")
         print(f"  Exportados  : {', '.join(res['exportados']) if res['exportados'] else 'Ninguno'}")
         if res["eliminados_de_raiz"]:
-            print("  [OK] Raíz limpia: carpeta .github eliminada tras absorber sus workflows.")
+            print("  [OK] Carpeta .github eliminada de la raíz (modo legado explícito).")
         for err in res["errores"]:
             print(f"  [ERROR] {err}")
         return 1 if res["errores"] else 0

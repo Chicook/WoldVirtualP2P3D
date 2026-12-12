@@ -38,6 +38,7 @@ namespace Visor3D
     // Movimiento mecánico sin cambios de comportamiento.
     public partial class MainWindow : Window
     {
+        private SesionP2PCliente? _sesionP2P;
 
         private void OnBuscarRedClicked(object sender, RoutedEventArgs e)
         {
@@ -568,6 +569,14 @@ namespace Visor3D
             try
             {
                 _p2pServicio = new RedP2PServicio(user);
+                _sesionP2P?.Dispose();
+                _sesionP2P = new SesionP2PCliente(
+                    () => (App.WebNodo.PublicTunnelUrl, App.WebNodo.TokenInvitacion),
+                    alias: user,
+                    servidor: UrlRegistroP2P());
+                _sesionP2P.ListaActualizada += lista =>
+                    Dispatcher.BeginInvoke(new Action(() => ActualizarSesionesP2P(lista)));
+                _sesionP2P.Iniciar();
 
                 _p2pServicio.UrlTunnelLista += url =>
                 {
@@ -721,6 +730,53 @@ namespace Visor3D
                 }
             }
             return false;
+        }
+
+        private static string UrlRegistroP2P() =>
+            Environment.GetEnvironmentVariable("WVP_REGISTRO_URL") is { Length: > 0 } url
+                ? url.TrimEnd('/')
+                : SesionP2PCliente.ServidorPorDefecto;
+
+        private void ActualizarSesionesP2P(IReadOnlyList<SesionP2PCliente.SesionRemota> lista)
+        {
+            if (CmbSesionesP2P is null) return;
+
+            var anterior = CmbSesionesP2P.SelectedItem as SesionP2PCliente.SesionRemota;
+            CmbSesionesP2P.Items.Clear();
+
+            var vivas = lista
+                .Where(s => !string.Equals(s.Estado, "llena", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (vivas.Count == 0)
+            {
+                CmbSesionesP2P.Items.Add("(sin sesiones)");
+                CmbSesionesP2P.SelectedIndex = 0;
+                return;
+            }
+
+            foreach (var sesion in vivas) CmbSesionesP2P.Items.Add(sesion);
+            if (anterior is not null && vivas.Contains(anterior))
+                CmbSesionesP2P.SelectedItem = anterior;
+            else
+                CmbSesionesP2P.SelectedIndex = -1;
+        }
+
+        private async void OnSesionP2PSeleccionada(object sender, SelectionChangedEventArgs e)
+        {
+            if (_sesionP2P is null) return;
+            if (CmbSesionesP2P.SelectedItem is not SesionP2PCliente.SesionRemota sesion) return;
+
+            var union = await _sesionP2P.ObtenerUnionAsync(sesion.Id);
+            if (union is null || string.IsNullOrWhiteSpace(union.Url))
+            {
+                TxtEstadoP2P.Text = "⚠️ La sesión ya no está disponible";
+                return;
+            }
+
+            var separador = union.Url.Contains('?') ? "&" : "?";
+            var enlace = union.Url + separador + "invitacion=" + Uri.EscapeDataString(union.Invitacion ?? "");
+            AbrirInvitacion(enlace);
         }
 
         private async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)
@@ -1449,9 +1505,46 @@ namespace Visor3D
         /// <summary>
         /// v2.9.4: Inicia el bucle en segundo plano para procesar llamadas IPC de Godot en 100 ms.
         /// </summary>
+        private string? ResolverIpcDir()
+        {
+            string ipcDir = Environment.GetEnvironmentVariable("WVP_IPC_DIR") ?? "";
+            if (string.IsNullOrWhiteSpace(ipcDir))
+            {
+                string rutaGodot = !string.IsNullOrEmpty(_rutaDatosGodot)
+                    ? _rutaDatosGodot
+                    : PerfilUsuario.GodotUserDataDir;
+                if (!string.IsNullOrEmpty(rutaGodot))
+                    ipcDir = Path.Combine(rutaGodot, "wvp-ipc");
+            }
+            return string.IsNullOrWhiteSpace(ipcDir) ? null : ipcDir;
+        }
+
         private void IniciarBucleIpcDao()
         {
             if (_ctsIpcDao != null) return;
+
+            try
+            {
+                string? ipcDir = ResolverIpcDir();
+                if (ipcDir != null)
+                {
+                    string reqDir = Path.Combine(ipcDir, "requests");
+                    if (Directory.Exists(reqDir))
+                    {
+                        foreach (string req in Directory.GetFiles(reqDir, "*.req"))
+                        {
+                            try
+                            {
+                                if (File.GetLastWriteTimeUtc(req) < DateTime.UtcNow.AddMinutes(-1))
+                                    File.Delete(req);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+
             _ctsIpcDao = new CancellationTokenSource();
             var token = _ctsIpcDao.Token;
             Task.Run(async () =>
@@ -1485,14 +1578,8 @@ namespace Visor3D
 
                 // Calcular raíz IPC del mismo modo que el GDScript:
                 // $WVP_IPC_DIR o <godot_userdata>/wvp-ipc
-                string ipcDir = Environment.GetEnvironmentVariable("WVP_IPC_DIR") ?? "";
-                if (string.IsNullOrWhiteSpace(ipcDir))
-                {
-                    string rutaGodot = !string.IsNullOrEmpty(_rutaDatosGodot) ? _rutaDatosGodot : PerfilUsuario.GodotUserDataDir;
-                    if (!string.IsNullOrEmpty(rutaGodot))
-                        ipcDir = Path.Combine(rutaGodot, "wvp-ipc");
-                }
-                if (string.IsNullOrWhiteSpace(ipcDir)) return;
+                string? ipcDir = ResolverIpcDir();
+                if (ipcDir is null) return;
 
                 // El resultado de Conectar es de un solo uso; descarta cualquier
                 // éxito previo para que Godot espere la respuesta de este intento.

@@ -240,10 +240,6 @@ def test_h1_ota_fail_closed_en_codigo_csharp():
 # H1 Criterio 4: Fixtures sanitizados con datos puramente sintéticos
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="test_user_data pertenece a la zona unificada y nunca aterrizo en esta base",
-)
 def test_h1_fixtures_sinteticos_sin_secretos_reales():
     """Los fixtures en test_user_data deben ser 100% sintéticos (H1 / P0-2)."""
     test_user_dir = SRC_DIR / "STM_HRTS" / "utils" / "test_user_data"
