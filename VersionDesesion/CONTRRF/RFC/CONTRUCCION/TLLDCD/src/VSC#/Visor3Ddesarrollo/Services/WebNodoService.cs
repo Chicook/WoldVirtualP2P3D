@@ -99,6 +99,38 @@ namespace Visor3D.Services
             }
         }
 
+        /// <summary>
+        /// Confirma que el portal HTTP responde en el puerto publicado. IsRunning
+        /// solo comprueba el listener local y no detecta, por ejemplo, un proceso
+        /// externo marcado como activo que ya haya dejado de servir peticiones.
+        /// </summary>
+        public async Task<bool> ComprobarSaludAsync(CancellationToken cancellationToken = default)
+        {
+            if (!IsRunning || ActivePort is < 1 or > 65535)
+                return false;
+
+            try
+            {
+                using var respuesta = await ClienteSonda.GetAsync(
+                    $"http://127.0.0.1:{ActivePort}/",
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken).ConfigureAwait(false);
+                if (!respuesta.IsSuccessStatusCode)
+                    return false;
+
+                var html = await respuesta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                return html.Contains("Portal WebNodo", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         // Seteado desde MainWindow cuando el tunel P2P esta activo
         public string? PublicTunnelUrl
         {

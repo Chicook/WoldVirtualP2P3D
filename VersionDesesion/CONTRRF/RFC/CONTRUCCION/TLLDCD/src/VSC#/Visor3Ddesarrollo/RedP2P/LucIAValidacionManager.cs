@@ -1,9 +1,9 @@
-using System;                      // Tipos base / Base types (Action, Console, IDisposable)
-using System.IO;                   // Archivos y rutas / Files and paths
-using System.Net.Http;             // Cliente HTTP / HTTP client
-using System.Text.Json;            // Serialización JSON / JSON serialization
-using System.Threading;            // CancellationTokenSource
-using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Visor3D.RedP2P
 {
@@ -112,10 +112,8 @@ namespace Visor3D.RedP2P
 
                 _cts = new CancellationTokenSource();
 
-                // ES: Túnel principal en el puerto real del WebNodo (3030..3040),
-                //     nunca el 8545 de la API blockchain.
-                // EN: Main tunnel on the WebNode's actual port (3030..3040), never the
-                //     blockchain API's 8545.
+                // Usar el puerto que el WebNodo realmente enlazó (3030..3040),
+                // nunca el 8545 de la API blockchain.
                 int puertoWebNodo = Visor3D.App.WebNodo.ActivePort;
                 _tunnelManager = new P2PTunnelManager(
                     puertoLocal: puertoWebNodo,
@@ -145,10 +143,8 @@ namespace Visor3D.RedP2P
                 _ = Task.Run(() => _tunnelManager.IniciarAsync());
 
                 // ── Túnel Cloudflare de la DAO (puerto 8766) ──────────────────
-                // ES: Mismo cloudflared, otro puerto → URL pública propia de la DAO.
-                //     Godot la lee desde user://tunel_dao_url.json.
-                // EN: Same cloudflared, different port → the DAO's own public URL.
-                //     Godot reads it from user://tunel_dao_url.json.
+                // Mismo cloudflared, puerto diferente → URL pública propia de la DAO.
+                // Godot la lee desde user://tunel_dao_url.json.
                 _tunnelManagerDao = new P2PTunnelManager(
                     puertoLocal: 8766,
                     slot: "dao-p2p");
