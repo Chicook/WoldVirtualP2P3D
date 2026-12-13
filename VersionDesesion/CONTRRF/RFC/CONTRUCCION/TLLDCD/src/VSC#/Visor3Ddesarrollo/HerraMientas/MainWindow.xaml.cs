@@ -251,6 +251,12 @@ namespace Visor3D
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "Godot", "app_userdata", "WoldVirtualP2P3D"
                 );
+
+            // v2.9.8: el buzón IPC de la DAO necesita un lector desde el arranque.
+            // Si no se inicia, ServicioConexionModular.gd escribe su .req y espera
+            // 15 s sin respuesta: la DAO muestra "el servidor modular DAO no
+            // respondió a tiempo" al pulsar Conectar.
+            IniciarBucleIpcDao();
         }
 
         public void AbrirInvitacion(string enlace)

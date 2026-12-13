@@ -1280,7 +1280,9 @@ namespace Visor3D
 
                 string reqDir = Path.Combine(ipcDir, "requests");
                 string resDir = Path.Combine(ipcDir, "responses");
-                if (!Directory.Exists(reqDir)) return;
+                // v2.9.8: el buzón se crea él mismo. Antes, si Godot aún no había
+                // escrito su primera petición, el bucle salía y no volvía a mirar.
+                Directory.CreateDirectory(reqDir);
                 Directory.CreateDirectory(resDir);
 
                 foreach (string reqFile in Directory.GetFiles(reqDir, "*.req"))
