@@ -80,6 +80,11 @@ Estados:
 Reutiliza `ProveedorTunel`, `ObtenerCandidatos()`, `AdquirirTurnoAsync()` y `ConJitter()`
 de `CatalogoProveedoresTunel.cs`. No duplica catálogos.
 
+> **Implementación de referencia:** la arquitectura de este apartado está desarrollada,
+> compilada y con autopruebas en [`TNLC#/README.md`](./TNLC%23/README.md). Ese prototipo
+> añade `RotadorTuneles`, `TurnoProveedor`, `VerificadorSalud`, `GestorProcesosTunel` y
+> `SupervisorRotacion`; no modifica el código del producto.
+
 ### 5.1 Nuevos tipos
 
 ```csharp
