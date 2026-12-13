@@ -1338,6 +1338,22 @@ namespace Visor3D
         /// <summary>
         /// Despacha una llamada IPC del ServicioConexionModular y devuelve el body de respuesta.
         /// </summary>
+        /// <summary>
+        /// El catálogo de avatares de Godot usa ids ("AVMJ1"), no rutas. Si llega
+        /// una ruta ("res://avatares/AVMJ1.tscn"), se reduce a su id.
+        /// </summary>
+        private static string NormalizarAvatarId(string? valor)
+        {
+            string v = (valor ?? "").Trim();
+            if (v.Length == 0) return "";
+            if (!v.Contains('/') && !v.Contains('\\'))
+                return v.ToUpperInvariant();
+            string archivo = Path.GetFileNameWithoutExtension(v);
+            if (archivo.EndsWith("Ch3D", StringComparison.OrdinalIgnoreCase))
+                archivo = archivo[..^4];
+            return archivo.ToUpperInvariant();
+        }
+
         private object? ProcesarLlamadaDao(string method, string path, System.Text.Json.JsonElement body)
         {
             // POST /api/session/connect  → genera token, registra nick básico
@@ -1368,7 +1384,7 @@ namespace Visor3D
             {
                 string token  = body.TryGetProperty("token",  out var jt) ? jt.GetString() ?? "" : "";
                 string nick   = body.TryGetProperty("nick",   out var jn) ? jn.GetString() ?? "" : "";
-                string avatar = body.TryGetProperty("avatar", out var ja) ? ja.GetString() ?? "" : "";
+                string avatar = NormalizarAvatarId(body.TryGetProperty("avatar", out var ja) ? ja.GetString() : "");
                 if (!_daoTokens.TryGetValue(token, out string? nickToken))
                     nickToken = nick;
                 string url = _urlPublica ?? App.WebNodo.PublicTunnelUrl ?? "";
@@ -1401,7 +1417,23 @@ namespace Visor3D
                         ahora - ls.GetInt64() > 60)
                         _daoDaoMiembros.TryRemove(kv.Key, out _);
                 }
-                return _daoDaoMiembros.Values.ToArray();
+                // v2.9.10: se devuelve el id del avatar, no la ruta. Godot crea el
+                // avatar del vecino con Catalogo.crear(id): una ruta no se resuelve
+                // y la consola repite "No se pudo cargar el avatar".
+                return _daoDaoMiembros.Values.Select(m =>
+                {
+                    var copia = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var prop in m.EnumerateObject())
+                    {
+                        object? v = prop.Value.ValueKind == System.Text.Json.JsonValueKind.String
+                            ? prop.Value.GetString()
+                            : (object?)prop.Value.GetRawText();
+                        if (string.Equals(prop.Name, "avatar", StringComparison.OrdinalIgnoreCase))
+                            v = NormalizarAvatarId(prop.Value.GetString());
+                        copia[prop.Name] = v;
+                    }
+                    return copia;
+                }).ToArray();
             }
 
             // POST /api/dao/heartbeat  → renueva presencia
