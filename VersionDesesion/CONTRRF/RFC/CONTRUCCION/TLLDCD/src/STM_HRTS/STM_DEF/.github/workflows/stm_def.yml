@@ -33,25 +33,25 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.15"
           cache: "pip"
 
       - name: Instalar dependencias
-        working-directory: VersionDesesion/CONTRRF/TLLDCD/src/STM_HRTS/utils/add_utils
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
         run: |
           pip install --upgrade pip
           pip install -e ".[dev]" || pip install numpy pytest pytest-timeout
 
       - name: Pruebas del subsistema STM_DEF
-        working-directory: VersionDesesion/CONTRRF/TLLDCD/src
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/test_stm_def.py -q \
-            --rootdir . \
-            --timeout=60 \
-            --tb=short \
-            -p no:cacheprovider \
+          python -m pytest \
+            tests/STM_test3/test_stm_def.py \
+            tests/STM_test3/test_stm_def_puerta.py \
+            tests/STM_test3/test_stm_def_arranque.py \
+            -q --timeout=60 --tb=short -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
 
       - name: Puerta de seguridad (bloqueante)
-        working-directory: VersionDesesion/CONTRRF/TLLDCD/src
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: python -m STM_HRTS.STM_DEF puerta

@@ -1,11 +1,9 @@
-"""Módulo de Rutas Canónicas para WoldVirtualP2P3D (.dev)
-Centraliza la resolución de rutas de todo el ecosistema:
-- Raíz del repositorio, versión, CONTRRF, RFC, CONTRUCCION, .dev
-- Intérpretes de Python (.dev/.python, .dev/venv)
-- Módulos del taller (TLLDCD/src)
-- Servidor Oficial Blockchain (STM_BKCH/stm_bkch1)
-- Servidor de LucIA 3D (MTBGT/.../puente_3D)
-- Visor 3D WPF C# (TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas)
+"""Resolución modular y centralizada de las rutas del entorno ``.dev``.
+
+``GestorRutas`` conoce la jerarquía del repositorio y cada ruta de runtime,
+fuentes, herramientas y artefactos. ``RUTAS`` es la instancia canónica. Los
+aliases de módulo preservan compatibilidad con los módulos existentes mientras
+estos migran gradualmente a consumir la instancia.
 """
 from __future__ import annotations
 
@@ -13,155 +11,217 @@ import os
 import shutil
 from pathlib import Path
 
-# --- Directorios Principales de la Jerarquía ---
-MODULOS_DIR: Path = Path(__file__).resolve().parent
-DEV_DIR: Path = MODULOS_DIR.parent
-CONTRUCCION_DIR: Path = DEV_DIR.parent
-RFC_DIR: Path = CONTRUCCION_DIR.parent
-CONTRRF_DIR: Path = RFC_DIR.parent
-VERSION_DIR: Path = CONTRRF_DIR.parent
-REPO_ROOT: Path = VERSION_DIR.parent
 
-# --- Subdirectorios de .dev ---
-PYTHON_DIR: Path = DEV_DIR / ".python"
-PYTHON_EXE: Path = PYTHON_DIR / "python.exe"
-PYTHONW_EXE: Path = PYTHON_DIR / "pythonw.exe"
+class GestorRutas:
+    """Calcula las rutas del proyecto a partir de la raíz `.dev`."""
 
-VENV_DIR: Path = DEV_DIR / "venv"
-VENV_PYTHON: Path = VENV_DIR / "Scripts" / "python.exe"
-VENV_PYTHONW: Path = VENV_DIR / "Scripts" / "pythonw.exe"
+    def __init__(self, dev_dir: Path | str | None = None) -> None:
+        modulo_actual = Path(__file__).resolve().parent
+        self.DEV_DIR = Path(dev_dir).resolve() if dev_dir is not None else modulo_actual.parent.resolve()
+        self.MODULOS_DIR = self.DEV_DIR / "modulos"
+        self.CONTRUCCION_DIR = self.DEV_DIR.parent
+        self.RFC_DIR = self.CONTRUCCION_DIR.parent
+        self.CONTRRF_DIR = self.RFC_DIR.parent
+        self.VERSION_DIR = self.CONTRRF_DIR.parent
+        self.REPO_ROOT = self.VERSION_DIR.parent
 
-PYTEST_CACHE_DIR: Path = DEV_DIR / ".pytest_cache"
-RUFF_CACHE_DIR: Path = DEV_DIR / ".ruff_cache"
-PYCACHE_DIR: Path = DEV_DIR / "pycache"
-IPFS_DIR: Path = DEV_DIR / ".ipfs"
-VSCODE_DIR: Path = DEV_DIR / ".vscode"
-DEV_PYTEST_INI: Path = DEV_DIR / "pytest.ini"
-DEV_GITHUB_DIR: Path = DEV_DIR / ".github"
-DEV_GITHUB_WORKFLOWS_DIR: Path = DEV_GITHUB_DIR / "workflows"
-REPO_GITHUB_DIR: Path = REPO_ROOT / ".github"
-REPO_GITHUB_WORKFLOWS_DIR: Path = REPO_GITHUB_DIR / "workflows"
+        # Runtime y herramientas exclusivos de .dev.
+        self.PYTHON_DIR = self.DEV_DIR / ".python"
+        self.PYTHON_EXE = self.PYTHON_DIR / "python.exe"
+        self.PYTHONW_EXE = self.PYTHON_DIR / "pythonw.exe"
+        self.GESTOR_ENTORNO_PY = self.DEV_DIR / "gestor_entorno.py"
+        self.REQUIREMENTS_TXT = self.DEV_DIR / "requirements.txt"
+        self.DEPENDENCIAS_JSON = self.DEV_DIR / "dependencias.json"
+        self.VENV_DIR = self.DEV_DIR / "venv"
+        self.VENV_PYTHON = self.VENV_DIR / "Scripts" / "python.exe"
+        self.VENV_PYTHONW = self.VENV_DIR / "Scripts" / "pythonw.exe"
+        self.PYTEST_CACHE_DIR = self.DEV_DIR / ".pytest_cache"
+        self.RUFF_CACHE_DIR = self.DEV_DIR / ".ruff_cache"
+        self.PYCACHE_DIR = self.DEV_DIR / "pycache"
+        self.PIP_CACHE_DIR = self.DEV_DIR / "pip-cache"
+        self.IPFS_DIR = self.DEV_DIR / ".ipfs"
+        self.VSCODE_DIR = self.DEV_DIR / ".vscode"
+        self.DEV_PYTEST_INI = self.DEV_DIR / "pytest.ini"
+        self.DEV_GITHUB_DIR = self.DEV_DIR / ".github"
+        self.DEV_GITHUB_WORKFLOWS_DIR = self.DEV_GITHUB_DIR / "workflows"
+        self.REPO_GITHUB_DIR = self.REPO_ROOT / ".github"
+        self.REPO_GITHUB_WORKFLOWS_DIR = self.REPO_GITHUB_DIR / "workflows"
 
-# --- Taller y Código Fuente (TLLDCD) ---
-TLLDCD_DIR: Path = CONTRUCCION_DIR / "TLLDCD"
-TLLDCD_SRC: Path = TLLDCD_DIR / "src"
-STM_RFC_DIR: Path = CONTRUCCION_DIR / "STM_RFC" / "STM_RFPRMN"
-REFACTOR_DIR: Path = CONTRUCCION_DIR / "Refactorizacion"
-LC_TRABAJANDO_DIR: Path = CONTRUCCION_DIR / "LCtrabajando"
+        # Taller, proyectos y fuentes heredadas.
+        self.TLLDCD_DIR = self.CONTRUCCION_DIR / "TLLDCD"
+        self.TLLDCD_SRC = self.TLLDCD_DIR / "src"
+        self.STM_RFC_DIR = self.CONTRUCCION_DIR / "STM_RFC" / "STM_RFPRMN"
+        self.REFACTOR_DIR = self.CONTRUCCION_DIR / "Refactorizacion"
+        self.LC_TRABAJANDO_DIR = self.CONTRUCCION_DIR / "LCtrabajando"
+        self.PRY_DIR = self.VERSION_DIR / "SistemaPrincipal" / "PRY"
+        self.PRY_ARCHIVOS_DIR = self.PRY_DIR / "Archivo" / "VersionesDeRefuerzo"
 
-# --- Sistema Principal y Archivo Legado ---
-PRY_DIR: Path = VERSION_DIR / "SistemaPrincipal" / "PRY"
-PRY_ARCHIVOS_DIR: Path = PRY_DIR / "Archivo" / "VersionesDeRefuerzo"
+        # Servicios Python.
+        self.BLOCKCHAIN_DIR = self.TLLDCD_SRC / "STM_BKCH" / "stm_bkch1"
+        self.BLOCKCHAIN_SCRIPT = self.BLOCKCHAIN_DIR / "servidor_oficial.py"
+        self.LEDGER_PATH = self.TLLDCD_SRC / "STM_CH" / "blockchain_ledger.json"
+        self.PSNRL_DIR = self.TLLDCD_SRC / "STM_CH" / "PSNRL"
+        self.LUCIA_DIR = (
+            self.TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D" / "lucia3D"
+            / "GLTF_lucIA" / "celebro_3D" / "puente_3D"
+        )
+        self.LUCIA_SCRIPT = self.LUCIA_DIR / "servidor_lucia.py"
 
-# --- Servidor Blockchain Oficial (STM_BKCH) ---
-BLOCKCHAIN_DIR: Path = TLLDCD_SRC / "STM_BKCH" / "stm_bkch1"
-BLOCKCHAIN_SCRIPT: Path = BLOCKCHAIN_DIR / "servidor_oficial.py"
-LEDGER_PATH: Path = TLLDCD_SRC / "STM_CH" / "blockchain_ledger.json"
-PSNRL_DIR: Path = TLLDCD_SRC / "STM_CH" / "PSNRL"
+        # Visor Windows, seguridad y lanzadores.
+        self.VISOR_BASE_DIR = self.TLLDCD_SRC / "VSC#" / "Visor3Ddesarrollo"
+        self.VISOR_HERRAMIENTAS_DIR = self.VISOR_BASE_DIR / "HerraMientas"
+        self.VISOR_CSPROJ = self.VISOR_HERRAMIENTAS_DIR / "Visor3D.csproj"
+        self.VISOR_OUTPUT_DIR = (
+            self.VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64"
+        )
+        self.VISOR_OUTPUT_DLL = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.dll"
+        self.VISOR_OUTPUT_EXE = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.exe"
+        self.SEGURIDAD_DIR = self.VISOR_BASE_DIR / "Seguridad"
+        self.SEGURIDAD_SESION_UNICA_DIR = self.SEGURIDAD_DIR / "SeguridadSesionUnica"
+        self.SMTPLC_DIR = self.VISOR_BASE_DIR / "Seguridad" / "SMTPLC"
+        self.ARRANQUE_CUENTA_CS = self.SEGURIDAD_SESION_UNICA_DIR / "ArranqueCuenta.cs"
+        self.MAQUINA_HUELLA_CS = self.SEGURIDAD_SESION_UNICA_DIR / "MaquinaHuellaDigital.cs"
+        self.REGISTRO_PC_UNICO_CS = self.SEGURIDAD_SESION_UNICA_DIR / "RegistroPcUnico.cs"
+        self.REINICIO_CUENTA_CS = self.SEGURIDAD_SESION_UNICA_DIR / "ReinicioCuenta.cs"
+        self.SESION_UNICA_GUARDA_CS = self.SEGURIDAD_SESION_UNICA_DIR / "SesionUnicaGuarda.cs"
+        self.LUCIA_BAT_VISOR = self.VISOR_HERRAMIENTAS_DIR / "Iniciar_Lucia_Visor.bat"
+        self.LUCIA_PS1_VISOR = self.VISOR_HERRAMIENTAS_DIR / "Iniciar_Lucia_Visor.ps1"
+        self.LANZAR_BAT = self.VISOR_HERRAMIENTAS_DIR / "Lanzar.bat"
 
-# --- Servidor LucIA 3D ---
-LUCIA_DIR: Path = TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D" / "lucia3D" / "GLTF_lucIA" / "celebro_3D" / "puente_3D"
-LUCIA_SCRIPT: Path = LUCIA_DIR / "servidor_lucia.py"
+        # Mundo Godot.
+        self.GODOT_PROY_DIR = self.TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D"
+        self.GODOT_PROJECT_FILE = self.GODOT_PROY_DIR / "project.godot"
+        self.ESCENA_CANONICA_VISOR = self.GODOT_PROY_DIR / "WoldVirtual3DP2P.tscn"
+        self.ESCENA_CANONICA_RES = "res://WoldVirtual3DP2P.tscn"
+        self.ESCENA_CANONICA_UID = "uid://5bh8su08n101"
 
-# --- Proyecto Visor 3D (C# WPF) ---
-VISOR_BASE_DIR: Path = TLLDCD_SRC / "VSC#" / "Visor3Ddesarrollo"
-VISOR_HERRAMIENTAS_DIR: Path = VISOR_BASE_DIR / "HerraMientas"
-VISOR_CSPROJ: Path = VISOR_HERRAMIENTAS_DIR / "Visor3D.csproj"
-VISOR_OUTPUT_DLL: Path = VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64" / "LCDMWoldVirtualP2P3Dv2.8.4.dll"
-VISOR_OUTPUT_EXE: Path = VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64" / "LCDMWoldVirtualP2P3Dv2.8.4.exe"
+    def desde_dev(self, *partes: str) -> Path:
+        """Resuelve una ruta relativa a `.dev`."""
+        return self.DEV_DIR.joinpath(*partes)
 
-# Módulos de Seguridad y Sesión Única del Visor
-SEGURIDAD_DIR: Path = VISOR_BASE_DIR / "Seguridad"
-SEGURIDAD_SESION_UNICA_DIR: Path = SEGURIDAD_DIR / "SeguridadSesionUnica"
-SMTPLC_DIR: Path = SEGURIDAD_DIR / "SMTPLC"
+    def desde_repo(self, *partes: str) -> Path:
+        """Resuelve una ruta relativa a la raíz del checkout."""
+        return self.REPO_ROOT.joinpath(*partes)
 
-# Archivos de SeguridadSesionUnica
-ARRANQUE_CUENTA_CS: Path = SEGURIDAD_SESION_UNICA_DIR / "ArranqueCuenta.cs"
-MAQUINA_HUELLA_CS: Path = SEGURIDAD_SESION_UNICA_DIR / "MaquinaHuellaDigital.cs"
-REGISTRO_PC_UNICO_CS: Path = SEGURIDAD_SESION_UNICA_DIR / "RegistroPcUnico.cs"
-REINICIO_CUENTA_CS: Path = SEGURIDAD_SESION_UNICA_DIR / "ReinicioCuenta.cs"
-SESION_UNICA_GUARDA_CS: Path = SEGURIDAD_SESION_UNICA_DIR / "SesionUnicaGuarda.cs"
+    def asegurar_en_repositorio(self, ruta: Path | str) -> bool:
+        """Comprueba que una ruta resuelta quede dentro del checkout."""
+        try:
+            candidata = Path(ruta).resolve()
+            return candidata == self.REPO_ROOT or self.REPO_ROOT in candidata.parents
+        except (OSError, RuntimeError, ValueError):
+            return False
 
-# Scripts del Visor
-LUCIA_BAT_VISOR: Path = VISOR_HERRAMIENTAS_DIR / "Iniciar_Lucia_Visor.bat"
-LUCIA_PS1_VISOR: Path = VISOR_HERRAMIENTAS_DIR / "Iniciar_Lucia_Visor.ps1"
-LANZAR_BAT: Path = VISOR_HERRAMIENTAS_DIR / "Lanzar.bat"
+    def validar_frontera_carpetas(self) -> tuple[bool, list[str]]:
+        """Comprueba que las rutas canónicas no escapen de la raíz del repo."""
+        rutas = (
+            ("VERSION_DIR", self.VERSION_DIR), ("CONTRRF_DIR", self.CONTRRF_DIR),
+            ("RFC_DIR", self.RFC_DIR), ("CONTRUCCION_DIR", self.CONTRUCCION_DIR),
+            ("DEV_DIR", self.DEV_DIR), ("PYTHON_DIR", self.PYTHON_DIR),
+            ("VENV_DIR", self.VENV_DIR), ("TLLDCD_DIR", self.TLLDCD_DIR),
+            ("TLLDCD_SRC", self.TLLDCD_SRC), ("BLOCKCHAIN_DIR", self.BLOCKCHAIN_DIR),
+            ("LUCIA_DIR", self.LUCIA_DIR), ("VISOR_BASE_DIR", self.VISOR_BASE_DIR),
+            ("VISOR_HERRAMIENTAS_DIR", self.VISOR_HERRAMIENTAS_DIR),
+            ("SEGURIDAD_DIR", self.SEGURIDAD_DIR),
+            ("SEGURIDAD_SESION_UNICA_DIR", self.SEGURIDAD_SESION_UNICA_DIR),
+            ("GODOT_PROY_DIR", self.GODOT_PROY_DIR),
+        )
+        errores = [
+            f"VIOLACIÓN DE FRONTERA: {nombre} ({ruta}) se resuelve fuera de {self.REPO_ROOT}"
+            for nombre, ruta in rutas if not self.asegurar_en_repositorio(ruta)
+        ]
+        return not errores, errores
 
-# Motor y Proyecto Godot
-GODOT_PROY_DIR: Path = TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D"
-GODOT_PROJECT_FILE: Path = GODOT_PROY_DIR / "project.godot"
-ESCENA_CANONICA_VISOR: Path = GODOT_PROY_DIR / "WoldVirtual3DP2P.tscn"
-ESCENA_CANONICA_RES: str = "res://WoldVirtual3DP2P.tscn"
-ESCENA_CANONICA_UID: str = "uid://5bh8su08n101"
+    def localizar_dotnet(self) -> Path | None:
+        """Localiza dotnet en PATH o en ubicaciones habituales del sistema."""
+        en_path = shutil.which("dotnet")
+        if en_path:
+            return Path(en_path)
+        candidatos: list[Path] = []
+        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+            base = os.environ.get(variable)
+            if base:
+                candidatos.append(Path(base) / "dotnet" / "dotnet.exe")
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            candidatos.append(Path(local) / "Microsoft" / "dotnet" / "dotnet.exe")
+        candidatos.extend(Path(f"{unidad}:/Program Files/dotnet/dotnet.exe") for unidad in "CDEFGH")
+        return next((ruta for ruta in candidatos if ruta.is_file()), None)
 
 
-# --- Localización de Herramientas del Sistema ---
+RUTAS = GestorRutas()
+
+# Aliases de compatibilidad: todas sus rutas proceden de la instancia canónica.
+MODULOS_DIR = RUTAS.MODULOS_DIR
+DEV_DIR = RUTAS.DEV_DIR
+CONTRUCCION_DIR = RUTAS.CONTRUCCION_DIR
+RFC_DIR = RUTAS.RFC_DIR
+CONTRRF_DIR = RUTAS.CONTRRF_DIR
+VERSION_DIR = RUTAS.VERSION_DIR
+REPO_ROOT = RUTAS.REPO_ROOT
+PYTHON_DIR = RUTAS.PYTHON_DIR
+PYTHON_EXE = RUTAS.PYTHON_EXE
+PYTHONW_EXE = RUTAS.PYTHONW_EXE
+GESTOR_ENTORNO_PY = RUTAS.GESTOR_ENTORNO_PY
+REQUIREMENTS_TXT = RUTAS.REQUIREMENTS_TXT
+DEPENDENCIAS_JSON = RUTAS.DEPENDENCIAS_JSON
+VENV_DIR = RUTAS.VENV_DIR
+VENV_PYTHON = RUTAS.VENV_PYTHON
+VENV_PYTHONW = RUTAS.VENV_PYTHONW
+PYTEST_CACHE_DIR = RUTAS.PYTEST_CACHE_DIR
+RUFF_CACHE_DIR = RUTAS.RUFF_CACHE_DIR
+PYCACHE_DIR = RUTAS.PYCACHE_DIR
+PIP_CACHE_DIR = RUTAS.PIP_CACHE_DIR
+IPFS_DIR = RUTAS.IPFS_DIR
+VSCODE_DIR = RUTAS.VSCODE_DIR
+DEV_PYTEST_INI = RUTAS.DEV_PYTEST_INI
+DEV_GITHUB_DIR = RUTAS.DEV_GITHUB_DIR
+DEV_GITHUB_WORKFLOWS_DIR = RUTAS.DEV_GITHUB_WORKFLOWS_DIR
+REPO_GITHUB_DIR = RUTAS.REPO_GITHUB_DIR
+REPO_GITHUB_WORKFLOWS_DIR = RUTAS.REPO_GITHUB_WORKFLOWS_DIR
+TLLDCD_DIR = RUTAS.TLLDCD_DIR
+TLLDCD_SRC = RUTAS.TLLDCD_SRC
+STM_RFC_DIR = RUTAS.STM_RFC_DIR
+REFACTOR_DIR = RUTAS.REFACTOR_DIR
+LC_TRABAJANDO_DIR = RUTAS.LC_TRABAJANDO_DIR
+PRY_DIR = RUTAS.PRY_DIR
+PRY_ARCHIVOS_DIR = RUTAS.PRY_ARCHIVOS_DIR
+BLOCKCHAIN_DIR = RUTAS.BLOCKCHAIN_DIR
+BLOCKCHAIN_SCRIPT = RUTAS.BLOCKCHAIN_SCRIPT
+LEDGER_PATH = RUTAS.LEDGER_PATH
+PSNRL_DIR = RUTAS.PSNRL_DIR
+LUCIA_DIR = RUTAS.LUCIA_DIR
+LUCIA_SCRIPT = RUTAS.LUCIA_SCRIPT
+VISOR_BASE_DIR = RUTAS.VISOR_BASE_DIR
+VISOR_HERRAMIENTAS_DIR = RUTAS.VISOR_HERRAMIENTAS_DIR
+VISOR_CSPROJ = RUTAS.VISOR_CSPROJ
+VISOR_OUTPUT_DIR = RUTAS.VISOR_OUTPUT_DIR
+VISOR_OUTPUT_DLL = RUTAS.VISOR_OUTPUT_DLL
+VISOR_OUTPUT_EXE = RUTAS.VISOR_OUTPUT_EXE
+SEGURIDAD_DIR = RUTAS.SEGURIDAD_DIR
+SEGURIDAD_SESION_UNICA_DIR = RUTAS.SEGURIDAD_SESION_UNICA_DIR
+SMTPLC_DIR = RUTAS.SMTPLC_DIR
+ARRANQUE_CUENTA_CS = RUTAS.ARRANQUE_CUENTA_CS
+MAQUINA_HUELLA_CS = RUTAS.MAQUINA_HUELLA_CS
+REGISTRO_PC_UNICO_CS = RUTAS.REGISTRO_PC_UNICO_CS
+REINICIO_CUENTA_CS = RUTAS.REINICIO_CUENTA_CS
+SESION_UNICA_GUARDA_CS = RUTAS.SESION_UNICA_GUARDA_CS
+LUCIA_BAT_VISOR = RUTAS.LUCIA_BAT_VISOR
+LUCIA_PS1_VISOR = RUTAS.LUCIA_PS1_VISOR
+LANZAR_BAT = RUTAS.LANZAR_BAT
+GODOT_PROY_DIR = RUTAS.GODOT_PROY_DIR
+GODOT_PROJECT_FILE = RUTAS.GODOT_PROJECT_FILE
+ESCENA_CANONICA_VISOR = RUTAS.ESCENA_CANONICA_VISOR
+ESCENA_CANONICA_RES = RUTAS.ESCENA_CANONICA_RES
+ESCENA_CANONICA_UID = RUTAS.ESCENA_CANONICA_UID
+
+
 def localizar_dotnet() -> Path | None:
-    """Devuelve la ruta al ejecutable de dotnet aunque no esté en PATH.
-
-    Solo consulta ubicaciones de instalación ya existentes; no crea ni mueve nada.
-    """
-    en_path = shutil.which("dotnet")
-    if en_path:
-        return Path(en_path)
-
-    candidatos: list[Path] = []
-    for var in ("ProgramFiles", "ProgramFiles(x86)"):
-        base = os.environ.get(var)
-        if base:
-            candidatos.append(Path(base) / "dotnet" / "dotnet.exe")
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        candidatos.append(Path(local) / "Microsoft" / "dotnet" / "dotnet.exe")
-
-    # dotnet puede estar instalado en una unidad distinta a la del sistema
-    # (p. ej. E:\\Program Files\\dotnet en este equipo).
-    for unidad in ("C", "D", "E", "F", "G", "H"):
-        candidatos.append(Path(f"{unidad}:/Program Files/dotnet/dotnet.exe"))
-
-    for candidato in candidatos:
-        if candidato.is_file():
-            return candidato
-    return None
+    return RUTAS.localizar_dotnet()
 
 
-# --- Control de Fronteras y Contención de Rutas ---
 def asegurar_ruta_en_repositorio(ruta: Path | str) -> bool:
-    """Verifica de forma estricta que una ruta resuelva dentro de REPO_ROOT (E:\\WoldVirtualP2P3D).
-    Evita path traversal o escapes fuera de la jerarquía canónica."""
-    try:
-        p = Path(ruta).resolve()
-        return p == REPO_ROOT or REPO_ROOT in p.parents
-    except Exception:
-        return False
+    return RUTAS.asegurar_en_repositorio(ruta)
 
 
 def validar_frontera_carpetas() -> tuple[bool, list[str]]:
-    """Comprueba que todos los directorios canónicos del ecosistema permanezcan estrictamente
-    dentro de la jerarquía de REPO_ROOT, sin referencias que salgan a otras unidades o carpetas."""
-    rutas_a_validar = [
-        ("VERSION_DIR", VERSION_DIR),
-        ("CONTRRF_DIR", CONTRRF_DIR),
-        ("RFC_DIR", RFC_DIR),
-        ("CONTRUCCION_DIR", CONTRUCCION_DIR),
-        ("DEV_DIR", DEV_DIR),
-        ("PYTHON_DIR", PYTHON_DIR),
-        ("VENV_DIR", VENV_DIR),
-        ("TLLDCD_DIR", TLLDCD_DIR),
-        ("TLLDCD_SRC", TLLDCD_SRC),
-        ("BLOCKCHAIN_DIR", BLOCKCHAIN_DIR),
-        ("LUCIA_DIR", LUCIA_DIR),
-        ("VISOR_BASE_DIR", VISOR_BASE_DIR),
-        ("VISOR_HERRAMIENTAS_DIR", VISOR_HERRAMIENTAS_DIR),
-        ("SEGURIDAD_DIR", SEGURIDAD_DIR),
-        ("SEGURIDAD_SESION_UNICA_DIR", SEGURIDAD_SESION_UNICA_DIR),
-        ("GODOT_PROY_DIR", GODOT_PROY_DIR),
-    ]
-
-    errores = []
-    for nombre, ruta in rutas_a_validar:
-        if not asegurar_ruta_en_repositorio(ruta):
-            errores.append(f"VIOLACIÓN DE FRONTERA: {nombre} ({ruta}) se resuelve fuera de {REPO_ROOT}")
-
-    return len(errores) == 0, errores
-
+    return RUTAS.validar_frontera_carpetas()

@@ -14,8 +14,9 @@
     <Platforms>x64</Platforms>
     <AssemblyName>Visor3DTests</AssemblyName>
     <RootNamespace>Visor3D.Tests</RootNamespace>
-    <Version>$(WoldVersion)</Version>
     <IsPackable>false</IsPackable>
+    <!-- Referencia al visor: no generar otra copia de WoldInfoVersion (evita CS0436). -->
+    <WoldGenerarInfoVersion>false</WoldGenerarInfoVersion>
     <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
 

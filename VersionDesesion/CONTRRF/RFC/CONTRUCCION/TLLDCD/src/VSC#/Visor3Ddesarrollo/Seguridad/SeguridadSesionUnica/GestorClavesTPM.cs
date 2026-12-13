@@ -6,6 +6,7 @@
 // Compatible con .NET 8 Windows.
 
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -171,7 +172,7 @@ namespace Visor3D.Seguridad.SesionUnica
         {
             if (h != IntPtr.Zero)
             {
-                try { NCryptFreeObject(h); } catch { /* ignorar */ }
+                try { NCryptFreeObject(h); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
         }
 
@@ -231,8 +232,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 LiberarHandle(hProv);
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GestorClavesTPM] TpmDisponible excepción: {ex.Message}");
                 return false;
             }
@@ -313,8 +313,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     Debug.WriteLine($"[GestorClavesTPM] Clave '{nombreClave}' creada exitosamente en '{provName}'.");
                     return true;
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[GestorClavesTPM] CrearClaveIdentidad excepción ({provName}): {ex.Message}");
                 }
                 finally
@@ -388,8 +387,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return blob;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GestorClavesTPM] ObtenerClavePublicaRaw excepción: {ex.Message}");
                 return null;
             }
@@ -471,8 +469,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return signature;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GestorClavesTPM] FirmarConClavePermanente excepción: {ex.Message}");
                 return null;
             }
@@ -519,8 +516,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 bool result = rsa.VerifyHash(hash, firma, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                 return result;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GestorClavesTPM] VerificarFirmaClavePermanente excepción: {ex.Message}");
                 return false;
             }
@@ -560,8 +556,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 Debug.WriteLine($"[GestorClavesTPM] Clave '{nombreClave}' eliminada.");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[GestorClavesTPM] EliminarClaveIdentidad excepción: {ex.Message}");
                 return false;
             }

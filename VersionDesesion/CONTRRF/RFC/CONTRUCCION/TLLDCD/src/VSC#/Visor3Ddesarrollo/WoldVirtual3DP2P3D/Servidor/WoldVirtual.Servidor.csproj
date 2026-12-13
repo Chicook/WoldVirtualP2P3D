@@ -3,6 +3,9 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>WoldVirtualP2P3D.Servidor</AssemblyName>
     <RootNamespace>WoldVirtual.Servidor</RootNamespace>
+    <Version>2.9.5</Version>
+    <AssemblyVersion>2.9.5.0</AssemblyVersion>
+    <FileVersion>2.9.5.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -11,5 +14,10 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Modulos\**\*.cs" />
+    <!-- Lógica de túneles compartida con el visor (una sola copia, hallazgo H-08).
+         Solo dependen de la BCL, por lo que se compilan dentro de este ensamblado. -->
+    <Compile Include="..\..\RedP2P\CatalogoProveedoresTunel.cs" />
+    <Compile Include="..\..\RedP2P\TunnelProcessRegistry.cs" />
+    <Compile Include="..\..\RedP2P\TunelLog.cs" />
   </ItemGroup>
 </Project>

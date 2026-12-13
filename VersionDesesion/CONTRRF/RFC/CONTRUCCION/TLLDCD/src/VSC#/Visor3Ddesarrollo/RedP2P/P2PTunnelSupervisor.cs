@@ -8,6 +8,8 @@
 //      - "p2p"     : API P2P local (puerto 7890)
 //      - "webnodo" : Portal metaverso (puerto 8082 / 8083)
 //      - "dao"     : Conexión DAO 3D (puerto 7892)
+//      - "mundo"   : WebSocket del motor Godot (puerto 8911). Sin este túnel
+//                    ningún usuario remoto entra al mundo 3D (plan F0.2).
 //
 //    Características:
 //      - Centraliza PIDs en TunnelProcessRegistry (T2-02).
@@ -52,7 +54,7 @@ namespace Visor3D.RedP2P
                 if (!Directory.Exists(LogDir))
                     Directory.CreateDirectory(LogDir);
             }
-            catch { }
+            catch { /* intencional: creación best-effort del directorio de logs */ }
         }
 
         public static void Escribir(string slot, string mensaje, string nivel = "INFO")
@@ -113,23 +115,21 @@ namespace Visor3D.RedP2P
 
         public static P2PTunnelSupervisor Instancia => _instancia.Value;
 
+        /// <summary>API P2P local. La usa el anuncio de pares y la cadena de invitación.</summary>
+        public const string SlotP2P = "p2p";
+
+        /// <summary>Portal WebNodo, donde se sirve la señal de la sesión.</summary>
+        public const string SlotWebNodo = "webnodo";
+
+        /// <summary>Puente IPC de la DAO.</summary>
+        public const string SlotDao = "dao";
+
+        /// <summary>WebSocket del motor Godot (8911): el túnel que abre el mundo 3D.</summary>
+        public const string SlotMundo = "mundo";
+
         private const int BackoffInicialSeg = 5;
         private const int BackoffMaxSeg = 30;
         private const int TimeoutUrlMs = 25_000;
-
-        private const string OpcionesSshComunes =
-            "-o StrictHostKeyChecking=no " +
-            "-o UserKnownHostsFile=NUL " +
-            "-o ServerAliveInterval=30 " +
-            "-o ServerAliveCountMax=3 " +
-            "-o ConnectTimeout=15 " +
-            "-o ExitOnForwardFailure=yes";
-
-        private static readonly (string Nombre, string ArgsTemplate, string Patron)[] ProveedoresSsh =
-        {
-            ("localhost.run", OpcionesSshComunes + " -R 80:localhost:{0} nokey@localhost.run", @"https?://[\w\-]+\.lhr\.life"),
-            ("serveo.net",     OpcionesSshComunes + " -R 80:localhost:{0} serveo.net",         @"https?://[\w\-]+\.serveo\.net")
-        };
 
         private readonly object _sync = new();
         private readonly Dictionary<string, SlotInterno> _slots = new(StringComparer.OrdinalIgnoreCase);
@@ -178,9 +178,10 @@ namespace Visor3D.RedP2P
 
         public P2PTunnelSupervisor()
         {
-            RegistrarSlot("p2p", 7890);
-            RegistrarSlot("webnodo", 8082);
-            RegistrarSlot("dao", 7892);
+            RegistrarSlot(SlotP2P, ConfigRed.PuertoApiP2P);
+            RegistrarSlot(SlotWebNodo, 8082);
+            RegistrarSlot(SlotDao, 7892);
+            RegistrarSlot(SlotMundo, ConfigRed.PuertoMotorWs);
             TunnelLogger.Escribir("supervisor", "Supervisor unificado instanciado correctamente.");
         }
 
@@ -293,20 +294,24 @@ namespace Visor3D.RedP2P
 
                 bool publicado = false;
 
-                // 1. Intentar Cloudflare primero (T2-01)
-                string? cfExe = ObtenerRutaCloudflared();
-                if (cfExe != null)
+                // Candidatos unificados desde CatalogoProveedoresTunel (QA-TUNEL-MOTOR-UNICO)
+                var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
+                var cfCand = candidatos.FirstOrDefault(c => c.EsCloudflare);
+                if (!string.IsNullOrWhiteSpace(cfCand.Ejecutable))
                 {
-                    publicado = await IntentarCloudflareAsync(slot, cfExe, token).ConfigureAwait(false);
+                    publicado = await IntentarProveedorAsync(slot, cfCand, token).ConfigureAwait(false);
                 }
 
-                // 2. Si Cloudflare no estuvo disponible o falló, recurrir a SSH (modo degradado)
+                // Si Cloudflare no estuvo disponible o falló, recurrir a SSH (modo degradado)
                 if (!publicado && !token.IsCancellationRequested)
                 {
-                    var candSsh = ProveedoresSsh[sshIdx % ProveedoresSsh.Length];
-                    sshIdx++;
-                    publicado = await IntentarSshAsync(slot, candSsh.Nombre, candSsh.ArgsTemplate, candSsh.Patron, token)
-                        .ConfigureAwait(false);
+                    var sshCands = candidatos.Where(c => !c.EsCloudflare).ToList();
+                    if (sshCands.Count > 0)
+                    {
+                        var candSsh = sshCands[sshIdx % sshCands.Count];
+                        sshIdx++;
+                        publicado = await IntentarProveedorAsync(slot, candSsh, token).ConfigureAwait(false);
+                    }
                 }
 
                 if (token.IsCancellationRequested) break;
@@ -353,43 +358,24 @@ namespace Visor3D.RedP2P
             TunnelLogger.Escribir(slot.Slot, "Bucle supervisor finalizado.");
         }
 
-        private async Task<bool> IntentarCloudflareAsync(SlotInterno slot, string cfExe, CancellationToken token)
+        private async Task<bool> IntentarProveedorAsync(SlotInterno slot, ProveedorTunel cand, CancellationToken token)
         {
-            string args = $"tunnel --url http://127.0.0.1:{slot.PuertoLocal} --no-autoupdate";
-            string patron = @"https://[\w\-]+\.trycloudflare\.com";
-            TunnelLogger.Escribir(slot.Slot, "Intentando túnel Cloudflare Quick Tunnel...");
+            if (string.IsNullOrWhiteSpace(cand.Ejecutable)) return false;
+            string args = string.Format(cand.PlantillaArgs, slot.PuertoLocal);
+            bool esDegradado = !cand.EsCloudflare;
+            TunnelLogger.Escribir(
+                slot.Slot,
+                esDegradado ? $"Intentando túnel SSH ({cand.Nombre}) [Modo degradado]..." : $"Intentando túnel {cand.Nombre}...",
+                esDegradado ? "WARN" : "INFO");
 
             return await EjecutarProcesoTunelAsync(
                 slot,
-                cfExe,
+                cand.Ejecutable,
                 args,
-                patron,
-                proveedor: "Cloudflare",
-                esDegradado: false,
-                timeoutMs: 30_000,
-                token
-            ).ConfigureAwait(false);
-        }
-
-        private async Task<bool> IntentarSshAsync(
-            SlotInterno slot,
-            string nombreSsh,
-            string argsTemplate,
-            string patron,
-            CancellationToken token)
-        {
-            string sshExe = ObtenerRutaSsh();
-            string args = string.Format(argsTemplate, slot.PuertoLocal);
-            TunnelLogger.Escribir(slot.Slot, $"Intentando túnel SSH ({nombreSsh}) [Modo degradado]...", "WARN");
-
-            return await EjecutarProcesoTunelAsync(
-                slot,
-                sshExe,
-                args,
-                patron,
-                proveedor: nombreSsh,
-                esDegradado: true,
-                timeoutMs: TimeoutUrlMs,
+                cand.PatronUrl,
+                proveedor: cand.Nombre,
+                esDegradado: esDegradado,
+                timeoutMs: cand.TimeoutMs,
                 token
             ).ConfigureAwait(false);
         }
@@ -506,7 +492,7 @@ namespace Visor3D.RedP2P
                 {
                     if (!p.HasExited) p.Kill(entireProcessTree: true);
                 }
-                catch { }
+                catch { /* intencional: creación best-effort del directorio de logs */ }
                 try { p.Dispose(); } catch { }
             }
         }
@@ -618,7 +604,7 @@ namespace Visor3D.RedP2P
                 }
             }
 
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort */ }
 
             lock (_sync)
             {
@@ -629,7 +615,7 @@ namespace Visor3D.RedP2P
                 }
             }
 
-            try { cts?.Dispose(); } catch { }
+            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo */ }
             TunnelLogger.Escribir("supervisor", "Supervisor de túneles detenido por completo.");
         }
 

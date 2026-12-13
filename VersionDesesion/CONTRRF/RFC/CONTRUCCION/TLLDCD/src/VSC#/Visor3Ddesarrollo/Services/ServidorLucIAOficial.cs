@@ -47,6 +47,8 @@ namespace Visor3D.Services
 
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") == "1")
+                return false;
             await _inicio.WaitAsync(ct);
             try
             {
@@ -135,10 +137,10 @@ namespace Visor3D.Services
         private async Task<bool> PrepararOllamaAsync(CancellationToken ct)
         {
             string url = (Environment.GetEnvironmentVariable("LUCIA_OLLAMA_URL") ?? "http://127.0.0.1:11434").TrimEnd('/');
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
             string? datos = null;
             try { datos = await http.GetStringAsync(url + "/api/tags", ct); }
-            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: Ollama aun no responde; se intenta arrancarlo o se degrada sin LUCIA */ }
             if (datos == null && url == "http://127.0.0.1:11434")
             {
                 string? ejecutable = new[]
@@ -165,7 +167,7 @@ namespace Visor3D.Services
                     {
                         await Task.Delay(500, ct);
                         try { datos = await http.GetStringAsync(url + "/api/tags", ct); break; }
-                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
+                        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: sondeo de arranque; si aun no responde se reintenta o se aborta */ }
                         if (_ollama.HasExited) break;
                     }
                 }

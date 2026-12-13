@@ -1,20 +1,25 @@
 <Project>
   <!--
-    Fuente única de versión (U5.1): src/VERSION.json. Este fichero vive en
-    VSC#/ para que todos los proyectos C# del visor lo hereden subiendo por el
-    árbol. Lee la tabla con ReadAllText y extrae 'version' y 'motor' con una
-    expresión regular. No hay valor por defecto: si la tabla falta o no entrega
-    los dos campos, los guardas de abajo cortan la compilación (fail-closed,
-    DT-08: evita que «lo que compila» se desfase de «lo que anuncia el portal»).
+    Puente unico con src/VERSION.json. Los .csproj no escriben el semver:
+    leen $(WoldVersion) y $(WoldMotor). Sin tabla, o sin semver, el build se
+    detiene en vez de inventar un numero (fail-closed, DT-08).
   -->
   <PropertyGroup>
-    <_WoldVersionJson Condition="Exists('$(MSBuildThisFileDirectory)..\VERSION.json')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION.json'))</_WoldVersionJson>
-    <WoldVersion>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldVersion>
-    <WoldMotor>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;motor&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldMotor>
-    <WoldVersionFull>$(WoldVersion).0</WoldVersionFull>
+    <WoldVersionFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\VERSION.json'))</WoldVersionFile>
+    <WoldVersionJson Condition="Exists('$(WoldVersionFile)')">$([System.IO.File]::ReadAllText('$(WoldVersionFile)'))</WoldVersionJson>
+    <WoldVersion Condition="Exists('$(WoldVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($(WoldVersionJson), '&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldVersion>
+    <WoldMotor Condition="Exists('$(WoldVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($(WoldVersionJson), '&quot;motor&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldMotor>
+    <Version Condition="'$(WoldVersion)' != ''">$(WoldVersion)</Version>
+    <AssemblyVersion Condition="'$(WoldVersion)' != ''">$(WoldVersion).0</AssemblyVersion>
+    <FileVersion Condition="'$(WoldVersion)' != ''">$(WoldVersion).0</FileVersion>
+    <!-- El proyecto de pruebas referencia al visor: no debe generar otra copia de la clase. -->
+    <WoldGenerarInfoVersion Condition="'$(WoldGenerarInfoVersion)' == ''">true</WoldGenerarInfoVersion>
   </PropertyGroup>
 
-  <Target Name="WoldGuardarFuenteVersion" BeforeTargets="PrepareForBuild">
+  <!-- Guardas: sin tabla o sin campos la compilacion se corta (fail-closed). -->
+  <Target Name="ExigirVersionUnica" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(WoldVersionFile)')"
+           Text="Falta VERSION.json en $(WoldVersionFile)" />
     <Error Condition="'$(WoldVersion)' == ''"
            Text="VERSION.json no entrega 'version' (src/VERSION.json). Regenera la tabla con version_unica.py --fijar X.Y.Z." />
     <Error Condition="'$(WoldMotor)' == ''"

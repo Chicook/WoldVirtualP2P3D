@@ -1,0 +1,39 @@
+{
+	"bloques_dao": [
+		{
+			"bloque": 1,
+			"estacion": "identidad",
+			"hash": "9d822d6b37dc4c2b8fffea894e97f373e7123018fb9590972ede051cb451196b",
+			"nick": "chicook",
+			"nombre": "Identidad",
+			"timestamp": "2026-11-17 14:03:04"
+		},
+		{
+			"bloque": 2,
+			"estacion": "cuenta_unica",
+			"hash": "b8d1d96f0dd690d995c09e2151c669817bd6809d47fc9e9d110b62205e7c7987",
+			"nick": "chicook",
+			"nombre": "Cuenta única",
+			"timestamp": "2026-11-17 14:03:27"
+		},
+		{
+			"bloque": 3,
+			"estacion": "huella_equipo",
+			"hash": "07587a1b45a413ebc5ed2b5623fc55d56e51232c07ed6466436a0d216b71e629",
+			"nick": "chicook",
+			"nombre": "Huella del equipo",
+			"timestamp": "2026-11-17 14:03:49"
+		},
+		{
+			"bloque": 4,
+			"estacion": "firma_sesion",
+			"hash": "bb4486a482102226a96003b718056d766c83ccdf2e4d3d9786f3b9791d31af31",
+			"nick": "chicook",
+			"nombre": "Firma de sesión",
+			"timestamp": "2026-11-17 14:04:10"
+		}
+	],
+	"cuenta_hash": "bb4486a482102226a96003b718056d766c83ccdf2e4d3d9786f3b9791d31af31",
+	"fecha_actualizacion": "2026-11-17 14:04:10",
+	"nick": "chicook"
+}

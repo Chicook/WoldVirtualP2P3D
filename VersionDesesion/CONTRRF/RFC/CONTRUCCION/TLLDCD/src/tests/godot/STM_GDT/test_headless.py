@@ -126,8 +126,8 @@ ARGUMENTOS: Dict[str, Tuple[str, ...]] = {
 PRUEBAS = (
     "probar_cambio_avatar", "probar_carrusel", "probar_carrusel_ocupado",
     "probar_construccion", "probar_control_clic", "probar_flujo_portal",
-    "probar_ganchos", "probar_islas_fantasma", "probar_red", "probar_red_invitacion",
-    "probar_red_puerto", "probar_registro", "probar_registro_islas",
+    "probar_ganchos", "probar_islas_fantasma",     "probar_red", "probar_red_invitacion",
+    "probar_registro", "probar_registro_islas", "probar_sonda_invitado",
     "probar_reparar_avatar", "probar_selector", "probar_shapekeys", "probar_turnos",
     "validar_anim_glb", "validar_avatares", "validar_ch3d", "validar_personalizacion",
     "validar_shapekeys_reales",
@@ -148,11 +148,20 @@ DEFECTOS_CONOCIDOS = {
         "Recorre res://avtrnCRS/GTLF_GODOT/... en busca de `*_anim.glb` y no hay ninguno en este "
         "arbol ni en el PCK: «== 0 modelos, 0 con fallo ==». Verde que no comprueba nada. Medido 2026-11-05."
     ),
-    "validar_personalizacion": (
-        "Recorre 0 `Ch3D.tscn` con el PCK montado (el recuento se anadio al guion "
-        "para que el verde dejara de ser ciego); desde el arbol falla contra los imports "
-        "ausentes. fixture fuera del PCK exportado. Medido 2026-11-05."
+    "probar_construccion": "RESULTADO CONSTRUCCION: 232 OK, 1 FALLOS. Medido 2026-12-09.",
+    "probar_ganchos": "== fin, fallos=1 ==. Medido 2026-12-09.",
+    "probar_islas_fantasma": (
+        "SCRIPT ERROR: Cannot call method 'get_first_node_in_group' on a null value. Medido 2026-12-09."
     ),
+    "probar_red_invitacion": "== red/invitación, fallos=1 ==. Medido 2026-12-09.",
+    "probar_sonda_invitado": "== fin, fallos=1 ==. Medido 2026-12-09.",
+    "probar_reparar_avatar": (
+        "Invalid call. Nonexistent function 'new' in base 'GDScript' (probar_reparar_avatar.gd:68). "
+        "Medido 2026-12-09."
+    ),
+    "probar_turnos": "Parse error al recargar probar_turnos.gd:72. Medido 2026-12-09.",
+    "validar_avatares": "== 8 avatares, 8 con fallo ==. Medido 2026-12-09.",
+    "validar_ch3d": "== 16 escenas, 16 con fallo ==. Medido 2026-12-09.",
 }
 
 

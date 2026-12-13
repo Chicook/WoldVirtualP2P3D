@@ -99,7 +99,7 @@ namespace Visor3D
 
         public void CerrarPorSesion()
         {
-            try { Close(); } catch { }
+            try { Close(); } catch { /* intencional: cierre de ventana; best-effort */ }
         }
 
         private void AnadirLinea(TextBlock bloque)

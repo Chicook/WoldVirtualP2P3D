@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -19,7 +20,8 @@ namespace Visor3D.Services.P2PIPFS
             string urlPattern,
             int timeoutMs,
             CancellationToken token,
-            Action<string>? onDiagnostic = null)
+            Action<string>? onDiagnostic = null,
+            string? slot = null)
         {
             Process? process = null;
             string? found = null;
@@ -53,7 +55,7 @@ namespace Visor3D.Services.P2PIPFS
                             Debug.WriteLine($"[{label}] {line}");
                             diagnostics.Enqueue(line.Trim());
                             while (diagnostics.Count > 12) diagnostics.TryDequeue(out _);
-                            try { onDiagnostic?.Invoke(line.Trim()); } catch { }
+                            try { onDiagnostic?.Invoke(line.Trim()); } catch { /* intencional: callback de diagnostico best-effort */ }
                             var match = Regex.Match(line, urlPattern);
                             if (match.Success)
                             {
@@ -71,6 +73,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                     catch
                     {
+                        // Intencional: fin de drenado del stream no critico
                     }
                 }
 
@@ -84,6 +87,10 @@ namespace Visor3D.Services.P2PIPFS
 
                 if (!string.IsNullOrEmpty(found) && !process.HasExited)
                 {
+                    // Persistir el PID para poder barrer un huérfano si el visor cae sin cierre limpio.
+                    if (!string.IsNullOrWhiteSpace(slot))
+                        TunnelProcessRegistry.Persistir(slot, process.Id);
+
                     // Continuar drenando stdout y stderr para que los búferes de tubería del SO
                     // no se llenen y bloqueen el proceso del túnel mientras esté activo
                     _ = Task.Run(async () =>
@@ -96,7 +103,7 @@ namespace Visor3D.Services.P2PIPFS
                                 if (l == null) break;
                             }
                         }
-                        catch { }
+                        catch { /* intencional: drenado de stdout no critico */ }
                     });
                     _ = Task.Run(async () =>
                     {
@@ -108,7 +115,7 @@ namespace Visor3D.Services.P2PIPFS
                                 if (l == null) break;
                             }
                         }
-                        catch { }
+                        catch { /* intencional: drenado de stderr no critico */ }
                     });
 
                     return new EphemeralTunnelResult(found, process);
@@ -117,20 +124,20 @@ namespace Visor3D.Services.P2PIPFS
                 bool exited = process.HasExited;
                 int exitCode = exited ? process.ExitCode : -1;
                 if (!exited) StopProcess(process);
-                try { await Task.WhenAll(scanOut, scanErr); } catch { }
+                try { await Task.WhenAll(scanOut, scanErr); } catch { /* intencional: espera de escaneos best-effort */ }
 
                 string detail = string.Join(" | ", diagnostics.ToArray().TakeLast(5));
                 if (string.IsNullOrWhiteSpace(detail))
                     detail = exited
                         ? $"El proceso terminó sin publicar una URL (código {exitCode})."
                         : $"No publicó una URL en {timeoutMs / 1000} s.";
-                try { onDiagnostic?.Invoke(detail); } catch { }
+                try { onDiagnostic?.Invoke(detail); } catch { /* intencional: callback de diagnostico best-effort */ }
                 if (exited) StopProcess(process);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[EphemeralTunnelRunner] {exe}: {ex.Message}");
-                try { onDiagnostic?.Invoke($"{Path.GetFileName(exe)}: {ex.Message}"); } catch { }
+                try { onDiagnostic?.Invoke($"{Path.GetFileName(exe)}: {ex.Message}"); } catch { /* intencional: callback de diagnostico best-effort */ }
                 StopProcess(process);
             }
 
@@ -146,6 +153,7 @@ namespace Visor3D.Services.P2PIPFS
             }
             catch
             {
+                // Intencional: kill/dispose best-effort del proceso
             }
         }
     }

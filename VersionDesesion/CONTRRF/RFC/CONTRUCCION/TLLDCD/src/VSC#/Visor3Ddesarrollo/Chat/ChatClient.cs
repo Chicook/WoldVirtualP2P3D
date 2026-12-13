@@ -72,7 +72,7 @@ namespace Visor3D.Chat
             }
             catch
             {
-                try { ws.Dispose(); } catch { }
+                try { ws.Dispose(); } catch { /* intencional: liberación defensiva del socket tras fallo de conexión */ }
                 return false;
             }
 
@@ -157,7 +157,7 @@ namespace Visor3D.Chat
             }
             finally
             {
-                try { _envio.Release(); } catch { }
+                try { _envio.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
             }
         }
 
@@ -332,7 +332,7 @@ namespace Visor3D.Chat
                         break;
                 }
             }
-            catch (JsonException) { }
+            catch (JsonException) { /* intencional: mensaje no-JSON; se descarta */ }
         }
 
         private void ProcesarBinario(byte[] datos)
@@ -354,7 +354,7 @@ namespace Visor3D.Chat
             _ws = null;
 
             if (silencioso) Interlocked.Exchange(ref _suprimirAviso, 1);
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
 
             if (ws != null)
             {
@@ -366,8 +366,8 @@ namespace Visor3D.Chat
                         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", timeout.Token);
                     }
                 }
-                catch { }
-                try { ws.Dispose(); } catch { }
+                catch { /* intencional: cierre best-effort del socket; puede ya estar cerrado */ }
+                try { ws.Dispose(); } catch { /* intencional: liberación defensiva del socket */ }
             }
 
             cts?.Dispose();

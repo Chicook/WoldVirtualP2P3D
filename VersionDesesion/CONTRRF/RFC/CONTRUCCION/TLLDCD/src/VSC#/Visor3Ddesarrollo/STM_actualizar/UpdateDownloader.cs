@@ -71,7 +71,7 @@ namespace Visor3D.Update
                 // Un intento nuevo invalida el estado anterior: si queda "apply": true
                 // de una descarga vieja, el aplicador podría intentar aplicar un fichero
                 // que ya no existe.
-                try { if (File.Exists(StateFile)) File.Delete(StateFile); } catch { }
+                try { if (File.Exists(StateFile)) File.Delete(StateFile); } catch { /* intencional: invalidar estado previo; limpieza best-effort */ }
 
                 // Comprobación temprana de permisos: mejor fallar aquí que tras 400 MB.
                 string probe = Path.Combine(PendingDir, ".write-test");
@@ -96,7 +96,7 @@ namespace Visor3D.Update
                     if (!string.Equals(f, temporal, StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(f, destino, StringComparison.OrdinalIgnoreCase))
                     {
-                        try { File.Delete(f); } catch { }
+                        try { File.Delete(f); } catch { /* intencional: borrado de restos de otra descarga; best-effort */ }
                     }
                 }
 
@@ -108,8 +108,8 @@ namespace Visor3D.Update
                 }
 
                 using var http = customHandler != null
-                    ? new HttpClient(customHandler, disposeHandler: false)
-                    : new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+                    ? Visor3D.Services.HttpClientFactory.Crear(customHandler)
+                    : Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(30));
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P3D-Updater/1.1");
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, release.AssetUrl);
@@ -123,7 +123,7 @@ namespace Visor3D.Update
                 {
                     // El servidor no soporta rangos (o el fichero cambió): empezar de cero.
                     inicio = 0;
-                    try { File.Delete(temporal); } catch { }
+                    try { File.Delete(temporal); } catch { /* intencional: reinicio de descarga; borrado del .part best-effort */ }
                 }
 
                 resp.EnsureSuccessStatusCode();
@@ -158,7 +158,7 @@ namespace Visor3D.Update
                 // Sin digest y longitud esperados no se marca la descarga como buena ni se entra en fase de aplicación.
                 if (string.IsNullOrWhiteSpace(release.Digest))
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try { File.Delete(temporal); } catch { /* intencional: descarga rechazada sin digest; borrado del .part */ }
                     LastError = "La release no incluye un digest SHA-256 verificable. Descarga rechazada por seguridad.";
                     return false;
                 }
@@ -166,7 +166,7 @@ namespace Visor3D.Update
                 string? hash = CalcularSha256(temporal);
                 if (hash == null)
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try { File.Delete(temporal); } catch { /* intencional: hash no calculable; borrado del .part best-effort */ }
                     LastError = "No se pudo calcular el hash SHA-256 del archivo descargado.";
                     return false;
                 }
@@ -177,7 +177,7 @@ namespace Visor3D.Update
 
                 if (!hash.Equals(esperado, StringComparison.OrdinalIgnoreCase))
                 {
-                    try { File.Delete(temporal); } catch { }
+                    try { File.Delete(temporal); } catch { /* intencional: hash no coincide; borrado del .part best-effort */ }
                     LastError = "El archivo descargado no coincide con el SHA-256 publicado. Descarga descartada.";
                     return false;
                 }

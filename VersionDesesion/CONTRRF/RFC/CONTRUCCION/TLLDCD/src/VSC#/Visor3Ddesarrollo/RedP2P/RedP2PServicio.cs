@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Visor3D.RedP2P
@@ -33,7 +34,16 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado antes de cada reintento de reconexión (intento, segundos de espera).</summary>
         public event Action<int, int>? TunelReintentando;
 
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890)
+        /// <summary>Motor de la cadena automática por señal de invitación (plan F0.4).</summary>
+        public MotorCadenaInvitacion? Cadena { get; private set; }
+
+        /// <summary>Registro de nodos vivos que conoce este visor.</summary>
+        public RegistroNodos Registro { get; } = new();
+
+        /// <summary>Identificador de este nodo dentro de la cadena.</summary>
+        public string NodoId { get; } = IdNodo.Crear();
+
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             Nodo  = new P2PNodo(puertoLocal, nombreUsuario);
             Tunel = new P2PTunnelManager(puertoLocal);
@@ -51,14 +61,18 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
-        /// Arranca el nodo HTTP local y el túnel SSH.
+        /// Arranca el nodo HTTP local y, opcionalmente, su túnel público.
         /// La URL pública llega más tarde vía <see cref="UrlTunnelLista"/>.
         /// </summary>
-        public async Task IniciarAsync()
+        public async Task IniciarAsync(bool abrirTunel = true)
         {
             await Nodo.IniciarAsync().ConfigureAwait(false);
-            await Tunel.IniciarAsync().ConfigureAwait(false);
+            if (abrirTunel)
+                await Tunel.IniciarAsync().ConfigureAwait(false);
         }
+
+        /// <summary>Arranca únicamente el nodo HTTP local (cuando el túnel único lo gestiona WebNodo).</summary>
+        public Task IniciarSoloNodoAsync() => IniciarAsync(abrirTunel: false);
 
         /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
         public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
@@ -77,8 +91,69 @@ namespace Visor3D.RedP2P
             return vivo;
         }
 
+        /// <summary>
+        /// Conecta con un par inicial leyendo su señal pública (<c>GET /api/senal</c>),
+        /// ingiriendo sus <c>peers[]</c> y re-emitiendo la señal propia si ya existe túnel.
+        /// </summary>
+        public Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, System.Threading.CancellationToken ct = default)
+        {
+            if (Cadena == null || string.IsNullOrWhiteSpace(urlPar))
+                return Task.FromResult<SenalInvitacion?>(null);
+            return Cadena.ConectarYEncadenarAsync(urlPar, ct);
+        }
+
+        /// <summary>
+        /// Arranca el motor de la cadena: publica la señal propia, la re-emite a los
+        /// pares vivos y acepta las señales que lleguen a la API local (<c>POST /senal</c>).
+        /// Idempotente.
+        /// </summary>
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            Func<string?>? anfitrionRaiz = null)
+        {
+            if (Cadena != null) return Task.FromResult(Cadena);
+
+            Cadena = new MotorCadenaInvitacion(NodoId, secreto, Registro);
+            Cadena.UsarSenalPropia(() => ConstruirSenal(secreto, urlMundo(), urlPortal(), anfitrionRaiz?.Invoke()));
+            Nodo.SenalRecibida += cuerpo => Cadena?.Ingerir(cuerpo);
+            // La API local evalúa la señal propia dinámicamente en cada GET /senal.
+            Nodo.ProveedorSenalPropia = () => Cadena?.SenalPropia()?.ToJson();
+            Nodo.SenalPropia = Cadena.SenalPropia()?.ToJson();
+            _ = Cadena.IniciarAsync();
+            return Task.FromResult(Cadena);
+        }
+
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            string? anfitrionRaiz)
+            => IniciarCadenaAsync(secreto, urlMundo, urlPortal, () => anfitrionRaiz);
+
+        /// <summary>Señal propia firmada, o null si aún no hay túnel público.</summary>
+        public SenalInvitacion? ConstruirSenal(
+            string secreto, string? urlMundo, string? urlPortal, string? anfitrionRaiz)
+        {
+            if (string.IsNullOrWhiteSpace(urlPortal) && string.IsNullOrWhiteSpace(urlMundo)) return null;
+
+            var senal = new SenalInvitacion
+            {
+                NodoId = NodoId,
+                MundoId = IdNodo.DesdeTexto(urlMundo ?? urlPortal),
+                UrlMundo = urlMundo ?? string.Empty,
+                UrlPortal = urlPortal ?? string.Empty,
+                AnfitrionRaiz = string.IsNullOrWhiteSpace(anfitrionRaiz) ? (urlPortal ?? string.Empty) : anfitrionRaiz!,
+                Invitacion = null,
+                Peers = new List<string>(Registro.UrlsVivas(DateTimeOffset.UtcNow))
+            };
+            return senal;
+        }
+
         public void Detener()
         {
+            Cadena?.Detener();
             Tunel.Detener();
             Nodo.Detener();
         }
@@ -88,6 +163,7 @@ namespace Visor3D.RedP2P
             if (_disposed) return;
             _disposed = true;
             Detener();
+            Cadena?.Dispose();
             Tunel.Dispose();
             Nodo.Dispose();
         }

@@ -29,6 +29,7 @@ from STM_HRTS.utils.add_utils import version_unica  # noqa: E402
 VSC_DIR = SRC_DIR / "VSC#"
 PROPS = VSC_DIR / "Directory.Build.props"
 TARGETS = VSC_DIR / "Directory.Build.targets"
+RUTAS_LINUX = VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs"
 RUTAS_LINUX = (
     VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs"
     if (VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs").is_file()

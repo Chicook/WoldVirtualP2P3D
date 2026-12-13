@@ -1,3 +1,5 @@
+Histórico; el plan vigente es `PLAN_DEUDA_2026-12-09.md`.
+
 # Wold Virtual P2P 3D — Plan de desarrollo del taller `src`
 
 | dato | valor |

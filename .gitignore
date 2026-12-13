@@ -216,6 +216,9 @@ VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_2
 /VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/LCDMWoldVirtualP2P3Dv2.8.5/
 # Copia autónoma de la 2.8.6 (indicador Blockchain corregido): mismo criterio.
 /VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/LCDMWoldVirtualP2P3Dv2.8.6/
+# Vista previa local de cadena P2P sobre v2.9.7 (binarios, bat y manifest locales).
+/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/VISTA_PREVIA_P2P_CADENA_v2.9.7_base/
+/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/PRUEBA_APRETON_AUTOMATICO_2_NODOS/
 
 # ──────────────────────────────────────────────────────────────────────────
 # 15. DATOS GENERADOS Y RECURSOS 3D LOCALES DUPLICADOS
@@ -340,6 +343,7 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/Publicacion/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/tmp/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/runtime/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CopiaDeReferencia/
 
 **/.godot/
 

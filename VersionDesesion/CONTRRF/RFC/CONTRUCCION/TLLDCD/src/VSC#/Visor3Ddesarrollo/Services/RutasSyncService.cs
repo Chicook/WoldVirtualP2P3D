@@ -115,6 +115,8 @@ namespace Visor3D.Services
                 workDir = Path.Combine(workDir, "..", "..");
             }
             workDir = Path.GetFullPath(workDir);
+            if (!Directory.Exists(Path.Combine(workDir, "STM_HRTS")))
+                return new ResultadoSync { Ok = false, Error = "Árbol STM_HRTS no presente (ejecución standalone)." };
 
             var psi = new ProcessStartInfo
             {
@@ -181,9 +183,9 @@ namespace Visor3D.Services
                         };
                     }
                 }
-                catch
+                catch (Exception exFallo)
                 {
-                    // JSON no parseable: registrar texto plano como mensaje
+                    VisorLog.FalloMudo(exFallo);
                     return new ResultadoSync
                     {
                         Ok = exitCode == 0,

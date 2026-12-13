@@ -260,7 +260,7 @@ namespace Visor3D.Chat
             var espera = _esperaTrama;
             if (espera != null)
             {
-                try { espera.Set(); } catch { }
+                try { espera.Set(); } catch { /* intencional: señal best-effort; el objeto puede estar liberado */ }
             }
 
             if (_throttle.ElapsedMilliseconds < 1000 / ChatProtocol.VideoFps) return;
@@ -332,14 +332,14 @@ namespace Visor3D.Chat
                 if (NativeLibrary.TryLoad("ntdll.dll", out IntPtr modulo) &&
                     NativeLibrary.TryGetExport(modulo, "wine_get_version", out _)) return true;
             }
-            catch { }
+            catch { /* intencional: sonda de ntdll/wine opcional; sin DLL no es Wine */ }
 
             try
             {
                 using var clave = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Wine");
                 if (clave != null) return true;
             }
-            catch { }
+            catch { /* intencional: sonda de registro Wine opcional; ausencia de clave */ }
 
             return false;
         }
@@ -354,7 +354,7 @@ namespace Visor3D.Chat
                     using var clave = colmena.OpenSubKey(ConsentimientoCamara);
                     if (clave?.GetValue("Value") is string valor) return valor;
                 }
-                catch { }
+                catch { /* intencional: lectura de registro opcional; se prueba otra raíz */ }
             }
             return null;
         }
@@ -412,7 +412,7 @@ namespace Visor3D.Chat
                     if (dispositivo.IsRunning) dispositivo.Stop();
                 }
             }
-            catch { }
+            catch { /* intencional: parada best-effort del dispositivo de cámara */ }
         }
 
         public void Dispose()

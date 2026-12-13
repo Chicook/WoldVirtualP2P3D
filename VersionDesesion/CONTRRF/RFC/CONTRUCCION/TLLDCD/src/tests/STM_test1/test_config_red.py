@@ -22,7 +22,7 @@ from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 
-CONFIG_CS = SRC_DIR / "VSC#" / "Nucleo" / "RedP2P" / "ConfigRed.cs"
+CONFIG_CS = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "RedP2P" / "ConfigRed.cs"
 RED_GD = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "Red.gd"
 
 # Los números que viajan entre los dos lenguajes.
@@ -45,17 +45,17 @@ ESPEJO = [
 ]
 
 # Ficheros que usan puertos sin declararlos: no deben llevar literales sueltos.
+_VISOR = "VSC#/Visor3Ddesarrollo"
 CONSUMIDORES_CS = [
-    "VSC#/MainWindow.xaml.cs",
-    "VSC#/Nucleo/Services/WebNodoService.cs",
-    "VSC#/Nucleo/Services/WebNodoService.PortalHttp.cs",
-    "VSC#/Nucleo/Services/DescubrimientoP2P.cs",
-    "VSC#/Nucleo/Chat/ChatRelayServer.cs",
-    "VSC#/Nucleo/RedP2P/P2PTunnelManager.cs",
-    "VSC#/Nucleo/RedP2P/RedP2PServicio.cs",
-    "VSC#/VisorLinux/Linux/LanzadorMundo.cs",
-    "VSC#/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
-    "VSC#/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
+    f"{_VISOR}/HerraMientas/MainWindow.xaml.cs",
+    f"{_VISOR}/Services/WebNodoService.cs",
+    f"{_VISOR}/Services/DescubrimientoP2P.cs",
+    f"{_VISOR}/Chat/ChatRelayServer.cs",
+    f"{_VISOR}/RedP2P/P2PTunnelManager.cs",
+    f"{_VISOR}/RedP2P/RedP2PServicio.cs",
+    f"{_VISOR}/VisorLinux/Linux/LanzadorMundo.cs",
+    f"{_VISOR}/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
+    f"{_VISOR}/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
     "MTBGT/WoldVirtualP2P3D/gdscrip/ChunkManager.gd",
     "MTBGT/WoldVirtualP2P3D/gdscrip/Sonda.gd",
 ]
@@ -171,12 +171,12 @@ def test_la_regla_de_reescritura_es_la_misma_en_los_dos_lenguajes():
 
 def test_los_dos_visores_delegan_el_parser_de_destino():
     """H2: WPF y Avalonia ya no mantienen cada uno su corte de esquema y puerto."""
-    main_wpf = _leer(SRC_DIR / "VSC#" / "MainWindow.xaml.cs")
+    main_wpf = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.xaml.cs")
     segmento = main_wpf.split("public static bool TryParseConnectionTarget", 1)[1]
     segmento = segmento.split("/// <summary>", 1)[0]
     assert "ConfigRed.ProbarDestino(input, out host, out port)" in segmento
 
-    lanzador = _leer(SRC_DIR / "VSC#" / "VisorLinux" / "Linux" / "LanzadorMundo.cs")
+    lanzador = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "LanzadorMundo.cs")
     assert "ConfigRed.ProbarDestino(entrada, out host, out puerto)" in lanzador
 
     # Y el parser compartido entiende los cinco esquemas, incluidos ws:// y wss://.

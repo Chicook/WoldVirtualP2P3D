@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -151,7 +151,7 @@ namespace Visor3D.Services.P2PIPFS
             }
             catch (OperationCanceledException)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+                try { proc.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort tras timeout del comando */ }
                 throw new TimeoutException($"El comando 'ipfs {args}' super├│ el tiempo l├¡mite de {timeoutMs}ms.");
             }
         }
@@ -196,10 +196,10 @@ namespace Visor3D.Services.P2PIPFS
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(2000);
                     }
-                    catch { }
+                    catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
                 }
             }
-            catch { }
+            catch { /* intencional: enumeracion/kill de procesos best-effort */ }
         }
 
         private void CleanStaleLocks()
@@ -221,7 +221,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch { }
+            catch { /* intencional: limpieza de locks obsoletos best-effort */ }
         }
 
         private async Task DownloadKuboAsync(CancellationToken token)
@@ -231,7 +231,7 @@ namespace Visor3D.Services.P2PIPFS
 
             string zipPath = Path.Combine(extractRoot, "kubo.zip");
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(10));
             LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
 
             var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
@@ -297,7 +297,7 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task<bool> WaitForApiAsync(int maxAttempts, CancellationToken token)
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
 
             for (int i = 0; i < maxAttempts; i++)
             {
