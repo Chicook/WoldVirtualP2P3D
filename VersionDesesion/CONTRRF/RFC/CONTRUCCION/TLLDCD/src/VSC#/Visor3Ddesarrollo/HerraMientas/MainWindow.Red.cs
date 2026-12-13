@@ -622,6 +622,26 @@ namespace Visor3D
 
                 await _p2pServicio.IniciarAsync();
 
+                // Cadena automática por señal de invitación (plan F0.4/F0.7): cada
+                // nodo publica su señal, la sirve en /api/senal y re-emite la de sus
+                // pares. El registro se refresca en cada latido.
+                var cadena = await _p2pServicio.IniciarCadenaAsync(
+                    TokenSesionP2P,
+                    () => string.IsNullOrWhiteSpace(_urlPublica) ? null : UrlTunelConInvitacion(_urlPublica),
+                    () => string.IsNullOrWhiteSpace(_urlPublica) ? null : _urlPublica,
+                    string.IsNullOrWhiteSpace(_hostSesionUrl) ? null : _hostSesionUrl);
+
+                cadena.CadenaCambiada += estado => Dispatcher.Invoke(() =>
+                {
+                    var senal = cadena.SenalPropia();
+                    App.WebNodo.SenalJson = senal?.ToJson();
+                    App.WebNodo.UrlMundo = senal?.UrlMundo;
+                    TxtEstadoP2P.Text = $"🔗 {estado}";
+                    TxtEstadoP2P.ToolTip = senal is null
+                        ? "Cadena de invitación: esperando el túnel público."
+                        : $"Cadena de invitación\n{estado}\nMundo: {senal.UrlMundo}";
+                });
+
                 // El anfitrión abre un túnel efímero propio. Un usuario registrado que
                 // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
                 // un segundo endpoint para la misma sesión.

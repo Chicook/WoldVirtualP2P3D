@@ -61,7 +61,6 @@ namespace Visor3D
 
         public static string GodotExePath =>
             Path.Combine(RuntimeDir, "Servidor3D", NombreMotorWin);
-            Path.Combine(RuntimeDir, "Servidor3D", $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe");
 
         /// <summary>Mundo empaquetado que se pasa a Godot con <c>--main-pack</c>.</summary>
         public static string PckPath => Path.Combine(RuntimeDir, "wvp3d.pck");
@@ -175,7 +174,6 @@ namespace Visor3D
                 if (!File.Exists(godotEnServidor))
                 {
                     var found = Directory.GetFiles(servidorDir, NombreMotorWin, SearchOption.AllDirectories);
-                    var found = Directory.GetFiles(servidorDir, $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe", SearchOption.AllDirectories);
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }

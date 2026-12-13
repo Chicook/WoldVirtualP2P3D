@@ -74,6 +74,19 @@ namespace Visor3D.Services
         /// <summary>False hasta que el relay de chat está escuchando.</summary>
         public bool ChatEnabled { get; set; }
 
+        /// <summary>
+        /// Señal de invitación propia, en JSON (plan DevDAO, fase F0.3). Se sirve
+        /// en el endpoint público <c>/api/senal</c> para que otro visor la ingiera
+        /// al conectarse y la re-emita a sus pares.
+        /// </summary>
+        public string? SenalJson { get; set; }
+
+        /// <summary>URL pública del túnel del motor (8911), la que abre el mundo 3D.</summary>
+        public string? UrlMundo { get; set; }
+
+        /// <summary>Disparado cuando otro nodo publica su señal en este portal.</summary>
+        public event Action<string?>? SenalRecibida;
+
         public static readonly int Port = 3030;
 
         // El proxy conecta a IPAddress.Loopback, así que reescribe el Host a esa
@@ -849,7 +862,8 @@ namespace Visor3D.Services
                 // Excepción: /api/p2p-status es la señal de presencia que otro visor consulta
                 // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
                 // que su página ya publica; no expone la API de descarga.
-                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
+                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase);
                 if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal))
@@ -968,13 +982,57 @@ namespace Visor3D.Services
                     res.ContentLength64 = bytes.Length;
                     await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
+                else if (path == "/api/senal" && req.HttpMethod == "POST")
+                {
+                    // Cualquier nodo de la cadena publica aquí su señal. El motor
+                    // verifica firma y TTL antes de incorporarla: el portal solo transporta.
+                    using var lectorSenal = new StreamReader(req.InputStream, Encoding.UTF8);
+                    string cuerpoSenal = await lectorSenal.ReadToEndAsync();
+                    if (string.IsNullOrWhiteSpace(cuerpoSenal))
+                    {
+                        res.StatusCode = 400;
+                        var error = Encoding.UTF8.GetBytes("{\"error\":\"senal vacia\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = error.Length;
+                        await res.OutputStream.WriteAsync(error, 0, error.Length);
+                    }
+                    else
+                    {
+                        SenalRecibida?.Invoke(cuerpoSenal);
+                        var ok = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = ok.Length;
+                        await res.OutputStream.WriteAsync(ok, 0, ok.Length);
+                    }
+                }
+                else if (path == "/api/senal")
+                {
+                    // Lectura pública: es la señal viva que otro visor consulta antes de entrar.
+                    var bytesSenal = Encoding.UTF8.GetBytes(SenalJson ?? "{}");
+                    res.ContentType = "application/json; charset=utf-8";
+                    res.ContentLength64 = bytesSenal.Length;
+                    await res.OutputStream.WriteAsync(bytesSenal, 0, bytesSenal.Length);
+                }
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
+                    string invitacion = TokenInvitacion ?? "";
+                    string invitacionUrl = string.IsNullOrWhiteSpace(tunnel)
+                        ? ""
+                        : $"{tunnel.TrimEnd('/')}/?invitacion={Uri.EscapeDataString(invitacion)}";
+                    object? senal = null;
+                    using (var docSenal = string.IsNullOrWhiteSpace(SenalJson) ? null : JsonDocument.Parse(SenalJson))
+                    {
+                        if (docSenal != null) senal = docSenal.RootElement.Clone();
+                    }
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
+                        invitacion,
+                        invitacion_url = invitacionUrl,
+                        url_mundo = string.IsNullOrWhiteSpace(UrlMundo) ? "" : UrlMundo,
+                        senal,
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);

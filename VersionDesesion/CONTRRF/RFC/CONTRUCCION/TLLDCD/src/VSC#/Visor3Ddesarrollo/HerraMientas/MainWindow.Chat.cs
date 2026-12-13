@@ -598,7 +598,9 @@ namespace Visor3D
 
         private void ActualizarBotonChat()
         {
-            BtnChat.Content = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
+            // El botón del chat vive en el menú Secciones; su texto es un TextBlock.
+            if (BtnSecciones_Chat.Content is System.Windows.Controls.TextBlock etiqueta)
+                etiqueta.Text = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
         }
 
         // ═══════════════════════════════════════════════════════════

@@ -333,6 +333,16 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
+        /// Reinicia solo el túnel público: cierra el proceso actual y vuelve a arrancar
+        /// el bucle de vigilancia. El nodo local sigue atendiendo.
+        /// </summary>
+        public Task ReiniciarAsync()
+        {
+            Detener();
+            return IniciarAsync();
+        }
+
+        /// <summary>
         /// Detiene el túnel y libera puertos/procesos. Idempotente y seguro de llamar
         /// aunque nunca se haya iniciado.
         /// </summary>

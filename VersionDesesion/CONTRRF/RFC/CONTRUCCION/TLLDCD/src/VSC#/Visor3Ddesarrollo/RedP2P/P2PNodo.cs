@@ -30,6 +30,15 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
 
+        /// <summary>
+        /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
+        /// que otro nodo de la red local la ingiera sin pasar por el portal.
+        /// </summary>
+        public string? SenalPropia { get; set; }
+
+        /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
+        public event Action<string?>? SenalRecibida;
+
         public P2PNodo(int puerto, string nombreUsuario)
         {
             Puerto = puerto;
@@ -96,6 +105,27 @@ namespace Visor3D.RedP2P
                     pares   = Pares.Count
                 };
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info));
+            }
+            else if (ruta == "/senal" && ctx.Request.HttpMethod == "GET")
+            {
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(SenalPropia ?? "{}");
+            }
+            else if (ruta == "/senal" && ctx.Request.HttpMethod == "POST")
+            {
+                using var lectorSenal = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                string cuerpoSenal = await lectorSenal.ReadToEndAsync().ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(cuerpoSenal))
+                {
+                    ctx.Response.StatusCode = 400;
+                    respuesta = Encoding.UTF8.GetBytes("{\"error\":\"senal vacia\"}");
+                }
+                else
+                {
+                    SenalRecibida?.Invoke(cuerpoSenal);
+                    ctx.Response.StatusCode = 200;
+                    respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                }
             }
             else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
             {

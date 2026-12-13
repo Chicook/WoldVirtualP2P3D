@@ -8,6 +8,8 @@
 //      - "p2p"     : API P2P local (puerto 7890)
 //      - "webnodo" : Portal metaverso (puerto 8082 / 8083)
 //      - "dao"     : Conexión DAO 3D (puerto 7892)
+//      - "mundo"   : WebSocket del motor Godot (puerto 8911). Sin este túnel
+//                    ningún usuario remoto entra al mundo 3D (plan F0.2).
 //
 //    Características:
 //      - Centraliza PIDs en TunnelProcessRegistry (T2-02).
@@ -113,6 +115,18 @@ namespace Visor3D.RedP2P
 
         public static P2PTunnelSupervisor Instancia => _instancia.Value;
 
+        /// <summary>API P2P local. La usa el anuncio de pares y la cadena de invitación.</summary>
+        public const string SlotP2P = "p2p";
+
+        /// <summary>Portal WebNodo, donde se sirve la señal de la sesión.</summary>
+        public const string SlotWebNodo = "webnodo";
+
+        /// <summary>Puente IPC de la DAO.</summary>
+        public const string SlotDao = "dao";
+
+        /// <summary>WebSocket del motor Godot (8911): el túnel que abre el mundo 3D.</summary>
+        public const string SlotMundo = "mundo";
+
         private const int BackoffInicialSeg = 5;
         private const int BackoffMaxSeg = 30;
         private const int TimeoutUrlMs = 25_000;
@@ -178,9 +192,10 @@ namespace Visor3D.RedP2P
 
         public P2PTunnelSupervisor()
         {
-            RegistrarSlot("p2p", 7890);
-            RegistrarSlot("webnodo", 8082);
-            RegistrarSlot("dao", 7892);
+            RegistrarSlot(SlotP2P, ConfigRed.PuertoApiP2P);
+            RegistrarSlot(SlotWebNodo, 8082);
+            RegistrarSlot(SlotDao, 7892);
+            RegistrarSlot(SlotMundo, ConfigRed.PuertoMotorWs);
             TunnelLogger.Escribir("supervisor", "Supervisor unificado instanciado correctamente.");
         }
 
