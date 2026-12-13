@@ -20,6 +20,13 @@ Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
 from __future__ import annotations
 
+# Modulos del subsistema defensivo STM_DEF: red, clientes, sesion HTTP,
+# transporte y sesion. / STM_DEF defensive subsystem modules: network,
+# clients, HTTP session, transport and session.
+import utils.net
+import utils.clients
+import utils.http_session
+import utils.transport
 import utils.session
 import argparse
 import json

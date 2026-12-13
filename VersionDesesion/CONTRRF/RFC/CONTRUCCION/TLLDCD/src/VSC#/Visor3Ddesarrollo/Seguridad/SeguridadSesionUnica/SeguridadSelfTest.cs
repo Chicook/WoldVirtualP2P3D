@@ -468,14 +468,14 @@ namespace Visor3D.Seguridad.SesionUnica
                 string localLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "seguridad-selftest.log");
                 File.WriteAllText(localLog, salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex) { Debug.WriteLine($"[seguridad-selftest] no se pudo escribir el log local: {ex.Message}"); }
 
             try
             {
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "seguridad-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex) { Debug.WriteLine($"[seguridad-selftest] no se pudo escribir el log: {ex.Message}"); }
 
             return fallos == 0 ? 0 : 1;
         }

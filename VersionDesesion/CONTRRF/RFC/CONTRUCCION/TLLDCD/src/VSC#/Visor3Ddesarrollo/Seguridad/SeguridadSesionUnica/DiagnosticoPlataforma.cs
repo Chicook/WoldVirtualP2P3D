@@ -13,6 +13,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -94,7 +95,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (Debugger.IsAttached)
                     return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando depurador", ex);
+            }
             return false;
         }
 
@@ -110,7 +114,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -127,7 +134,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -144,7 +154,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -166,7 +179,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -178,7 +194,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (key != null)
                     return (true, "2.0");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error consultando TPM", ex);
+            }
             return (false, string.Empty);
         }
 
@@ -194,7 +213,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error computando hash ejecutable", ex);
+            }
             return string.Empty;
         }
     }

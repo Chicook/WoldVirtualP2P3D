@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -44,7 +45,8 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { Directory.Delete(raiz, recursive: true); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             Cerrar(salida, fallos);
@@ -125,8 +127,8 @@ namespace Visor3D.Services
                 if (!nodo.IsRunning) return;
 
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
-                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-                    { Timeout = TimeSpan.FromSeconds(15) };
+                // Sin redirecciones: la comprobación debe ver el 403 en crudo.
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(15));
 
                 int sinToken = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", sinToken == 403, $"HTTP {sinToken}");
@@ -180,7 +182,8 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { nodo.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] liberacion del nodo fallo: {ex.Message}"); }
             }
         }
 
@@ -197,7 +200,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] no se pudo escribir el log: {ex.Message}"); }
         }
     }
 }

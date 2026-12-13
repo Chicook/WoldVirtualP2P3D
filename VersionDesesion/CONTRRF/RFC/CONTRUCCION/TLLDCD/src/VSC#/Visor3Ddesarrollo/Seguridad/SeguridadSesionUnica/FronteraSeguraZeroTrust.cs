@@ -14,6 +14,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -116,7 +117,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     Directory.CreateDirectory(_directorioPids);
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("FronteraSeguraZeroTrust: error creando directorio de PIDs", ex);
+                }
 
                 // Localizar la raíz del repositorio a partir de BaseDirectory o CWD
                 string cursor = AppDomain.CurrentDomain.BaseDirectory;
@@ -362,7 +366,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return pid;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error leyendo PID registrado", ex);
+            }
             return null;
         }
 
@@ -379,7 +386,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     File.Delete(archivoPid);
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error limpiando PID registrado", ex);
+            }
         }
 
         /// <summary>
@@ -474,7 +484,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         proceso.Kill(entireProcessTree: true);
                         proceso.WaitForExit(timeoutMs);
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("FronteraSeguraZeroTrust: error matando proceso en DetenerSeguro", ex);
+                    }
 
                     LimpiarPidRegistrado(nombreServicio);
                     AuditoriaSeguridad.Registrar(EventoAuditoria.OperacionIPC, "ZeroTrust", "Exito",
@@ -508,7 +521,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(path)) return path;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error obteniendo ruta ejecutable WMI", ex);
+            }
             return string.Empty;
         }
 
@@ -524,7 +540,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(cmd)) return cmd;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error obteniendo línea de comandos WMI", ex);
+            }
             return string.Empty;
         }
 

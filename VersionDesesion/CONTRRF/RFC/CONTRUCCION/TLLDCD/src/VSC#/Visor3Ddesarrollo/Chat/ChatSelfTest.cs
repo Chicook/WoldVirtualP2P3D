@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -64,8 +65,10 @@ namespace Visor3D.Chat
 
             log.AppendLine($"== fin, fallos={fallos} ==");
             string salida = log.ToString();
-            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "woldvirtual_chat_selftest.log"), salida, Encoding.UTF8); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { Console.WriteLine(salida); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "woldvirtual_chat_selftest.log"), salida, Encoding.UTF8); }
+            catch (Exception ex) { Debug.WriteLine($"[chat-selftest] no se pudo guardar el log: {ex.Message}"); }
+            try { Console.WriteLine(salida); }
+            catch (Exception ex) { Debug.WriteLine($"[chat-selftest] no se pudo escribir en consola: {ex.Message}"); }
             return fallos == 0 ? 0 : 1;
         }
 
@@ -104,7 +107,8 @@ namespace Visor3D.Chat
             }
             finally
             {
-                try { Directory.Delete(carpeta, true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { Directory.Delete(carpeta, true); }
+                catch (Exception ex) { Debug.WriteLine($"[chat-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             using var relay = new ChatRelayServer();

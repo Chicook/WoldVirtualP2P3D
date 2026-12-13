@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -213,7 +214,7 @@ namespace Visor3D.Linux
                             return v.GetString()!;
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch (Exception ex) { Debug.WriteLine($"[cuenta-linux] no se pudo leer {campo} de {ruta}: {ex.Message}"); }
             }
             return "";
         }

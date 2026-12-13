@@ -480,23 +480,50 @@ namespace Visor3D.Seguridad.SesionUnica
         }
 
         /// <summary>
-        /// Punto de extensión: procesa la operación solicitada.
-        /// En la integración real se delega a <c>MotorAutorizacion</c>.
+        /// Procesa la operación solicitada con autorización real vía MotorAutorizacion.
+        /// Fail-closed: deniega si el token no existe, está expirado, el tipo de operación
+        /// no es reconocido o el token no tiene permiso.
         /// </summary>
         private static RespuestaIpc ProcesarOperacion(MensajeIpc msg, byte[] secreto)
         {
-            // TODO: Integrar con MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)
-            //       y con NucleoSeguroLucia para ejecutar la operación.
-            // Por ahora se devuelve un resultado de eco para pruebas de integración.
-            Debug.WriteLine($"[IpcCanalSeguro] Operación recibida: {msg.Type} token={msg.TokenId}");
+            // Validar que el tipo de operación es un valor conocido del enum.
+            if (!Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion))
+            {
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op desconocida={msg.Type}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = $"OP_UNKNOWN:{msg.Type}",
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
+            }
 
-            return new RespuestaIpc
+            // Nonce de 32 bytes para la comprobación anti-replay del motor de autorización.
+            var nonceBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+
+            var (ok, razon) = MotorAutorizacion.AutorizarOperacion(msg.TokenId, operacion, nonceBytes);
+            if (!ok)
+            {
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op={operacion} razon={razon}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = razon,
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
+            }
+
+            var respuestaOk = new RespuestaIpc
             {
                 Ok      = true,
                 Payload = msg.Payload,
                 Nonce   = msg.Nonce,
                 Error   = null
             };
+            respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
+            return respuestaOk;
         }
 
         // ── Helpers criptográficos ───────────────────────────────────────────────
