@@ -106,7 +106,7 @@ namespace Visor3D.RedP2P
                 // Barrido de restos de una ejecución previa que no pudo limpiarse (crash).
                 TunnelProcessRegistry.BarrerHuerfano(Slot);
 
-                if (_bucle != null) return Task.CompletedTask;
+                if (_bucle is { IsCompleted: false }) return Task.CompletedTask;
 
                 _deseaActivo = true;
                 _cts = new CancellationTokenSource();
@@ -126,8 +126,18 @@ namespace Visor3D.RedP2P
             if (bucleAnterior != null)
             {
                 try { await bucleAnterior.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
-                catch (TimeoutException) { }
                 catch (OperationCanceledException) { }
+                catch (TimeoutException)
+                {
+                    // El bucle anterior sigue vivo: conservar la referencia impide
+                    // que IniciarAsync cree un segundo vigilante antes de que cierre.
+                    lock (_sync)
+                    {
+                        if (_bucle is null) _bucle = bucleAnterior;
+                    }
+                    RegistrarFallo("El bucle anterior del túnel no se cerró en 5 s; no se reinicia.");
+                    return;
+                }
             }
 
             await IniciarAsync().ConfigureAwait(false);

@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -40,8 +38,19 @@ namespace Visor3D.RedP2P
 
         public int Puerto { get; }
 
-        /// <summary>Lista de URLs base de pares descubiertos remotamente.</summary>
-        public List<string> Pares { get; } = new();
+        private readonly List<string> _pares = new();
+
+        /// <summary>Instantánea de las URLs de pares descubiertos remotamente.</summary>
+        public IReadOnlyList<string> Pares
+        {
+            get
+            {
+                lock (_gatePares) return _pares.ToArray();
+            }
+        }
+
+        /// <summary>Guarda las mutaciones de <see cref="Pares"/>: las peticiones se atienden en paralelo.</summary>
+        private readonly object _gatePares = new();
 
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
@@ -221,6 +230,21 @@ namespace Visor3D.RedP2P
 
         private async Task ProcesarPeticionAsync(HttpListenerContext ctx)
         {
+            try
+            {
+                await AtenderPeticionAsync(ctx).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // La petición se lanza sin esperar: sin esto la excepción queda sin
+                // observar y la respuesta se queda colgada hasta que el cliente agota el tiempo.
+                System.Diagnostics.Debug.WriteLine($"[P2PNodo] Petición fallida: {ex.GetType().Name}: {ex.Message}");
+                try { ctx.Response.Abort(); } catch { }
+            }
+        }
+
+        private async Task AtenderPeticionAsync(HttpListenerContext ctx)
+        {
             string ruta = ctx.Request.Url?.AbsolutePath.ToLowerInvariant() ?? "/";
             ctx.Response.ContentType = "application/json; charset=utf-8";
             ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
@@ -239,15 +263,14 @@ namespace Visor3D.RedP2P
             else if (ruta == "/info")
             {
                 ctx.Response.StatusCode = 200;
+                int totalPares;
+                lock (_gatePares) totalPares = _pares.Count;
                 var info = new
                 {
-                    nodo = _nombreUsuario,
-                    version = "0.2.0",
-                    puerto = Puerto,
-                    pares = Pares.Count,
-                    usuarios_activos = UsuariosActivos,
-                    estado_huella = HuellaEstado,
-                    replicas = _replicas.Count
+                    nodo    = _nombreUsuario,
+                    version = "0.1.0",
+                    puerto  = Puerto,
+                    pares   = totalPares
                 };
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info));
             }
@@ -262,11 +285,20 @@ namespace Visor3D.RedP2P
                     if (doc.RootElement.TryGetProperty("url", out var urlProp))
                     {
                         string? urlPar = urlProp.GetString();
-                        if (!string.IsNullOrWhiteSpace(urlPar) && !Pares.Contains(urlPar!))
+                        bool nuevo = false;
+                        if (!string.IsNullOrWhiteSpace(urlPar))
                         {
-                            Pares.Add(urlPar!);
-                            NuevoPar?.Invoke(urlPar!);
+                            lock (_gatePares)
+                            {
+                                if (!_pares.Contains(urlPar!))
+                                {
+                                    _pares.Add(urlPar!);
+                                    nuevo = true;
+                                }
+                            }
                         }
+                        // Fuera del lock: el suscriptor puede llamar de vuelta al nodo.
+                        if (nuevo) NuevoPar?.Invoke(urlPar!);
                     }
                 }
                 catch (Exception ex)

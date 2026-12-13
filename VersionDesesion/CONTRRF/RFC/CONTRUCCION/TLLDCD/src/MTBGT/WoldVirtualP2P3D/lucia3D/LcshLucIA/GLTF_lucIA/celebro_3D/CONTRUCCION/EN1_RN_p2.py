@@ -5,6 +5,78 @@ import json
 from typing import Tuple, Optional, Dict, Any, List, Callable
 
 
+try:
+    from . import NeuronaEntradaBase, LUCIA_CONFIG
+except ImportError:
+    LUCIA_CONFIG = {
+        "precision": "float32",
+        "random_seed": 42,
+        "default_learning_rate": 0.001,
+    }
+
+    class NeuronaEntradaBase:  # type: ignore[no-redef]
+        """Base autocontenida (fallback sin ciclo de import)."""
+
+        def __init__(self, input_size: int, output_size: int, nombre: str = "NeuronaEntrada"):
+            self.input_size = input_size
+            self.output_size = output_size
+            self.nombre = nombre
+            self.pesos = None
+            self.sesgo = None
+            self.historial_activaciones = []
+            self.historial_gradientes = []
+            self.llm_connector = None
+
+        def inicializar_pesos(self) -> None:
+            raise NotImplementedError
+
+        def forward(self, entrada):
+            raise NotImplementedError
+
+        def backward(self, g, e):
+            raise NotImplementedError
+
+        def obtener_estadisticas_completas(self):
+            return {"nombre": self.nombre, "input_size": self.input_size,
+                    "output_size": self.output_size}
+
+        def verificar_estabilidad(self):
+            return {"pesos_inicializados": self.pesos is not None}
+
+
+_DTYPE_MAP = {"float32": np.float32, "float64": np.float64, "float16": np.float16}
+
+
+def _dtype() -> np.dtype:
+    return np.dtype(_DTYPE_MAP.get(LUCIA_CONFIG.get("precision", "float32"), np.float32))
+
+
+def _now() -> float:
+    return time.perf_counter()
+
+
+class _RingBuffer:
+    """Buffer circular eficiente para historiales (evita crecimiento infinito)."""
+
+    def __init__(self, capacidad: int = 256):
+        self.capacidad = int(capacidad)
+        self._datos: List[Any] = []
+
+    def append(self, item: Any) -> None:
+        self._datos.append(item)
+        if len(self._datos) > self.capacidad:
+            del self._datos[0:len(self._datos) - self.capacidad]
+
+    def __len__(self) -> int:
+        return len(self._datos)
+
+    def to_list(self) -> List[Any]:
+        return list(self._datos)
+
+    def clear(self) -> None:
+        self._datos.clear()
+
+
 class NeuronaEntradaBasica(NeuronaEntradaBase):
     """Neurona de entrada densa con init He, Adam/SGD, clipping y metricas.
 

@@ -260,7 +260,7 @@ namespace Visor3D
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        private static string? CalcularSha256(string path)
+        internal static string? CalcularSha256(string path)
         {
             try
             {
@@ -271,7 +271,7 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName)
+        internal static string ResolverRutaEntrada(string destDir, string entryName)
         {
             string relativePath = entryName.Replace('\\', '/');
             if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))

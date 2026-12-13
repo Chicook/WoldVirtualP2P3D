@@ -117,33 +117,34 @@ namespace Visor3D.Chat
                     string? cabecera = await LeerCabeceraHttpAsync(stream, ct);
                     if (cabecera == null) return;
 
-                    lock (_gate)
-                    {
-                        if (_clientes.Count >= ChatProtocol.MaxClients)
-                        {
-                            _ = ResponderHttpAsync(stream, "503 Service Unavailable", ct);
-                            return;
-                        }
-                    }
-
                     if (!Handshake(stream, cabecera, out string? error))
                     {
                         await ResponderHttpAsync(stream, error ?? "400 Bad Request", ct);
                         return;
                     }
 
+                    bool saturado;
                     lock (_gate)
                     {
-                        cliente = new Cliente
+                        saturado = _clientes.Count >= ChatProtocol.MaxClients;
+                        if (!saturado)
                         {
-                            Id = _siguienteId++,
-                            Tcp = tcp,
-                            Stream = stream
-                        };
-                        _clientes.Add(cliente);
+                            cliente = new Cliente
+                            {
+                                Id = _siguienteId++,
+                                Tcp = tcp,
+                                Stream = stream
+                            };
+                            _clientes.Add(cliente);
+                        }
+                    }
+                    if (saturado)
+                    {
+                        await ResponderHttpAsync(stream, "503 Service Unavailable", ct);
+                        return;
                     }
 
-                    await BucleClienteAsync(cliente, ct);
+                    await BucleClienteAsync(cliente!, ct);
                 }
             }
             catch(Exception ex){

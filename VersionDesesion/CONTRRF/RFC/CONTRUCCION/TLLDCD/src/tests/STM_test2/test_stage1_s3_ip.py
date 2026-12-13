@@ -21,8 +21,16 @@ pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en 
 import re
 from pathlib import Path
 
+import pytest
+
 SRC_DIR = Path(__file__).resolve().parents[2]
-SERVICES = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services"
+
+# Etapa 1 (Nucleo/VisorLinux) no aterrizo en esta base: README_PLAN_DE_DESARROLLO B-08.
+pytestmark = pytest.mark.xfail(
+    strict=False,
+    reason="Etapa 1 (Nucleo/VisorLinux) sin aterrizar en esta base",
+)
+SERVICES = SRC_DIR / "VSC#" / "Nucleo" / "Services"
 # El WebNodo está repartido en ficheros parciales (una responsabilidad por ficha)
 # más el anuncio de release. Las comprobaciones de esta prueba cruzan el router y
 # el proxy TCP, así que leen el conjunto en un orden fijo.

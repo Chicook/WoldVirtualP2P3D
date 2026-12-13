@@ -28,6 +28,7 @@ from .entorno import (
     obtener_pythonw_activo,
     sincronizar_github_workflows,
     traer_pytest_ini,
+    verificar_github,
 )
 from .lucia_mgr import (
     detener_lucia,
@@ -91,6 +92,11 @@ from .rutas import (
     ESCENA_CANONICA_UID,
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
+)
+from .deuda import (
+    construir_registro,
+    informe as informe_deuda,
+    verificar_todo as verificar_deuda,
 )
 from .dependencias import (
     comprobar_todas_dependencias,
@@ -191,6 +197,7 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
+    "verificar_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
@@ -207,6 +214,10 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    # Deuda técnica
+    "construir_registro",
+    "informe_deuda",
+    "verificar_deuda",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",

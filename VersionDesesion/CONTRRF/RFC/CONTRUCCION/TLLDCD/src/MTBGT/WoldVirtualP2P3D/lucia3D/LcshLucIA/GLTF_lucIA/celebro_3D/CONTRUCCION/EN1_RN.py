@@ -176,9 +176,6 @@ NEURONA_ENTRADA_BASE_DEFAULT_LEARNING_RATE = 0.001
 NEURONA_ENTRADA_BASE_MOMENTO = 0.9
 
 
-NEURONA_ENTRADA_BASE
-
-
 class _RingBuffer:
     """Buffer circular eficiente para historiales (evita crecimiento infinito)."""
 

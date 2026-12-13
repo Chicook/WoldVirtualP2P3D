@@ -1,4 +1,4 @@
-﻿'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
+'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
 
 from __future__ import annotations
 import atexit
@@ -613,6 +613,208 @@ class GestorEntornoSeguro:
         if k:
             return k
         return cls.cargar_variables().get("OPENROUTER_API_KEY", os.getenv("OPENROUTER_API_KEY", "")).strip()
+
+class GestorCachePytestDQ7:
+    """Fachada del sistema de caché de pytest (DQ-7, #177).
+
+    Instancia el sistema de @md-abu-kayser que corrige el error
+    ``ValueError: 'cache/lastfailed' is not allowed to escape the cache
+    directory`` (pytest INTERNALERROR) para poder ejecutar la suite con el
+    cache provider por defecto, sin el workaround ``-p no:cacheprovider``.
+
+    Las garantías que centraliza aquí:
+      1. ``cache_dir`` SIEMPRE absoluto apuntando a ``.dev/.pytest_cache``
+         (las rutas relativas con ``..`` son las que disparaban el escape).
+      2. El provider por defecto queda habilitado: jamás se inyecta
+         ``-p no:cacheprovider`` en los comandos que construye.
+      3. Los ficheros de caché quedan confinados a ``.dev`` y cualquier
+         caché desperdigada en la raíz se devuelve a su sitio.
+      4. Delega en el sistema canónico (.dev/gestor_entorno.py y sus
+         módulos): esta clase es fachada, no duplica la lógica.
+    """
+
+    def __init__(self, dev_dir: Optional[Path] = None) -> None:
+        self.dev_dir: Path = Path(dev_dir) if dev_dir else _DEV_DIR_CANONICAL
+        self.pytest_ini: Path = self.dev_dir / "pytest.ini"
+        self.cache_dir: Path = self.dev_dir / ".pytest_cache"
+        self.tmp_dir: Path = self.dev_dir / "_tmp_tests"
+        self.repo_root: Path = self.dev_dir.parents[4]  # E:\WoldVirtualP2P3D
+        self._modulos = None
+
+    # --- resolución del sistema canónico (.dev) ----------------------------
+
+    def _cargar_modulos_dev(self) -> Any:
+        """Importa el paquete 'modulos' de .dev una sola vez (fachada real)."""
+        if self._modulos is not None:
+            return self._modulos
+        try:
+            if str(self.dev_dir) not in sys.path:
+                sys.path.insert(0, str(self.dev_dir))
+            import modulos as _m  # type: ignore
+            self._modulos = _m
+        except Exception as err:  # sin sistema canónico: fachada en seco
+            logging.getLogger("mainLCSTM").warning(
+                "GestorCachePytestDQ7: modulos de .dev no disponibles (%s)", err
+            )
+            self._modulos = False
+        return self._modulos
+
+    def configurar_entorno(self) -> Dict[str, str]:
+        """Fija PYTEST_CACHE_DIR, PYTHONPYCACHEPREFIX y amigos vía .dev."""
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.tmp_dir.mkdir(parents=True, exist_ok=True)
+        valores = {
+            "PYTEST_CACHE_DIR": str(self.cache_dir),
+            "PYTHONPYCACHEPREFIX": str(self.dev_dir / "pycache"),
+        }
+        mod = self._cargar_modulos_dev()
+        if mod:
+            mod.configurar_variables_entorno()
+            valores["PYTEST_CACHE_DIR"] = os.environ.get(
+                "PYTEST_CACHE_DIR", valores["PYTEST_CACHE_DIR"]
+            )
+        for clave, valor in valores.items():
+            os.environ[clave] = valor
+        return valores
+
+    def traer_config(self) -> bool:
+        """Consolida pytest.ini en .dev (delegado; sin él, exige que exista)."""
+        mod = self._cargar_modulos_dev()
+        if mod:
+            return bool(mod.traer_pytest_ini())
+        return self.pytest_ini.is_file()
+
+    def limpiar_desperdigados(self) -> bool:
+        """Devuelve a .dev las cachés que aparezcan sueltas en la raíz."""
+        mod = self._cargar_modulos_dev()
+        if mod:
+            return bool(mod.limpiar_cache_raiz())
+        return False
+
+    # --- construcción y ejecución de pytest (la corrección DQ-7) -----------
+
+    def python_activo(self) -> str:
+        mod = self._cargar_modulos_dev()
+        if mod:
+            try:
+                return str(mod.obtener_python_activo())
+            except Exception:
+                pass
+        return sys.executable
+
+    def comando_pytest(self, objetivos: Optional[List[str]] = None,
+                       extra: Optional[List[str]] = None) -> List[str]:
+        """Comando DQ-7: cache_dir ABSOLUTO + provider por defecto intacto.
+
+        No incluye nunca ``-p no:cacheprovider``: ese era el workaround que
+        esta clase sustituye.
+        """
+        comando = [
+            self.python_activo(), "-m", "pytest",
+            "-c", str(self.pytest_ini),
+            "-o", f"cache_dir={self.cache_dir}",
+        ]
+        comando.extend(extra or [])
+        comando.extend(objetivos or [])
+        return comando
+
+    def ejecutar(self, objetivos: Optional[List[str]] = None,
+                 extra: Optional[List[str]] = None,
+                 timeout: Optional[int] = None) -> int:
+        """Ejecuta pytest con entorno configurado; devuelve el returncode."""
+        import subprocess
+
+        self.configurar_entorno()
+        self.traer_config()
+        self.limpiar_desperdigados()
+        env = dict(os.environ)
+        env["TMP"] = str(self.tmp_dir)
+        env["TEMP"] = str(self.tmp_dir)
+        try:
+            resultado = subprocess.run(
+                self.comando_pytest(objetivos, extra),
+                cwd=str(self.repo_root), env=env, timeout=timeout,
+            )
+            codigo = resultado.returncode
+        except subprocess.TimeoutExpired:
+            logging.getLogger("mainLCSTM").error(
+                "GestorCachePytestDQ7: pytest agotó el timeout (%ss)", timeout
+            )
+            codigo = 124
+        self.limpiar_desperdigados()
+        return codigo
+
+    # --- verificación del arreglo (evidencia reproducible) ------------------
+
+    def verificar(self, objetivos: Optional[List[str]] = None,
+                  timeout: int = 300) -> Dict[str, Any]:
+        """Comprueba DQ-7: collect-only con provider por defecto y confinamiento.
+
+        El sondeo por defecto es el tier de seguridad (tests/STM_test3): un
+        collect estable y rápido; la DQ-7 es de resolución de caché, no de
+        cobertura. ``objetivos`` permite ampliar el sondeo cuando se quiera.
+
+        Returns:
+            Dict con dq7_ok, error_detectado, salida_tail, cache_dentro y
+            rutas. dq7_ok solo es True si no aparece el escape de caché y los
+            ficheros de caché generados quedaron dentro de .dev/.pytest_cache.
+        """
+        import subprocess
+
+        if objetivos is None:
+            sondeo = self.dev_dir.parents[0] / "TLLDCD" / "src" / "tests" / "STM_test3"
+            objetivos = [str(sondeo)] if sondeo.is_dir() else None
+        self.configurar_entorno()
+        self.traer_config()
+        self.limpiar_desperdigados()
+        env = dict(os.environ)
+        env["TMP"] = str(self.tmp_dir)
+        env["TEMP"] = str(self.tmp_dir)
+        comando = self.comando_pytest(objetivos, extra=["--collect-only", "-q"])
+        salida = ""
+        error_detectado = ""
+        try:
+            resultado = subprocess.run(
+                comando, cwd=str(self.repo_root), env=env, timeout=timeout,
+                capture_output=True, text=True,
+            )
+            salida = (resultado.stdout or "") + (resultado.stderr or "")
+            if resultado.returncode not in (0, 5):  # 5 = sin tests recolectados
+                error_detectado = f"pytest exit {resultado.returncode} (ver salida_tail)"
+        except subprocess.TimeoutExpired:
+            error_detectado = f"timeout {timeout}s"
+        if "is not allowed to escape the cache directory" in salida:
+            error_detectado = "DQ-7 PRESENTE: 'cache/lastfailed' escapa del cache_dir"
+        self.limpiar_desperdigados()
+        cache_dentro = self._cache_confinada()
+        return {
+            "dq7_ok": not error_detectado and cache_dentro,
+            "error_detectado": error_detectado,
+            "salida_tail": salida[-500:],
+            "cache_dentro": cache_dentro,
+            "workaround_inyectado": "no:cacheprovider" in " ".join(comando),
+            "comando": comando,
+        }
+
+    def _cache_confinada(self) -> bool:
+        """True si no quedan cachés de pytest fuera de .dev en la raíz."""
+        for nombre in (".pytest_cache", ".ruff_cache"):
+            if (self.repo_root / nombre).exists():
+                return False
+        return True
+
+    def estado(self) -> Dict[str, Any]:
+        """Inventario de rutas y disponibilidad del sistema DQ-7."""
+        return {
+            "dev_dir": str(self.dev_dir),
+            "pytest_ini": str(self.pytest_ini),
+            "pytest_ini_existe": self.pytest_ini.is_file(),
+            "cache_dir": str(self.cache_dir),
+            "cache_dir_existe": self.cache_dir.is_dir(),
+            "repo_root": str(self.repo_root),
+            "modulos_dev_disponibles": bool(self._cargar_modulos_dev()),
+            "python_activo": self.python_activo(),
+        }
 
 class OrquestadorSistemaLucIA(SelectorModelos):
     '\n    Orquestador maestro que integra BKSVCB, SNSBSTNPRB, IAFREE, STYLOS y las 50 neuronas.\n    '
