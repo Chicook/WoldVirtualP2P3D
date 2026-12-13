@@ -540,3 +540,196 @@ sequenceDiagram
 - La medición en prueba real demuestra que el WebSocket del puerto `8911` no aguanta a través de Cloudflare Quick Tunnel.
 - Tras ejecutar la reimportación headless de Godot, `PhantomCameraHost` sigue sin resolverse.
 - La migración de anfitrión en `ChunkManager.gd` no resulta viable sin rehacer el netcode.
+
+---
+
+## 12. Integración de la arquitectura de rotación de túneles (`TNLC#`) en el visor actual
+
+> **Sección añadida el 14/12/2026. Solo documentación: en esta entrega no se modifica código.**
+> Desarrolla cómo llevar el prototipo [`TNLC#`](../../VSC%23/Visor3Ddesarrollo/TunelesSshAlternativos/TNLC%23/README.md)
+> al visor que hoy se publica. Complementa el §11 y no sustituye ninguna fase anterior.
+
+### 12.1 Punto de partida y versiones de referencia
+
+| Referencia | Qué aporta | Implicación para integrar `TNLC#` |
+|---|---|---|
+| **`v2.9.7`** | Ventana inicial con logo y botón «Empezar»; voz de LucIA; HUD del mundo; **registro de sesiones P2P** (nonce obligatorio, IDs opacos, secreto por sesión para latido/baja, época persistente, `WVP_REGISTRO_URL`); arreglo del bucle IPC de la DAO; gate de merge. | La rotación no debe arrancar antes de «Empezar» ni demorar la DAO. **Cambiar de URL no debe crear una sesión nueva en el registro**: se conserva `sessionId` y secreto, y solo se actualiza la URL con el mismo latido. |
+| **`v2.9.11`** | Corrige el registro propio duplicado (`esPropio`) y normaliza la ruta de avatar a id. Sigue fallando el health-check del túnel, el mundo `8911`, la DAO compartida y la cadena «solo este nodo». | `TNLC#` ataca **solo** el health-check y la rotación. No promete mundo, DAO ni cadena: eso sigue en H1b/H2 del §11. |
+| **`v2.9.12.1`** (latest) | Vista previa de la cadena P2P `1 → 2 → 3 → N`, apertura temprana del mundo `8911`, DAO compartida, preferencia por Cloudflare Quick Tunnel y barra de enlace oculta (negociación interna). | Es la base real de integración. La rotación debe convivir con la cadena y el registro; no puede reintroducir el doble motor ni ocultar el estado del túnel. |
+| **Issue #233** | Deudas: (1) apretón de manos LAN sin token; (2) `BannerP2P` oculto; (3) `429` en Cloudflare y `502` en SSH; (4) `VERSION.json` desfasado; (5) hallazgos `MEDIA` en `STM_DEF`. | La deuda 3 es exactamente el objeto de `TNLC#`. Las deudas 1 y 2 condicionan la UI; la 4 y la 5 son puerta de entrega, no código de túnel. |
+
+### 12.2 Qué resuelve `TNLC#` y qué no
+
+| Deuda de #233 | ¿La resuelve `TNLC#`? | Observación |
+|---|---|---|
+| **1. Apretón de manos LAN sin `?invitacion=`** | **No.** | La rotación no autentica. El intercambio de token firmado o canal de confianza local sigue siendo trabajo de H1c y de seguridad. La señal pública **nunca** debe llevar el token. |
+| **2. `BannerP2P` oculto** | **Parcial.** | Se añade un indicador de proveedor y un botón de copiar enlace **solo** cuando no haya descubrimiento remoto automático. La barra no vuelve a mostrarse en el flujo LAN normal. |
+| **3. `429` en `trycloudflare.com` y `502` en SSH** | **Sí. Es el núcleo.** | El `RotadorTuneles` ya implementa backoff con jitter, cuarentena de 10 min, clasificación de `429`/`5xx` y rotación a srv.us/Pinggy/localhost.run/serveo. |
+| **4. `VERSION.json` desfasado** | **No.** | Checklist de release: actualizar `src/VERSION.json`, ejecutar `test_version_unica.py --fijar` y etiquetar. |
+| **5. Hallazgos `MEDIA` en `STM_DEF`** | **No.** | La puerta de calidad se mantiene; se documentan los hallazgos preexistentes, no se saltan. |
+
+### 12.3 Condición previa: un solo motor de túnel
+
+Según el §11.1 (R1) y el informe #232, el fallo de conexión nace de **dos motores de túnel**:
+
+- `P2PTunnelManager` abriendo `7890`.
+- `MainWindow.Red.cs` abriendo a mano un segundo `cloudflared` contra `8082` con plantillas **fuera** de `CatalogoProveedoresTunel`.
+
+`TNLC#` no arregla eso por sí solo: lo **presupone cerrado**. La integración empieza por dejar un único dueño de los procesos:
+
+```
+P2PTunnelSupervisor  (único motor, un bucle por slot)
+   ├── CatalogoProveedoresTunel   fuente única de args, patrón y política
+   ├── RotadorTuneles             orden, fallos, cuarentena, renovación
+   ├── TurnoProveedor             1 conexión por proveedor
+   ├── GestorProcesosTunel        lanza, parsea URL, mata el árbol
+   ├── VerificadorSalud           GET /api/info, 429/5xx/timeout
+   └── SupervisorRotacion         publica URL, vigila, rota/renueva
+```
+
+Regla: `P2PTunnelSupervisor` es el único que abre procesos. `P2PTunnelManager` y
+`EstablecerTunelEfimeroAsync()` se retiran o se convierten en envoltorios sin plantillas
+propias. Se mantiene `QA-TUNEL-MOTOR-UNICO`.
+
+### 12.4 Cambios por fichero
+
+| Fichero | Cambio |
+|---|---|
+| `RedP2P/CatalogoProveedoresTunel.cs` | Añadir `VidaMaxima`, `RenovarAntes`, `UmbralFallos` y `Cuarentena` al record (o un diccionario de políticas). Añadir `srv.us`, `pinggy` y `zrok` en orden. Incluir `--http-host-header` en la plantilla de Cloudflare (R2 del §11.1). |
+| `RedP2P/Tuneles/RotadorTuneles.cs` (nuevo) | Porte de `TNLC#/Rotacion/RotadorTuneles.cs`. Lógica pura con reloj inyectable y pruebas. |
+| `RedP2P/Tuneles/TurnoProveedor.cs` (nuevo) | Porte del mutex por proveedor. Evita el `1 túnel/IP` de localhost.run. |
+| `RedP2P/Tuneles/VerificadorSalud.cs` (nuevo) | Health-check `HEAD` con reintento `GET` y clasificación `2xx/3xx/401/403/404` = vivo; `429/5xx/timeout` = fallo. |
+| `RedP2P/Tuneles/GestorProcesosTunel.cs` (nuevo) | Lanzamiento, parseo de URL, timeout y limpieza del árbol de procesos. |
+| `RedP2P/Tuneles/SupervisorRotacion.cs` (nuevo) | Bucle de un slot: lanzar → health → publicar → vigilar → rotar o renovar. |
+| `RedP2P/P2PTunnelSupervisor.cs` | Sustituir `BucleSlotAsync` e `IntentarProveedorAsync` por `SupervisorRotacion`. Mantener `TunnelProcessRegistry` y exponer eventos de URL, rotación y caída. |
+| `RedP2P/P2PTunnelManager.cs` | Retirar la apertura de túnel o reducirla a fachada del supervisor. No debe quedar ninguna plantilla `cloudflared`/`ssh` fuera del catálogo. |
+| `HerraMientas/MainWindow.Red.cs` | Eliminar la plantilla manual de `EstablecerTunelEfimeroAsync()`. Arrancar el supervisor **después** de que `/api/info` local responda. Suscribirse a `UrlPublicada`, `RotacionOcurrida` y `TunelCaido`. |
+| `Services/WebNodoService.cs` | Sin cambios de contrato. El health-check apunta a `/api/info`; opcionalmente añadir `/api/tunel` de diagnóstico (proveedor, desde cuándo, última rotación). |
+| `RedP2P/RedP2PServicio.cs`, `MotorCadenaInvitacion.cs`, `RegistroNodos.cs`, `SenalInvitacion.cs` | Al cambiar la URL: actualizar la señal y el registro con el **mismo** `sessionId`/secreto, re-firmar, re-latir y **revocar la URL vieja** tras el primer OK de la nueva. |
+| `HerraMientas/MainWindow.xaml.cs`, ventana inicial | No abrir túnel antes de «Empezar». No demorar `IniciarBucleIpcDao()`. No tocar la voz de LucIA ni el HUD de `v2.9.7`. |
+| `src/VERSION.json`, `tests/STM_test3/test_version_unica.py` | Actualizar versión y hash en la entrega; ejecutar `--fijar`. |
+| `.csproj` del visor y del Servidor | Si `TNLC#` no se mueve a `RedP2P/Tuneles/`, enlazar solo `Modelos/`, `Catalogo/`, `Rotacion/` y `Utilidades/` con `<Compile Include>`. **No** enlazar `Program.cs` ni `Pruebas/`. |
+
+### 12.5 Fases de integración
+
+| Fase | Tareas | Criterio de aceptación | Depende de |
+|---|---|---|---|
+| **I0 — Línea base** | Congelar `v2.9.12.1`; contar procesos `cloudflared` por nodo; decidir `P2PTunnelSupervisor` como único motor; bandera temporal `WVP_TUNNEL_ROTATION=0`. | Un solo proceso de túnel por nodo antes de tocar código; la bandera devuelve el flujo actual. | — |
+| **I1 — Catálogo y política** | Añadir srv.us, Pinggy y zrok; campos de política; `--http-host-header`; pruebas de orden y de patrón de URL. | `CatalogoProveedoresTunel` es la única fuente; ninguna plantilla manual; pruebas en verde. | H1a (§11.4) |
+| **I2 — Rotador puro** | Portar `RotadorTuneles`, `TurnoProveedor` y `VerificadorSalud`; convertir las autopruebas de `TNLC#` a xUnit en `Tests/`. | Orden, 3 fallos → cuarentena, expiración a 10 min, renovación de Pinggy a 55 min y clasificación `429/5xx` cubiertas. | I1 |
+| **I3 — Un solo motor** | Portar `GestorProcesosTunel` y `SupervisorRotacion`; cablear `P2PTunnelSupervisor`; `MainWindow` arranca solo tras `/api/info` local; retirar el túnel manual y el de `P2PTunnelManager`. | Un `cloudflared` por nodo; `10 min` sin «Health-check sin respuesta»; `0` huérfanos al cerrar. | I2, R1 cerrado |
+| **I4 — Cadena y registro** | Re-publicar señal y registro al rotar; conservar sesión/secreto; revocar URL vieja; TTL y latido. | Tras una rotación, `RegistroNodos` y `/api/senal` muestran la URL nueva; la vieja deja de responder al expirar el TTL. | I3, H1c |
+| **I5 — UI** | Indicador de proveedor activo y modo degradado; botón «copiar enlace» solo si no hay descubrimiento remoto; deuda #2 de #233. | El usuario ve qué túnel usa y puede invitar por Internet sin reabrir `BannerP2P` en el flujo LAN. | I3 |
+| **I6 — QA y release** | Inyección de `429`/`502`, prueba de dos instancias, `dotnet build`/`dotnet test`, `STM_DEF`, `VERSION.json`, etiqueta. | Criterios de §7 y §12.9; deudas 4 y 5 de #233 cerradas o documentadas. | I3–I5 |
+
+Orden recomendado: **I0 → I1 → I2 → I3 → I4 → I5 → I6**. I1 e I2 pueden ir en paralelo si el
+catálogo no cambia de firma.
+
+### 12.6 Cableado mínimo
+
+```csharp
+// MainWindow.Red.cs — tras comprobar que /api/info local responde
+var rotador = new RotadorTuneles(CatalogoProveedoresTunel.ObtenerProveedores());
+using var supervisor = new SupervisorRotacion(
+    rotador,
+    slot: P2PTunnelSupervisor.SlotWebNodo,
+    intervaloSalud: TimeSpan.FromSeconds(20));
+
+supervisor.UrlPublicada += (slot, url, degradado) =>
+{
+    _urlPublica = url;
+    ActualizarIndicadorTunel(proveedor: rotador.EstadoDe(rotador.Proveedores[0].Clave).ToString(), degradado);
+    _ = MotorCadenaInvitacion.PublicarSenalAsync(url, degradado);
+};
+
+supervisor.RotacionOcurrida += evt =>
+    TunnelLogger.Escribir(slot, $"Rotación {evt.ClaveAnterior} → {evt.ClaveNueva}: {evt.Causa}", "WARN");
+
+await supervisor.EjecutarAsync(8082, tokenSesion);
+```
+
+El ejemplo es orientativo: los nombres definitivos se ajustan al portar los ficheros. La
+regla es que **nadie más** abra un proceso de túnel.
+
+### 12.7 Compatibilidad con `v2.9.7` y `v2.9.12.1`
+
+- **Registro de sesiones P2P (`v2.9.7`).** La rotación cambia la URL, no la identidad. Se
+  conserva `sessionId`, nonce y secreto por sesión; se actualiza la URL con el mismo latido y
+  se da de baja la anterior. Crear una sesión nueva por rotación rompería el registro y la
+  cadena.
+- **IDs opacos.** Ni `tunnel.log` ni la UI deben exponer IP, token de invitación ni secreto de
+  sesión. El log guarda clave de proveedor y causa.
+- **Arranque (`v2.9.7`).** La ventana inicial, el logo y «Empezar» no se tocan. El primer túnel
+  nace después de «Empezar» y después del health local.
+- **DAO (`v2.9.7`).** `IniciarBucleIpcDao()` sigue arrancando con la ventana. La rotación no
+  puede reintroducir la espera de 15 s.
+- **Cadena y mundo (`v2.9.12.1`).** La rotación no sustituye la cadena: solo le entrega una URL
+  viva. Si el túnel rota, la cadena debe re-anunciar; si el mundo `8911` aún no escucha, la
+  rotación no lo arregla (H1b).
+- **Barra oculta (`v2.9.12.1` + deuda #2).** Se mantiene oculta por defecto. El nuevo
+  indicador de túnel y el botón de copiar aparecen solo cuando no hay descubrimiento remoto.
+
+### 12.8 Seguridad
+
+- `StrictHostKeyChecking=no` y `UserKnownHostsFile=NUL` siguen siendo **solo** para túneles
+  efímeros (decisión D4). Antes de producción se fijan fingerprints.
+- La clave SSH de srv.us produce una URL estable y ligada al usuario: no va al repositorio ni
+  a los logs.
+- La rotación **no** sustituye la autenticación de la deuda #1. El token de invitación no se
+  publica en `/api/senal` ni en la URL del túnel.
+- La deuda R5 del §11.1 (firma HMAC con el token como secreto) sigue abierta. `TNLC#` no la
+  toca; si se adopta Ed25519 por nodo, la rotación debe conservar la clave pública del nodo.
+- Un proveedor gratuito publica el servicio en Internet: no exponer paneles de administración,
+  secretos ni datos de jugadores sin autenticación.
+
+### 12.9 Pruebas
+
+1. **Unitarias (`I2`).** Porte de las 17 autopruebas de `TNLC#`: orden, cuarentena, expiración,
+   renovación de Pinggy, jitter y clasificación de salud.
+2. **`429` real o simulado.** Repetir lanzamientos desde la misma IP o usar un stub que
+   devuelva `429`; comprobar que no hay más de un proceso por nodo y que la cuarentena evita
+   el bucle de relanzamiento.
+3. **`502` de SSH.** Forzar el fallo de serveo y verificar que se pasa al siguiente proveedor
+   sin anunciar la URL caída.
+4. **URL viva.** `tunnel.log` muestra `Rotación` y `URL` solo después del health-check; la URL
+   vieja deja de responder tras el TTL.
+5. **Registro y cadena.** Con dos instancias (`WVP_INSTANCE_ID=1/2`), el nodo que rota
+   actualiza `RegistroNodos` y `/api/senal` sin cambiar `sessionId`.
+6. **Huérfanos.** Cerrar el visor con túnel activo; `TunnelProcessRegistry` no deja procesos.
+7. **No regresión.** `v2.9.7` (inicio, logo, voz, HUD), `v2.9.11` (filtro `esPropio`, avatar
+   por id) y `v2.9.12.1` (indicador de cadena) siguen funcionando.
+
+### 12.10 Riesgos y reversión
+
+| Riesgo | Mitigación |
+|---|---|
+| Reintroducir el doble motor | Puerta `QA-TUNEL-MOTOR-UNICO` + prueba que cuenta procesos `cloudflared`. |
+| `429` compartido por IP/NAT | Backoff exponencial con jitter, cuarentena 10 min y escalonado entre nodos. |
+| Pinggy corta a los 60 min | Renovación a los 55 min con URL nueva y re-anuncio en cadena. |
+| srv.us pierde la URL estable | Custodiar la clave SSH; documentar la rotación si se pierde. |
+| Todos los proveedores en cuarentena | Modo «sin túnel» informado en UI; no bloquear el visor ni la DAO. |
+| MITM en SSH | D4 aceptado solo en efímero; fingerprints antes de producción. |
+| Rotación rompe el registro | Conservar `sessionId`/secreto y actualizar solo la URL. |
+
+Reversión: durante el canario, `WVP_TUNNEL_ROTATION=0` restaura el flujo anterior. La bandera
+se retira cuando I3 e I4 estén estables y las pruebas de dos instancias pasen.
+
+### 12.11 Versión y entrega
+
+- La integración apunta a **`v2.9.12.2`** o **`v2.9.13`**; no se reutiliza `v2.9.12.1`.
+- Actualizar `src/VERSION.json` (hoy en `2.9.11` según #233.4), ejecutar `--fijar` y
+  `tests/STM_test3/test_version_unica.py`.
+- `dotnet build` y `dotnet test` con 0 errores y 0 avisos; `STM_DEF` con los hallazgos
+  preexistentes documentados.
+- Publicar con el gate de merge de `v2.9.7` y adjuntar evidencia de la prueba de dos nodos.
+
+### 12.12 Definition of Done
+
+1. Un solo `cloudflared`/`ssh`/`zrok` por nodo; ningún proceso huérfano al cerrar.
+2. `10 min` sin `Health-check sin respuesta`; la URL solo se anuncia tras el primer OK.
+3. `429` y `502` no provocan bucles: hay backoff, cuarentena y rotación observable.
+4. Una rotación actualiza `RegistroNodos` y `/api/senal` conservando `sessionId`.
+5. UI muestra proveedor y modo degradado; el enlace se puede copiar cuando no hay LAN.
+6. `dotnet build`, `dotnet test`, `STM_DEF` y `version_unica` en verde.
+7. `VERSION.json`, notas de release y documentación de `STM_DOC` actualizados.
+8. Criterios `CA1`–`CA6` del §7 siguen vigentes y se validan en la prueba real de `2+` nodos.
