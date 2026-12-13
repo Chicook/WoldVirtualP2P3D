@@ -1373,6 +1373,7 @@ namespace Visor3D
                         nick,
                         avatar = "",
                         url,
+                        esPropio = true,
                         lastSeen = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                     }));
                 Console.WriteLine($"[IpcDao] Sesión conectada: nick={nick} token={token[..8]}…");
@@ -1394,6 +1395,7 @@ namespace Visor3D
                     nick     = nickToken,
                     avatar,
                     url,
+                    esPropio = true,
                     lastSeen = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
                 _daoDaoMiembros[nickToken] = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
@@ -1420,7 +1422,13 @@ namespace Visor3D
                 // v2.9.10: se devuelve el id del avatar, no la ruta. Godot crea el
                 // avatar del vecino con Catalogo.crear(id): una ruta no se resuelve
                 // y la consola repite "No se pudo cargar el avatar".
-                return _daoDaoMiembros.Values.Select(m =>
+                // v2.9.11: el miembro con esPropio es el jugador local. Si se
+                // devuelve, Godot dibuja tu avatar y además una copia tuya como
+                // vecino (dos veces el mismo nick, una sin avatar).
+                return _daoDaoMiembros.Values
+                    .Where(m => !(m.TryGetProperty("esPropio", out var esPropio) &&
+                                  esPropio.ValueKind == System.Text.Json.JsonValueKind.True))
+                    .Select(m =>
                 {
                     var copia = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var prop in m.EnumerateObject())
@@ -1449,7 +1457,7 @@ namespace Visor3D
                         string avatar = kv.Value.TryGetProperty("avatar", out var ka) ? ka.GetString() ?? "" : "";
                         string url    = _urlPublica ?? App.WebNodo.PublicTunnelUrl ?? "";
                         _daoDaoMiembros[kv.Key] = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
-                            System.Text.Json.JsonSerializer.Serialize(new { id, nick, avatar, url, lastSeen = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
+                            System.Text.Json.JsonSerializer.Serialize(new { id, nick, avatar, url, esPropio = true, lastSeen = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
                         break;
                     }
                 }
