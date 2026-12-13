@@ -29,7 +29,6 @@ from STM_HRTS.utils.add_utils import version_unica  # noqa: E402
 VSC_DIR = SRC_DIR / "VSC#"
 PROPS = VSC_DIR / "Directory.Build.props"
 TARGETS = VSC_DIR / "Directory.Build.targets"
-RUTAS_LINUX = VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs"
 RUTAS_LINUX = (
     VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs"
     if (VSC_DIR / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "RutasLinux.cs").is_file()
@@ -84,7 +83,6 @@ def test_ningun_cs_vuelve_a_escribir_el_nombre_del_motor():
     culpables = []
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         texto_rel = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
-        if texto_rel.startswith(("obj/", "bin/")) or "/Actualizaciones/" in texto_rel:
         if texto_rel.startswith(("obj/", "bin/")) or "Actualizaciones/" in texto_rel or "WoldVirtual3DP2P3D/Desarrollo/" in texto_rel:
             continue
         for numero, linea in enumerate(_leer(fuente).splitlines(), start=1):

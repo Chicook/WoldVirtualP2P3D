@@ -100,6 +100,13 @@ namespace Visor3D
                 bool expectsPatch = assembly.GetManifestResourceInfo("Visor3D.dao_patch.pck") != null;
                 bool expectsPck = assembly.GetManifestResourceInfo("Visor3D.wvp3d.pck") != null;
                 bool expectsLucia = EmbebeLucia;
+                string pckHashEmbebido = "";
+                if (expectsPck)
+                {
+                    using var pckStream = assembly.GetManifestResourceStream("Visor3D.wvp3d.pck")
+                        ?? throw new InvalidDataException("No se pudo leer el PCK embebido.");
+                    pckHashEmbebido = CalcularSha256(pckStream);
+                }
                 string luciaHash = "";
                 if (expectsLucia)
                 {
@@ -135,8 +142,11 @@ namespace Visor3D
                         // El mundo completo es obligatorio en la build 2.8.7: un marcador de
                         // una build delta anterior no puede darse por válido.
                         bool pckOk = !expectsPck ||
-                            (!string.IsNullOrEmpty(expectedPckHash) && CalcularSha256(PckPath) == expectedPckHash);
-                        bool godotOk = string.IsNullOrEmpty(expectedGodotHash) || CalcularSha256(GodotExePath) == expectedGodotHash;
+                            (!string.IsNullOrEmpty(expectedPckHash) &&
+                             expectedPckHash == pckHashEmbebido &&
+                             CalcularSha256(PckPath) == expectedPckHash);
+                        bool godotOk = !string.IsNullOrWhiteSpace(expectedGodotHash) &&
+                            CalcularSha256(GodotExePath) == expectedGodotHash;
                         bool patchOk = !expectsPatch ||
                             (!string.IsNullOrEmpty(expectedPatchHash) && CalcularSha256(DaoPatchPath) == expectedPatchHash);
                         bool luciaOk = !expectsLucia ||
@@ -178,6 +188,8 @@ namespace Visor3D
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }
+                if (!File.Exists(godotEnServidor))
+                    throw new InvalidDataException("El runtime embebido no contiene el ejecutable de Godot esperado.");
 
                 // 2. Mundo empaquetado → wvp3d.pck. La 2.8.7 lo embebe completo;
                 //    en builds delta viaja dentro del paquete volátil o no existe.
@@ -200,6 +212,8 @@ namespace Visor3D
                 string pckHash = CalcularSha256(PckPath) ?? "";
                 string godotHash = CalcularSha256(godotEnServidor) ?? "";
                 string patchHash = CalcularSha256(DaoPatchPath) ?? "";
+                if (string.IsNullOrWhiteSpace(godotHash))
+                    throw new InvalidDataException("No se pudo calcular el SHA-256 del ejecutable de Godot.");
                 File.WriteAllLines(VersionFile, new[]
                 {
                     AppVersion,

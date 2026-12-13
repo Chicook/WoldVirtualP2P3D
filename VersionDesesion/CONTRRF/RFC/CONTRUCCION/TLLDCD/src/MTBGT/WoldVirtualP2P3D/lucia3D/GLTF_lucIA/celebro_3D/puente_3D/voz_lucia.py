@@ -19,6 +19,25 @@ import wave
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
+
+def _asegurar_tempdir() -> None:
+    """gTTS/OneCore necesitan un temp escribible; si TEMP falla, usa LOCALAPPDATA."""
+    import tempfile as _tf
+    try:
+        prueba = Path(_tf.gettempdir()) / ".wvp_voz_test"
+        prueba.write_text("x", encoding="utf-8")
+        prueba.unlink()
+        return
+    except Exception:
+        pass
+    base = Path(os.environ.get("LOCALAPPDATA") or Path(__file__).resolve().parent)
+    destino = base / "WoldVirtualP2P3D" / "tmp_voz"
+    destino.mkdir(parents=True, exist_ok=True)
+    _tf.tempdir = str(destino)
+
+
+_asegurar_tempdir()
+
 SUB_SISTEMAS = Path(__file__).resolve().parent.parent / "sub_sistemas"
 if str(SUB_SISTEMAS) not in sys.path:
     sys.path.insert(0, str(SUB_SISTEMAS))

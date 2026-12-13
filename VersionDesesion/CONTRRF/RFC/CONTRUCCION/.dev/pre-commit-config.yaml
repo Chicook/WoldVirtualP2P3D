@@ -1,0 +1,11 @@
+# Hooks locales de WoldVirtualP2P3D.
+# Se instalan con:  python -m pre_commit install
+repos:
+  - repo: local
+    hooks:
+      - id: wvp-guard
+        name: WVP guard (session.py, opencode/init, tamaño, mayúsculas)
+        entry: python VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/hooks/pre_commit.py
+        language: system
+        pass_filenames: false
+        always_run: true

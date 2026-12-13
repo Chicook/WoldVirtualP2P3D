@@ -4,15 +4,17 @@
 
 ### Decentralized P2P 3D metaverse · standalone C# / WPF viewer with embedded Godot 4.7.2
 
-[![Release](https://img.shields.io/badge/release-v2.8.1-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)
+[![Release](https://img.shields.io/badge/release-v2.9.6-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)
 [![.NET 8 WPF](https://img.shields.io/badge/.NET-8.0%20WPF-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Windows x64 · Linux](https://img.shields.io/badge/Windows%20x64%20%C2%B7%20Linux-0078d6?style=for-the-badge&logo=windows&logoColor=white)](#5-download-and-first-run)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
 
-**[⬇ Download v2.8.1](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Documentation](#18-internal-documentation)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)**
+**[⬇ Download v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Documentation](#18-internal-documentation)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)**
 
 </div>
+
+> **Branch status (2026-11-30):** the latest published release checked is **v2.9.6** (2026-11-20). `DevChatGPTIA` is at `7c19644e`, outside the ancestry of the release commit (`5cac5e9`), so this branch must not be presented as the published source. The technical guide below still contains historical v2.8.1 sections and is being updated in stages. See [MAPA_LINEA_BASE_DEVCHATGPTIA.md](VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_DOC/Desarrollo/MAPA_LINEA_BASE_DEVCHATGPTIA.md) for active project paths and the isolated development environment.
 
 > **English version of [`README.md`](README.md)** — the Spanish file is the canonical
 > one and prevails on any divergence. Technical stack: [`docs/STACK.md`](docs/STACK.md) /

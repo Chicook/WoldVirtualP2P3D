@@ -152,7 +152,8 @@ namespace Visor3D
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
-                try { FinalizarSesionSemillaYReplicas(); } catch { }
+                _sesionP2P?.Dispose();
+                _sesionP2P = null;
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
@@ -257,6 +258,53 @@ namespace Visor3D
                 finally { _iniciandoLucia = false; }
             };
             _timerLucia.Start();
+
+            // Determinar ruta de datos de Godot (user://)
+            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
+                ? PerfilUsuario.GodotUserDataDir
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Godot", "app_userdata", "WoldVirtualP2P3D"
+                );
+
+            IniciarBucleIpcDao();
+        }
+
+        public void AbrirInvitacion(string enlace)
+        {
+            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
+            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            {
+                MessageBox.Show(
+                    "El enlace no contiene una invitación válida de Wold Virtual.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
+            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
+                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show(
+                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DetenerChatSesion();
+            _chatActivo = false;
+            _hostSesionUrl = hostSesion.TrimEnd('/');
+            _hostInicial = _hostSesionUrl;
+            _urlAmigoPendiente = _hostSesionUrl;
+            AdoptarTokenInvitacion(token);
+            TxtUrlAmigo.Text = _urlAmigoPendiente;
+            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
+            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
+
+            if (_godotHostMain != null)
+                ReiniciarMotor3D();
+            else
+                EntrarAlMetaverso();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)

@@ -30,8 +30,8 @@ def rts():
 
 
 def _canonico(dev: Path) -> Path:
-    """Directorio canónico de workflows: junto al subsistema que los gestiona."""
-    return dev / "SubSistemaRTS" / ".github" / "workflows"
+    """Directorio canónico de workflows: dentro del entorno .dev."""
+    return dev / ".github" / "workflows"
 
 
 def _sandbox(tmp_path: Path) -> tuple[Path, Path]:
