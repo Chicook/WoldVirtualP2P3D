@@ -350,13 +350,13 @@ LucIA es un sistema Python separado del visor, aunque el árbol actual ya tiene 
 |---|---|
 | Rama actual | `DevDAO` |
 | Remoto | `https://github.com/Chicook/WoldVirtualP2P3D.git` |
-| Estado | Limpio; 0 cambios pendientes |
+| Estado | Limpio en `cfc68a63`; edición de INFO pendiente |
 | Borrados | 1.458 en `PSNRL`; limpieza del usuario, registrada |
-| Últimos commits | `6349409e addev`, `8fd8ec51 adev` |
-| `git describe` | `v2.9.11-21-g6349409e` |
+| Últimos commits | `cfc68a63 adev`, `6349409e addev` |
+| `git describe` | `v2.9.11-22-gcfc68a63` (al medir) |
 | Último tag por fecha | `v2.9.12.1` |
 
-El commit `6349409e` registra la limpieza: 1.461 archivos cambiados, 1.843 inserciones y **43.580 borrados**. Añade los tres `INFO.md`. El árbol queda limpio. Los pesos ya no están en el working tree; siguen en el historial.
+El commit `6349409e` registra la limpieza: 1.461 archivos cambiados, 1.843 inserciones y **43.580 borrados**. Añade los tres `INFO.md`. Después, `cfc68a63` ajusta este INFO. El árbol quedó limpio en ese commit; esta edición de `INFO.md` es el único cambio posterior. Los pesos ya no están en el working tree; siguen en el historial.
 
 ### 6.4 Versiones
 
@@ -364,7 +364,7 @@ El commit `6349409e` registra la limpieza: 1.461 archivos cambiados, 1.843 inser
 |---|---|
 | `README.md` raíz | v2.9.6 |
 | `TLLDCD/src/VERSION.json` | 2.9.11 |
-| `git describe` | v2.9.11-21 |
+| `git describe` | v2.9.11-22 (al medir) |
 | Último tag | v2.9.12.1 |
 | `pyproject.toml` | 2026.5.0 |
 | `Rutas.json` | 2026.3.1 |
@@ -603,9 +603,9 @@ Comandos y datos medidos el 2026-12-13/14.
 | `.git` | 7,8 GB; 29.774 objetos; pack de 7,56 GiB |
 | Archivos versionados | 9.738 total; 9.660 bajo `VersionDesesion` |
 | `.dev/rebuild287` versionado | 5.429 archivos; 236 `.cache` |
-| Git status | Limpio; 0 pendientes |
+| Git status | Limpio en el commit; INFO.md pendiente |
 | Ramas | 20 referencias; rama actual `DevDAO` |
-| Tags | hasta `v2.9.12.1`; HEAD `v2.9.11-21-g6349409e` |
+| Tags | hasta `v2.9.12.1`; HEAD `v2.9.11-22-gcfc68a63` (al medir) |
 | `VERSION.json` | 2.9.11; PCK 508.086.360 B |
 | Pruebas Python declaradas | 752 funciones en 65 archivos |
 | Pruebas C# | 35 archivos |
