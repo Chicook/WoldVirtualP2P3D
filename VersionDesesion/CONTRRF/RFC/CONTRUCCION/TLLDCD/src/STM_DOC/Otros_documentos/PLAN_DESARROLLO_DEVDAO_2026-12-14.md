@@ -208,3 +208,210 @@ pruebas y por la puerta de calidad**.
 Empezar por **F0.1 + F0.2**: definir el modelo `SenalInvitacion` con su firma y añadir el
 slot de túnel **`mundo` (puerto 8911)** al catálogo/supervisor, con su prueba. Son el
 cimiento sobre el que se monta toda la cadena automática descrita en §3.
+---
+
+## 9. Correcciones necesarias tras el trabajo del 13/12/2026
+
+> **Estado real al cerrar la sesión del 13/12/2026:** prácticamente nada de lo desarrollado
+> ese día produjo una **conexión activa** entre visores. La señal de invitación se genera,
+> pero ningún segundo visor la consume. Las islas y los avatares de otras personas no se
+> ven. Las cuatro versiones publicadas (`v2.9.8` … `v2.9.11`) arreglan fallos reales de la
+> experiencia local, no la conexión.
+>
+> Informe completo de la sesión: issue **#232** del repositorio.
+
+Esta sección **no sustituye** a nada de lo anterior. Se suma al plan. Las fases F0.1…F0.8
+del §3 y los criterios de aceptación del §7 siguen vigentes.
+
+### 9.1 Correcciones, por prioridad
+
+| # | Corrección | Evidencia en el código | Acción |
+|---|---|---|---|
+| C1 | **El supervisor de túneles nunca arranca.** `IniciarSupervisorAsync()` (línea 218) y `ActivarSlotAsync()` (línea 244) no se llaman desde ningún sitio. El túnel real lo abre `P2PTunnelManager`, que no conoce slots. | `RedP2P/P2PTunnelSupervisor.cs`; cero llamadas en todo el árbol C# | Arrancar el supervisor desde `MainWindow` y activar los slots. O borrar el supervisor y llevar los slots a `P2PTunnelManager`. Una sola fuente. |
+| C2 | **El slot `mundo` (8911) está registrado y no se usa.** | `RegistrarSlot(SlotMundo, ConfigRed.PuertoMotorWs)` en línea 198; `SlotMundo` solo aparece ahí y en un test | Activar el slot `mundo` y publicar su URL como `urlMundo` en la señal. |
+| C3 | **La red del mundo (8911) no arranca en la DAO.** `ChunkManager` solo existe en la escena de la isla; `Boot.gd` solo lo menciona en comentarios. | `gdscrip/ChunkManager.gd:299` (`_ready`); `ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn`; `gdscrip/Boot.gd:65,70,136` (comentarios) | Abrir el WebSocket del mundo **al arrancar el visor**, no al entrar en la isla (lo pide el §3.1). |
+| C4 | **La DAO se queda local sin sesión.** Con `multiplayer_peer == null`, `solicitar()` cae en `solicitud_local`. | `gdscrip/ServicioConexionModular.gd`, función `solicitar()` | Que la DAO use la señal y el nodo remoto aunque no haya mundo todavía. |
+| C5 | **El servidor modular C# no se arranca nunca.** `WVP_LAUNCH_SERVER` no se define en C#. | `_iniciar_servidor_si_corresponde()` en `ServicioConexionModular.gd`; sin referencias en C# | Que el visor defina `WVP_SERVER_EXE` y `WVP_LAUNCH_SERVER` al lanzar el motor, o que arranque el servidor él mismo. |
+| C6 | **Health-check del túnel siempre falla.** Se abren dos túneles a la vez y la URL se relanza cada 30 s. | `tunnel.log` 16:55–16:58 y 17:10–17:12 | Un solo túnel por slot, sondeo contra `/api/info` y espera de arranque antes del primer sondeo. |
+| C7 | **No hay prueba de dos equipos.** En un PC lo impiden el mutex, los puertos fijos y `SesionUnicaGuarda`. | `WVP_INSTANCE_ID`, 7890/8911/3030, `SesionUnicaGuarda` | Añadir puertos e IPC por instancia para poder probar dos perfiles en un PC. Sin esto no hay forma de validar CA2. |
+| C8 | **No se puede reexportar el `.pck` desde el árbol.** | `Parse Error: Could not find type "PhantomCameraHost"` | Importar el plugin `phantom_camera` o excluirlo del export. Sin esto, ningún arreglo de GDScript llega al usuario. |
+| C9 | **La blockchain local está apagada.** | `[ERROR] [Blockchain] No se encontró el script del servidor oficial (nulo).` ×10 | Empaquetar el script o dar una ruta por defecto. |
+| C10 | **LucIA Python falla al importar.** | `AttributeError: 'int' object has no attribute 'get'`; `ModuleNotFoundError: No module named 'STM_HRTS'` | Corregir el paquete y la lectura del mensaje. |
+
+### 9.2 Orden recomendado
+
+1. **C8 primero.** Sin exportar el `.pck` no se puede arreglar nada del motor.
+2. **C3 y C2 juntos.** Mundo abierto al arrancar y su túnel publicado en la señal.
+3. **C1 y C6.** Un solo motor de túneles y un health-check que no relance en falso.
+4. **C4 y C5.** DAO compartida de verdad, con el servidor C# en marcha.
+5. **C7.** Dos instancias en un PC para poder probar sin dos máquinas.
+6. **C9 y C10.** Servicios de apoyo.
+
+### 9.3 Reglas que no se deben romper
+
+- Una sola fuente de plantillas de túnel (`CatalogoProveedoresTunel.cs`).
+- Una sola versión: `src/VERSION.json`.
+- Nada de binarios en git.
+- `dotnet build` con 0 errores y 0 avisos antes de publicar.
+
+---
+
+## 10. ERRORES — informe minucioso del 13 de diciembre de 2026
+
+> Esta sección es aparte. Cuenta qué hice ese día, con qué pruebas, y por qué creo que la
+> conexión falla. Cuando algo es una hipótesis y no una prueba, lo dice.
+
+### 10.1 Qué hice, en orden
+
+**1. Arreglo del 504 de la DAO (`v2.9.9`).**
+El visor abría la ventana, pero nunca leía el buzón de la DAO. `IniciarBucleIpcDao()` estaba
+escrito y no se llamaba desde ningún sitio. Godot escribía su petición y esperaba 15 s. Lo
+añadí al constructor de `MainWindow`:
+
+```csharp
+// HerraMientas/MainWindow.xaml.cs
+IniciarBucleIpcDao();
+```
+
+Resultado **real y comprobado** en el registro del usuario:
+
+```
+16:37:23 [INFO] [Godot] [IslaUnicaLucIA] DAO conectada al metaverso.
+         Túnel: https://…trycloudflare.com, DAO modular: true
+```
+
+Ese fallo está cerrado. La DAO ya responde.
+
+**2. Arreglo del avatar por ruta (`v2.9.10`).**
+La consola repetía cada 8 s:
+
+```
+WARNING: [DAO] No se pudo cargar el avatar res://avatares/AVMJ1.tscn del miembro chicook
+```
+
+El catálogo de Godot trabaja con ids (`AVMJ1`) y la DAO guardaba una ruta. Añadí
+`NormalizarAvatarId` en `MainWindow.Red.cs` y lo apliqué al guardar y al listar.
+
+**3. Arreglo de tu copia duplicada (`v2.9.11`).**
+En la foto salías dos veces. El visor guardaba tu propio registro como si fuera un vecino, y
+esa copia llegaba sin avatar. Ahora se marca `esPropio = true` y se filtra de la lista:
+
+```csharp
+return _daoDaoMiembros.Values
+    .Where(m => !(m.TryGetProperty("esPropio", out var p) &&
+                  p.ValueKind == System.Text.Json.JsonValueKind.True))
+```
+
+**4. Trabajo de la cadena P2P (`v2.9.8`).**
+Escribí `SenalInvitacion.cs`, `RegistroNodos.cs` y `MotorCadenaInvitacion.cs`, añadí el slot
+`mundo` al supervisor, `/api/senal`, el indicador de cadena y sus pruebas.
+
+**5. Cuentas sin interfaz.**
+`CredencialesLocales.cs` y `AltaUsuarioCli.cs`. Creé `ana` y `beto`, y verifiqué el alta y el
+rechazo de claves malas.
+
+**6. Comprobaciones de cada tanda.**
+`dotnet build`: 0 errores, 0 avisos. `dotnet test`: 149 correctas, 0 con error. Cuatro
+versiones publicadas en GitHub con su SHA-256.
+
+### 10.2 Por qué creo que falla la conexión
+
+Ordenado por peso. Los cinco primeros son hechos comprobados en el código y en los registros.
+El sexto es mi hipótesis.
+
+**(1) El motor de túneles con slots nunca se ejecuta.**
+El supervisor tiene la lista de slots y la función que abre cada túnel:
+
+```csharp
+// RedP2P/P2PTunnelSupervisor.cs
+RegistrarSlot(SlotP2P,     ConfigRed.PuertoApiP2P);   // 195
+RegistrarSlot(SlotWebNodo, 8082);                     // 196
+RegistrarSlot(SlotDao,     7892);                     // 197
+RegistrarSlot(SlotMundo,   ConfigRed.PuertoMotorWs);  // 198  (8911)
+```
+
+Pero `IniciarSupervisorAsync()` y `ActivarSlotAsync()` **no se llaman desde ningún sitio**.
+El túnel que sí se abre sale de la clase antigua `P2PTunnelManager`, que no conoce slots.
+Conclusión: el trabajo del slot `mundo` **está en una clase que no corre**. El mundo nunca
+tiene túnel.
+
+**(2) El mundo 3D no abre su red al arrancar.**
+El registro de toda la sesión **no tiene ni una línea de `ChunkManager`** y el puerto 8911
+nunca escucha. La razón está en el árbol del motor:
+
+- `project.godot` solo tiene tres autoloads: `OptimizadorAvatares`, `Avatares` y
+  `PhantomCameraManager`. `ChunkManager` no es autoload.
+- `ChunkManager` se instancia con la escena de la isla
+  (`ESCENAS/…/ISLA3Dblock.tscn`) y arranca en su `_ready()` (línea 299).
+- `Boot.gd` solo lo nombra en comentarios (líneas 65, 70 y 136).
+
+Mientras el jugador está en la DAO, **no hay red de mundo**. Y sin red de mundo no hay a
+quién conectarse ni qué anunciar.
+
+**(3) Sin mundo, la DAO responde a sí misma.**
+En `ServicioConexionModular.gd`, la función `solicitar()` solo pasa por RPC si hay un
+`multiplayer_peer` conectado. Si no lo hay, cae en `solicitud_local`:
+
+```gdscript
+var peer: MultiplayerPeer = api_multijugador.multiplayer_peer if api_multijugador != null else null
+if peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+    ...
+if OS.get_environment("WVP_LAUNCH_SERVER") == "1" or DirAccess.dir_exists_absolute(_raiz_ipc.path_join("requests")):
+    return await solicitud_local(metodo, ruta, datos)
+```
+
+El buzón existe siempre (lo crea `_crear_buzones()`), así que **siempre** se responde en
+local. Ese es el motivo de que la lista de vecinos solo tenga lo tuyo y de que la barra diga
+`Cadena: solo este nodo`. No es un fallo de la señal: es que no hay sesión compartida.
+
+**(4) El servidor modular C# no arranca.**
+`WoldVirtualP2P3D.Servidor` tiene `/api/dao/register`, `/api/dao/members` y `/api/senal`, pero
+solo se lanza si `WVP_LAUNCH_SERVER=1`, y esa variable **no se define en ningún punto del
+código C#**. Nunca hay servidor compartido al que apuntar.
+
+**(5) La comprobación del túnel falla siempre.**
+De `tunnel.log`:
+
+```
+16:55:16 Túnel activo (Cloudflare Quick Tunnel): https://donald-admit-salon-trademark…
+16:56:39 Túnel activo (Cloudflare Quick Tunnel): https://tower-teacher-leaves-bright…
+16:57:09 Health-check sin respuesta 1/3
+16:57:39 Health-check sin respuesta 2/3
+16:58:09 Health-check sin respuesta 3/3
+16:58:09 URL sin respuesta 3 veces; se relanzará el túnel
+```
+
+Dos detalles: se abren **dos túneles casi a la vez**, y ninguno responde. Aunque el mundo
+estuviera abierto, el invitado no tendría una URL viva que usar. Sin la comprobación en
+verde no se puede anunciar `urlMundo` con confianza.
+
+**(6) Hipótesis que no he podido probar.**
+Creo que, aun arreglando lo anterior, la primera conexión fallaría por el arranque en frío
+del §6 R2: sin servidor central y sin baliza en otra red, el invitado necesita la primera
+URL. No lo he comprobado porque **nunca hubo dos visores en dos equipos**. No afirmo que
+esto sea un fallo; es lo que falta por medir.
+
+### 10.3 Qué no pude probar, y por qué
+
+| Prueba | Motivo |
+|---|---|
+| Dos visores en un PC | Mutex de instancia, puertos fijos 7890/8911/3030 y `SesionUnicaGuarda` |
+| Dos visores en dos PCs | No hay un segundo equipo disponible en esta sesión |
+| Arrancar el motor desde `src/MTBGT` | `Parse Error: Could not find type "PhantomCameraHost"` |
+| Reexportar el `.pck` | Depende del punto anterior |
+| Ver el mundo compartido | No hay red de mundo (8911 cerrado) |
+
+### 10.4 Qué no sé
+
+- Si `ChunkManager`, una vez arrancado, resuelve bien el rol de anfitrión e invitado con la
+  URL del túnel.
+- Si el WebSocket sobrevive a un túnel HTTP de Cloudflare con el tráfico del chunk.
+- Si la firma de la señal se verifica de verdad al ingerir señales de otro nodo.
+- Cuántos nodos aguanta la cadena antes de saturar el portal.
+
+Cada una de estas preguntas necesita la prueba de dos equipos del §7 CA2.
+
+---
+
+*Sección añadida el 13/12/2026 tras la sesión de trabajo. No se ha borrado ninguna sección
+anterior del plan.*
