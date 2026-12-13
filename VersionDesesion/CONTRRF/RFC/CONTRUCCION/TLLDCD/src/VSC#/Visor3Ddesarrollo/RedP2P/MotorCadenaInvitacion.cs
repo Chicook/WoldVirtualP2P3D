@@ -30,6 +30,8 @@ namespace Visor3D.RedP2P
         private readonly HttpClient _http;
         private readonly TimeSpan _latido;
         private readonly RegistroNodos _registro;
+        private readonly System.Security.Cryptography.ECDsa _claveNodo =
+            System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
         private readonly object _sync = new();
 
         private CancellationTokenSource? _cts;
@@ -72,7 +74,8 @@ namespace Visor3D.RedP2P
             var senal = _senalPropia?.Invoke();
             if (senal is null) return null;
             if (string.IsNullOrWhiteSpace(senal.NodoId)) senal.NodoId = NodoId;
-            senal.Firmar(_secreto);
+            if (string.IsNullOrWhiteSpace(senal.FirmaNodo))
+                senal.FirmarConClaveNodo(_claveNodo, _secreto);
             return senal;
         }
 
@@ -96,7 +99,7 @@ namespace Visor3D.RedP2P
 
             var momento = ahora ?? DateTimeOffset.UtcNow;
             if (!senal.Viva(momento)) return false;
-            if (!senal.FirmaValida(_secreto)) return false;
+            if (!senal.VerificarAutenticidad(_secreto)) return false;
 
             bool nuevo = _registro.Registrar(senal, momento);
             if (!nuevo) return true;
@@ -159,6 +162,25 @@ namespace Visor3D.RedP2P
                 if (Ingerir(cuerpo)) nuevos++;
             }
             return nuevos;
+        }
+
+        /// <summary>
+        /// Consulta la señal de un par inicial (<c>GET /api/senal</c>), la ingiere,
+        /// descubre sus <c>peers[]</c> y re-emite la señal propia hacia ese par.
+        /// </summary>
+        public async Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(urlPar)) return null;
+            string destino = urlPar.Trim().TrimEnd('/');
+            string? cuerpo = await PedirSenalAsync(destino, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(cuerpo)) return null;
+
+            var senal = SenalInvitacion.Leer(cuerpo);
+            if (senal is null || !Ingerir(senal)) return null;
+
+            await DescubrirAsync(ct).ConfigureAwait(false);
+            await EnviarSenalAsync(destino, ct: ct).ConfigureAwait(false);
+            return senal;
         }
 
         /// <summary>Lee la señal publicada por un nodo. Devuelve null si no responde o no es JSON.</summary>
@@ -279,6 +301,7 @@ namespace Visor3D.RedP2P
                 _disposed = true;
             }
             Detener();
+            _claveNodo.Dispose();
         }
     }
 

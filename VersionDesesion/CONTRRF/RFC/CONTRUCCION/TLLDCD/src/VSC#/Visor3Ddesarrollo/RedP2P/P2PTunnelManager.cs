@@ -29,12 +29,15 @@ namespace Visor3D.RedP2P
 
         // Health-check de la URL pública (TT-15): verifica que el túnel siga vivo aunque el
         // proceso no haya terminado (Cloudflare puede morir en silencio dejando la URL muerta).
-        private const int HealthIntervaloSeg = 20;    // periodo entre comprobaciones
-        private const int HealthTimeoutSeg = 10;      // timeout de la petición HEAD
-        private const int HealthFallosMax = 3;        // fallos seguidos para declarar el túnel muerto
+        private const int HealthGraciaInicialSeg = 12; // gracia inicial tras publicar URL
+        private const int HealthGraciaDnsSeg = 45;     // margen para propagación DNS local
+        private const int HealthIntervaloSeg = 20;     // periodo entre comprobaciones
+        private const int HealthTimeoutSeg = 10;       // timeout de la petición GET
+        private const int HealthFallosMax = 3;         // fallos seguidos para declarar el túnel muerto
 
         private readonly object _sync = new();
-        private readonly string _slot;             // identificador del PID persistido (uno por puerto)
+        private readonly string _slot;             // identificador del PID persistido (uno por slot/puerto)
+        private readonly string _rutaSalud;        // ruta GET comprobada por el health-check (p. ej. /api/p2p-status)
         private Process? _proceso;
         private CancellationTokenSource? _cts;
         private Task? _bucle;
@@ -79,12 +82,13 @@ namespace Visor3D.RedP2P
             }
         }
 
-        public P2PTunnelManager(int puertoLocal = 7890)
+        public P2PTunnelManager(int puertoLocal = -1, string? slot = null, string rutaSalud = "/")
         {
+            if (puertoLocal < 0) puertoLocal = ConfigRed.PuertoApiP2P;
             PuertoLocal = puertoLocal;
-            // Un slot por instancia: varios túneles (API 7890, LucIA 8545/8766…) no deben
-            // pisarse el PID persistido ni matarse entre sí al barrer huérfanos.
-            _slot = $"p2p-{puertoLocal}";
+            // Un slot por instancia/servicio: varios túneles no deben pisarse el PID persistido.
+            _slot = string.IsNullOrWhiteSpace(slot) ? $"p2p-{puertoLocal}" : slot.Trim();
+            _rutaSalud = string.IsNullOrWhiteSpace(rutaSalud) ? "/" : (rutaSalud.StartsWith('/') ? rutaSalud : "/" + rutaSalud);
         }
 
         /// <summary>
@@ -165,7 +169,14 @@ namespace Visor3D.RedP2P
         /// </summary>
         private async Task<bool> EjecutarIntentoAsync(ProveedorTunel cand, CancellationToken token)
         {
-            if (string.IsNullOrWhiteSpace(cand.Ejecutable))
+            string? ejecutable = cand.Ejecutable;
+            if (cand.EsCloudflare && (string.IsNullOrWhiteSpace(ejecutable) ||
+                (!string.Equals(ejecutable, "cloudflared", StringComparison.OrdinalIgnoreCase) && !File.Exists(ejecutable))))
+            {
+                ejecutable = await AsegurarCloudflaredAsync(token).ConfigureAwait(false);
+            }
+
+            if (string.IsNullOrWhiteSpace(ejecutable))
             {
                 RegistrarFallo(cand.EsCloudflare
                     ? "No encuentro cloudflared.exe. Revisa CLOUDFLARED_EXE en el lanzador de vista previa."
@@ -175,7 +186,7 @@ namespace Visor3D.RedP2P
 
             var psi = new ProcessStartInfo
             {
-                FileName = cand.Ejecutable,
+                FileName = ejecutable,
                 Arguments = string.Format(cand.PlantillaArgs, PuertoLocal),
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -237,7 +248,7 @@ namespace Visor3D.RedP2P
                     // El túnel ya está publicado: liberar el turno del proveedor y vigilar su
                     // salud hasta que muera, se solicite detener o deje de responder.
                     turno?.Dispose(); turno = null;
-                    await VigilarSaludAsync(url, esperaExit, token).ConfigureAwait(false);
+                    await VigilarSaludAsync(url, _rutaSalud, cand.EsCloudflare, esperaExit, token).ConfigureAwait(false);
                     return true;
                 }
 
@@ -269,44 +280,107 @@ namespace Visor3D.RedP2P
         /// para que el bucle mate el proceso y reconecte con backoff + jitter. También termina en
         /// cuanto el proceso del túnel muere o se solicita detener.
         /// </summary>
-        private static async Task VigilarSaludAsync(string url, Task esperaExit, CancellationToken token)
+        private static async Task VigilarSaludAsync(
+            string url, string rutaSalud, bool esCloudflare, Task esperaExit, CancellationToken token)
         {
-            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(HealthTimeoutSeg));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(
+                TimeSpan.FromSeconds(HealthTimeoutSeg));
+            var inicio = DateTime.UtcNow;
+
+            // Gracia inicial para propagación DNS de subdominios recién creados (*.trycloudflare.com).
+            var gracia = Task.Delay(TimeSpan.FromSeconds(HealthGraciaInicialSeg), token);
+            if (await Task.WhenAny(esperaExit, gracia).ConfigureAwait(false) == esperaExit) return;
+            try { await gracia.ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+
             int fallos = 0;
             while (!token.IsCancellationRequested)
             {
+                var estado = await RespondeAsync(http, url, rutaSalud, token).ConfigureAwait(false);
+                if (estado == ResultadoSonda.Ok)
+                {
+                    fallos = 0;
+                }
+                else if (estado == ResultadoSonda.DnsPendiente &&
+                         esCloudflare &&
+                         (DateTime.UtcNow - inicio).TotalSeconds < HealthGraciaDnsSeg)
+                {
+                    TunelLog.Info($"[P2PTunnel] Esperando propagación DNS local para {url}");
+                }
+                else
+                {
+                    fallos++;
+                    TunelLog.Info($"[P2PTunnel] Health-check sin respuesta {fallos}/{HealthFallosMax}: {url}");
+                    if (fallos >= HealthFallosMax)
+                    {
+                        TunelLog.Error($"[P2PTunnel] URL sin respuesta {HealthFallosMax} veces; se relanzará el túnel: {url}");
+                        return;
+                    }
+                }
+
                 var espera = Task.Delay(TimeSpan.FromSeconds(HealthIntervaloSeg), token);
                 var ganador = await Task.WhenAny(esperaExit, espera).ConfigureAwait(false);
                 if (ganador == esperaExit) return;   // el proceso murió; el bucle se encarga de la reconexión
                 try { await espera.ConfigureAwait(false); } catch (OperationCanceledException) { return; }
-
-                if (await RespondeAsync(http, url, token).ConfigureAwait(false))
-                {
-                    fallos = 0;
-                    continue;
-                }
-
-                fallos++;
-                TunelLog.Info($"[P2PTunnel] Health-check sin respuesta {fallos}/{HealthFallosMax}: {url}");
-                if (fallos >= HealthFallosMax)
-                {
-                    TunelLog.Error($"[P2PTunnel] URL sin respuesta {HealthFallosMax} veces; se relanzará el túnel: {url}");
-                    return;
-                }
             }
         }
 
-        /// <summary>Comprueba si la URL pública responde (HEAD). Cualquier respuesta HTTP cuenta como viva.</summary>
-        private static async Task<bool> RespondeAsync(HttpClient http, string url, CancellationToken token)
+        private enum ResultadoSonda { Ok, DnsPendiente, Fallo }
+
+        /// <summary>Comprueba si la URL pública responde mediante GET ligero.</summary>
+        private static async Task<ResultadoSonda> RespondeAsync(
+            HttpClient http, string url, string rutaSalud, CancellationToken token)
         {
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Head, url);
+                string destino = url.TrimEnd('/') + rutaSalud;
+                using var req = new HttpRequestMessage(HttpMethod.Get, destino);
+                req.Headers.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
                 using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-                return true;
+                return (int)resp.StatusCode < 500 ? ResultadoSonda.Ok : ResultadoSonda.Fallo;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch { return false; /* intencional: timeout o fallo de red cuentan como URL sin respuesta */ }
+            catch (HttpRequestException ex) when (ex.InnerException is System.Net.Sockets.SocketException sock &&
+                (sock.SocketErrorCode == System.Net.Sockets.SocketError.HostNotFound ||
+                 sock.SocketErrorCode == System.Net.Sockets.SocketError.TryAgain))
+            {
+                return ResultadoSonda.DnsPendiente;
+            }
+            catch { return ResultadoSonda.Fallo; /* intencional: timeout o fallo de red cuentan como URL sin respuesta */ }
+        }
+
+        /// <summary>Localiza o descarga cloudflared.exe en LocalAppData\WoldVirtualP2P3D.</summary>
+        private static async Task<string?> AsegurarCloudflaredAsync(CancellationToken token)
+        {
+            string? existente = CatalogoProveedoresTunel.ResolverCloudflared();
+            if (!string.IsNullOrWhiteSpace(existente)) return existente;
+
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WoldVirtualP2P3D");
+                Directory.CreateDirectory(dir);
+                string target = Path.Combine(dir, "cloudflared.exe");
+                if (File.Exists(target)) return target;
+
+                const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
+                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
+                using var dlReq = new HttpRequestMessage(HttpMethod.Get, cfUrl);
+                dlReq.Headers.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
+                using var resp = await dl.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    await using var fs = File.Create(target);
+                    await resp.Content.CopyToAsync(fs, token).ConfigureAwait(false);
+                    return target;
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                TunelLog.Info($"[P2PTunnel] No se pudo descargar cloudflared.exe: {ex.Message}");
+            }
+            return null;
         }
 
         private void RegistrarFallo(string detalle)

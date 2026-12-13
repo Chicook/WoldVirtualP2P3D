@@ -47,6 +47,8 @@ namespace Visor3D.Services
 
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") == "1")
+                return false;
             await _inicio.WaitAsync(ct);
             try
             {

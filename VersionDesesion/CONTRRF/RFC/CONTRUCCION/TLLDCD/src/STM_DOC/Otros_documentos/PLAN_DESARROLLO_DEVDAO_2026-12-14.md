@@ -415,3 +415,128 @@ Cada una de estas preguntas necesita la prueba de dos equipos del §7 CA2.
 
 *Sección añadida el 13/12/2026 tras la sesión de trabajo. No se ha borrado ninguna sección
 anterior del plan.*
+
+
+---
+
+## 11. Plan de desarrollo técnico — Cadena P2P 1 → 2 → N (investigación del 13/12/2026, base `v2.9.11`)
+
+> Sección nueva. Complementa el §3, el §9 y el §10, y no sustituye a ninguno. Fase de diagnóstico y planificación: **no se cambia la arquitectura hasta que se apruebe este plan**.
+
+### 11.1 Diagnóstico raíz (causa → efecto)
+
+| # | Causa (evidencia) | Efecto en U1 → U2 → UN |
+|---|---|---|
+| **R1** | **Hay dos motores de túnel distintos y ninguno es el supervisor.** `RedP2PServicio` crea `P2PTunnelManager(7890)` (`RedP2PServicio.cs:49`) y lo arranca en `IniciarP2P` (`MainWindow.Red.cs:623`). A la vez, `EstablecerTunelEfimeroAsync()` (`MainWindow.Red.cs:649`, 943-1060) abre un **segundo** `cloudflared` contra el WebNodo (`8082`) con plantillas escritas a mano **fuera de `CatalogoProveedoresTunel`**, rompiendo la regla `QA-TUNEL-MOTOR-UNICO`. Nadie instancia `P2PTunnelSupervisor` (los slots `mundo`/`dao` no corren). | Explica los dos túneles casi simultáneos de `16:55:16` y `16:56:39`: uno es `7890` y el otro es WebNodo. No es un relanzamiento del mismo túnel. |
+| **R2** | **El health-check vigila el túnel equivocado y con una sonda débil.** `P2PTunnelManager.VigilarSaludAsync` (`P2PTunnelManager.cs:272-310`) ejecuta un `HEAD /` cada `20 s`, con timeout de `10 s` y `3` fallos máximos. Ese túnel apunta a `7890`, un `HttpListener` con prefijos `localhost`/`127.0.0.1` (`P2PNodo.cs:52-53`). La plantilla Cloudflare del catálogo (`CatalogoProveedoresTunel.cs:63`) **no lleva `--http-host-header`**, mientras que la de WebNodo sí lo lleva (`MainWindow.Red.cs:1009`). Hipótesis por orden: (a) el subdominio `trycloudflare.com` recién creado aún no resuelve desde la propia máquina (caché DNS negativa), fallando por DNS/timeout aunque el túnel esté vivo; (b) aunque resuelva, `http.sys` rechaza el `Host` público (`400 Invalid Hostname`), y un `GET /senal` remoto en `7890` nunca llega al nodo. | Se relanza en bucle y se publica una URL que se mata a los `60-80 s`. |
+| **R3** | **El invitado no abre su propio túnel ni emite señal encadenable.** Si llega `_urlAmigoPendiente`, se omite `EstablecerTunelEfimeroAsync()` (`MainWindow.Red.cs:648-649`), y `_urlPublica` acaba con la URL del anfitrión (`MainWindow.Red.cs:965`). | U2 nunca produce una URL propia y U3 no puede colgarse de U2. La cadena queda en estrella con un único punto de fallo, incumpliendo el §3.1 y `CA3`. |
+| **R4** | **La señal se publica vieja y a veces vacía.** `IniciarCadenaAsync` asigna `Nodo.SenalPropia` **una sola vez** (`RedP2PServicio.cs:107`), antes de que exista el túnel. Además, `urlMundo` es la URL del portal con `?invitacion=` (`MainWindow.Red.cs:630`), no un túnel real del motor. `/api/senal` del WebNodo solo se actualiza en `CadenaCambiada`. | Quien consulta la señal inicialmente recibe datos vacíos o desactualizados respecto al túnel activo. |
+| **R5** | **Firma `D12`/`CA4` basada en HMAC con `TokenSesionP2P` como secreto** (`SenalInvitacion.cs:87-105`, `MotorCadenaInvitacion.cs:99`). Solo la verifica quien ya tiene el token, pero ese mismo token viaja **dentro** de la señal pública (`Invitacion = secreto`, `RedP2PServicio.cs:125`), por lo que la firma no protege frente a terceros que lean `/api/senal`. Cada anfitrión genera su propio token, de modo que un nodo unido por otra rama rechaza señales legítimas. | Impide validar señales entre ramas distintas de la cadena y anula la protección frente a suplantación. Hay que decidir: Ed25519 por nodo (clave pública en la señal ligada a `nodoId`) más un token de malla que no se publique. |
+| **R6** | **El mundo (`8911`) no escucha.** `ChunkManager` solo existe dentro de `ISLA3Dblock.tscn` y arranca en `_ready()` (`ChunkManager.gd:299`). Con la DAO abierta no se ejecuta `create_server` (`ChunkManager.gd:420, 875`). El proxy WebSocket del WebNodo (que reenvía `?invitacion=` a `8911`) apunta a un puerto cerrado. | No hay red de mundo activa: ni avatares ni islas remotas. |
+| **R7** | **La DAO compartida se resuelve siempre en local.** En `ServicioConexionModular.gd:56`, si no hay `multiplayer_peer` se cae en `solicitud_local`, porque el buzón `requests/` siempre existe. `WVP_LAUNCH_SERVER` y `WVP_SERVER_EXE` (`ServicioConexionModular.gd:127-139`) no se definen en C#, así que el servidor modular `8765` (`/api/dao/members`, `/api/dao/register`, `/api/senal`) nunca arranca. | Aparece `Cadena: solo este nodo` y la lista de vecinos solo muestra el propio registro. |
+| **R8** | **No se puede reexportar el `.pck`.** El addon `addons/phantom_camera` **sí existe** y está activado en `project.godot:21,30`. El error `Could not find type "PhantomCameraHost"` encaja con la ausencia de la caché de clases globales (`.godot/global_script_class_cache.cfg`, excluida de git) al abrir o exportar en frío. | Bloquea abrir el proyecto desde `src/MTBGT` y reexportar cambios de GDScript al `.pck`; se corrige con una pasada de importación headless antes de abrir o exportar. |
+| **R9** | **No hay prueba con dos instancias en un PC.** `WVP_INSTANCE_ID` solo se lee en `Services/InstanciaUnica.cs:173`. Los puertos `7890`/`8911`/`3030` son fijos y `SesionUnicaGuarda` bloquea la segunda sesión. | Impide validar `CA2` en una sola máquina sin disponer de dos equipos físicos. |
+
+En síntesis: la conexión falla por la suma de **R1+R2** (no hay URL viva y estable), **R3+R4** (la señal no se encadena), **R6+R7** (no hay mundo ni DAO compartidos a los que conectarse) y **R8+R9** (no se puede probar ni publicar el arreglo).
+
+---
+
+### 11.2 Qué se expone por túnel (hoy vs. objetivo)
+
+| Servicio | Puerto | ¿Túnel hoy? | Objetivo |
+|---|---|---|---|
+| **API P2P (`P2PNodo`)** | `7890` | Sí, sin `--http-host-header` y con sonda fallida | Se integra en el WebNodo y deja de necesitar túnel propio. |
+| **WebNodo** (portal + `/api/senal` + `/api/p2p-status` + proxy WS) | `8082` | Sí, con plantilla fuera del catálogo | **Único túnel público por nodo**, gestionado por `CatalogoProveedoresTunel`. |
+| **Mundo (WebSocket Godot)** | `8911` | No (puerto cerrado al inicio) | Por el proxy WS del WebNodo (`/ws?invitacion=`) o por el slot `mundo`. A decidir en Hito 1 midiendo si el WS aguanta con Cloudflare. |
+| **Servidor modular DAO** | `8765` | No (no arranca) | Accesible a través del proxy del WebNodo (`/dao/*`). |
+| **Slot `dao` (`P2PTunnelSupervisor`)** | `7892` | Slot registrado y no usado | Revisar si se retira al unificar todo en WebNodo o se absorbe en el catálogo único. |
+
+---
+
+### 11.3 Arquitectura objetivo (flujo)
+
+```mermaid
+sequenceDiagram
+    participant U1 as "Visor U1 - Anfitrión"
+    participant T1 as "Túnel Único U1"
+    participant U2 as "Visor U2 - Invitado/Relé"
+    participant T2 as "Túnel Único U2"
+    participant U3 as "Visor U3 - Nuevo nodo"
+
+    U1->>U1: Arranca WebNodo 8082 + DAO 8765 + Mundo 8911
+    U1->>T1: Abre túnel único tras OK local en /api/info
+    T1-->>U1: URL pública estable tras health-check verde
+    U1->>U1: Firma señal Ed25519 y publica en /api/senal
+
+    U2->>T1: GET /api/senal
+    T1-->>U2: Señal U1 con urlMundo y peers
+    U2->>U2: Verifica firma Ed25519 y registra U1
+    U2->>T1: Conecta cliente WS mundo wss U1 /ws
+    U2->>T2: Abre su propio túnel único y publica señal con peers U1
+    U2->>T1: POST /api/senal para anunciar U2
+
+    U3->>T2: GET /api/senal desde enlace de U2
+    T2-->>U3: Señal U2 con lista peers U1 y U2
+    U3->>T1: Conecta al mundo y gossip con U1 y U2
+```
+
+1. **Alta (U1):** se arranca primero el WebNodo (`8082`), después el servidor modular (`8765`) y el mundo (`8911`, rol anfitrión), y solo entonces el túnel único. La sonda local (`/api/info`) debe estar en verde antes de lanzar `cloudflared`.
+2. **Anuncio:** cuando el health-check de la URL pública pasa (`GET /api/p2p-status` contra la URL pública, con reintento DNS), se construye la señal (`urlPortal`, `urlMundo`, `peers[]`, `ts`, `ttl=60`, firma Ed25519 y clave pública) y se publica en `/api/senal`. La señal se regenera en cada latido.
+3. **Consumo (U2):** U2 abre `https://<U1>/?invitacion=…` → consulta `GET /api/senal` → verifica la firma → registra a U1 → se conecta al mundo de U1 como cliente (`wss://<U1>/ws?invitacion=`) → abre **su propio** túnel y publica su señal con `peers=[U1]` → envía `POST /api/senal` a U1.
+4. **Propagación:** en cada latido (≈`20 s`), los nodos hacen gossip (`GET`/`POST /api/senal`) con los pares vivos, deduplicando por `nodoId`.
+5. **U3:** entra por cualquier URL viva (U1 o U2) y aprende todos los `peers[]` de la cadena.
+6. **Poda y migración:** si caduca el TTL (`3` latidos sin respuesta), el nodo se poda. Si cae el anfitrión del mundo, el nodo vivo más antiguo pasa a anfitrión (reutilizando `session_host.txt`) y el resto reconecta con backoff (`CA3`).
+7. **Cierre:** `Detener()` mata el proceso de túnel y `TunnelProcessRegistry.Olvidar` limpia el registro (`CA5`).
+
+---
+
+### 11.4 Plan por fases (P0 / Hito 1 primero)
+
+| Fase | Tareas | Archivos | Criterio de aceptación | Riesgo / mitigación |
+|---|---|---|---|---|
+| **H0 — Desbloqueo de pruebas (`C8`, `C7`)** | Crear script `STM_QA/godot_reimport.ps1` (`Godot_v4.7.2-stable_win64.exe --headless --path src/MTBGT/WoldVirtualP2P3D --import`) previo a abrir/exportar y un preset de export reproducible. Extender `WVP_INSTANCE_ID=N` para desplazar puertos (`7890+N·10`, `8911+N`, `3030+N`, `8765+N`), IPC y perfil, relajando `SesionUnicaGuarda` solo en modo desarrollo. | `project.godot`, `Services/InstanciaUnica.cs`, `RedP2P/ConfigRed.cs`, `Seguridad/SeguridadSesionUnica/SesionUnicaGuarda.cs` | El `.pck` se exporta sin errores de parseo (`PhantomCameraHost`) y arrancan dos instancias simultáneas en un mismo PC. | Que `SesionUnicaGuarda` quede relajada en producción → controlarlo mediante bandera de compilación o variable exclusiva de desarrollo. |
+| **H1a — Un solo motor de túnel (`C1`, `C6`)** | Llevar la plantilla de WebNodo a `CatalogoProveedoresTunel` con `--http-host-header`; un único túnel por nodo; health-check por `GET` contra endpoint conocido, espera inicial y reintento DNS (o resolución vía `1.1.1.1`); no anunciar la URL hasta el primer OK. Retirar o absorber `P2PTunnelSupervisor`. | `RedP2P/CatalogoProveedoresTunel.cs`, `RedP2P/P2PTunnelManager.cs`, `HerraMientas/MainWindow.Red.cs`, `RedP2P/P2PTunnelSupervisor.cs` | Un solo `cloudflared` por nodo en el Administrador de tareas; `10 min` sin `Health-check sin respuesta`; `0` procesos huérfanos al cerrar (`CA1`, `CA5`). | Inestabilidad del proveedor gratuito → probar `localhost.run` como respaldo inmediato. |
+| **H1b — Mundo al arrancar (`C2`, `C3`)** | Extraer/arrancar el servicio de red del mundo como autoload (o desde `Boot.gd`) para abrir `8911` al iniciar el visor, independiente de la escena de la isla, exponiendo `urlMundo` a través del proxy WS del WebNodo. | `gdscrip/ChunkManager.gd`, `gdscrip/Boot.gd`, `project.godot`, `Services/WebNodoService.cs` | El log muestra líneas de `ChunkManager`, `8911` queda en `LISTEN` (`netstat`) y el WebSocket responde a través del túnel. | El WebSocket puede no aguantar sobre Cloudflare Quick Tunnel → medirlo en prueba real; si falla, usar el slot `mundo` dedicado. |
+| **H1c — Señal encadenable (`B6`, `R3`, `R4`, `CA4`)** | Hacer que el invitado también abra su propio túnel; regenerar la señal en cada latido; firmar con Ed25519 por nodo; no incluir el token secreto en el payload público de la señal. | `RedP2P/SenalInvitacion.cs`, `RedP2P/MotorCadenaInvitacion.cs`, `RedP2P/RedP2PServicio.cs`, `RedP2P/RegistroNodos.cs`, `HerraMientas/MainWindow.Red.cs` | `/api/senal` de U2 lista a U1 en `peers[]` y U3 entra usando solo la URL de U2; tests xUnit de firma válida y rechazo de manipulaciones en verde. | Compatibilidad hacia atrás con `v2.9.11` → versionar el esquema con el campo `version`. |
+| **H2 — DAO compartida (`C4`, `C5`)** | Que C# arranque el servidor modular (definiendo `WVP_LAUNCH_SERVER`/`WVP_SERVER_EXE` o lanzándolo directamente); en `solicitar()`, usar el nodo remoto vía señal cuando no haya `multiplayer_peer`; sincronizar `/api/dao/members` entre vecinos. | `gdscrip/ServicioConexionModular.gd`, `HerraMientas/MainWindow.*.cs`, `WoldVirtual3DP2P3D/Servidor/Program.cs`, `WoldVirtual3DP2P3D/Servidor/Modulos/DaoModule.cs` | U1 y U2 se ven mutuamente en la lista de vecinos de la DAO con su avatar correcto. | Conflictos de escritura concurrente → designar al anfitrión como autoridad del estado. |
+| **H3 — Robustez y UI (`CA3`, `B7`)** | Poda automática por expiración de TTL, migración automática de anfitrión ante caída e indicador de cadena con conteo de nodos vivos. | `RedP2P/RegistroNodos.cs`, `HerraMientas/MainWindow.Red.cs` | Al matar U1, U2 y U3 permanecen conectados entre sí en menos de `60 s`. | Pérdida de estado durante la migración → reutilizar `session_host.txt` y reconexión con backoff. |
+
+**Aislamiento de dependencias secundarias (`F6`, `F8`, `D8`–`D11`, `D13`):**
+- Blockchain local (`[Blockchain] No se encontró el script del servidor oficial`), LucIA Python (`AttributeError: 'int' object has no attribute 'get'`), RutasSync (`ModuleNotFoundError: No module named 'STM_HRTS'`) y las plantillas duplicadas de `webnodo/` **no bloquean el P0**.
+- Durante el Hito 1 se desactivan por bandera o se degradan a aviso (no error bloqueante) y se resuelven en el Hito 4.
+- Excepción: el indicador de estado de cadena en la UI (`D13`) se implementa en **H3**.
+
+---
+
+### 11.5 Plan de pruebas reproducible
+
+1. **Prueba local en un PC (tras H0):**
+   - Lanzar dos instancias con `WVP_INSTANCE_ID=1` y `WVP_INSTANCE_ID=2`.
+   - Comprobar compilación y tests: `dotnet build` (`0` errores, `0` avisos) y `dotnet test` (todo en verde).
+   - Verificar puertos en escucha: `netstat -ano | findstr "8911 8912 7890 8765"`.
+   - Verificar señales locales: `curl http://127.0.0.1:<puerto>/api/senal`.
+2. **Prueba por túnel (dos PCs o PC + VM sin LAN compartida):**
+   - Arrancar U1 y anotar su URL pública de sesión.
+   - Desde otra red, verificar `curl https://<U1>/api/p2p-status` y `curl https://<U1>/api/senal`.
+   - Abrir la URL de U1 en U2; verificar que U2 genera su propia URL y que `GET https://<U2>/api/senal` incluye a U1 en `peers[]`.
+   - Conectar U3 usando únicamente la URL de U2.
+   - Matar el proceso de U1 y verificar poda por TTL y continuidad de la malla U2 ↔ U3.
+3. **Logs y métricas a revisar:**
+   - `tunnel.log`: un único `Túnel activo` por nodo y `0` entradas de `Health-check sin respuesta`.
+   - Log de Godot: presencia de líneas de `ChunkManager` y eventos `peer connected`.
+   - Latencia del WebSocket de mundo sobre el túnel y conteo de procesos `cloudflared` antes y después de cerrar los visores (`0` huérfanos).
+4. **Comprobación visual:**
+   - Avatar remoto visible y moviéndose en tiempo real en ambos visores.
+   - Isla del otro usuario visible.
+   - Lista de miembros de la DAO con `2+` participantes y sin copia duplicada propia.
+   - Barra de estado mostrando `Cadena: N nodos`.
+5. **Puerta de etiquetado:**
+   - Superar `CA1`–`CA6` más la prueba real de `2+` nodos documentada (capturas y logs adjuntos al issue) antes de etiquetar `v2.9.12`.
+
+---
+
+### 11.6 Re-plan si
+
+- La medición en prueba real demuestra que el WebSocket del puerto `8911` no aguanta a través de Cloudflare Quick Tunnel.
+- Tras ejecutar la reimportación headless de Godot, `PhantomCameraHost` sigue sin resolverse.
+- La migración de anfitrión en `ChunkManager.gd` no resulta viable sin rehacer el netcode.

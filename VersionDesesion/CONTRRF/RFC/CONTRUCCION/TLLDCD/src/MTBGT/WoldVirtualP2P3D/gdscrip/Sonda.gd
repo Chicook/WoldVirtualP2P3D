@@ -10,6 +10,39 @@ var _plazas := {}
 var _eco: Node = null
 var _abierta := false
 var _respuestas_modulares: Dictionary = {}
+var _beacon_udp: PacketPeerUDP = null
+var _beacon_timer := 0.0
+var _beacon_port := Red.PUERTO_WS
+
+
+func _process(delta: float) -> void:
+	if _beacon_udp != null and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_beacon_timer += delta
+		if _beacon_timer >= 2.0:
+			_beacon_timer = 0.0
+			var msg := ("WOLDVIRTUAL_HOST_WS_%d" % _beacon_port).to_utf8_buffer()
+			_beacon_udp.put_packet(msg)
+
+
+func iniciar_transporte_temprano(objetivo: Dictionary) -> Dictionary:
+	if _abierta:
+		return _resultado(false, "Validación en curso")
+	return await _validar(objetivo, 10000, true)
+
+
+func _iniciar_beacon_temprano(puerto: int) -> void:
+	_beacon_port = puerto
+	if _beacon_udp == null:
+		_beacon_udp = PacketPeerUDP.new()
+		_beacon_udp.set_broadcast_enabled(true)
+		_beacon_udp.set_dest_address("255.255.255.255", Red.PUERTO_BEACON)
+		print("[ChunkManager/WS] Beacon LAN temprano activo en puerto UDP ", Red.PUERTO_BEACON, " -> WS ", puerto)
+
+
+func _detener_beacon_temprano() -> void:
+	if _beacon_udp != null:
+		_beacon_udp.close()
+		_beacon_udp = null
 
 
 ## API temporal anterior; nunca sustituye una sesión ya validada.
@@ -72,7 +105,11 @@ func _validar(objetivo: Dictionary, timeout_ms: int, conservar: bool) -> Diction
 		var peer := WebSocketMultiplayerPeer.new()
 		var err: int
 		if bool(objetivo.get("force_host", false)) and conservar:
-			err = peer.create_server(int(objetivo.get("port", Red.PUERTO_WS)))
+			var puerto_srv := int(objetivo.get("port", Red.puerto_ws_local()))
+			err = peer.create_server(puerto_srv)
+			if err == OK:
+				_iniciar_beacon_temprano(puerto_srv)
+				print("[ChunkManager/WS] Servidor WebSocket temprano activo en 0.0.0.0:", puerto_srv)
 		else:
 			var url := Red.resolver_url_ws(str(objetivo.get("host", "127.0.0.1")),
 				int(objetivo.get("port", Red.PUERTO_WS)), str(objetivo.get("invitacion", "")))
@@ -174,12 +211,14 @@ func _preparar_eco() -> void:
 
 
 func liberar_eco() -> void:
+	_detener_beacon_temprano()
 	if is_instance_valid(_eco):
 		_eco.free()
 	_eco = null
 
 
 func _cerrar() -> void:
+	_detener_beacon_temprano()
 	if multiplayer.connected_to_server.is_connected(_on_conectado):
 		multiplayer.connected_to_server.disconnect(_on_conectado)
 	if multiplayer.connection_failed.is_connected(_on_fallo):
@@ -235,7 +274,10 @@ func _procesar_solicitud_modular(id: String, metodo: String, ruta: String, datos
 		rpc_id(sender, "_recibir_respuesta_modular", id,
 			{"ok": false, "status": 503, "body": {"error": "Servicio C# DAO no disponible."}})
 		return
-	var respuesta: Dictionary = await servicio.solicitud_local(metodo, ruta, datos)
+	var copia := datos.duplicate(true)
+	copia["remoto"] = true
+	copia["peer_id"] = sender
+	var respuesta: Dictionary = await servicio.solicitud_local(metodo, ruta, copia)
 	rpc_id(sender, "_recibir_respuesta_modular", id, respuesta)
 
 

@@ -22,17 +22,21 @@ static func sesion_validada() -> bool:
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
 
-# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
-static var _objetivo_validado: Dictionary = {}
 
-static func guardar_validacion(objetivo: Dictionary) -> void:
-	_objetivo_validado = objetivo.duplicate(true)
+## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
+static func indice_instancia() -> int:
+	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
+	if raw.is_valid_int():
+		var val := int(raw)
+		if val > 0 and val <= 50:
+			return val
+	return 0
 
-static func sesion_validada() -> bool:
-	return not _objetivo_validado.is_empty()
 
-static func limpiar_validacion() -> void:
-	_objetivo_validado.clear()
+## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
+static func puerto_ws_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
 
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.

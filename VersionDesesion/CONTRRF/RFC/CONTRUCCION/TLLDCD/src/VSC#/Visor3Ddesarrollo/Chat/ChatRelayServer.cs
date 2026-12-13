@@ -37,8 +37,10 @@ namespace Visor3D.Chat
 
         public event Action<string>? Log;
 
-        public bool Start(int puertoPreferido = 8920, int intentos = 10)
+        public bool Start(int puertoPreferido = -1, int intentos = -1)
         {
+            if (puertoPreferido <= 0) puertoPreferido = Visor3D.RedP2P.ConfigRed.PuertoChatInstancia;
+            if (intentos <= 0) intentos = Visor3D.RedP2P.ConfigRed.RangoChat;
             lock (_gate)
             {
                 if (_disposed || _listener != null) return _listener != null;

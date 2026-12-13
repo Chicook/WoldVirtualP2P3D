@@ -59,7 +59,7 @@ namespace Visor3D.Services
             _startError = null;
         }
 
-        public int ActivePort { get; private set; } = 3030;
+        public int ActivePort { get; private set; } = Visor3D.RedP2P.ConfigRed.PuertoPortalInstancia;
 
         // Seteado desde MainWindow cuando el tunel P2P esta activo
         public string? PublicTunnelUrl
@@ -69,7 +69,7 @@ namespace Visor3D.Services
         }
 
         /// <summary>Puerto local del relay de chat; /chat se proxya aquí.</summary>
-        public int ChatLocalPort { get; set; } = 8920;
+        public int ChatLocalPort { get; set; } = Visor3D.RedP2P.ConfigRed.PuertoChatInstancia;
 
         /// <summary>False hasta que el relay de chat está escuchando.</summary>
         public bool ChatEnabled { get; set; }
@@ -81,13 +81,19 @@ namespace Visor3D.Services
         /// </summary>
         public string? SenalJson { get; set; }
 
+        /// <summary>Proveedor dinámico de señal propia evaluado en cada GET /api/senal y /api/p2p-status.</summary>
+        public Func<string?>? ProveedorSenalJson { get; set; }
+
+        /// <summary>Despachador en memoria de rutas DAO remotas autenticadas por invitación.</summary>
+        public Func<string, string, JsonElement, object?>? ProcesadorDao { get; set; }
+
         /// <summary>URL pública del túnel del motor (8911), la que abre el mundo 3D.</summary>
         public string? UrlMundo { get; set; }
 
         /// <summary>Disparado cuando otro nodo publica su señal en este portal.</summary>
         public event Action<string?>? SenalRecibida;
 
-        public static readonly int Port = 3030;
+        public static readonly int Port = Visor3D.RedP2P.ConfigRed.PuertoPortal;
 
         // El proxy conecta a IPAddress.Loopback, así que reescribe el Host a esa
         // misma IP: el HttpListener gestionado de .NET en Linux empareja el prefijo
@@ -521,8 +527,10 @@ namespace Visor3D.Services
                 try { _listener?.Close(); } catch { /* intencional: cierre previo best-effort del listener */ }
                 _listener = null;
 
-                // Intentar puertos en rango [3030..3040]
-                int[] candidatePorts = new int[] { 3030, 3031, 3032, 3033, 3034, 3035, 3036, 3037, 3038, 3039, 3040 };
+                // Intentar puertos en rango de portal de la instancia
+                int puertoInicio = Visor3D.RedP2P.ConfigRed.PuertoPortalInstancia;
+                int puertoFin = Visor3D.RedP2P.ConfigRed.PuertoPortalMaxInstancia;
+                var candidatePorts = System.Linq.Enumerable.Range(puertoInicio, puertoFin - puertoInicio + 1).ToArray();
                 Exception? lastEx = null;
 
                 // Opción principal: Proxy TCP en candidatePort + HttpListener en internalPort
@@ -532,7 +540,7 @@ namespace Visor3D.Services
                 {
                     try
                     {
-                        int intPort = port + 100;
+                        int intPort = port + Visor3D.RedP2P.ConfigRed.DesplazamientoProxyInterno;
                         var candidateHttp = new HttpListener();
                         candidateHttp.Prefixes.Add($"http://localhost:{intPort}/");
                         candidateHttp.Prefixes.Add($"http://127.0.0.1:{intPort}/");
@@ -853,7 +861,7 @@ namespace Visor3D.Services
                     }
                     else
                     {
-                        await ProxyWebSocketAsync(ctx, "ws://localhost:8911");
+                        await ProxyWebSocketAsync(ctx, $"ws://localhost:{Visor3D.RedP2P.ConfigRed.PuertoMotorInstancia}");
                     }
                     return;
                 }
@@ -864,7 +872,29 @@ namespace Visor3D.Services
                 // que su página ya publica; no expone la API de descarga.
                 bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase)
                     || path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase);
-                if (!consultaPresencia &&
+                bool esRutaDao = path.Equals("/api/session/connect", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/register", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/heartbeat", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/members", StringComparison.OrdinalIgnoreCase);
+                if (esRutaDao)
+                {
+                    string? invReq = req.QueryString["invitacion"];
+                    if (string.IsNullOrWhiteSpace(invReq))
+                        invReq = req.Headers["X-WVP-Invitacion"];
+                    bool autorizadoInv = !string.IsNullOrEmpty(TokenInvitacion) &&
+                        string.Equals(invReq, TokenInvitacion, StringComparison.Ordinal);
+                    bool autorizadoToken = string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal);
+                    if (ProcesadorDao == null || (!autorizadoInv && !autorizadoToken))
+                    {
+                        res.StatusCode = 403;
+                        var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
+                        res.ContentType = "application/json";
+                        res.ContentLength64 = prohibido.Length;
+                        await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
+                        return;
+                    }
+                }
+                else if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal))
                 {
@@ -1008,7 +1038,8 @@ namespace Visor3D.Services
                 else if (path == "/api/senal")
                 {
                     // Lectura pública: es la señal viva que otro visor consulta antes de entrar.
-                    var bytesSenal = Encoding.UTF8.GetBytes(SenalJson ?? "{}");
+                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "{}";
+                    var bytesSenal = Encoding.UTF8.GetBytes(senalViva);
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytesSenal.Length;
                     await res.OutputStream.WriteAsync(bytesSenal, 0, bytesSenal.Length);
@@ -1016,22 +1047,20 @@ namespace Visor3D.Services
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
-                    string invitacion = TokenInvitacion ?? "";
-                    string invitacionUrl = string.IsNullOrWhiteSpace(tunnel)
-                        ? ""
-                        : $"{tunnel.TrimEnd('/')}/?invitacion={Uri.EscapeDataString(invitacion)}";
+                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "";
                     object? senal = null;
-                    using (var docSenal = string.IsNullOrWhiteSpace(SenalJson) ? null : JsonDocument.Parse(SenalJson))
+                    using (var docSenal = string.IsNullOrWhiteSpace(senalViva) ? null : JsonDocument.Parse(senalViva))
                     {
                         if (docSenal != null) senal = docSenal.RootElement.Clone();
                     }
+                    string urlMundoLimpia = string.IsNullOrWhiteSpace(UrlMundo)
+                        ? (string.IsNullOrWhiteSpace(tunnel) ? "" : tunnel.Replace("https://", "wss://").Replace("http://", "ws://"))
+                        : UrlMundo;
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
-                        invitacion,
-                        invitacion_url = invitacionUrl,
-                        url_mundo = string.IsNullOrWhiteSpace(UrlMundo) ? "" : UrlMundo,
+                        url_mundo = urlMundoLimpia,
                         senal,
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
@@ -1039,6 +1068,32 @@ namespace Visor3D.Services
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytes.Length;
                     await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                }
+                else if (esRutaDao && ProcesadorDao != null)
+                {
+                    string cuerpoStr = "";
+                    if (req.HasEntityBody)
+                    {
+                        using var lectorDao = new StreamReader(req.InputStream, Encoding.UTF8);
+                        cuerpoStr = await lectorDao.ReadToEndAsync();
+                    }
+                    var bodyRemoto = InyectarMarcaRemota(cuerpoStr);
+                    object? respuestaDao = ProcesadorDao(req.HttpMethod.ToUpperInvariant(), path, bodyRemoto);
+                    if (respuestaDao == null)
+                    {
+                        res.StatusCode = 404;
+                        var err = Encoding.UTF8.GetBytes("{\"error\":\"not_found\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = err.Length;
+                        await res.OutputStream.WriteAsync(err, 0, err.Length);
+                    }
+                    else
+                    {
+                        var bytes = JsonSerializer.SerializeToUtf8Bytes(respuestaDao);
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    }
                 }
                 else
                 {
@@ -1097,6 +1152,26 @@ namespace Visor3D.Services
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
             catch { /* intencional: respuesta 429 best-effort; el cliente pudo desconectarse */ }
+        }
+
+        private static JsonElement InyectarMarcaRemota(string cuerpoJson)
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(cuerpoJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(cuerpoJson);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in doc.RootElement.EnumerateObject())
+                            dict[prop.Name] = prop.Value.Clone();
+                    }
+                }
+                catch (JsonException) { /* intencional: cuerpo JSON inválido se sustituye por objeto con marca remota */ }
+            }
+            dict["remoto"] = true;
+            return JsonSerializer.SerializeToElement(dict);
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)

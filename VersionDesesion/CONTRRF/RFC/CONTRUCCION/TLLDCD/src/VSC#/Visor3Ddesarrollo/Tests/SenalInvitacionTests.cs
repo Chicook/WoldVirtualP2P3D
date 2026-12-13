@@ -192,5 +192,33 @@ namespace Visor3D.Tests
             registro.Registrar(NuevaSenal(), ahora);
             Assert.Contains("2 nodos vivos", registro.Resumen(ahora));
         }
+
+        [Fact]
+        public void Firma_asimetrica_por_nodo_no_expone_el_token_y_rechaza_suplantacion()
+        {
+            using var claveA = System.Security.Cryptography.ECDsa.Create(
+                System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            using var claveAtacante = System.Security.Cryptography.ECDsa.Create(
+                System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+
+            var senal = NuevaSenal();
+            senal.FirmarConClaveNodo(claveA, Secreto);
+
+            Assert.Null(senal.Invitacion);
+            Assert.False(string.IsNullOrWhiteSpace(senal.ClavePublica));
+            Assert.False(string.IsNullOrWhiteSpace(senal.FirmaNodo));
+            Assert.True(senal.FirmaNodoValida());
+            Assert.True(senal.VerificarAutenticidad(Secreto));
+            Assert.False(senal.VerificarAutenticidad("ffffffffffffffffffffffffffffffff"));
+
+            var registro = new RegistroNodos();
+            var ahora = DateTimeOffset.UtcNow;
+            Assert.True(registro.Registrar(senal, ahora));
+
+            // Intento de suplantar el mismo NodoId con otra clave pública
+            var suplantada = NuevaSenal();
+            suplantada.FirmarConClaveNodo(claveAtacante, Secreto);
+            Assert.False(registro.Registrar(suplantada, ahora));
+        }
     }
 }

@@ -60,7 +60,7 @@ namespace Visor3D.RedP2P
         // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
         /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
         public const string ArgsCloudflare =
-            "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
+            "tunnel --no-autoupdate --http-host-header 127.0.0.1:{0} --url http://127.0.0.1:{0}";
 
         // OpenSSH: sin verificación de host (túnel efímero; riesgo MITM aceptado y documentado),
         // keep-alive TCP + SSH para no dejar la URL muerta en silencio.
@@ -132,6 +132,7 @@ namespace Visor3D.RedP2P
                 configurado ?? "",
                 "cloudflared",
                 Path.Combine(appBase, "cloudflared.exe"),
+                Path.Combine(localApp, "WoldVirtualP2P3D", "bin", "cloudflared.exe"),
                 Path.Combine(localApp, "WoldVirtualP2P3D", "cloudflared.exe"),
                 Path.Combine(Path.GetTempPath(), "cloudflared.exe"),
                 Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
@@ -152,6 +153,20 @@ namespace Visor3D.RedP2P
                 }
                 catch { /* intencional: candidato no valido; se prueba el siguiente */ }
             }
+
+            // Buscar en .dev\CS\runtime\cloudflared\cloudflared.exe subiendo desde AppBase
+            try
+            {
+                string? dir = appBase;
+                for (int i = 0; i < 10 && dir != null; i++)
+                {
+                    string devCf = Path.Combine(dir, ".dev", "CS", "runtime", "cloudflared", "cloudflared.exe");
+                    if (File.Exists(devCf)) return devCf;
+                    dir = Directory.GetParent(dir)?.FullName;
+                }
+            }
+            catch { /* intencional: búsqueda opcional en árbol de desarrollo */ }
+
             return null;
         }
 

@@ -438,7 +438,8 @@ namespace Visor3D
                     string srcProjectDir = string.IsNullOrWhiteSpace(srcActivo)
                         ? ""
                         : System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
-                    if (!string.IsNullOrWhiteSpace(srcProjectDir)
+                    if (Environment.GetEnvironmentVariable("WVP_FORCE_PACK") != "1"
+                        && !string.IsNullOrWhiteSpace(srcProjectDir)
                         && System.IO.File.Exists(System.IO.Path.Combine(srcProjectDir, "project.godot")))
                     {
                         projectDir = srcProjectDir;
@@ -529,6 +530,8 @@ namespace Visor3D
                             Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
                             System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
                         }
+                        // El invitado también genera su propio túnel efímero para encadenar la señal a U3.
+                        _ = EstablecerTunelEfimeroAsync();
                     }
                     else
                     {

@@ -19,8 +19,8 @@ namespace Visor3D.Services
     /// </summary>
     public static class DescubrimientoP2P
     {
-        public const int PuertoBeacon = 8912;
-        public const int PuertoGodot = 8911;
+        public const int PuertoBeacon = Visor3D.RedP2P.ConfigRed.PuertoBalizaUdp;
+        public const int PuertoGodot = Visor3D.RedP2P.ConfigRed.PuertoMotorWs;
         private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
 
         public sealed class ResultadoLan

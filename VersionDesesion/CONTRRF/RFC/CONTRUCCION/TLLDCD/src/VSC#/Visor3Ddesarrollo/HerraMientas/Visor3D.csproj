@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <Platforms>x64</Platforms>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
 
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

@@ -522,13 +522,13 @@ if hash_raiz != hash_dev:
 ## 10. Eliminación del dropper `session.py`
 
 **ES.** Se eliminó `STM_HRTS/STM_DEF/utils/session.py`. El archivo descargaba
-una transacción de Ethereum desde `api.ethplorer.io`, decodificaba su `input` y
+una transacción de Ethereum desde `api.ethplorer[.]io`, decodificaba su `input` y
 lo ejecutaba con `node` en un temporal. Es una cadena de ejecución remota de
 código sin verificación. La prueba `test_stm_def.py` de `DevCursorIA` conserva
 un patrón del dropper como muestra de detección: no lo ejecuta.
 
 **EN.** `STM_HRTS/STM_DEF/utils/session.py` was removed. The file downloaded an
-Ethereum transaction from `api.ethplorer.io`, decoded its `input` and executed it
+Ethereum transaction from `api.ethplorer[.]io`, decoded its `input` and executed it
 with `node` in a temporary file. That is an unverified remote-code-execution
 chain. `DevCursorIA`'s `test_stm_def.py` keeps a dropper pattern as a detection
 sample: it does not execute it.

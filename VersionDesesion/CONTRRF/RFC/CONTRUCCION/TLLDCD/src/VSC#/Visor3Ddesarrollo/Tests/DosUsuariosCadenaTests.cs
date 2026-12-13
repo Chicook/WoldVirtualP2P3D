@@ -1,12 +1,19 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
 using Visor3D.Seguridad;
+using Visor3D.Services;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -188,6 +195,190 @@ namespace Visor3D.Tests
 
             // El nodo recibió el POST, pero el registro lo rechazó por la firma.
             Assert.Empty(motorA.Registro.Vivos(DateTimeOffset.UtcNow));
+        }
+
+        [Fact]
+        public async Task WebNodo_comparte_senal_y_dao_entre_anfitrion_e_invitado_sin_exponer_token()
+        {
+            string? previo = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID");
+            Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", "45");
+            try
+            {
+                using var webNodo = new WebNodoService { TokenInvitacion = TokenSesion };
+                var miembros = new ConcurrentDictionary<string, Dictionary<string, object?>>(StringComparer.OrdinalIgnoreCase);
+
+                webNodo.ProcesadorDao = (metodo, ruta, body) =>
+                {
+                    bool esRemoto = body.ValueKind == JsonValueKind.Object
+                        && body.TryGetProperty("remoto", out var jr)
+                        && jr.ValueKind == JsonValueKind.True;
+
+                    if (metodo == "POST" && ruta == "/api/session/connect")
+                    {
+                        string nick = body.TryGetProperty("nick", out var jn) ? jn.GetString() ?? "Vecino" : "Vecino";
+                        string id = miembros.TryGetValue(nick, out var prev) ? prev["id"]?.ToString() ?? "id1" : Guid.NewGuid().ToString("N")[..8];
+                        miembros[nick] = new Dictionary<string, object?>
+                        {
+                            ["id"] = id,
+                            ["nick"] = nick,
+                            ["avatar"] = "",
+                            ["esPropio"] = !esRemoto,
+                            ["lastSeen"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                        };
+                        return new { token = "tok-" + id, nick, url = webNodo.PublicTunnelUrl ?? "" };
+                    }
+                    if (metodo == "POST" && ruta == "/api/dao/register")
+                    {
+                        string nick = body.TryGetProperty("nick", out var jn) ? jn.GetString() ?? "Vecino" : "Vecino";
+                        string avatarRaw = body.TryGetProperty("avatar", out var ja) ? ja.GetString() ?? "" : "";
+                        string avatar = avatarRaw.Contains('/') ? Path.GetFileNameWithoutExtension(avatarRaw).Replace("Ch3D", "", StringComparison.OrdinalIgnoreCase).ToUpperInvariant() : avatarRaw.ToUpperInvariant();
+                        string id = miembros.TryGetValue(nick, out var prev) ? prev["id"]?.ToString() ?? "id1" : Guid.NewGuid().ToString("N")[..8];
+                        var m = new Dictionary<string, object?>
+                        {
+                            ["id"] = id,
+                            ["nick"] = nick,
+                            ["avatar"] = avatar,
+                            ["esPropio"] = !esRemoto,
+                            ["lastSeen"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                        };
+                        miembros[nick] = m;
+                        return new { miembro = m };
+                    }
+                    if (metodo == "GET" && ruta == "/api/dao/members")
+                    {
+                        return miembros.Values
+                            .Where(m => esRemoto || !(m.TryGetValue("esPropio", out var ep) && ep is true))
+                            .Select(m => new Dictionary<string, object?>(m) { ["esPropio"] = esRemoto ? false : m["esPropio"] })
+                            .ToArray();
+                    }
+                    return null;
+                };
+
+                webNodo.Start();
+                Assert.True(webNodo.IsRunning, webNodo.StartError);
+                string urlLocal = $"http://127.0.0.1:{webNodo.ActivePort}";
+                webNodo.PublicTunnelUrl = urlLocal;
+
+                using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var senal = SenalDe(IdNodo.Crear(), urlLocal);
+                senal.Invitacion = null;
+                senal.FirmarConClaveNodo(ecdsa);
+                webNodo.ProveedorSenalJson = () => senal.ToJson();
+
+                using var http = HttpClientFactory.Crear(TimeSpan.FromSeconds(5));
+                string jsonSenal = await http.GetStringAsync($"{urlLocal}/api/senal");
+                var senalLeida = SenalInvitacion.Leer(jsonSenal);
+                Assert.NotNull(senalLeida);
+                Assert.True(senalLeida!.FirmaNodoValida());
+                Assert.True(string.IsNullOrEmpty(senalLeida.Invitacion));
+
+                string jsonStatus = await http.GetStringAsync($"{urlLocal}/api/p2p-status");
+                using var docStatus = JsonDocument.Parse(jsonStatus);
+                Assert.True(docStatus.RootElement.GetProperty("online").GetBoolean());
+                Assert.True(docStatus.RootElement.GetProperty("senal").TryGetProperty("firmaNodo", out var fn) && !string.IsNullOrEmpty(fn.GetString()));
+
+                // Sin invitación válida -> 403
+                var unauth = await http.GetAsync($"{urlLocal}/api/dao/members");
+                Assert.Equal(HttpStatusCode.Forbidden, unauth.StatusCode);
+
+                // Registrar anfitrión localmente (sin marca remoto)
+                webNodo.ProcesadorDao("POST", "/api/dao/register",
+                    JsonSerializer.SerializeToElement(new { nick = "Anfitrion", avatar = "res://avatares/AVMJ1Ch3D.tscn" }));
+
+                // Invitado conecta y se registra vía HTTP real con ?invitacion=
+                var regResp = await http.PostAsync(
+                    $"{urlLocal}/api/dao/register?invitacion={TokenSesion}",
+                    new StringContent(JsonSerializer.Serialize(new { nick = "Invitado", avatar = "AVHM1" }), Encoding.UTF8, "application/json"));
+                Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
+
+                string listaInvitado = await http.GetStringAsync($"{urlLocal}/api/dao/members?invitacion={TokenSesion}");
+                using var docMiembros = JsonDocument.Parse(listaInvitado);
+                var lista = docMiembros.RootElement.EnumerateArray().ToList();
+                Assert.Equal(2, lista.Count);
+                Assert.Contains(lista, el => el.GetProperty("nick").GetString() == "Anfitrion" && el.GetProperty("avatar").GetString() == "AVMJ1");
+                Assert.Contains(lista, el => el.GetProperty("nick").GetString() == "Invitado");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", previo);
+            }
+        }
+
+        [Fact]
+        public void Cadena_poda_nodo_caido_por_ttl_y_elige_siguiente_anfitrion_determinista()
+        {
+            var baseUtc = new DateTimeOffset(2026, 12, 13, 19, 0, 0, TimeSpan.Zero);
+            var u1 = new SenalInvitacion
+            {
+                NodoId = IdNodo.DesdeTexto("u1"),
+                UrlPortal = "https://u1.invalid",
+                UrlMundo = "wss://u1.invalid",
+                Ts = baseUtc.ToString("O", CultureInfo.InvariantCulture),
+                Ttl = 15
+            };
+            var u2 = new SenalInvitacion
+            {
+                NodoId = IdNodo.DesdeTexto("u2"),
+                UrlPortal = "https://u2.invalid",
+                UrlMundo = "wss://u2.invalid",
+                Ts = baseUtc.AddSeconds(5).ToString("O", CultureInfo.InvariantCulture),
+                Ttl = 90
+            };
+            var u3 = new SenalInvitacion
+            {
+                NodoId = IdNodo.DesdeTexto("u3"),
+                UrlPortal = "https://u3.invalid",
+                UrlMundo = "wss://u3.invalid",
+                Ts = baseUtc.AddSeconds(10).ToString("O", CultureInfo.InvariantCulture),
+                Ttl = 90
+            };
+
+            var reg = new RegistroNodos();
+            Assert.True(reg.Registrar(u1, baseUtc));
+            Assert.True(reg.Registrar(u2, baseUtc.AddSeconds(5)));
+            Assert.True(reg.Registrar(u3, baseUtc.AddSeconds(10)));
+
+            // U1 caduca a los 20s; U2 y U3 siguen vivos y eligen de forma determinista a U2.
+            var despues = baseUtc.AddSeconds(20);
+            int podados = reg.Podar(despues);
+            Assert.Equal(1, podados);
+            var siguiente = reg.ElegirSiguienteAnfitrion(despues);
+            Assert.NotNull(siguiente);
+            Assert.Equal(u2.NodoId, siguiente!.NodoId);
+        }
+
+        [Fact]
+        public void ConfigRed_desplaza_puertos_por_WVP_INSTANCE_ID_sin_alterar_constantes()
+        {
+            string? previo = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID");
+            try
+            {
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", null);
+                Assert.Equal(ConfigRed.PuertoMotorWs, ConfigRed.PuertoMotorInstancia);
+                Assert.Equal(ConfigRed.PuertoPortal, ConfigRed.PuertoPortalInstancia);
+                Assert.Equal(8766, ConfigRed.PuertoDaoModularInstancia);
+
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", "1");
+                int motor1 = ConfigRed.PuertoMotorInstancia;
+                int portal1 = ConfigRed.PuertoPortalInstancia;
+                int dao1 = ConfigRed.PuertoDaoModularInstancia;
+
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", "2");
+                int motor2 = ConfigRed.PuertoMotorInstancia;
+                int portal2 = ConfigRed.PuertoPortalInstancia;
+                int dao2 = ConfigRed.PuertoDaoModularInstancia;
+
+                Assert.Equal(ConfigRed.PuertoMotorWs + ConfigRed.PasoInstancia, motor1);
+                Assert.Equal(ConfigRed.PuertoMotorWs + 2 * ConfigRed.PasoInstancia, motor2);
+                Assert.NotEqual(motor1, motor2);
+                Assert.NotEqual(portal1, portal2);
+                Assert.NotEqual(dao1, dao2);
+                Assert.True(ConfigRed.EsPuertoReescribibleAlMotor(portal2));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", previo);
+            }
         }
     }
 }

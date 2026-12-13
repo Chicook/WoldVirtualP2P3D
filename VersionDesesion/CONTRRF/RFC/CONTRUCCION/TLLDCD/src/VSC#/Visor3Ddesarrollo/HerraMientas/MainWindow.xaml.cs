@@ -47,12 +47,14 @@ namespace Visor3D
 
         private GodotHwndHost? _godotHostMain;
         private RedP2PServicio? _p2pServicio;
-        private Process? _tunnelProcess;
+        private P2PTunnelManager? _tunelWebNodo;
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
         private bool _reiniciandoConexion;
         private bool _cerrandoVentana;
-        private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
+        private static string TunelWebNodoSlot => ConfigRed.IndiceInstancia > 0
+            ? $"webnodo-{ConfigRed.IndiceInstancia}"
+            : "webnodo";   // slot del PID persistido para el túnel único del portal
         private string _urlAmigoPendiente = "";
         private string _ipsLanFallback = "";
         private string _urlPublica = "";
@@ -201,16 +203,16 @@ namespace Visor3D
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
+            string? instPreview = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
+            string previewRoot = string.IsNullOrEmpty(instPreview)
+                ? "preview_userdata"
+                : "preview_userdata_" + instPreview;
             _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+                AppContext.BaseDirectory, previewRoot, "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
+            _rutaDatosGodot = PerfilUsuario.GodotUserDataDir;
+            Directory.CreateDirectory(_rutaDatosGodot);
 #endif
 
             // Vigilar si Godot migró el anfitrión (otro peer asumió la sesión)
@@ -231,31 +233,27 @@ namespace Visor3D
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
-            _timerLucia = new System.Windows.Threading.DispatcherTimer
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") != "1")
             {
-                Interval = TimeSpan.FromSeconds(6)
-            };
-            _timerLucia.Tick += async (s, e) =>
-            {
-                if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
-                _iniciandoLucia = true;
-                try { await IniciarServidorLuciaAsync(); }
-                finally { _iniciandoLucia = false; }
-            };
-            _timerLucia.Start();
-
-            // Determinar ruta de datos de Godot (user://)
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
+                _timerLucia = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(6)
+                };
+                _timerLucia.Tick += async (s, e) =>
+                {
+                    if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
+                    _iniciandoLucia = true;
+                    try { await IniciarServidorLuciaAsync(); }
+                    finally { _iniciandoLucia = false; }
+                };
+                _timerLucia.Start();
+            }
 
             // v2.9.8: el buzón IPC de la DAO necesita un lector desde el arranque.
             // Si no se inicia, ServicioConexionModular.gd escribe su .req y espera
             // 15 s sin respuesta: la DAO muestra "el servidor modular DAO no
             // respondió a tiempo" al pulsar Conectar.
+            App.WebNodo.ProcesadorDao = ProcesarLlamadaDao;
             IniciarBucleIpcDao();
         }
 
@@ -663,41 +661,22 @@ namespace Visor3D
         /// El Quick Tunnel puede morir después de publicar una URL. Detecta esa
         /// caída, limpia el enlace viejo y vuelve a publicar WebNodo automáticamente.
         /// </summary>
-        private void VigilarCaidaTunel(Process proceso)
+        private void OnTunelWebNodoCaido(string host)
         {
-            proceso.EnableRaisingEvents = true;
-            proceso.Exited += (_, _) =>
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                try
-                {
-                    Dispatcher.BeginInvoke(new Action(async () =>
-                    {
-                        if (!ReferenceEquals(_tunnelProcess, proceso)) return;
-
-                        _tunnelProcess = null;
-                        TunnelProcessRegistry.Olvidar(TunelWebNodoSlot);
-                        App.WebNodo.PublicTunnelUrl = null;
-                        _urlPublica = "";
-                        _enlaceCompartible = "";
-                        if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _hostSesionUrl = "";
-                        BtnWebNodo.Content = "🌐 WebNodo";
-                        BtnWebNodo.ToolTip = "El túnel se desconectó; se está intentando reconectar.";
-                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
-                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
-                        TxtEstadoP2P.Text = "🔴 Túnel caído · reintentando conexión…";
-                        VisorLog.Warn("[Tunel/Cloudflare] El proceso del túnel terminó; se invalida la invitación y se reintentará.");
-
-                        if (_cerrandoVentana || _reiniciandoConexion) return;
-                        await Task.Delay(TimeSpan.FromSeconds(2));
-                        if (!_cerrandoVentana && !_reiniciandoConexion)
-                            await EstablecerTunelEfimeroAsync();
-                    }));
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("[Tunel/Cloudflare] No se pudo procesar la caída del túnel.", ex);
-                }
-            };
+                if (_cerrandoVentana) return;
+                App.WebNodo.PublicTunnelUrl = null;
+                _urlPublica = "";
+                _enlaceCompartible = "";
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _hostSesionUrl = "";
+                BtnWebNodo.Content = "🌐 WebNodo";
+                BtnWebNodo.ToolTip = $"El túnel ({host}) se desconectó; reintentando…";
+                BtnWebNodo.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+                BtnWebNodo.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
+                TxtEstadoP2P.Text = $"🔄 Túnel ({host}) caído · reintentando…";
+                VisorLog.Warn($"[Tunel] Túnel ({host}) caído; P2PTunnelManager reintentará con backoff.");
+            }));
         }
 
         private async Task ReiniciarConexionAsync()
@@ -712,17 +691,6 @@ namespace Visor3D
 
             try
             {
-                Process? anterior = _tunnelProcess;
-                if (anterior is { HasExited: false })
-                {
-                    try
-                    {
-                        anterior.Kill(entireProcessTree: true);
-                        await anterior.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3));
-                    }
-                    catch { }
-                }
-
                 DetenerTunelWebNodo();
                 App.WebNodo.PublicTunnelUrl = null;
                 _urlPublica = "";
@@ -730,15 +698,6 @@ namespace Visor3D
                 _ultimoErrorTunelPublico = "";
                 if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                     _hostSesionUrl = "";
-
-                // El indicador «Reconectando túnel…» pertenece al túnel P2P
-                // (puerto 7890), mientras que el enlace WebNodo es otro proceso.
-                // Reiniciar ambos evita que el botón solo renueve media conexión.
-                if (_p2pServicio != null)
-                {
-                    TxtEstadoP2P.Text = "🔄 Reiniciando túnel P2P y WebNodo…";
-                    await _p2pServicio.ReiniciarTunelAsync();
-                }
 
                 await EstablecerTunelEfimeroAsync();
 
@@ -794,7 +753,7 @@ namespace Visor3D
                 while (DateTime.UtcNow < limite)
                 {
                     if (_cerrandoVentana) break;
-                    if (ComprobarPuertoLocalActivo(8911))
+                    if (ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorInstancia))
                     {
                         mundoDisponible = true;
                         break;
@@ -860,7 +819,7 @@ namespace Visor3D
                         peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl) ? _hostSesionUrl : urlFinal,
                         invitacion = TokenSesionP2P,
                         p2pTunnelOnline = _p2pServicio?.TunnelActivo ?? false,
-                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(8911)
+                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorInstancia)
                     },
                     modo = modoGlobal,
                     degradado = esDegradado,
@@ -913,6 +872,9 @@ namespace Visor3D
                 System.Diagnostics.Debug.WriteLine($"[EscribirResultado] Error: {ex.Message}");
             }
         }
+
+        public static bool TryParseConnectionTarget(string input, out string host, out int port)
+            => ConfigRed.ProbarDestino(input, out host, out port);
 
         private static bool ComprobarPuertoLocalActivo(int puerto)
         {

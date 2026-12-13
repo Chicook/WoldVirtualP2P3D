@@ -36,6 +36,11 @@ namespace Visor3D.RedP2P
         /// </summary>
         public string? SenalPropia { get; set; }
 
+        /// <summary>
+        /// Proveedor dinámico de señal propia; si se define, se evalúa en cada <c>GET /senal</c>.
+        /// </summary>
+        public Func<string?>? ProveedorSenalPropia { get; set; }
+
         /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
         public event Action<string?>? SenalRecibida;
 
@@ -109,7 +114,8 @@ namespace Visor3D.RedP2P
             else if (ruta == "/senal" && ctx.Request.HttpMethod == "GET")
             {
                 ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(SenalPropia ?? "{}");
+                string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
+                respuesta = Encoding.UTF8.GetBytes(jsonSenal);
             }
             else if (ruta == "/senal" && ctx.Request.HttpMethod == "POST")
             {
@@ -167,7 +173,7 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(8));
                 var payload = new StringContent(
                     JsonSerializer.Serialize(new { url = miUrlPublica }),
                     Encoding.UTF8, "application/json");
@@ -177,15 +183,24 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
-        /// Verifica si el par en <paramref name="urlPar"/> responde al ping.
+        /// Verifica si el par en <paramref name="urlPar"/> responde al ping o estado del portal.
         /// </summary>
         public static async Task<bool> PingParAsync(string urlPar)
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
-                return resp.IsSuccessStatusCode;
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(5));
+                string baseUrl = urlPar.TrimEnd('/');
+                foreach (string ruta in new[] { "/api/p2p-status", "/ping" })
+                {
+                    try
+                    {
+                        var resp = await http.GetAsync($"{baseUrl}{ruta}").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode) return true;
+                    }
+                    catch { /* intencional: probar ruta alternativa */ }
+                }
+                return false;
             }
             catch { return false; }
         }

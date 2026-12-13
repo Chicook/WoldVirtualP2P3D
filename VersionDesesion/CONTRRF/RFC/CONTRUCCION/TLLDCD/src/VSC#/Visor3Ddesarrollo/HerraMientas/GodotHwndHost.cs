@@ -427,14 +427,35 @@ namespace Visor3D
 #if GODOT_SOURCE_PREVIEW
                     // El proceso Godot de la vista previa usa un user:// aislado
                     // y escribible; así no consume flags ni migra datos reales.
-                    string previewData = Path.Combine(
-                        AppContext.BaseDirectory, "preview_userdata");
+                    string instSufijo = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim() ?? "";
+                    string previewData = string.IsNullOrEmpty(instSufijo)
+                        ? Path.Combine(AppContext.BaseDirectory, "preview_userdata")
+                        : Path.Combine(AppContext.BaseDirectory, "preview_userdata_" + instSufijo);
                     string previewGodotUserData = Path.Combine(
                         previewData, "Godot", "app_userdata", "WoldVirtualP2P3D");
                     Directory.CreateDirectory(previewGodotUserData);
                     psi.Environment["APPDATA"] = previewData;
                     psi.Environment["WVP_GODOT_USER_DATA_DIR"] = previewGodotUserData;
+                    psi.Environment["WVP_IPC_DIR"] = Path.Combine(previewGodotUserData, "wvp-ipc");
+#else
+                    string? instId = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
+                    if (!string.IsNullOrEmpty(instId))
+                    {
+                        string godotDataDir = Visor3D.Seguridad.PerfilUsuario.GodotUserDataDir;
+                        Directory.CreateDirectory(godotDataDir);
+                        string? appDataInst = Directory.GetParent(Directory.GetParent(Directory.GetParent(godotDataDir)?.FullName ?? "")?.FullName ?? "")?.FullName;
+                        if (!string.IsNullOrEmpty(appDataInst))
+                            psi.Environment["APPDATA"] = appDataInst;
+                        psi.Environment["WVP_GODOT_USER_DATA_DIR"] = godotDataDir;
+                        psi.Environment["WVP_IPC_DIR"] = Path.Combine(godotDataDir, "wvp-ipc");
+                    }
 #endif
+                    psi.Environment["WVP_PORT"] = Visor3D.RedP2P.ConfigRed.PuertoDaoModularInstancia.ToString();
+                    string servidorExe = Path.Combine(AppContext.BaseDirectory, "Servidor", "WoldVirtualP2P3D.Servidor.exe");
+                    if (File.Exists(servidorExe) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WVP_SERVER_EXE")))
+                    {
+                        psi.Environment["WVP_SERVER_EXE"] = servidorExe;
+                    }
 
                     Console.WriteLine($"[GodotHwndHost] Lanzando proceso Godot: {_godotExePath}");
                     Console.WriteLine($"[GodotHwndHost] Mundo: {(_mainPack ?? _projectPath)}");

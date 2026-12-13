@@ -39,6 +39,11 @@ namespace Visor3D.Services
         /// </summary>
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") == "1")
+            {
+                VisorLog.Info("[Blockchain] Desactivado por WVP_DISABLE_BLOCKCHAIN=1.");
+                return false;
+            }
             if (EstaEnLinea) return true;
 
             // Varias llamadas del arranque (registro de eventos y entrada al mundo)
@@ -312,8 +317,11 @@ namespace Visor3D.Services
                 // Rutas.json fija el servidor en STM_BKCH\stm_bkch1 desde la reorganización
                 srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "stm_bkch1", "servidor_oficial.py") : "",
                 srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "servidor_oficial.py") : "",
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "STM_BKCH", "stm_bkch1", "servidor_oficial.py")),
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "STM_BKCH", "stm_bkch1", "servidor_oficial.py")),
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "STM_BKCH", "stm_bkch1", "servidor_oficial.py"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "STM_BKCH", "servidor_oficial.py"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "servidor_oficial.py")
             };

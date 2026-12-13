@@ -29,6 +29,8 @@ namespace Visor3D.RedP2P
 
         private readonly ConcurrentDictionary<string, Entrada> _nodos =
             new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, string> _clavesPorNodo =
+            new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Cambia cada vez que el registro gana o pierde un nodo vivo.</summary>
         public event Action? Cambiado;
@@ -43,6 +45,14 @@ namespace Visor3D.RedP2P
         public bool Registrar(SenalInvitacion senal, DateTimeOffset ahora)
         {
             if (senal is null || string.IsNullOrWhiteSpace(senal.NodoId)) return false;
+
+            // Pinning TOFU por NodoId: si un nodo ya presentó clave pública, rechazar otra distinta.
+            if (!string.IsNullOrWhiteSpace(senal.ClavePublica))
+            {
+                string claveFijada = _clavesPorNodo.GetOrAdd(senal.NodoId, senal.ClavePublica!);
+                if (!string.Equals(claveFijada, senal.ClavePublica, StringComparison.Ordinal))
+                    return false;
+            }
 
             bool nuevo = false;
             _nodos.AddOrUpdate(
@@ -128,6 +138,13 @@ namespace Visor3D.RedP2P
             catch (IOException) { return 0; }
             catch (JsonException) { return 0; }
         }
+
+        /// <summary>Elige de forma determinista el siguiente anfitrión vivo (más antiguo).</summary>
+        public SenalInvitacion? ElegirSiguienteAnfitrion(DateTimeOffset ahora) =>
+            Vivos(ahora)
+                .OrderBy(s => s.Emitida)
+                .ThenBy(s => s.NodoId, StringComparer.Ordinal)
+                .FirstOrDefault();
 
         /// <summary>Resumen corto para la barra de estado de la UI.</summary>
         public string Resumen(DateTimeOffset ahora)
