@@ -591,6 +591,12 @@ Regla: `P2PTunnelSupervisor` es el único que abre procesos. `P2PTunnelManager` 
 `EstablecerTunelEfimeroAsync()` se retiran o se convierten en envoltorios sin plantillas
 propias. Se mantiene `QA-TUNEL-MOTOR-UNICO`.
 
+> **Matiz sobre §9.1 (C1) y §11.4 (H1a).** Esas secciones dejan abiertas dos opciones:
+> arrancar el supervisor o retirarlo y llevar los slots a `P2PTunnelManager`. El §12 elige
+> explícitamente la primera: **se conserva `P2PTunnelSupervisor`** (ya tiene los cuatro slots)
+> y se retira el túnel manual de `MainWindow`/`P2PTunnelManager`. No es una contradicción: es
+> la decisión de implementación que permite enchufar `SupervisorRotacion` sin duplicar slots.
+
 ### 12.4 Cambios por fichero
 
 | Fichero | Cambio |
