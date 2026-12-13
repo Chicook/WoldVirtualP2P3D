@@ -50,7 +50,7 @@ Las otras rutas grandes son archivo, respaldo o taller:
 - `CONTRRF/RFC/CONTRUCCION/STM_RFC/STM_RFPRMN`: herramienta de refactor.
 - `SistemaPrincipal/PRY/Archivo`: snapshots, documentos y propuestas de comunidad.
 
-**Cifras medidas:** 99.387 archivos, 118,11 GB en disco, 11.193 archivos versionados en todo el repositorio y 7,8 GB de historial Git. El árbol contiene 17.574 DLL, 12.489 PYC, 1.480 NPZ y 336 EXE. La mayor parte no es código fuente.
+**Cifras medidas:** 99.387 archivos, 118,11 GB en disco, 9.738 archivos versionados en todo el repositorio y 7,8 GB de historial Git. El árbol contiene 17.574 DLL, 12.489 PYC, 1.480 NPZ y 336 EXE. La mayor parte no es código fuente.
 
 **Conclusión corta:** el sistema tiene mucho código y muchas capacidades implementadas, pero **no es reproducible desde un clon limpio**. El árbol mezcla fuente, compilados, respaldos, snapshots, datos de sesión y artefactos de construcción. La documentación raíz no coincide con el estado medido. La deuda principal no es de funciones: es de higiene, versión, empaquetado y verificación.
 
@@ -173,7 +173,7 @@ Es el taller real. Aquí se construye, se prueba y se refactoriza.
 
 #### `TLLDCD/src`
 
-Es el árbol que usan `Rutas.json`, las pruebas, SBSTM y el taller. Tiene 10.553 archivos y 25,50 GB. Solo 3.304 están versionados. El resto es, en su mayoría, salida de compilación y binarios.
+Es el árbol que usan `Rutas.json`, las pruebas, SBSTM y el taller. Tiene 10.553 archivos y 25,50 GB. Solo 1.848 están versionados. El resto es, en su mayoría, salida de compilación y binarios.
 
 | Subdirectorio | Archivos | Papel |
 |---|---:|---|
@@ -314,8 +314,8 @@ LucIA es un sistema Python separado del visor, aunque el árbol actual ya tiene 
 | Archivos totales | 99.387 |
 | Tamaño total | 118,11 GB |
 | Tamaño de `.git` | 7,8 GB |
-| Archivos versionados en el repo | 11.193 |
-| Archivos versionados bajo `VersionDesesion` | 11.115 |
+| Archivos versionados en el repo | 9.738 |
+| Archivos versionados bajo `VersionDesesion` | 9.660 |
 | Archivos Python | 28.445 |
 | Archivos DLL | 17.574 |
 | Archivos PYC | 12.489 |
@@ -333,7 +333,7 @@ LucIA es un sistema Python separado del visor, aunque el árbol actual ya tiene 
 | Zona | Archivos versionados | Comentario |
 |---|---:|---|
 | `.dev/rebuild287` | 5.429 | Build/caché dentro de `.gitignore` |
-| `TLLDCD/src` | 3.304 | Código vivo |
+| `TLLDCD/src` | 1.848 | Código vivo; 1.458 eran PSNRL |
 | `.dev/CS` | 708 | Builds y perfiles |
 | `.dev/codex` | 586 | Material de agentes |
 | `Refactorizacion/src` | 360 | Copia de refactor |
@@ -342,7 +342,7 @@ LucIA es un sistema Python separado del visor, aunque el árbol actual ya tiene 
 | `STM_RFC/STM_RFPRMN` | 78 | Herramienta |
 | `SistemaPrincipal` | 34 | Documentos y comunidad |
 
-**Lectura:** de 11.115 archivos versionados bajo `VersionDesesion`, solo 3.304 están en el árbol vivo. La mayor parte del repositorio versionado es taller, build o archivo.
+**Lectura:** de 9.660 archivos versionados bajo `VersionDesesion`, solo 1.848 están en el árbol vivo. `.dev` aporta 7.338 (76 %) y `rebuild287` 5.429 (56 %). La mayor parte del repositorio versionado es taller, build o archivo.
 
 ### 6.3 Git
 
@@ -350,13 +350,13 @@ LucIA es un sistema Python separado del visor, aunque el árbol actual ya tiene 
 |---|---|
 | Rama actual | `DevDAO` |
 | Remoto | `https://github.com/Chicook/WoldVirtualP2P3D.git` |
-| Estado | 1.458 archivos borrados, 2 sin seguimiento |
-| Borrados | Todos en `PSNRL`; los borró el usuario |
-| Últimos commits | `adev`, `addev`, `adev`, `ADDEV` |
-| `git describe` | `v2.9.11-20-g8fd8ec51` |
+| Estado | Limpio; 0 cambios pendientes |
+| Borrados | 1.458 en `PSNRL`; limpieza del usuario, registrada |
+| Últimos commits | `6349409e addev`, `8fd8ec51 adev` |
+| `git describe` | `v2.9.11-21-g6349409e` |
 | Último tag por fecha | `v2.9.12.1` |
 
-Los 1.458 borrados son una limpieza intencionada del usuario, no un fallo del sistema. Aun así, el árbol queda con **43.580 líneas menos** y sin commit. Ese estado no es una base limpia para comparar.
+El commit `6349409e` registra la limpieza: 1.461 archivos cambiados, 1.843 inserciones y **43.580 borrados**. Añade los tres `INFO.md`. El árbol queda limpio. Los pesos ya no están en el working tree; siguen en el historial.
 
 ### 6.4 Versiones
 
@@ -364,7 +364,7 @@ Los 1.458 borrados son una limpieza intencionada del usuario, no un fallo del si
 |---|---|
 | `README.md` raíz | v2.9.6 |
 | `TLLDCD/src/VERSION.json` | 2.9.11 |
-| `git describe` | v2.9.11-20 |
+| `git describe` | v2.9.11-21 |
 | Último tag | v2.9.12.1 |
 | `pyproject.toml` | 2026.5.0 |
 | `Rutas.json` | 2026.3.1 |
@@ -401,7 +401,7 @@ El `README.md` raíz tiene 941 líneas y mucha información histórica. Estas so
 
 | Afirmación del README | Medición |
 |---|---|
-| "480 archivos versionados, ≈12 MiB" | 11.193 archivos versionados; 118,11 GB de árbol |
+| "480 archivos versionados, ≈12 MiB" | 9.738 archivos versionados; 118,11 GB de árbol |
 | "Release vigente v2.9.6" | `VERSION.json` 2.9.11; tag `v2.9.12.1` |
 | "Rama DevChatGPTIA" | Rama actual `DevDAO` |
 | "LucIA no tiene referencias cruzadas con el visor" | 37 archivos C# mencionan LucIA; 11 mencionan SBSTM/LC_STM |
@@ -461,7 +461,7 @@ Esta sección es deliberadamente directa. La deuda no es teórica: se midió en 
 
 | # | Deuda | Evidencia | Impacto | Acción |
 |---|---|---|---|---|
-| P0-1 | **Árbol de trabajo sucio** | 1.458 borrados en `PSNRL`, 43.580 líneas; 2 INFO sin commit | No hay base limpia para comparar ni entregar | Commit o descarte explícito de la limpieza; etiquetar el estado |
+| P0-1 | **Datos de sesión versionados y eliminados en bloque** | Commit `6349409e`: 1.458 archivos PSNRL, 43.580 líneas; 3 INFO añadidos | No hay checkpoint actual; el historial conserva datos de sesión | Decidir retención; backup probado; no volver a versionar PSNRL |
 | P0-2 | **Repositorio y árbol gigantes** | 118,11 GB de árbol; `.git` 7,8 GB; 99.387 archivos | Clonar, copiar o respaldar es lento y frágil | Separar fuente, build y datos; limpiar historial con LFS o nuevo repo |
 | P0-3 | **Build dentro de Git** | `rebuild287`: 5.429 archivos versionados y 236 `.cache`, pese a `.gitignore` línea 345 | El repo versiona basura de Godot | `git rm --cached` de la carpeta; añadir regla efectiva y verificar |
 | P0-4 | **CI inactiva** | Workflows en `.dev/.github`, no en `/.github` | Ninguna prueba se ejecuta en GitHub | Mover o enlazar workflows a la raíz; activar el primer job |
@@ -472,7 +472,7 @@ Esta sección es deliberadamente directa. La deuda no es teórica: se midió en 
 
 | # | Deuda | Evidencia | Impacto | Acción |
 |---|---|---|---|---|
-| P1-1 | **Documentación raíz desactualizada** | README 941 líneas; 480 archivos/12 MiB vs 11.193/118 GB | Decisiones basadas en datos falsos | Reescribir con cifras medidas y fecha; separar historia |
+| P1-1 | **Documentación raíz desactualizada** | README 941 líneas; 480 archivos/12 MiB vs 9.738/118 GB | Decisiones basadas en datos falsos | Reescribir con cifras medidas y fecha; separar historia |
 | P1-2 | **Versiones contradictorias** | v2.9.6, 2.9.11, v2.9.12.1, 2026.5.0, 2026.3.1 | No se sabe qué versión se prueba | Una fuente de versión; el resto la lee |
 | P1-3 | **Duplicación masiva** | 4 snapshots con 13.023 archivos; copia de 457; `src.zip` 17,63 GB | Espacio, confusión y errores de parche | Archivar fuera del repo; conservar solo un snapshot por release |
 | P1-4 | **Entorno no reproducible** | Python 3.15 embebido, 1,52 GB; `pyproject` solo declara numpy y cryptography | Un clon limpio no arranca igual | Lockfile, Python estándar o contenedor, dependencias completas |
@@ -480,7 +480,7 @@ Esta sección es deliberadamente directa. La deuda no es teórica: se midió en 
 | P1-6 | **Validador de rutas incompleto** | `validar(incluir_runtime=True)` no revisa runtime; 98 vs 98 | Un informe verde oculta runtime ausente | Incluir `runtime` y distinguir obligatorio de generado |
 | P1-7 | **Borrado sin verificación de backup** | `borrar_datos_sesion_confirmado()` solo mira `confirmado=True` | Pérdida de datos si el llamador se equivoca | Exigir prueba de restauración, no un booleano |
 | P1-8 | **Implementaciones duplicadas** | 3 motores de voz; copias de red; dos orquestadores | Arreglar una copia no arregla las otras | Elegir canónica y convertir el resto en adaptadores |
-| P1-9 | **Higiene de Git** | Commits `adev`; 20 ramas; 1.458 borrados sin commit | Historia difícil de auditar | Mensajes útiles; política de ramas; commits pequeños |
+| P1-9 | **Higiene de Git** | Commits `adev`; 20 ramas; commit `6349409e` con 1.458 borrados | Historia difícil de auditar | Mensajes útiles; política de ramas; commits pequeños |
 | P1-10 | **Respaldo opaco** | `src.zip` de 17,63 GB, ignorado y sin manifiesto | No se sabe qué contiene ni si restaura | Hash, manifiesto y prueba de restauración |
 | P1-11 | **Build fuera de control** | `TLLDCD/src` 25,50 GB; `VSC#` 7.739 archivos, 92 % `bin/obj` | Consumo de disco y copias lentas | Build dir fuera de `src`; limpiar `bin/obj` |
 | P1-12 | **Dependencia de rutas locales** | `Rutas.json`, `.dev`, `E:\` y `Path.parents[...]` | El árbol no se mueve sin editar código | Resolver todo desde `Rutas.json`; probar en otra ruta |
@@ -601,11 +601,11 @@ Comandos y datos medidos el 2026-12-13/14.
 | `TLLDCD/src` | 10.553 archivos; 25,50 GB |
 | `CopiaDeSeguridad/src.zip` | 17,63 GB |
 | `.git` | 7,8 GB; 29.774 objetos; pack de 7,56 GiB |
-| Archivos versionados | 11.193 total; 11.115 bajo `VersionDesesion` |
+| Archivos versionados | 9.738 total; 9.660 bajo `VersionDesesion` |
 | `.dev/rebuild287` versionado | 5.429 archivos; 236 `.cache` |
-| Git status | 1.458 borrados; 2 sin seguimiento |
+| Git status | Limpio; 0 pendientes |
 | Ramas | 20 referencias; rama actual `DevDAO` |
-| Tags | hasta `v2.9.12.1`; HEAD `v2.9.11-20` |
+| Tags | hasta `v2.9.12.1`; HEAD `v2.9.11-21-g6349409e` |
 | `VERSION.json` | 2.9.11; PCK 508.086.360 B |
 | Pruebas Python declaradas | 752 funciones en 65 archivos |
 | Pruebas C# | 35 archivos |
@@ -620,8 +620,8 @@ No se ejecutó el producto ni la suite completa.
 ## 15. Decisiones abiertas
 
 1. **¿Cuál es la raíz única?** Hoy compiten `TLLDCD/src` y `SistemaPrincipal/.../actualizacion_bfef2dea/src`.
-2. **¿Qué se hace con los 1.458 borrados?** ¿Commit, restauración o descarte definitivo?
-3. **¿Se reescribe el historial Git?** 7,8 GB para 11.193 archivos es desproporcionado.
+2. **¿Se recupera algún checkpoint de PSNRL o se cierra la limpieza?** El commit `6349409e` ya está hecho.
+3. **¿Se reescribe el historial Git?** 7,8 GB para 9.738 archivos es desproporcionado.
 4. **¿Se adopta Git LFS?** Los binarios históricos son la causa del peso.
 5. **¿Se mueve `.dev/rebuild287` fuera del índice?** Está en `.gitignore`, pero sigue versionado.
 6. **¿Se activa CI en la raíz?** Sin eso, ninguna prueba es obligatoria.
