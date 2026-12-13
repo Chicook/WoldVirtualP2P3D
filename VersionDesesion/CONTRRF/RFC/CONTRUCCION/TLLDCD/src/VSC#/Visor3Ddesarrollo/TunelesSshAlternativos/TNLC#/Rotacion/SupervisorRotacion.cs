@@ -17,7 +17,7 @@ namespace Visor3D.Tuneles.Rotacion
     ///   <item>Vigila el proceso y la salud; renueva por tiempo o rota por fallo.</item>
     /// </list>
     /// </summary>
-    public sealed class SupervisorRotacion : IAsyncDisposable
+    public sealed class SupervisorRotacion : IDisposable, IAsyncDisposable
     {
         public const string SlotPredeterminado = "webnodo";
 
