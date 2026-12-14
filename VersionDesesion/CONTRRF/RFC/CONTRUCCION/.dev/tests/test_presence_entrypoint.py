@@ -102,6 +102,11 @@ def test_world_store_solo_se_importa_directamente_en_capas_de_bajo_nivel():
         relative = source.relative_to(src_root)
         if relative in allowed or "__pycache__" in relative.parts:
             continue
+        # 2026-12-14 (F12): Actualizaciones/ guarda snapshots congelados de
+        # releases (gitignored, p. ej. DAOLCDM...v2.9.7.exe/fuentes_devdao) que
+        # duplican las capas permitidas; no son código vivo del árbol.
+        if "Actualizaciones" in relative.parts:
+            continue
         tree = ast.parse(source.read_text(encoding="utf-8-sig"), filename=str(source))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):

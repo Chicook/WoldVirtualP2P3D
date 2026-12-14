@@ -26,6 +26,7 @@ Provides:
 from __future__ import annotations
 
 import json
+import re
 import socket
 import threading
 import time
@@ -385,13 +386,26 @@ class Comunidad:
         host: str = HOST_DEFAULT,
         puerto: int = PUERTO_DEFAULT,
         arrancar_servidor: bool = False,
+        presence_verifier: Callable[[dict[str, Any]], bool] | None = None,
+        presence_authorizer: Callable[[str, str, str], bool] | None = None,
+        presence_audience: str = "wvp-presence",
     ) -> None:
         """[ES] Inicializa el gestor de comunidad, libro mayor de presencia e índice de propuestas.
         [EN] Initializes the community manager, presence ledger, and proposals index.
+
+        [ES] Sin adaptadores de verificación/autorización la admisión de presencia
+        falla cerrada (F12): nunca se registran claims sin verificar.
+        [EN] Without verification/authorization adapters, presence admission is
+        fail-closed (F12): unverified claims are never registered.
         """
         # [ES] Registro de miembros thread-safe / [EN] Thread-safe members registry
         self.miembros: Dict[str, Dict[str, Any]] = {}
         self.lock = threading.Lock()
+
+        # [ES] Adaptadores Zero-Trust de presencia (F12) / [EN] Zero-Trust presence adapters
+        self._presence_verifier = presence_verifier
+        self._presence_authorizer = presence_authorizer
+        self._presence_audience = presence_audience
 
         # [ES] Libro mayor de presencia P2P (PresenceLedger) / [EN] Presence ledger
         # Clave / Key: claim_id ("issuer+witness@minuto")
@@ -497,16 +511,44 @@ class Comunidad:
             self._nonces_vistos[full_key] = ahora
         return True
 
+    def configurar_verificacion_presencia(
+        self,
+        verificador: Callable[[dict[str, Any]], bool],
+        autorizador: Callable[[str, str, str], bool],
+        audience: str = "wvp-presence",
+    ) -> None:
+        """[ES] Conecta los adaptadores reales de firma (ECDSA) y autorización.
+        [EN] Wires the real signature (ECDSA) and authorization adapters.
+        """
+        self._presence_verifier = verificador
+        self._presence_authorizer = autorizador
+        self._presence_audience = audience
+
+    _RE_NONCE = re.compile(r"[0-9a-f]{32,128}")
+
     def registrar_prueba_presencia(self, prueba: Dict[str, Any]) -> Dict[str, Any]:
         """[ES] Recibe, valida y almacena una prueba PresenceProof transmitida por socket.
-        Valida frescura temporal (<=60s), unicidad de nonce y no duplicación por minuto.
-        Auto-registra al emisor y al testigo como miembros activos de la comunidad.
+        Fail-closed (F12): sin adaptadores de verificación/autorización no se admite
+        ningún claim. Con adaptadores, exige frescura (<=60s), caducidad futura,
+        audience exacta, nonce hexadecimal de un solo uso, firmas presentes,
+        verificación criptográfica del claim completo y autorización de emisor Y
+        testigo antes de tocar ledger, nonces o miembros.
 
         [EN] Receives, validates, and stores a PresenceProof received via socket.
-        Checks time freshness (<=60s), nonce uniqueness, and per-minute deduplication.
-        Auto-registers issuer and witness as active community members.
+        Fail-closed (F12): without verification/authorization adapters no claim is
+        admitted. With adapters, requires freshness (<=60s), future expiry, exact
+        audience, single-use hex nonce, present signatures, cryptographic
+        verification of the full claim, and authorization of BOTH issuer and
+        witness before touching ledger, nonces, or members.
         """
         ahora = time.time()
+        if self._presence_verifier is None or self._presence_authorizer is None:
+            return {
+                "ok": False,
+                "motivo": "fail-closed: sin adaptadores de verificacion de presencia / "
+                          "no presence verification adapters configured",
+            }
+
         issuer = str(prueba.get("issuer_id", ""))
         witness = str(prueba.get("witness_id", ""))
         chunk = str(prueba.get("chunk", ""))
@@ -517,18 +559,51 @@ class Comunidad:
             ts = float(prueba.get("ts", 0.0))
         except (TypeError, ValueError):
             return {"ok": False, "motivo": "timestamp invalido / invalid timestamp"}
+        try:
+            expires_at = float(prueba.get("expires_at", 0.0))
+        except (TypeError, ValueError):
+            return {"ok": False, "motivo": "expires_at invalido / invalid expires_at"}
 
         if abs(ahora - ts) > 60:
             return {"ok": False, "motivo": "timestamp demasiado antiguo / timestamp too old"}
+        if expires_at <= ahora:
+            return {"ok": False, "motivo": "claim caducado / expired claim"}
+        if str(prueba.get("audience", "")) != self._presence_audience:
+            return {"ok": False, "motivo": "audience incorrecta / wrong audience"}
         if not issuer or not witness or issuer == witness:
             return {"ok": False, "motivo": "ids de peer invalidos / invalid peer ids"}
-        if not self._nonce_fresco(issuer, nonce):
-            return {"ok": False, "motivo": "nonce repetido (replay attack) / repeated nonce"}
+        if not self._RE_NONCE.fullmatch(nonce):
+            return {"ok": False, "motivo": "nonce invalido / invalid nonce"}
+        if not str(prueba.get("sig_issuer", "")) or not str(prueba.get("sig_witness", "")):
+            return {"ok": False, "motivo": "firmas ausentes / missing signatures"}
+
+        try:
+            firma_valida = bool(self._presence_verifier(prueba))
+        except Exception:  # noqa: BLE001 - adaptador externo: cualquier fallo rechaza (fail-closed)
+            firma_valida = False
+        if not firma_valida:
+            return {"ok": False, "motivo": "firma no verificada / signature not verified"}
+
+        for sujeto in (issuer, witness):
+            try:
+                autorizado = bool(self._presence_authorizer(
+                    sujeto, "presencia.registrar", f"chunk:{chunk}"))
+            except Exception:  # noqa: BLE001 - adaptador externo: cualquier fallo deniega (fail-closed)
+                autorizado = False
+            if not autorizado:
+                return {
+                    "ok": False,
+                    "motivo": f"autorizacion denegada para {sujeto} / authorization denied",
+                }
 
         cid = self._claim_id(issuer, witness, ts)
         with self.lock:
             if cid in self.ledger_presencia:
                 return {"ok": False, "motivo": "prueba duplicada en este minuto / duplicate proof in this minute"}
+        if not self._nonce_fresco(issuer, nonce):
+            return {"ok": False, "motivo": "nonce repetido (replay attack) / repeated nonce"}
+
+        with self.lock:
             self.ledger_presencia[cid] = {
                 "issuer_id": issuer,
                 "witness_id": witness,
