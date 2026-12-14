@@ -15,7 +15,7 @@ from pathlib import Path
 class GestorRutas:
     """Calcula las rutas del proyecto a partir de la raíz `.dev`."""
 
-    def __init__(self, dev_dir: Path | str | None = None) -> None:
+    def __init__(self, dev_dir: Path | str | None = None, plataforma: str | None = None) -> None:
         modulo_actual = Path(__file__).resolve().parent
         self.DEV_DIR = Path(dev_dir).resolve() if dev_dir is not None else modulo_actual.parent.resolve()
         self.MODULOS_DIR = self.DEV_DIR / "modulos"
@@ -28,7 +28,9 @@ class GestorRutas:
         # Runtime y herramientas exclusivos de .dev.
         # D3 (ADR D1-D7): el layout del intérprete depende del SO anfitrión:
         # Windows usa Scripts/python.exe; POSIX (Linux CI) usa bin/python.
-        es_windows = os.name == "nt"
+        # `plataforma` permite inyectar el SO en tests sin parchear os.name
+        # (pathlib decide WindowsPath/PosixPath con os.name en tiempo real).
+        es_windows = (plataforma if plataforma is not None else os.name) == "nt"
         self.PYTHON_DIR = self.DEV_DIR / ".python"
         self.PYTHON_EXE = self.PYTHON_DIR / ("python.exe" if es_windows else "bin/python")
         self.PYTHONW_EXE = self.PYTHON_DIR / ("pythonw.exe" if es_windows else "bin/python")
