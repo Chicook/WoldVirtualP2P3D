@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Windows;
 
@@ -21,12 +20,26 @@ namespace Visor3D.Seguridad.SesionUnica
     /// </summary>
     public static class SesionUnicaGuarda
     {
+        /// <summary>
+        /// Solo en pruebas multi-instancia locales (WVP_INSTANCE_ID + WVP_DEV_MULTI_INSTANCE=1)
+        /// se relaja el bloqueo único de PC para poder abrir 2+ perfiles en la misma máquina.
+        /// En producción permanece siempre desactivado (Zero-Trust estricto).
+        /// </summary>
+        internal static bool ModoMultiInstanciaDesarrollo =>
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")) &&
+            string.Equals(Environment.GetEnvironmentVariable("WVP_DEV_MULTI_INSTANCE"), "1", StringComparison.Ordinal);
+
         // ─────────────────────────────────────────────────────────────────────
         // Punto 1: Comprobar ANTES de abrir el registro
         // ─────────────────────────────────────────────────────────────────────
 
         public static bool ComprobarAntesDeRegistro(Window? owner = null)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log("[SesionUnica] Modo multi-instancia de desarrollo activo: registro aislado permitido.");
+                return true;
+            }
             try
             {
                 var revision = NucleoSeguroLucia.Instancia.EvaluarSeguridad();
@@ -71,7 +84,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 Log($"[SesionUnica] Registro bloqueado: Estado={revision.Estado} — {revision.MensajeAuditoria}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error crítico en ComprobarAntesDeRegistro: {ex.Message}");
                 MessageBox.Show(
                     owner,
@@ -91,6 +105,11 @@ namespace Visor3D.Seguridad.SesionUnica
 
         public static bool SellarDespuesDeRegistro(string uuid)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log($"[SesionUnica] Modo multi-instancia de desarrollo: omitiendo sellado HKCU para {uuid[..Math.Min(8, uuid.Length)]}.");
+                return true;
+            }
             try
             {
                 RegistroPcUnico.RegistrarCuenta(uuid, out string codigoBase32);
@@ -109,11 +128,13 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return true;
             }
-            catch(InvalidOperationException ex){
+            catch (InvalidOperationException ex)
+            {
                 Log($"[SesionUnica] Intento de sobreescritura rechazado: {ex.Message}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error al sellar cuenta: {ex.Message}");
                 return false;
             }
@@ -125,6 +146,11 @@ namespace Visor3D.Seguridad.SesionUnica
 
         public static bool ComprobarSesionActivaEnPc(string uuid, Window? owner = null)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log($"[SesionUnica] Modo multi-instancia de desarrollo: login permitido para {uuid[..Math.Min(8, uuid.Length)]}.");
+                return true;
+            }
             try
             {
                 var revision = NucleoSeguroLucia.Instancia.EvaluarSeguridad();
@@ -135,7 +161,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrWhiteSpace(uuid))
                     {
                         try { RegistroPcUnico.RegistrarCuenta(uuid); }
-                        catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        catch { /* Ignorar colisiones concurrentes */ }
                     }
                     return true;
                 }
@@ -193,7 +219,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 Log($"[SesionUnica] Login bloqueado: Intento de cuenta {uuid[..Math.Min(8, uuid.Length)]} en equipo de {uuidCorto}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error evaluando sesión activa: {ex.Message}");
                 return true;
             }
@@ -211,7 +238,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 string logPath = Path.Combine(dir, "sesion_unica.log");
                 File.AppendAllText(logPath, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {mensaje}{Environment.NewLine}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: log en disco best-effort */ }
         }
     }
 }

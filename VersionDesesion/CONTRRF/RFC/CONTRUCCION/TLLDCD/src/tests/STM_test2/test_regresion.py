@@ -65,6 +65,11 @@ def test_sin_sintaxis_rota_en_todo_el_src():
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        # 2026-12-14 (F12): Actualizaciones/ guarda snapshots congelados de
+        # releases (gitignored, p. ej. DAOLCDM...v2.9.7.exe/fuentes_devdao);
+        # su BOM heredado es deuda F8, no código vivo del árbol.
+        if "Actualizaciones" in p.parts:
+            continue
         try:
             ast.parse(p.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError as exc:

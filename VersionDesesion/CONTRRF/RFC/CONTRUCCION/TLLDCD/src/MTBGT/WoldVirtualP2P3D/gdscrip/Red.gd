@@ -22,17 +22,36 @@ static func sesion_validada() -> bool:
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
 
-# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
-static var _objetivo_validado: Dictionary = {}
 
-static func guardar_validacion(objetivo: Dictionary) -> void:
-	_objetivo_validado = objetivo.duplicate(true)
+## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
+static func indice_instancia() -> int:
+	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
+	if raw.is_valid_int():
+		var val := int(raw)
+		if val > 0 and val <= 50:
+			return val
+	return 0
 
-static func sesion_validada() -> bool:
-	return not _objetivo_validado.is_empty()
 
-static func limpiar_validacion() -> void:
-	_objetivo_validado.clear()
+## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
+static func puerto_ws_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
+
+
+## Puerto HTTP de la API P2P local (señal/DAO), desplazado igual que el mundo.
+static func puerto_api_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_API_P2P + idx * 20 if idx > 0 else PUERTO_API_P2P
+
+
+## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
+## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
+static func puerto_api_desde_ws(puerto_ws: int) -> int:
+	var desplazamiento := puerto_ws - PUERTO_WS
+	if desplazamiento >= 0 and desplazamiento <= 50 * 20 and desplazamiento % 20 == 0:
+		return PUERTO_API_P2P + desplazamiento
+	return PUERTO_API_P2P
 
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
@@ -53,7 +72,15 @@ static func resolver_objetivo() -> Dictionary:
 	# 1. Argumentos de linea de comandos (motor y usuario).
 	var all_args: Array = OS.get_cmdline_args()
 	all_args.append_array(OS.get_cmdline_user_args())
-	print("[Red/WS] Args evaluados para resolver rol/host: ", all_args)
+	# El token de invitación nunca se imprime en claro (F2): redactar antes del log.
+	var args_log := []
+	for a in all_args:
+		var s := str(a)
+		var idx_inv := s.to_lower().find("invitacion=")
+		if idx_inv >= 0:
+			s = s.substr(0, idx_inv + 11) + "***"
+		args_log.append(s)
+	print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)
 
 	var cli_ip := ""
 	var cli_port := 0
@@ -285,7 +312,11 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 					var beacon_port := PUERTO_WS
 					var idx_ws := msg.find("_WS_")
 					if idx_ws >= 0:
-						var p_sub := int(msg.substr(idx_ws + 4).strip_edges())
+						var resto := msg.substr(idx_ws + 4)
+						var corte := resto.find("_")
+						if corte >= 0:
+							resto = resto.substr(0, corte)
+						var p_sub := int(resto.strip_edges())
 						if p_sub > 0 and p_sub <= 65535:
 							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)

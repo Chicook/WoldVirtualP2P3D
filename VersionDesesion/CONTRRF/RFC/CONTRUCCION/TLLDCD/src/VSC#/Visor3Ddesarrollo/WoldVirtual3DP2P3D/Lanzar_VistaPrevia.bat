@@ -52,7 +52,7 @@ set "WVP_SERVER_EXE=%SERVER_EXE%"
 set "WVP_LAUNCH_SERVER=1"
 set "WVP_PORT=8765"
 set "CLOUDFLARED_EXE=%CLOUDFLARED%"
-set "WVP_TUNNEL_PROVIDER=ssh"
+set "WVP_TUNNEL_PROVIDER=cloudflare"
 
 if not exist "%WVP_IPC_DIR%" mkdir "%WVP_IPC_DIR%"
 if not exist "%WVP_DATA_DIR%" mkdir "%WVP_DATA_DIR%"

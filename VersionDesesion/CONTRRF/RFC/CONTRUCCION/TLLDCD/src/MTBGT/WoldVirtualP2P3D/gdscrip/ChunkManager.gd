@@ -13,6 +13,7 @@ const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Red = preload("res://gdscrip/Red.gd")
 const Identidad = preload("res://gdscrip/Identidad.gd")
+const ISLAND_TERRAIN: PackedScene = preload("res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf")
 
 ## Registro exclusivo del anfitrión: UUID estable -> índice de isla.
 const REGISTRO_ISLAS := "user://islas_registro.cfg"
@@ -412,11 +413,14 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 	# Visor C# reenvía a través del túnel efímero (cloudflared/serveo/localhost.run),
 	# por lo que los clientes remotos SÍ pueden alcanzarlo. Si se usase ENet (UDP)
 	# como peer principal, los clientes del túnel nunca completarían el handshake.
-	print("[ChunkManager/WS] Creando Servidor WebSocket en puerto ", PUERTO_WS, "...")
+	print("[ChunkManager/WS] Creando Servidor WebSocket en puerto ", Red.puerto_ws_local(), "...")
 	var modo_local := false
 	if not reutilizar:
 		ws_peer = WebSocketMultiplayerPeer.new()
-		var err := ws_peer.create_server(_last_target_port)
+		var puerto_srv := _last_target_port if _last_target_port > 0 else Red.puerto_ws_local()
+		if not _is_explicit_client:
+			puerto_srv = Red.puerto_ws_local()
+		var err := ws_peer.create_server(puerto_srv)
 		if err != OK:
 			if Red.sesion_validada() or _is_explicit_client:
 				printerr("[ChunkManager/WS] ERROR al crear servidor WebSocket: ", err)
@@ -871,7 +875,7 @@ func _promover_a_servidor() -> void:
 	multiplayer.multiplayer_peer = null
 	await get_tree().create_timer(0.6).timeout
 	ws_peer = WebSocketMultiplayerPeer.new()
-	var err := ws_peer.create_server(PUERTO_WS)
+	var err := ws_peer.create_server(Red.puerto_ws_local())
 	if err != OK:
 		print("[Migracion] No se pudo crear el servidor (", err, ").")
 		return
@@ -950,7 +954,15 @@ func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: Stri
 		spawned_indices[index] = true
 		print("Generando isla ", index, " para el jugador ", id)
 		var centro := _centro_isla(index)
-		new_island = original_island.duplicate()
+		# Instanciar el GLTF original evita heredar el estado oculto y las capas
+		# de colisión desactivadas de la plantilla que se oculta en _ready().
+		new_island = ISLAND_TERRAIN.instantiate()
+		if new_island == null:
+			spawned_indices.erase(index)
+			push_error("No se pudo instanciar el terreno GLTF de la isla %d" % index)
+			return
+		new_island.name = "IslaJugador_%d" % index
+		new_island.transform = original_island.transform
 		new_island.show()
 		add_child(new_island)
 		new_island.position.x += centro.x
@@ -1339,5 +1351,5 @@ func _iniciar_lan_beacon() -> void:
 
 func _emitir_beacon_lan() -> void:
 	if _beacon_udp and multiplayer.is_server():
-		var msg := ("WOLDVIRTUAL_HOST_WS_%d" % PUERTO_WS).to_utf8_buffer()
+		var msg := ("WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]).to_utf8_buffer()
 		_beacon_udp.put_packet(msg)
