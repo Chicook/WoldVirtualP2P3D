@@ -502,6 +502,40 @@ Review `CHANGES_REQUESTED` sobre el commit `d9b14d78` (que es la punta actual de
 
 ---
 
+## 9. Desarrollo pendiente — PR #174 (`DevDAO ← DevChatGPTIA`), reviews de md-abu-kayser
+
+**Investigado y abordado el 2026-12-14.** PR abierto, MERGEABLE, **sin checks de CI**. Dos reviews del mismo colaborador: `CHANGES_REQUESTED` (2026-11-30, commit `4b0e2cad`, 5 puntos) y `APPROVED` con follow-ups (2026-12-01, commit `a8bbea1`). La punta actual del PR es `5495fd4a` (2026-12-12), posterior a ambas reviews. El registro de decisiones **D1–D7 ya existe** en `STM_DOC/Desarrollo/ADR_D1_D7_DevAntigravityIDEIA.md` (todas «Adoptada»; la ratificación formal del mantenedor en el hilo del PR sigue pendiente).
+
+### 9.1 Contraste de los puntos contra el código real de DevDAO
+
+| # | Punto de la review | Evidencia real verificada en DevDAO | Estado | Tarea |
+|---|---|---|---|---|
+| 1 | Despliegue de workflows: `github desplegar` documentado pero no implementado; GitHub Actions solo descubre `/.github/workflows` | `desplegar_github_workflows()` y `sincronizar_github_workflows()` existían en `.dev/modulos/github_actions.py:87-167` (safe-by-default: nunca borra raíz sin respaldo), pero **el CLI `gestor_entorno.py` no tenía subcomando `github`** (solo `traer-github`). Además el CLI estaba roto tras el rename F0 (`ImportError: GITHUB_DIR`) | **Cerrado en este turno** (CLI cableado + import corregido) | P174-A |
+| 2 | OTA: si todos los reintentos de copia fallan, el script limpiaba sin restaurar el ejecutable original | `UpdateApplier.cs` ya implementa rollback transaccional: `AplicarConRollback` (:111-155, restore-on-failure + cleanup-after-verify) y script con `:rollback`/`:cleanup_after_verify` (:256-272). Tests previos: verificación fallida, éxito con limpieza, contenido del script | Implementado; **cobertura ampliada en este turno** (excepción a mitad + nuevo exe ausente) | P174-B |
+| 3 | Intérprete Python: `rutas.py` hardcodea `Scripts/python.exe` (Windows) pero el workflow Linux crea `bin/python` | Confirmado: `rutas.py:30-37` solo Windows, **tanto en DevDAO como en la punta del PR**. El ADR D3 declaraba resolución multiplataforma que el código no tenía | **Cerrado en este turno** (resolución por SO + parámetro inyectable + tests) | P174-C |
+| 4 | NDJSON: al exceder `MAX_PAYLOAD` se dejaba de leer pero se parseaba/despachaba lo recibido | Ya corregido en `MDstm1.py:117-150`: doble rechazo estricto (stream sin `\n` que excede el límite, y línea que lo excede) **antes** de `json.loads` y del despachador. Test previo cubría válido/excesivo con `\n`/cliente posterior | Implementado; **cobertura ampliada en este turno** (stream sin newline + no-despacho con espía) | P174-D |
+| 5 | Verificación: Windows+Linux, build C#, tests OTA reproducibles, auditoría de imports indirectos de `utils.session`, decisiones D1–D7 | Auditoría `git grep "utils\.session"` → **0 imports vivos** (solo docs y los patrones del guardián); `STM_DEF/utils/session.py` ausente; guardián `test_session_loader_retirado.py` 3/3. ADR D1–D7 existe. Build C# verde y tests OTA en verde sobre este árbol | Auditoría cerrada; **evidencia CI del PR pendiente** (sin checks; requiere push + despliegue explícito) | P174-E |
+
+### 9.2 Tareas y DoD
+
+| Tarea | Contenido | DoD | Estado |
+|---|---|---|---|
+| **P174-A** | Cablear `gestor_entorno.py github [estado\|centralizar\|sincronizar\|desplegar\|exportar\|desplegar-ci]` sobre las funciones canónicas de `github_actions.py`; corregir el import roto `GITHUB_DIR`→`DEV_GITHUB_DIR`; ayuda del informe actualizada. El despliegue a raíz sigue siendo **explícito y auditado** (D2: sin activación silenciosa de CI) | CLI `github estado` operativo; tests de round-trip desplegar→sincronizar con raíz falsa (sin activar CI real) y de guard «no borrar raíz si falla el respaldo» | **Ejecutada** |
+| **P174-B** | Ampliar `UpdateApplierTests.cs`: restauración del original si el reemplazo lanza excepción a mitad (sin limpieza de residuos) y fallo limpio si el nuevo exe no existe | Filtro `UpdateApplier` 11/11 en verde, build 0 errores | **Ejecutada** |
+| **P174-C** | `GestorRutas` resuelve el intérprete según el SO: Windows `Scripts/python.exe`/`pythonw.exe`, POSIX `bin/python`; parámetro `plataforma` inyectable para tests (parchear `os.name` global rompe pathlib); confinamiento `.dev` idéntico en ambas plataformas | Tests nt/posix/por-defecto en verde (4/4 en `test_rutas_posix.py`) | **Ejecutada** |
+| **P174-D** | Tests NDJSON del vector sin salto de línea (corte de lectura + rechazo antes de parsear) y de no-despacho ante payload excesivo aunque el JSON sea válido | `test_ndjson_max_payload.py` 4/4 con despachador espía | **Ejecutada** |
+| **P174-E** | Auditoría de imports indirectos tras la retirada de `utils.session` + registro D1–D7 + evidencia anclada a commit | grep sin imports vivos; guardián 3/3; ADR referenciado; evidencia en Anexo A | **Ejecutada** (ratificación formal D1–D7 en el hilo del PR: pendiente del mantenedor) |
+| **P174-F** | Evidencia CI del PR: despliegue explícito de workflows a raíz + push + run verde de Windows/Linux sobre la revisión exacta; reconfirmar fast-forward contra la punta de DevDAO | Checks del PR en verde sobre el árbol resultante (merge-gate F13) | **Pendiente** (push retenido por política; despliegue requiere orden explícita del dueño) |
+
+### 9.3 Registro de ejecución (2026-12-14) y hallazgos adyacentes
+
+- Cambios: `.dev/modulos/rutas.py` (resolución por SO + `plataforma`), `.dev/gestor_entorno.py` (subcomando `github` + import `DEV_GITHUB_DIR` + ayuda), `.dev/tests/test_rutas_posix.py` (+3 tests), `.dev/tests/test_github_sync.py` (import canónico corregido + 2 tests de despliegue/guard), `.dev/tests/test_ndjson_max_payload.py` (+2 tests), `Tests/UpdateApplierTests.cs` (+2 tests). Todo el utillaje nuevo vive en `.dev` (política D1).
+- Verificación: `.dev/tests` selectivo **11/11**; suite `.dev/tests` completa **73 passed / 13 failed**; `dotnet test --filter UpdateApplier` **11/11** con build verde; CLI `github estado` operativo; guardián STM_DEF 3/3.
+- Los **13 fallos son preexistentes** y todos de `test_presence_entrypoint.py` (commit `b6830fbb`): esperan que `Comunidad.registrar_prueba_presencia` falle cerrado sin adaptadores de verificación, pero `MDstm1.py:500-540` **acepta claims de presencia sin verificación criptográfica de firmas** (solo frescura/nonce/duplicado). Es el equivalente Python del hueco de admisión PoP: se aborda en **F2/F12** (identidad ECDSA + capability), no en este turno.
+- Nota de gobernanza: el PR #174 apunta a `DevDAO` (esta rama). Las correcciones ejecutadas aquí deben reflejarse en la revisión del PR antes de mergear; el merge-gate se evalúa sobre el árbol resultante. La respuesta a md-abu-kayser debe ser bilingüe ES+EN y citar el commit exacto probado.
+
+---
+
 ## Anexo A — Inventario de evidencia verificada (comandos ejecutados en esta auditoría)
 
 - `gh issue view 233` → OPEN, 5 ítems, sin comentarios.
