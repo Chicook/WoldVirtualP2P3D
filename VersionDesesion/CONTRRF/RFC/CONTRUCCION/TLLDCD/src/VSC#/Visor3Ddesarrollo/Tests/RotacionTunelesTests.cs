@@ -381,5 +381,93 @@ namespace Visor3D.Tests
                 try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
             }
         }
+
+        // ── P2PTunnelManager con rotación (F3-2) ────────────────────────────────────────
+
+        [Fact]
+        public async Task Gestor_429_pone_en_cuarentena_inmediata_y_rota_al_siguiente()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-gestor-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                var rotador = new RotadorTuneles(new[] { Sintetico("a"), Sintetico("b") });
+                using var gestor = new P2PTunnelManager(12345, "test-gestor-429", "/",
+                    rotador,
+                    () => new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(_ =>
+                    {
+                        var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                        resp.Headers.TryAddWithoutValidation("Retry-After", "120");
+                        return resp;
+                    })))
+                {
+                    GraciaInicialSalud = TimeSpan.FromMilliseconds(50),
+                    IntervaloSalud = TimeSpan.FromMilliseconds(50)
+                };
+
+                var publicadas = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                gestor.UrlObtenida += url => publicadas.Enqueue(url);
+                await gestor.IniciarAsync();
+
+                // Ambos proveedores deben entrar en cuarentena por 429 (nunca salud OK).
+                var limite = DateTime.UtcNow.AddSeconds(20);
+                while (!(rotador.EnCuarentena("a") && rotador.EnCuarentena("b")) &&
+                       DateTime.UtcNow < limite)
+                    await Task.Delay(50);
+
+                gestor.Detener();
+
+                Assert.True(rotador.EnCuarentena("a"), "el 429 pone al proveedor a en cuarentena");
+                Assert.True(rotador.EnCuarentena("b"), "tras rotar, b también recibe 429 y queda en cuarentena");
+                Assert.True(publicadas.Count >= 2, "se intentaron ambos proveedores");
+                var inst = rotador.Instantaneas().First(i => i.Clave == "a");
+                Assert.True(inst.CuarentenaHasta > DateTimeOffset.UtcNow.AddMinutes(8),
+                    "la cuarentena respeta el mínimo de 10 min por encima del Retry-After de 120 s");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
+
+        [Fact]
+        public async Task Gestor_proceso_terminado_registra_fallo_y_rota()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-gestor-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                var rotador = new RotadorTuneles(new[] { Sintetico("a"), Sintetico("b") });
+                using var gestor = new P2PTunnelManager(12345, "test-gestor-muerte", "/",
+                    rotador,
+                    () => new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(HttpStatusCode.OK)))
+                {
+                    GraciaInicialSalud = TimeSpan.FromMilliseconds(50),
+                    IntervaloSalud = TimeSpan.FromMilliseconds(50)
+                };
+
+                var muerteB = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                gestor.TunnelMuerto += nombre =>
+                {
+                    if (nombre == "b") muerteB.TrySetResult(nombre);
+                };
+                await gestor.IniciarAsync();
+
+                var ganadora = await Task.WhenAny(muerteB.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+                gestor.Detener();
+
+                Assert.Same(muerteB.Task, ganadora);
+                // Al morir b, a ya acumuló su fallo por proceso-terminado (b aún no se registró).
+                Assert.Equal(1, rotador.FallosSeguidos("a"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
     }
 }
