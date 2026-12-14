@@ -26,15 +26,18 @@ class GestorRutas:
         self.REPO_ROOT = self.VERSION_DIR.parent
 
         # Runtime y herramientas exclusivos de .dev.
+        # D3 (ADR D1-D7): el layout del intérprete depende del SO anfitrión:
+        # Windows usa Scripts/python.exe; POSIX (Linux CI) usa bin/python.
+        es_windows = os.name == "nt"
         self.PYTHON_DIR = self.DEV_DIR / ".python"
-        self.PYTHON_EXE = self.PYTHON_DIR / "python.exe"
-        self.PYTHONW_EXE = self.PYTHON_DIR / "pythonw.exe"
+        self.PYTHON_EXE = self.PYTHON_DIR / ("python.exe" if es_windows else "bin/python")
+        self.PYTHONW_EXE = self.PYTHON_DIR / ("pythonw.exe" if es_windows else "bin/python")
         self.GESTOR_ENTORNO_PY = self.DEV_DIR / "gestor_entorno.py"
         self.REQUIREMENTS_TXT = self.DEV_DIR / "requirements.txt"
         self.DEPENDENCIAS_JSON = self.DEV_DIR / "dependencias.json"
         self.VENV_DIR = self.DEV_DIR / "venv"
-        self.VENV_PYTHON = self.VENV_DIR / "Scripts" / "python.exe"
-        self.VENV_PYTHONW = self.VENV_DIR / "Scripts" / "pythonw.exe"
+        self.VENV_PYTHON = self.VENV_DIR / ("Scripts/python.exe" if es_windows else "bin/python")
+        self.VENV_PYTHONW = self.VENV_DIR / ("Scripts/pythonw.exe" if es_windows else "bin/python")
         self.PYTEST_CACHE_DIR = self.DEV_DIR / ".pytest_cache"
         self.RUFF_CACHE_DIR = self.DEV_DIR / ".ruff_cache"
         self.PYCACHE_DIR = self.DEV_DIR / "pycache"
