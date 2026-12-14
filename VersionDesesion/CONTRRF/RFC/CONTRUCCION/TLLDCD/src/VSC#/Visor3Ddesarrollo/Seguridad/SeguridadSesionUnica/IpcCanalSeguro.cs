@@ -269,6 +269,8 @@ namespace Visor3D.Seguridad.SesionUnica
         /// <summary>
         /// Verifica que el MAC del mensaje es válido con el secreto de sesión dado.
         /// También comprueba que el nonce no haya sido usado previamente (anti-replay).
+        /// El consumo del nonce es atómico (<c>TryAdd</c>): dos peticiones concurrentes
+        /// con el mismo nonce no pueden pasar ambas (review PR #203 #3).
         /// </summary>
         public static bool VerificarMacMensaje(MensajeIpc msg, byte[] secretoSesion)
         {
@@ -276,22 +278,21 @@ namespace Visor3D.Seguridad.SesionUnica
 
             try
             {
-                // Anti-replay: rechazar nonce ya visto.
-                if (_noncesUsados.ContainsKey(msg.Nonce))
+                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
+                var macRecibido = Convert.FromBase64String(msg.Mac);
+
+                if (!CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido))
+                    return false;
+
+                // MAC válido: consumir el nonce de forma atómica. Si ya estaba
+                // registrado (replay secuencial o concurrente), TryAdd devuelve false.
+                if (!_noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
                     return false;
                 }
 
-                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
-                var macRecibido = Convert.FromBase64String(msg.Mac);
-
-                bool valido = CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido);
-
-                if (valido)
-                    _noncesUsados[msg.Nonce] = DateTime.UtcNow;
-
-                return valido;
+                return true;
             }
             catch (Exception ex)
             {
@@ -529,16 +530,12 @@ namespace Visor3D.Seguridad.SesionUnica
                 return Denegar(msg, razon);
             }
 
-            // 4. Autorizada: se delega la ejecución real de la operación al núcleo seguro.
-            //    (El despacho por operación se integra desde NucleoSeguroLucia.)
-            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada: {operacion} token={msg.TokenId}");
-            return new RespuestaIpc
-            {
-                Ok      = true,
-                Payload = msg.Payload,
-                Nonce   = msg.Nonce,
-                Error   = null
-            };
+            // 4. Autorizada, pero el despacho real por operación aún no está
+            //    integrado desde NucleoSeguroLucia. No se reporta éxito sin
+            //    ejecución real: respuesta explícita de no implementado
+            //    (review PR #203 #4).
+            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada sin despacho: {operacion} token={msg.TokenId}");
+            return Denegar(msg, "OPERACION_NO_IMPLEMENTADA");
         }
 
         /// <summary>Construye una respuesta firmada de denegación (Ok = false).</summary>

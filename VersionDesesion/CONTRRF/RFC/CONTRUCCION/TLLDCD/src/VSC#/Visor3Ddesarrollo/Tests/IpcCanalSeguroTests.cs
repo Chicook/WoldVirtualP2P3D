@@ -33,15 +33,17 @@ namespace Visor3D.Tests
         };
 
         [Fact]
-        public void Operacion_valida_con_token_valido_se_autoriza()
+        public void Operacion_autorizada_sin_despacho_real_no_reporta_exito()
         {
+            // Review PR #203 #4: autorizar no es ejecutar. Sin despacho integrado,
+            // la respuesta debe ser un fallo explícito, nunca un eco con Ok=true.
             var token = EmitirTokenValido();
 
             var resp = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.FirmarOperacion), token.Id));
 
-            Assert.True(resp.Ok);
-            Assert.Null(resp.Error);
+            Assert.False(resp.Ok);
+            Assert.Equal("OPERACION_NO_IMPLEMENTADA", resp.Error);
         }
 
         [Theory]
@@ -137,9 +139,13 @@ namespace Visor3D.Tests
             var segunda = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.ConsultarEstadoSello), token.Id, nonce));
 
-            Assert.True(primera.Ok);
+            // La primera pasa autorización (sin despacho: no implementada);
+            // la segunda muere en el anti-replay del motor, con razón distinta.
+            Assert.False(primera.Ok);
+            Assert.Equal("OPERACION_NO_IMPLEMENTADA", primera.Error);
             Assert.False(segunda.Ok);
             Assert.False(string.IsNullOrEmpty(segunda.Error));
+            Assert.NotEqual(primera.Error, segunda.Error);
         }
 
         [Fact]
@@ -151,8 +157,65 @@ namespace Visor3D.Tests
             var resp = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.ConsultarAuditoria), token.Id, nonce));
 
-            Assert.True(resp.Ok);
             Assert.Equal(nonce, resp.Nonce);
+        }
+
+        private static MensajeIpc MensajeFirmado(string type, string nonce, byte[] secreto)
+        {
+            var msg = new MensajeIpc { Type = type, TokenId = "t", Payload = "{}", Nonce = nonce };
+            using var hmac = new HMACSHA256(secreto);
+            msg.Mac = Convert.ToBase64String(hmac.ComputeHash(
+                System.Text.Encoding.UTF8.GetBytes(msg.Nonce + msg.Type + msg.Payload)));
+            return msg;
+        }
+
+        [Fact]
+        public void VerificarMacMensaje_replay_secuencial_se_rechaza()
+        {
+            var secreto = RandomNumberGenerator.GetBytes(32);
+            var msg = MensajeFirmado(nameof(OperacionSegura.VerificarIdentidad), NonceB64(), secreto);
+
+            Assert.True(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
+        }
+
+        [Fact]
+        public void VerificarMacMensaje_mac_invalido_no_consume_el_nonce()
+        {
+            var secreto = RandomNumberGenerator.GetBytes(32);
+            var msg = MensajeFirmado(nameof(OperacionSegura.VerificarIdentidad), NonceB64(), secreto);
+            msg.Mac = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
+
+            // El nonce no se quemó con un MAC inválido: el mensaje legítimo pasa.
+            var legitimo = MensajeFirmado(msg.Type, msg.Nonce, secreto);
+            Assert.True(IpcCanalSeguro.VerificarMacMensaje(legitimo, secreto));
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task VerificarMacMensaje_replay_concurrente_solo_uno_pasa()
+        {
+            // Regresión del review PR #203 #3: check-then-store permitía que dos
+            // hilos con el mismo nonce pasaran ambos. Con TryAdd atómico, exactamente
+            // uno gana aunque todas las tareas arranquen a la vez.
+            var secreto = RandomNumberGenerator.GetBytes(32);
+            var msg = MensajeFirmado(nameof(OperacionSegura.VerificarIdentidad), NonceB64(), secreto);
+
+            const int intentos = 32;
+            using var barrera = new System.Threading.Barrier(intentos);
+            var tareas = new System.Threading.Tasks.Task<bool>[intentos];
+            for (int i = 0; i < intentos; i++)
+            {
+                tareas[i] = System.Threading.Tasks.Task.Run(() =>
+                {
+                    barrera.SignalAndWait();
+                    return IpcCanalSeguro.VerificarMacMensaje(msg, secreto);
+                });
+            }
+            var resultados = await System.Threading.Tasks.Task.WhenAll(tareas);
+
+            Assert.Equal(1, System.Linq.Enumerable.Count(resultados, ok => ok));
         }
     }
 }

@@ -172,13 +172,23 @@ namespace Visor3D.Tests
             Assert.Null(segunda);
         }
 
+        private static PresenceLedger LedgerConClavesConfiables(ECDsa issuer, ECDsa witness)
+        {
+            var confiables = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["peerA"] = ClavesPresencia.ExportarPublicaB64(issuer),
+                ["peerB"] = ClavesPresencia.ExportarPublicaB64(witness),
+            };
+            return new PresenceLedger(peerId => confiables.TryGetValue(peerId, out var clave) ? clave : null);
+        }
+
         [Fact]
         public void Ledger_registra_prueba_valida_una_sola_vez()
         {
             using var issuer = ClavesPresencia.CrearClave();
             using var witness = ClavesPresencia.CrearClave();
             var (proof, claim) = PruebaValida(issuer, witness);
-            var ledger = new PresenceLedger();
+            var ledger = LedgerConClavesConfiables(issuer, witness);
 
             Assert.True(ledger.Registrar(proof));
             Assert.Equal(1, ledger.Total);
@@ -203,9 +213,91 @@ namespace Visor3D.Tests
                 SignatureWitness = ProofOfPresence.FirmarAfirmacion(claim, atacante)
             };
 
-            var ledger = new PresenceLedger();
+            var ledger = LedgerConClavesConfiables(issuer, witness);
             Assert.False(ledger.Registrar(falsificado));
             Assert.Equal(0, ledger.Total);
+        }
+
+        [Fact]
+        public void Ledger_rechaza_claves_no_confiables()
+        {
+            // Review PR #203 #2: un atacante genera su propio par de claves y
+            // afirma ser peerA/peerB. Sin registro confiable, no se admite nada.
+            using var atacanteIssuer = ClavesPresencia.CrearClave();
+            using var atacanteWitness = ClavesPresencia.CrearClave();
+            var (proof, _) = PruebaValida(atacanteIssuer, atacanteWitness);
+
+            using var issuerReal = ClavesPresencia.CrearClave();
+            using var witnessReal = ClavesPresencia.CrearClave();
+            var ledger = LedgerConClavesConfiables(issuerReal, witnessReal);
+
+            Assert.False(ledger.Registrar(proof));
+            Assert.Equal(0, ledger.Total);
+        }
+
+        [Fact]
+        public void Ledger_rechaza_peer_sin_clave_confiable_registrada()
+        {
+            using var issuer = ClavesPresencia.CrearClave();
+            using var witness = ClavesPresencia.CrearClave();
+            var (proof, _) = PruebaValida(issuer, witness);
+
+            // Solo peerA está registrado; peerB no tiene clave confiable.
+            var ledger = new PresenceLedger(peerId =>
+                peerId == "peerA" ? ClavesPresencia.ExportarPublicaB64(issuer) : null);
+
+            Assert.False(ledger.Registrar(proof));
+            Assert.Equal(0, ledger.Total);
+        }
+
+        [Fact]
+        public void Ledger_rechaza_prueba_antigua()
+        {
+            using var issuer = ClavesPresencia.CrearClave();
+            using var witness = ClavesPresencia.CrearClave();
+            var (proof, claim) = PruebaValida(issuer, witness);
+
+            var antigua = proof with
+            {
+                Claim = claim with { TimestampUnix = claim.TimestampUnix - 3600 }
+            };
+            // Las firmas siguen siendo válidas para la afirmación modificada:
+            // se re-firman para aislar el vector de frescura.
+            antigua = antigua with
+            {
+                SignatureIssuer = ProofOfPresence.FirmarAfirmacion(antigua.Claim, issuer),
+                SignatureWitness = ProofOfPresence.FirmarAfirmacion(antigua.Claim, witness)
+            };
+
+            var ledger = LedgerConClavesConfiables(issuer, witness);
+            Assert.False(ledger.Registrar(antigua));
+            Assert.Equal(0, ledger.Total);
+        }
+
+        [Fact]
+        public void Ledger_rechaza_replay_del_mismo_nonce_en_otro_minuto()
+        {
+            using var issuer = ClavesPresencia.CrearClave();
+            using var witness = ClavesPresencia.CrearClave();
+            var (proof, claim) = PruebaValida(issuer, witness);
+            var ledger = LedgerConClavesConfiables(issuer, witness);
+
+            Assert.True(ledger.Registrar(proof));
+
+            // Mismo nonce, timestamp desplazado un minuto (ClaimId distinto):
+            // el anti-replay de nonce debe rechazarlo aunque la frescura lo admita.
+            var replay = proof with
+            {
+                Claim = claim with { TimestampUnix = claim.TimestampUnix + 60 }
+            };
+            replay = replay with
+            {
+                SignatureIssuer = ProofOfPresence.FirmarAfirmacion(replay.Claim, issuer),
+                SignatureWitness = ProofOfPresence.FirmarAfirmacion(replay.Claim, witness)
+            };
+
+            Assert.False(ledger.Registrar(replay));
+            Assert.Equal(1, ledger.Total);
         }
     }
 }
