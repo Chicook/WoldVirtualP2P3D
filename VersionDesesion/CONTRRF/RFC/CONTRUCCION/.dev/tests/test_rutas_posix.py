@@ -9,7 +9,7 @@ DEV_DIR = Path(__file__).resolve().parent.parent
 if str(DEV_DIR) not in sys.path:
     sys.path.insert(0, str(DEV_DIR))
 
-from modulos.rutas import GestorRutas, RUTAS  # noqa: E402
+from modulos.rutas import RUTAS, GestorRutas
 
 
 def test_gestor_rutas_confinado_en_dev() -> None:

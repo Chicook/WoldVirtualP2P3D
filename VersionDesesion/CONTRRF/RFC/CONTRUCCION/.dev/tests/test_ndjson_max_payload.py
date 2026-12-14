@@ -18,7 +18,7 @@ TLLDCD_SRC = (
 if str(TLLDCD_SRC) not in sys.path:
     sys.path.insert(0, str(TLLDCD_SRC))
 
-from STMGNRL.SistemaGeneral.STMMDL.MDstm1 import Comunidad, _ServidorNDJSON  # noqa: E402
+from STMGNRL.SistemaGeneral.STMMDL.MDstm1 import Comunidad, _ServidorNDJSON
 
 
 class _FakeConn:
