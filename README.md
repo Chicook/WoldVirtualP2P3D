@@ -7,7 +7,7 @@
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
 
-**[Descargar v2.9.7](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
+**[Descargar v2.9.7]([https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/2.9.12.1](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.1#:~:text=WoldVirtualP2P3Dv2.9.12.1.exe))** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discusiones](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
 
 </div>
 
