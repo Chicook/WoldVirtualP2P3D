@@ -103,5 +103,54 @@ namespace Visor3D.Tests
             Assert.Contains(":cleanup_after_verify", script);
             Assert.Contains("del /f /q \"%EXE%.old\"", script);
         }
+
+        [Fact]
+        public void AplicarConRollback_RestauraOriginalSiElReemplazoLanzaExcepcion()
+        {
+            // Review PR #174 #2: si el reemplazo falla a mitad (excepción tras
+            // mover el original a .old), el ejecutable original debe restaurarse
+            // y no debe ejecutarse ninguna limpieza.
+            string exeActual = Path.Combine(_tempDir, "Visor.exe");
+            string stateDir = Path.Combine(_tempDir, "STM_actualizar");
+            string pendingDir = Path.Combine(stateDir, "update-pending");
+            Directory.CreateDirectory(pendingDir);
+            string nuevoExe = Path.Combine(pendingDir, "Visor_nuevo.exe");
+            string stateFile = Path.Combine(stateDir, "state.json");
+
+            File.WriteAllText(exeActual, "BINARIO_ORIGINAL_V1");
+            File.WriteAllText(nuevoExe, "BINARIO_NUEVO_V2");
+            File.WriteAllText(stateFile, "{\"apply\": true}");
+
+            bool resultado = UpdateApplier.AplicarConRollback(
+                exeActual,
+                nuevoExe,
+                stateDir,
+                verificador: _ => throw new IOException("fallo de disco simulado"));
+
+            Assert.False(resultado);
+            Assert.True(File.Exists(exeActual));
+            Assert.Equal("BINARIO_ORIGINAL_V1", File.ReadAllText(exeActual));
+            Assert.False(File.Exists(exeActual + ".old"));
+            Assert.True(File.Exists(nuevoExe));
+            Assert.True(File.Exists(stateFile));
+            Assert.True(Directory.Exists(pendingDir));
+        }
+
+        [Fact]
+        public void AplicarConRollback_SinNuevoExe_NoTocaElOriginal()
+        {
+            string exeActual = Path.Combine(_tempDir, "Visor.exe");
+            string stateDir = Path.Combine(_tempDir, "STM_actualizar");
+            Directory.CreateDirectory(stateDir);
+            string nuevoExe = Path.Combine(stateDir, "update-pending", "no_existe.exe");
+
+            File.WriteAllText(exeActual, "BINARIO_ORIGINAL_V1");
+
+            bool resultado = UpdateApplier.AplicarConRollback(exeActual, nuevoExe, stateDir);
+
+            Assert.False(resultado);
+            Assert.Equal("BINARIO_ORIGINAL_V1", File.ReadAllText(exeActual));
+            Assert.False(File.Exists(exeActual + ".old"));
+        }
     }
 }
