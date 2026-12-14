@@ -208,6 +208,8 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py blockchain [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py lucia [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py traer-github         (Trae .github de la raíz a .dev/.github)")
+    print("    python gestor_entorno.py github [estado|centralizar|sincronizar|desplegar]")
+    print("                                                  (Despliegue explícito de workflows a la raíz, D2)")
     print("    python gestor_entorno.py traer-trae           (Trae .trae de la raíz a .dev/.trae)")
     print("    python gestor_entorno.py todo                 (Sincroniza, inicia servicios y compila)")
     print("    python gestor_entorno.py pytest               (Ejecuta suite de pruebas)")
@@ -406,6 +408,44 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif sub in ("traer-github", "traer_github"):
         traer_github_config()
         return 0
+
+    elif sub in ("github", "workflows"):
+        accion = argv[1].lower() if len(argv) > 1 else "estado"
+        if accion == "estado":
+            st = estado_github()
+            print(f"Directorio canónico: {st['directorio_canonico']}")
+            print(f"Workflows canónicos: {', '.join(st['workflows']) or '(ninguno)'}")
+            print(f"Raíz .github presente: {'Sí' if st['raiz_github_presente'] else 'No'}")
+            print(f"CI descubrible por GitHub: {'Sí' if st['ci_activa'] else 'No'}")
+            if st["desactualizados"]:
+                print(f"Desactualizados en raíz: {', '.join(st['desactualizados'])}")
+            print(st["aviso"])
+            return 0
+        if accion == "centralizar":
+            res_c = centralizar_workflows_github()
+            print(f"[OK] Workflows canónicos en .dev: {len(res_c['workflows'])}.")
+            print(res_c["aviso"])
+            return 0
+        if accion in ("sincronizar", "sinc"):
+            res_s = sincronizar_github_workflows()
+            for err in res_s["errores"]:
+                print(f"  [ERROR] {err}")
+            print(
+                f"[OK] Canónicos: {len(res_s['canonicos'])}, absorbidos de raíz: {len(res_s['absorbidos'])}, "
+                f"raíz retirada: {'Sí' if res_s['eliminados_de_raiz'] else 'No'}."
+            )
+            return 1 if res_s["errores"] else 0
+        if accion in ("desplegar", "exportar", "desplegar-ci"):
+            res_d = desplegar_github_workflows()
+            for err in res_d["errores"]:
+                print(f"  [ERROR] {err}")
+            if res_d["errores"]:
+                return 1
+            print(f"[OK] Desplegados en {res_d['destino']}: {', '.join(res_d['exportados']) or '(sin workflows)'}")
+            print("[INFO] D2: despliegue explícito y auditado; GitHub Actions los descubrirá en el próximo push.")
+            return 0
+        print("Uso: gestor_entorno.py github [estado|centralizar|sincronizar|desplegar|exportar|desplegar-ci]")
+        return 1
 
     elif sub in ("traer-trae", "traer_trae"):
         traer_trae_config()
