@@ -18,7 +18,8 @@ namespace Visor3D.Tests
     public class RotacionTunelesTests
     {
         private static ProveedorTunel Sintetico(string clave, TimeSpan? vida = null, TimeSpan? renovar = null)
-            => new(clave, clave, "cmd.exe", "/c echo https://prueba.trycloudflare.com",
+            => new(clave, clave, "cmd.exe",
+                   "/c echo https://prueba.trycloudflare.com & ping -n 2 127.0.0.1 >NUL",
                    @"https://[\w\-]+\.trycloudflare\.com", 10_000, false,
                    VidaMaxima: vida, RenovarAntes: renovar);
 
@@ -297,60 +298,82 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Supervisor_publica_url_solo_tras_health_check_y_detecta_proceso_terminado()
         {
-            var rotador = new RotadorTuneles(new[] { Sintetico("a") });
-            using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5),
-                new ManejadorFalso(HttpStatusCode.OK));
-            using var supervisor = new SupervisorRotacion(
-                rotador, new GestorProcesosTunel("test-rotacion"), salud,
-                slot: "test-rotacion", intervaloSalud: TimeSpan.FromMilliseconds(50));
-
-            string? publicada = null;
-            string? caida = null;
-            using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            supervisor.UrlPublicada += (_, url, _) => publicada = url;
-            supervisor.TunelCaido += (_, causa) =>
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-rot-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
             {
-                caida = causa;
-                fin.Cancel();
-            };
+                var rotador = new RotadorTuneles(new[] { Sintetico("a") });
+                using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5),
+                    new ManejadorFalso(HttpStatusCode.OK));
+                using var supervisor = new SupervisorRotacion(
+                    rotador, new GestorProcesosTunel("test-rotacion"), salud,
+                    slot: "test-rotacion", intervaloSalud: TimeSpan.FromMilliseconds(50));
 
-            await supervisor.EjecutarAsync(12345, fin.Token);
+                string? publicada = null;
+                string? caida = null;
+                using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                supervisor.UrlPublicada += (_, url, _) => publicada = url;
+                supervisor.TunelCaido += (_, causa) =>
+                {
+                    caida = causa;
+                    fin.Cancel();
+                };
 
-            Assert.Equal("https://prueba.trycloudflare.com", publicada);
-            Assert.Equal("proceso-terminado", caida);
+                await supervisor.EjecutarAsync(12345, fin.Token);
+
+                Assert.Equal("https://prueba.trycloudflare.com", publicada);
+                Assert.Equal("proceso-terminado", caida);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
         }
 
         [Fact]
         public async Task Supervisor_429_inicial_no_anuncia_url_y_pone_en_cuarentena_inmediata()
         {
-            var rotador = new RotadorTuneles(new[] { Sintetico("a") });
-            using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5),
-                new ManejadorFalso(_ =>
-                {
-                    var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
-                    resp.Headers.TryAddWithoutValidation("Retry-After", "60");
-                    return resp;
-                }));
-            using var supervisor = new SupervisorRotacion(
-                rotador, new GestorProcesosTunel("test-rotacion-429"), salud,
-                slot: "test-rotacion-429", intervaloSalud: TimeSpan.FromMilliseconds(50));
-
-            string? publicada = null;
-            EventoRotacion? rotacion = null;
-            using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            supervisor.UrlPublicada += (_, url, _) => publicada = url;
-            supervisor.RotacionOcurrida += ev =>
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-rot-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
             {
-                rotacion = ev;
-                fin.Cancel();
-            };
+                var rotador = new RotadorTuneles(new[] { Sintetico("a") });
+                using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5),
+                    new ManejadorFalso(_ =>
+                    {
+                        var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                        resp.Headers.TryAddWithoutValidation("Retry-After", "60");
+                        return resp;
+                    }));
+                using var supervisor = new SupervisorRotacion(
+                    rotador, new GestorProcesosTunel("test-rotacion-429"), salud,
+                    slot: "test-rotacion-429", intervaloSalud: TimeSpan.FromMilliseconds(50));
 
-            await supervisor.EjecutarAsync(12345, fin.Token);
+                string? publicada = null;
+                EventoRotacion? rotacion = null;
+                using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                supervisor.UrlPublicada += (_, url, _) => publicada = url;
+                supervisor.RotacionOcurrida += ev =>
+                {
+                    rotacion = ev;
+                    fin.Cancel();
+                };
 
-            Assert.Null(publicada);
-            Assert.NotNull(rotacion);
-            Assert.Contains("cuarentena", rotacion!.Causa);
-            Assert.True(rotador.EnCuarentena("a"));
+                await supervisor.EjecutarAsync(12345, fin.Token);
+
+                Assert.Null(publicada);
+                Assert.NotNull(rotacion);
+                Assert.Contains("cuarentena", rotacion!.Causa);
+                Assert.True(rotador.EnCuarentena("a"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
         }
     }
 }
