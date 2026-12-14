@@ -22,19 +22,17 @@ def test_gestor_rutas_confinado_en_dev() -> None:
     assert gestor.REPO_ROOT == RUTAS.REPO_ROOT
 
 
-def test_interprete_venv_windows_usa_scripts(monkeypatch) -> None:
+def test_interprete_venv_windows_usa_scripts() -> None:
     """D3: en Windows el intérprete del venv vive en Scripts/python.exe."""
-    monkeypatch.setattr(os, "name", "nt")
-    gestor = GestorRutas(DEV_DIR)
+    gestor = GestorRutas(DEV_DIR, plataforma="nt")
     assert gestor.VENV_PYTHON == gestor.VENV_DIR / "Scripts" / "python.exe"
     assert gestor.VENV_PYTHONW == gestor.VENV_DIR / "Scripts" / "pythonw.exe"
     assert gestor.PYTHON_EXE == gestor.PYTHON_DIR / "python.exe"
 
 
-def test_interprete_venv_posix_usa_bin(monkeypatch) -> None:
+def test_interprete_venv_posix_usa_bin() -> None:
     """D3: en Linux/POSIX el venv se crea con bin/python (como el workflow de CI)."""
-    monkeypatch.setattr(os, "name", "posix")
-    gestor = GestorRutas(DEV_DIR)
+    gestor = GestorRutas(DEV_DIR, plataforma="posix")
     assert gestor.VENV_PYTHON == gestor.VENV_DIR / "bin" / "python"
     assert gestor.VENV_PYTHONW == gestor.VENV_DIR / "bin" / "python"
     assert gestor.PYTHON_EXE == gestor.PYTHON_DIR / "bin" / "python"
