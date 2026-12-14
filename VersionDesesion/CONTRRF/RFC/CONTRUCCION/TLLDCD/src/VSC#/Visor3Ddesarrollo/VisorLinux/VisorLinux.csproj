@@ -32,6 +32,7 @@
     <Compile Include="../Services/VisorLog.cs" Link="Comun/Services/VisorLog.cs" />
     <Compile Include="../Services/HttpClientFactory.cs" Link="Comun/Services/HttpClientFactory.cs" />
     <Compile Include="../RedP2P/*.cs" Link="Comun/RedP2P/%(Filename)%(Extension)" />
+    <Compile Include="../RedP2P/Tuneles/*.cs" Link="Comun/RedP2P/Tuneles/%(Filename)%(Extension)" />
     <Compile Include="../Chat/ChatProtocol.cs" Link="Comun/Chat/ChatProtocol.cs" />
     <Compile Include="../Chat/ChatRelayServer.cs" Link="Comun/Chat/ChatRelayServer.cs" />
     <Compile Include="../Chat/ChatClient.cs" Link="Comun/Chat/ChatClient.cs" />
