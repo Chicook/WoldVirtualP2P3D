@@ -44,7 +44,7 @@ jobs:
       - name: Pruebas del subsistema STM_DEF
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def_puerta.py tests/STM_test3/test_stm_def_arranque.py -q \
             --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
