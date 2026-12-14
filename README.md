@@ -2,7 +2,7 @@
 
 ### DAO 3D y visor de escritorio con conexión P2P en fase de validación
 
-[![Release](https://img.shields.io/badge/release-v2.9.7-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7)
+[![Release](https://img.shields.io/badge/release-v2.9.7-2ea043?style=for-the-badge&logo=github&logoColor=white)]([https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.7](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.1))
 [![.NET 8](https://img.shields.io/badge/.NET-8-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
