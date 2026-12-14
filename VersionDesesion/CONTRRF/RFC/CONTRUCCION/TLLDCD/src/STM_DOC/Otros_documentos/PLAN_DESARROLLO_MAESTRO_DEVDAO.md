@@ -566,6 +566,16 @@ Identidad en la rotación (verificado por lectura): `AplicarUrlTunelWebNodo` (`M
 
 **Pendiente F3 (siguiente sub-bloque F3-3b):** cableado completo E4/D-A (supervisor como único motor tras «Empezar», retirar el túnel directo de `MainWindow.Red.cs:965-1071`); motor dormido de `P2PWebNode`/`EphemeralTunnelRunner` (compilado, nunca instanciado); canario en vivo (10 min de `tunnel.log` sin «Health-check sin respuesta», 502 real de serveo, conteo de procesos por nodo). Decisión de diseño registrada: el mutex de turno sigue siendo único en `CatalogoProveedoresTunel.AdquirirTurnoAsync` (no se portó `TurnoProveedor` de TNLC# para no duplicar mutexes).
 
+### 9.6 Release v2.9.12.2 (2026-12-14, orden explícita del dueño)
+
+El dueño ordenó publicar todo lo desarrollado hoy como `WoldVirtualP2P3Dv2.9.12.2.exe`, con la arquitectura de v2.9.7/v2.9.12.1 (exe único autocontenido, motor y mundo embebidos) y preservación de avatares. Staging: `CONTRUCCION/.dev/build/release_2_9_12_2/` (gitignored, sin binarios en Git).
+
+- **PCK fresco:** exportado del árbol Godot de este commit con `godot_reimport.ps1` (semilla PhantomCameraHost + `--import` + `--export-pack WindowsDesktop`): `wvp3d.pck` **517.081.540 B**. Avatares verificados **dentro del PCK**: `test_avatares_nuevo` con `--main-pack` → `RESULTADO: OK`, 8/8 (catálogo, escenas, idle, carrusel).
+- **Build:** publish Release win-x64 self-contained single-file, receta MC1005 documentada (D-C): `-p:WoldVersion=2.9.12 -p:AssemblyVersion/FileVersion/InformationalVersion=2.9.12.2 -p:OmitirPaqueteVolatil=true -p:MundoPckPath=<staging>/wvp3d.pck`, **sin** `IncludeAllContentForSelfExtract` (Assets/STM_BKCH/STM_CH/webnodo sueltos, como v2.9.12.1). 0 errores. Asset renombrado a `WoldVirtualP2P3Dv2.9.12.2.exe`: **827.584.415 B**, SHA-256 `5d74f3d92720378c706433bdc7543fb271b0d73d13153bde6a224a3b333f9b50`.
+- **Defecto de build detectado y corregido:** el primer publish añadió `IncludeAllContentForSelfExtract` y el bundle no cargaba CoreCLR (exit 137, `System.Private.CoreLib.dll 0x80070057`); la baseline v2.9.12.1 arrancaba bien en el mismo entorno → se republicó sin esa bandera. Recursos embebidos verificados en el manifiesto del bundle: `godot_exe.zip`, `constructor_godot.zip`, `wvp3d.pck`, `lucia_runtime.zip`; paquete volátil antiguo ausente (correcto).
+- **Autoprueba:** `--startup-selftest` en el sandbox llega a WPF y muere con la misma excepción ambiental que la baseline publicada v2.9.12.1 (`DllNotFoundException` en `HwndSubclass`, exit 127); extracción del bundle idéntica a la baseline (5 DLL nativas). **No es prueba de producto**: la autoprueba completa y el OTA de punta a punta en equipo real quedan pendientes (§7 checklist, R13).
+- **Publicación:** tag `v2.9.12.2` sobre el commit de este registro; release con el exe como asset y notas bilingües (`notas_v2.9.12.2.md`); digest verificado por API (R15). `VERSION.json` sigue en 2.9.11 (deuda F1, no se toca en esta release). README de main pendiente (R18, follow-up).
+
 ---
 
 ## Anexo A — Inventario de evidencia verificada (comandos ejecutados en esta auditoría)
