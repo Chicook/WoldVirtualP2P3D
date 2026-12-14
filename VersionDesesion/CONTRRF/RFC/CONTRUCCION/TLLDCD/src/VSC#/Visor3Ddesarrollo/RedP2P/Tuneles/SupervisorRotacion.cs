@@ -96,6 +96,7 @@ namespace Visor3D.RedP2P.Tuneles
                     }
 
                     vueltasSinProveedor = 0;
+                    ProveedorTunel prov = objetivo.Value;
 
                     IDisposable? turno = null;
                     SesionTunel? sesion = null;
@@ -103,40 +104,40 @@ namespace Visor3D.RedP2P.Tuneles
                     try
                     {
                         turno = await CatalogoProveedoresTunel.AdquirirTurnoAsync(
-                            objetivo.Clave, TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+                            prov.Clave, TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
 
                         if (turno is null)
                         {
-                            TunelLog.Info($"[Rotacion/{_slot}] Sin turno para {objetivo.Clave}; se prueba otro proveedor.");
-                            objetivo = _rotador.Siguiente(objetivo.Clave);
+                            TunelLog.Info($"[Rotacion/{_slot}] Sin turno para {prov.Clave}; se prueba otro proveedor.");
+                            objetivo = _rotador.Siguiente(prov.Clave);
                             continue;
                         }
 
-                        sesion = await _gestor.IniciarAsync(objetivo, puertoLocal, token).ConfigureAwait(false);
+                        sesion = await _gestor.IniciarAsync(prov, puertoLocal, token).ConfigureAwait(false);
 
                         if (sesion is null)
                         {
-                            objetivo = FallarYRotar(objetivo, CausaSinUrl);
+                            objetivo = FallarYRotar(prov, CausaSinUrl);
                             await EsperaRotacionAsync(token).ConfigureAwait(false);
                             continue;
                         }
 
                         ResultadoSalud saludInicial = await SaludInicialConGraciaAsync(
-                            sesion.Url, objetivo.EsCloudflare, token).ConfigureAwait(false);
+                            sesion.Url, prov.EsCloudflare, token).ConfigureAwait(false);
 
                         if (!saludInicial.Ok)
                         {
                             TunelLog.Info($"[Rotacion/{_slot}] Health-check inicial falló ({saludInicial.Motivo}); no se anuncia {sesion.Url}.");
-                            objetivo = FallarYRotar(objetivo, "health-inicial:" + saludInicial.Motivo, saludInicial);
+                            objetivo = FallarYRotar(prov, "health-inicial:" + saludInicial.Motivo, saludInicial);
                             await EsperaRotacionAsync(token).ConfigureAwait(false);
                             continue;
                         }
 
-                        _rotador.RegistrarExito(objetivo.Clave);
-                        _rotador.MarcarActivo(objetivo.Clave);
-                        Publicar(sesion.Url, objetivo);
+                        _rotador.RegistrarExito(prov.Clave);
+                        _rotador.MarcarActivo(prov.Clave);
+                        Publicar(sesion.Url, prov);
 
-                        var (causa, ultimaSalud) = await VigilarAsync(sesion, objetivo, token).ConfigureAwait(false);
+                        var (causa, ultimaSalud) = await VigilarAsync(sesion, prov, token).ConfigureAwait(false);
 
                         if (causa is null) break; // cancelado
 
@@ -147,13 +148,13 @@ namespace Visor3D.RedP2P.Tuneles
                         if (causa == CausaRenovacion)
                         {
                             // Renovar = reconectar el MISMO proveedor con URL nueva.
-                            TunelLog.Info($"[Rotacion/{_slot}] Renovación por tiempo de {objetivo.Clave} antes del corte.");
-                            EmitirRotacion(objetivo.Clave, objetivo.Clave, CausaRenovacion);
-                            objetivo = _rotador.PorClave(objetivo.Clave) ?? _rotador.Siguiente(null);
+                            TunelLog.Info($"[Rotacion/{_slot}] Renovación por tiempo de {prov.Clave} antes del corte.");
+                            EmitirRotacion(prov.Clave, prov.Clave, CausaRenovacion);
+                            objetivo = _rotador.PorClave(prov.Clave) ?? _rotador.Siguiente(null);
                         }
                         else
                         {
-                            objetivo = FallarYRotar(objetivo, causa, ultimaSalud);
+                            objetivo = FallarYRotar(prov, causa, ultimaSalud);
                             await EsperaRotacionAsync(token).ConfigureAwait(false);
                         }
                     }

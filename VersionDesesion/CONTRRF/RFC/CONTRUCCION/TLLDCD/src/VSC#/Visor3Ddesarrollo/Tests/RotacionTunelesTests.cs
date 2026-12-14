@@ -199,13 +199,20 @@ namespace Visor3D.Tests
         private sealed class ManejadorFalso : HttpMessageHandler
         {
             private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;
+            private readonly TimeSpan _retraso;
             public ManejadorFalso(HttpStatusCode codigo)
                 : this(_ => new HttpResponseMessage(codigo)) { }
+            public ManejadorFalso(HttpStatusCode codigo, TimeSpan retraso)
+                : this(codigo) => _retraso = retraso;
             public ManejadorFalso(Func<HttpRequestMessage, HttpResponseMessage> responder)
                 => _responder = responder;
-            protected override Task<HttpResponseMessage> SendAsync(
+            protected override async Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request, CancellationToken cancellationToken)
-                => Task.FromResult(_responder(request));
+            {
+                if (_retraso > TimeSpan.Zero)
+                    await Task.Delay(_retraso, cancellationToken).ConfigureAwait(false);
+                return _responder(request);
+            }
         }
 
         private static async Task<ResultadoSalud> Comprobar(HttpMessageHandler handler, TimeSpan? timeout = null)
@@ -272,11 +279,7 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Salud_timeout_se_clasifica_como_fallo()
         {
-            var lento = new ManejadorFalso(_ =>
-            {
-                Thread.Sleep(500);
-                return new HttpResponseMessage(HttpStatusCode.OK);
-            });
+            var lento = new ManejadorFalso(HttpStatusCode.OK, TimeSpan.FromMilliseconds(500));
             var r = await Comprobar(lento, TimeSpan.FromMilliseconds(50));
             Assert.False(r.Ok);
             Assert.Equal("timeout", r.Motivo);

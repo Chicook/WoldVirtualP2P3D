@@ -162,8 +162,7 @@ namespace Visor3D.RedP2P.Tuneles
         /// </summary>
         public bool DebeRenovar(string clave, DateTimeOffset inicioSesion)
         {
-            ProveedorTunel? p = PorClave(clave);
-            if (p?.VidaMaxima is not { } vida) return false;
+            if (PorClave(clave) is not { } p || p.VidaMaxima is not { } vida) return false;
 
             TimeSpan transcurrido = _reloj() - inicioSesion;
             if (transcurrido < TimeSpan.Zero) return false;
