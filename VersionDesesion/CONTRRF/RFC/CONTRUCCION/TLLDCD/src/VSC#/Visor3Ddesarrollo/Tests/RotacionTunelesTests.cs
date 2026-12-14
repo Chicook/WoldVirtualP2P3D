@@ -14,7 +14,10 @@ namespace Visor3D.Tests
     /// <summary>
     /// F3: portas de las autopruebas de TNLC# a xUnit + cobertura de 429/Retry-After,
     /// cuarentena inmediata y del supervisor con un proceso real sin red (cmd echo).
+    /// Comparte colección con TunelTests y CadenaDestinoTests: mutan variables de entorno
+    /// del proceso y usan UDP con ventanas de tiempo; en paralelo se pisan.
     /// </summary>
+    [Collection("Tuneles")]
     public class RotacionTunelesTests
     {
         private static ProveedorTunel Sintetico(string clave, TimeSpan? vida = null, TimeSpan? renovar = null)
@@ -279,8 +282,8 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Salud_timeout_se_clasifica_como_fallo()
         {
-            var lento = new ManejadorFalso(HttpStatusCode.OK, TimeSpan.FromMilliseconds(500));
-            var r = await Comprobar(lento, TimeSpan.FromMilliseconds(50));
+            var lento = new ManejadorFalso(HttpStatusCode.OK, TimeSpan.FromSeconds(3));
+            var r = await Comprobar(lento, TimeSpan.FromMilliseconds(200));
             Assert.False(r.Ok);
             Assert.Equal("timeout", r.Motivo);
         }

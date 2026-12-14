@@ -16,6 +16,7 @@ namespace Visor3D.Tests
     /// (WebSocket). Un destino sin esquema o una URL ws(s) heredada del registro
     /// no deben romper el intercambio de señales.
     /// </summary>
+    [Collection("Tuneles")]
     public sealed class CadenaDestinoTests
     {
         private const string TokenSesion = "0123456789abcdef0123456789abcdef";
