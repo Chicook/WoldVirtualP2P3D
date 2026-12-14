@@ -550,6 +550,22 @@ Verificación por bloque: `dotnet build Visor3D.csproj` 0 errores/0 avisos; xUni
 
 Hallazgos de alcance F12: el registro compartido por defecto, la identidad ECDSA de `peer_id` y la capability de `/union` (`SesionModule.cs:183-193,435-438`, `SesionP2PCliente.cs:19 WVP_REGISTRO_URL`) **solo existen en `origin/DevDeepSeekHarnessIA` (PR #210)**, no en DevDAO; su ejecución requiere decisión explícita de alcance (gobernanza §6). La parte ejecutable en DevDAO (admisión PoP Python) queda cerrada fail-closed. `Ingerir` ya verificaba `Viva`+`VerificarAutenticidad` antes de registrar, y `FirmarConClaveNodo` anula `Invitacion` en la señal (el token nunca viaja en señal; test WebNodo lo confirma).
 
+### 9.5 Registro de ejecución F3 (2026-12-14)
+
+Commits en `DevDAO` (sin push, por política). El porte TNLC# y el catálogo ampliado entraron en los commits paralelos del dueño (`91fe7b9a`…`b87eef97`, «addev»); los bloques funcionales llevan mensaje convencional:
+
+| Commit | Bloque | Contenido |
+|---|---|---|
+| (paralelos `91fe7b9a`…`b87eef97`) | F3-1 | Porte de TNLC# a `RedP2P/Tuneles/` (`ModelosRotacion`, `VerificadorSalud`, `RotadorTuneles`, `GestorProcesosTunel`, `SupervisorRotacion`) sobre el catálogo vivo (`ProveedorTunel` es `readonly record struct`: guardas `is not { } x` en vez de `is null`); catálogo ampliado con `srv.us`, `pinggy` (VidaMaxima 60 min/RenovarAntes 5 min) y `zrok` (solo si el agente existe), campos de política `VidaMaxima/RenovarAntes/UmbralFallos/Cuarentena`; `VisorLinux.csproj` enlaza `RedP2P/Tuneles/*.cs`; 29 pruebas xUnit nuevas (`RotacionTunelesTests`) |
+| `08d57c9e` | F3-2 | **E3 cerrado**: `P2PTunnelManager` ya no trata `<500` como OK; usa `VerificadorSalud` (2xx/3xx/401/403/404=vivo; 429/5xx/timeout=fallo) y `RotadorTuneles` para elegir proveedor saltando cuarentenas; 429 → cuarentena inmediata ≥ max(10 min, Retry-After) + rotación; backoff exponencial con jitter conservado; `EsperaAntesDeReintentar` si todos en cuarentena. Pruebas con proceso real sin red: 429 → cuarentena+rotación; muerte de proceso → fallo registrado |
+| `c53fa3a2` | F3-3a | **Motor único (E4 parcial)**: `P2PTunnelSupervisor` reescrito como fachada sobre `P2PTunnelManager` por slot (−923 líneas: sin `ProcessStartInfo`, sin plantillas, sin bucle propio); puertos 8082/7892 → `ConfigRed.PuertoWebNodo/PuertoDaoPuente` con desplazamiento por instancia; bandera `WVP_TUNNEL_ROTATION=0` (ciclado clásico; la clasificación 429 nunca-OK se mantiene siempre); `SshTunnelWatchdog.cs` eliminado (0 referencias, redundante con la vigilancia del manager, autorizado por F3/E4); guarda de fuente `QA_TUNEL_MOTOR_UNICO` (supervisor sin motor propio, plantillas solo en el catálogo); baliza LAN del test repetida hasta cerrar la ventana (UDP se perdía bajo carga); colección xUnit `Tuneles` serializa clases que mutan entorno/UDP |
+
+Verificación: `dotnet build` WPF **0/0**, VisorLinux (`-p:SkipGodotAssets=true`) **0/0**, Servidor **0/0** (catálogo sigue siendo BCL-only); xUnit completa **214/215** (único fallo `AppExtractorTests.CacheConHashManipulado…`, deuda F1 preexistente); pytest `test_config_red` + `test_h2_h3_red` **15/15**; STM_test1+STM_test2 **153 passed/0 failed**. Los 8 fallos de la suite pytest ampliada son preexistentes y ajenos a F3 (4× `test_version_unica` → deuda #4/F1; 4× Godot headless → F1/F6).
+
+Identidad en la rotación (verificado por lectura): `AplicarUrlTunelWebNodo` (`MainWindow.Red.cs:1073-1104`) reconstruye la señal con `SenalPropia()` en cada URL nueva; la fábrica de `RedP2PServicio.IniciarCadenaAsync` captura el **mismo secreto** y `NodoId` es fijo → la rotación re-firma y difunde (`DifundirAsync`) sin cambiar la identidad de la sesión; `GuardarP2PSessionConfig` persiste. `RedP2PServicio` arranca con `IniciarSoloNodoAsync` (su `Tunel` interno nunca se inicia en el flujo vivo): un solo dueño de procesos en ejecución.
+
+**Pendiente F3 (siguiente sub-bloque F3-3b):** cableado completo E4/D-A (supervisor como único motor tras «Empezar», retirar el túnel directo de `MainWindow.Red.cs:965-1071`); motor dormido de `P2PWebNode`/`EphemeralTunnelRunner` (compilado, nunca instanciado); canario en vivo (10 min de `tunnel.log` sin «Health-check sin respuesta», 502 real de serveo, conteo de procesos por nodo). Decisión de diseño registrada: el mutex de turno sigue siendo único en `CatalogoProveedoresTunel.AdquirirTurnoAsync` (no se portó `TurnoProveedor` de TNLC# para no duplicar mutexes).
+
 ---
 
 ## Anexo A — Inventario de evidencia verificada (comandos ejecutados en esta auditoría)
