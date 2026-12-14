@@ -50,6 +50,8 @@ namespace Visor3D.RedP2P
         private bool _deseaActivo;
         private string? _urlPublica;
         private string? _ultimoFallo;
+        private string? _proveedorActual;
+        private bool _esModoDegradado;
 
         /// <summary>Gracia inicial tras publicar la URL antes del primer health-check (ajustable en pruebas).</summary>
         internal TimeSpan GraciaInicialSalud { get; set; } = TimeSpan.FromSeconds(HealthGraciaInicialSeg);
@@ -81,6 +83,18 @@ namespace Visor3D.RedP2P
         public string? UrlPublica
         {
             get { lock (_sync) return _urlPublica; }
+        }
+
+        /// <summary>Nombre legible del último proveedor que publicó URL (diagnóstico/UI).</summary>
+        public string? ProveedorActual
+        {
+            get { lock (_sync) return _proveedorActual; }
+        }
+
+        /// <summary>True si el último proveedor activo no es Cloudflare (SSH/agente gratuito).</summary>
+        public bool EsModoDegradado
+        {
+            get { lock (_sync) return _esModoDegradado; }
         }
 
         /// <summary>True si hay proceso SSH vivo y URL pública publicada.</summary>
@@ -140,20 +154,34 @@ namespace Visor3D.RedP2P
         {
             int intento = 0;
             int vueltasSinProveedor = 0;
+            int idxLegacy = 0;
             string? claveAnterior = null;
+            bool rotacion = ConfigRed.RotacionTunelesActiva;
 
             while (!token.IsCancellationRequested && QuiereActivo())
             {
                 // Catálogo único de proveedores: mismo orden y parámetros que el resto de motores.
-                if (_rotador.Siguiente(claveAnterior) is not { } cand)
+                ProveedorTunel cand;
+                if (rotacion)
                 {
-                    TimeSpan esperaQ = _rotador.EsperaAntesDeReintentar(++vueltasSinProveedor);
-                    TunelLog.Info($"[P2PTunnel] Todos los proveedores en cuarentena; reintento en {esperaQ.TotalSeconds:F0} s.");
-                    Reintentando?.Invoke(++intento, (int)Math.Ceiling(esperaQ.TotalSeconds));
-                    try { await Task.Delay(esperaQ, token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { break; }
-                    claveAnterior = null;
-                    continue;
+                    if (_rotador.Siguiente(claveAnterior) is not { } elegido)
+                    {
+                        TimeSpan esperaQ = _rotador.EsperaAntesDeReintentar(++vueltasSinProveedor);
+                        TunelLog.Info($"[P2PTunnel] Todos los proveedores en cuarentena; reintento en {esperaQ.TotalSeconds:F0} s.");
+                        Reintentando?.Invoke(++intento, (int)Math.Ceiling(esperaQ.TotalSeconds));
+                        try { await Task.Delay(esperaQ, token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { break; }
+                        claveAnterior = null;
+                        continue;
+                    }
+                    cand = elegido;
+                }
+                else
+                {
+                    // Canario revertido (WVP_TUNNEL_ROTATION=0): ciclado clásico sin cuarentenas.
+                    var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
+                    cand = candidatos[idxLegacy % candidatos.Count];
+                    idxLegacy++;
                 }
                 vueltasSinProveedor = 0;
                 claveAnterior = cand.Clave;
@@ -181,15 +209,18 @@ namespace Visor3D.RedP2P
                 lock (_sync) _urlPublica = null;
                 TunnelMuerto?.Invoke(cand.Nombre);
 
-                if (saludFallo is { Motivo: "limite-429" })
+                if (rotacion)
                 {
-                    _rotador.PonerEnCuarentena(cand.Clave, causa, saludFallo.RetryAfter);
-                    TunelLog.Info($"[P2PTunnel] '{cand.Nombre}' en cuarentena por 429" +
-                        (saludFallo.RetryAfter is { } ra ? $" (Retry-After {ra.TotalSeconds:F0} s)" : "") + "; se rota al siguiente.");
-                }
-                else
-                {
-                    _rotador.RegistrarFallo(cand.Clave, causa);
+                    if (saludFallo is { Motivo: "limite-429" })
+                    {
+                        _rotador.PonerEnCuarentena(cand.Clave, causa, saludFallo.RetryAfter);
+                        TunelLog.Info($"[P2PTunnel] '{cand.Nombre}' en cuarentena por 429" +
+                            (saludFallo.RetryAfter is { } ra ? $" (Retry-After {ra.TotalSeconds:F0} s)" : "") + "; se rota al siguiente.");
+                    }
+                    else
+                    {
+                        _rotador.RegistrarFallo(cand.Clave, causa);
+                    }
                 }
 
                 // Tras una sesión que funcionó, reiniciamos el contador; si falló, incrementamos.
@@ -286,7 +317,12 @@ namespace Visor3D.RedP2P
                 if (ganador == tcsUrl.Task && tcsUrl.Task.Status == TaskStatus.RanToCompletion)
                 {
                     string url = tcsUrl.Task.Result;
-                    lock (_sync) _urlPublica = url;
+                    lock (_sync)
+                    {
+                        _urlPublica = url;
+                        _proveedorActual = cand.Nombre;
+                        _esModoDegradado = !cand.EsCloudflare;
+                    }
                     TunelLog.Info($"[P2PTunnel] Túnel activo ({cand.Nombre}): {url}");
                     _rotador.RegistrarExito(cand.Clave);
                     UrlObtenida?.Invoke(url);

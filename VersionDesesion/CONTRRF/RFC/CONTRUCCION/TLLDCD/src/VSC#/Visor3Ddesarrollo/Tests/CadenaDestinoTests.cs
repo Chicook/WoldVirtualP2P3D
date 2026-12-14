@@ -129,12 +129,17 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Baliza_lan_anuncia_puerto_de_mundo_y_de_api()
         {
-            var tarea = DescubrimientoP2P.BuscarEnLanAsync(1500, default, incluirPropio: true);
-            await Task.Delay(250);
+            var tarea = DescubrimientoP2P.BuscarEnLanAsync(3000, default, incluirPropio: true);
             using var emisor = new UdpClient(AddressFamily.InterNetwork);
             byte[] baliza = Encoding.UTF8.GetBytes("WOLDVIRTUAL_HOST_WS_8931_API_7910");
-            emisor.Send(baliza, baliza.Length,
-                new IPEndPoint(IPAddress.Loopback, DescubrimientoP2P.PuertoBeacon));
+            var destino = new IPEndPoint(IPAddress.Loopback, DescubrimientoP2P.PuertoBeacon);
+            // UDP no reintenta: bajo carga el oyente puede tardar en bind; se repite
+            // la baliza hasta que cierre la ventana de escucha.
+            while (!tarea.IsCompleted)
+            {
+                emisor.Send(baliza, baliza.Length, destino);
+                await Task.Delay(150);
+            }
 
             var res = await tarea;
             Assert.Equal(8931, res.Puertos["127.0.0.1"]);
