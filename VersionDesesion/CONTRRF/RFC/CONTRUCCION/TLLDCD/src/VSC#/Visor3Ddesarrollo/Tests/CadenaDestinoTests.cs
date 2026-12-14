@@ -113,6 +113,18 @@ namespace Visor3D.Tests
         public void PuertoChatDesdePuertoMundo_sigue_el_desplazamiento(int puertoMundo, int esperado)
             => Assert.Equal(esperado, ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo));
 
+        [Theory]
+        [InlineData("https://tunel.example.com/?invitacion=0123456789abcdef0123456789abcdef",
+                    "https://tunel.example.com/?invitacion=***")]
+        [InlineData("https://tunel.example.com/chat?invitacion=0123456789abcdef0123456789abcdef&x=1",
+                    "https://tunel.example.com/chat?invitacion=***&x=1")]
+        [InlineData("--client --ip=1.2.3.4 --peer-url=\"https://t.example.com/?invitacion=0123456789abcdef0123456789abcdef\"",
+                    "--client --ip=1.2.3.4 --peer-url=\"https://t.example.com/?invitacion=***\"")]
+        [InlineData("https://tunel.example.com/sin-token", "https://tunel.example.com/sin-token")]
+        [InlineData("", "")]
+        public void RedactarInvitacion_oculta_el_token_en_logs(string entrada, string esperada)
+            => Assert.Equal(esperada, UrlSesion.RedactarInvitacion(entrada));
+
         [Fact]
         public async Task Baliza_lan_anuncia_puerto_de_mundo_y_de_api()
         {

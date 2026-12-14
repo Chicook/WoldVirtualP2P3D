@@ -5,7 +5,6 @@ y que la extracción de runtime valide hashes SHA-256 e impida zip slip.
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
@@ -133,3 +132,27 @@ def test_mainwindow_senal_lan_va_a_la_api_no_al_mundo():
     assert 'return $"http://{host}:{puertoApi}";' in contenido
     assert "ConectarYEncadenarAsync(UrlSenalDeDestino(_urlAmigoPendiente))" in contenido
     assert "EnviarSenalAsync(UrlSenalDeDestino(_urlAmigoPendiente))" in contenido
+
+
+def test_token_invitacion_no_se_imprime_en_logs():
+    """Los logs del visor y del motor redactan ?invitacion= antes de imprimir (F2)."""
+    visor = SRC_DIR / "VSC#" / "Visor3Ddesarrollo"
+    url_sesion = (visor / "RedP2P" / "UrlSesion.cs").read_text(encoding="utf-8")
+    assert "public static string RedactarInvitacion(string? url)" in url_sesion
+
+    mundo = (visor / "HerraMientas" / "MainWindow.Mundo.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(peerUrl)" in mundo
+    assert "UrlSesion.RedactarInvitacion(userArgs)" in mundo
+    assert "(peer-url={peerUrl})" not in mundo
+    assert "inyectados: {userArgs}" not in mundo
+
+    hwnd = (visor / "HerraMientas" / "GodotHwndHost.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(args)" in hwnd
+    assert "UrlSesion.RedactarInvitacion(_userArgs)" in hwnd
+
+    lanzador = (visor / "VisorLinux" / "Linux" / "LanzadorMundo.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(peerUrl)" in lanzador
+
+    red_gd = (SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "Red.gd").read_text(encoding="utf-8")
+    assert 's.to_lower().find("invitacion=")' in red_gd
+    assert 'print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)' in red_gd

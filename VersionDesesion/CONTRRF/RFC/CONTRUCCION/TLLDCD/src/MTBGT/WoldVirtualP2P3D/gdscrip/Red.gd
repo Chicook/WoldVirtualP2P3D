@@ -72,7 +72,15 @@ static func resolver_objetivo() -> Dictionary:
 	# 1. Argumentos de linea de comandos (motor y usuario).
 	var all_args: Array = OS.get_cmdline_args()
 	all_args.append_array(OS.get_cmdline_user_args())
-	print("[Red/WS] Args evaluados para resolver rol/host: ", all_args)
+	# El token de invitación nunca se imprime en claro (F2): redactar antes del log.
+	var args_log := []
+	for a in all_args:
+		var s := str(a)
+		var idx_inv := s.to_lower().find("invitacion=")
+		if idx_inv >= 0:
+			s = s.substr(0, idx_inv + 11) + "***"
+		args_log.append(s)
+	print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)
 
 	var cli_ip := ""
 	var cli_port := 0
