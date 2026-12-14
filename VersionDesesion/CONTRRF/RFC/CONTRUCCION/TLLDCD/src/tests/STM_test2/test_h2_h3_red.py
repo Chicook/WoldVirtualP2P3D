@@ -74,3 +74,62 @@ def test_descubrimiento_p2p_captura_puerto_baliza():
     assert "public Dictionary<string, int> Puertos" in contenido
     assert 'mensaje.IndexOf("_WS_"' in contenido
     assert "res.Puertos[ip] = puerto;" in contenido
+
+
+def test_baliza_lan_anuncia_puerto_api_y_parser_corta_en_guion_bajo():
+    """La baliza LAN lleva _WS_ (mundo) y _API_ (señal/DAO); los parsers no los mezclan (F2)."""
+    gdscrip = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip"
+    for nombre in ("Sonda.gd", "ChunkManager.gd"):
+        contenido = (gdscrip / nombre).read_text(encoding="utf-8")
+        assert "WOLDVIRTUAL_HOST_WS_%d_API_%d" in contenido, f"{nombre} no anuncia el puerto API"
+        assert "puerto_api_desde_ws" in contenido, f"{nombre} no deriva el puerto API del mundo"
+
+    red_gd = (gdscrip / "Red.gd").read_text(encoding="utf-8")
+    assert "static func puerto_api_desde_ws(puerto_ws: int) -> int:" in red_gd
+    assert "static func puerto_api_local() -> int:" in red_gd
+    # El parser LAN corta el sufijo _WS_ en el siguiente '_' (no parsea "8911_API_7890").
+    assert 'var corte := resto.find("_")' in red_gd
+
+    desc_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services" / "DescubrimientoP2P.cs"
+    contenido = desc_cs.read_text(encoding="utf-8")
+    assert 'mensaje.IndexOf("_API_"' in contenido
+    assert "res.PuertosApi[ip] = pa;" in contenido
+    assert "resto.IndexOf('_')" in contenido
+
+
+def test_motor_cadena_normaliza_destino_http():
+    """PedirSenalAsync/EnviarSenalAsync convierten ws(s):// y destinos sin esquema a HTTP (F2)."""
+    motor_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "RedP2P" / "MotorCadenaInvitacion.cs"
+    contenido = motor_cs.read_text(encoding="utf-8")
+
+    assert "public static string NormalizarDestinoHttp(string destino)" in contenido
+    assert 'return "https://" + limpio' in contenido
+    assert 'return "http://" + limpio' in contenido
+    assert contenido.count("string baseHttp = NormalizarDestinoHttp(destino);") == 2
+
+
+def test_chat_lan_usa_puerto_de_instancia_no_8920_fijo():
+    """El relay de chat LAN se desplaza con la instancia del anfitrión (F2)."""
+    visor = SRC_DIR / "VSC#" / "Visor3Ddesarrollo"
+    config = (visor / "RedP2P" / "ConfigRed.cs").read_text(encoding="utf-8")
+    assert "public static int PuertoChatDesdePuertoMundo(int puertoMundo)" in config
+
+    for parcial in (
+        visor / "HerraMientas" / "MainWindow.Chat.cs",
+        visor / "VisorLinux" / "Vistas" / "VentanaPrincipal.Chat.cs",
+    ):
+        contenido = parcial.read_text(encoding="utf-8")
+        assert "ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo)" in contenido, parcial.name
+        assert 'ws://{host}:8920/chat' not in contenido, f"{parcial.name} sigue fijando 8920"
+
+
+def test_mainwindow_senal_lan_va_a_la_api_no_al_mundo():
+    """La auto-adopción LAN pide la señal por HTTP a la API P2P, no al WebSocket del mundo (F2)."""
+    red_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.Red.cs"
+    contenido = red_cs.read_text(encoding="utf-8")
+
+    assert "private string UrlSenalDeDestino(string destino)" in contenido
+    assert "_puertosApiRedLan.TryGetValue(host, out int pa)" in contenido
+    assert 'return $"http://{host}:{puertoApi}";' in contenido
+    assert "ConectarYEncadenarAsync(UrlSenalDeDestino(_urlAmigoPendiente))" in contenido
+    assert "EnviarSenalAsync(UrlSenalDeDestino(_urlAmigoPendiente))" in contenido

@@ -47,6 +47,21 @@ namespace Visor3D.RedP2P
         public static int PuertoDaoModularInstancia => PuertoDaoModularBase + DesplazamientoInstancia;
 
         /// <summary>
+        /// Puerto del relay de chat de un anfitrión LAN a partir del puerto de su
+        /// mundo (baliza <c>_WS_</c>). El desplazamiento de instancia es el mismo
+        /// para todos los puertos; si el puerto no encaja en la tabla, se asume
+        /// la instancia base.
+        /// </summary>
+        public static int PuertoChatDesdePuertoMundo(int puertoMundo)
+        {
+            int desplazamiento = puertoMundo - PuertoMotorWs;
+            bool valido = desplazamiento >= 0
+                          && desplazamiento <= MaxInstanciasLocales * PasoInstancia
+                          && desplazamiento % PasoInstancia == 0;
+            return PuertoChat + (valido ? desplazamiento : 0);
+        }
+
+        /// <summary>
         /// True cuando el número leído en un enlace no es el del motor.
         /// </summary>
         public static bool EsPuertoReescribibleAlMotor(int puerto)
