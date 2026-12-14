@@ -6,6 +6,44 @@
 > **Ámbito:** adaptar al proyecto todo lo que aporta la rama `DevDAO` y arreglar la conexión automática por invitación encadenada.
 > **Prioridad inicial (P0):** *Cadena de conexión automática por señal de invitación P2P* (descrita en el §3).
 
+
+Actúa como un arquitecto de software y especialista en gobernanza de repositorios Git.
+
+Necesito que redactes un documento completo en formato Markdown (`GIT_WORKFLOW_ROADMAP.md`) que defina la hoja de ruta, arquitectura de ramas y protocolo de trabajo para nuestro repositorio (`WoldVirtualP2P3D`), diseñado específicamente para coordinar múltiples agentes/entornos de IA y desarrolladores humanos sin generar un grafo caótico ni conflictos de integración.
+
+### Contexto del proyecto
+- **Ramas principales y funcionales detectadas:** `main`, `DevDAO`, y ramas experimentales por entorno/agente de IA (`DevChatGPTIA`, `DevAntigravityIDEIA`, `DevDeepSeekHarnessIA`, `DevDevinIA`, `DevOpenCodeIA`, `DevTraeIA`).
+- **Módulos y componentes clave:** Visor, Wold UX, módulo DAO P2P / blockchain local, e integración de `LucIA` (incluyendo su sistema de backups periódicos).
+- **Colaboradores:** Humanos (`Juan Angel Lopez Diaz`, `SirG9`, `umarG9`) + agentes IA operando en paralelo.
+- **Problema actual:** El grafo de commits muestra demasiadas ramas paralelas cruzándose, *merges* bidireccionales frecuentes (`DevDAO` <-> ramas IA <-> `main`), falta de limpieza tras integrar y mezcla de mensajes de commit convencionales con *merges* automáticos.
+
+### Estructura requerida para el `.md` de salida
+El documento debe ser práctico, accionable y contener:
+
+1. **Diagnóstico y Objetivos de la Hoja de Ruta**
+   - Resumen de los problemas actuales del grafo y cómo este estándar los resuelve.
+2. **Arquitectura de Ramas (Modelo Jerárquico Limpio)**
+   - Definición estricta de responsabilidades y permisos para:
+     - `main` (producción / releases estables como `v2.9.6`, protegida, solo recibe código probado).
+     - `develop` o `DevDAO` (rama de integración principal donde convergen los cambios antes de pasar a `main`).
+     - `ia/<nombre-agente>/<feature>` o `Dev<Agente>IA` (ramas efímeras de trabajo aislado para cada IA, prohibiendo cruces directos entre ramas de distintas IAs).
+     - `backup/<motivo>-YYYYMMDD` (política de retención y borrado tras validar el *merge*).
+   - Incluye un diagrama ASCII del flujo ideal (unidireccional: `rama IA/feature` -> `DevDAO` -> `main`).
+3. **Reglas de Sincronización e Integración (Cómo evitar el "espagueti" en el grafo)**
+   - Uso de `git rebase` o `squash merge` al integrar ramas de agentes IA hacia `DevDAO` para mantener un historial lineal y legible.
+   - Regla de oro: nunca hacer *merge* directo de una rama de IA a `main` ni cruzar ramas de IA entre sí.
+   - Protocolo obligatorio de cierre y borrado de ramas tras aceptar un Pull Request.
+4. **Convención de Commits y Pull Requests (Para Humanos e IAs)**
+   - Estándar *Conventional Commits* adaptado a nuestros módulos (`feat(visor):`, `fix(dao):`, `refactor(higiene):`, `chore(lucia):`, `docs:`, etc.).
+   - Plantilla breve de Pull Request que cualquier agente de IA deba rellenar antes de pedir revisión (qué cambió, archivos tocados, pruebas realizadas).
+5. **Hoja de Ruta de Implementación en 4 Fases (Checklist accionable)**
+   - **Fase 1 (Saneamiento inmediato):** Congelar creación de ramas nuevas, auditar ramas abiertas y limpiar ramas ya fusionadas o backups obsoletos.
+   - **Fase 2 (Protección y reglas en GitHub):** Configuración de *Branch Protection Rules* en `main` y `DevDAO` (requerir PR, bloquear *force-push*, habilitar *squash/rebase merge*).
+   - **Fase 3 (Instrucciones para Agentes IA):** Añadir este documento (o un `AGENTS.md` / `.cursorrules`) en la raíz del repo para que ChatGPT, DeepSeek, Devin, Trae, Antigravity y OpenCode sigan el flujo automáticamente.
+   - **Fase 4 (Automatización y Releases):** Flujo estándar para etiquetar versiones (`v2.9.x` -> `v3.0.0`) y generación automática de *changelogs*.
+
+Redacta el resultado final directamente en español, listo para copiar y guardar en la raíz del repositorio, usando tablas, listas de verificación (`- [ ]`) y bloques de comandos Git listos para ejecutar.
+
 ---
 
 ## Qué es, en criollo
