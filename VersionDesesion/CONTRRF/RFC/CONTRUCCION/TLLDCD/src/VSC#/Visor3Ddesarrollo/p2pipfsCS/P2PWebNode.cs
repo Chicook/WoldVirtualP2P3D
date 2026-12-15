@@ -826,14 +826,14 @@ namespace Visor3D.Services.P2PIPFS
                 try
                 {
                     var ctx     = await _listener.GetContextAsync();
-                    // ÔÜá Preservar la ruta original (no .ToLower()) porque los CIDs son case-sensitive
+                    // Preservar la ruta original (no .ToLower()) porque los CIDs son case-sensitive
                     string path = ctx.Request.Url?.AbsolutePath ?? "/";
                     string pLow = path.ToLowerInvariant();
 
                     if      (pLow == "/visor.zip")         await ServeZipAsync(ctx.Response);
                     else if (pLow == "/status")             await ServeStatusAsync(ctx.Response);
                     else if (pLow.StartsWith("/ipfs/") ||
-                             pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response);
+                             pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response, token);
                     else                                    await ServeLandingAsync(ctx.Response);
 
                     try { ctx.Response.OutputStream.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
@@ -843,74 +843,106 @@ namespace Visor3D.Services.P2PIPFS
             }
         }
 
-        // ÔöÇÔöÇ Gateway IPFS local: proxy transparente hacia Kubo:8080 ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-        /// <summary>
-        /// Atiende rutas /ipfs/{cid} y /ipns/{name} redirigiendo la petici├│n
-        /// al gateway local de Kubo (puerto 8080). As├¡ http://127.0.0.1:8082/ipfs/{hash}
-        /// funciona como un gateway IPFS completo mientras el nodo est├® activo.
-        /// </summary>
-        private async Task ServeIpfsProxyAsync(HttpListenerRequest req, HttpListenerResponse r)
+        // Gateway IPFS local: proxy transparente hacia Kubo:80867 (solo GET/HEAD, ruta validada).
+        // Se elimina CORS abierto: el nodo no expone contenido de terceros a scripts de otros orígenes.
+        private async Task ServeIpfsProxyAsync(HttpListenerRequest req, HttpListenerResponse r, CancellationToken ct)
         {
-            // Construir URL destino en Kubo conservando la ruta EXACTA (los CIDs son case-sensitive)
-            string originalPath = req.Url?.AbsolutePath ?? "/";
-            string query        = req.Url?.Query ?? "";
-            string kuboUrl      = $"{IpfsManager.GatewayUrl}{originalPath}{query}";
+            bool esHead = string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase);
+            if (!esHead && !string.Equals(req.HttpMethod, "GET", StringComparison.Ordinal))
+            {
+                await EscribirTextoAsync(r, 405, "Método no permitido.");
+                return;
+            }
 
-            Debug.WriteLine($"[IPFS-Proxy] {req.Url?.AbsolutePath} ÔåÆ {kuboUrl}");
+            string? originalPath = req.Url?.AbsolutePath;
+            string query = req.Url?.Query ?? "";
+            if (string.IsNullOrEmpty(originalPath) ||
+                originalPath.Length > LimitesEntrada.MaxRutaWeb ||
+                !UrlSegura.EsRutaWebPermitida(originalPath) ||
+                query.Length > LimitesEntrada.MaxUrl ||
+                ContieneControl(query) ||
+                !(originalPath.StartsWith("/ipfs/", StringComparison.Ordinal) ||
+                  originalPath.StartsWith("/ipns/", StringComparison.Ordinal)) ||
+                originalPath.Length <= 6)
+            {
+                await EscribirTextoAsync(r, 400, "Ruta IPFS inválida.");
+                return;
+            }
+
+            string kuboUrl = $"{IpfsManager.GatewayUrl}{originalPath}{query}";
+            Debug.WriteLine($"[IPFS-Proxy] {originalPath} -> {kuboUrl}");
 
             try
             {
-                using var proxyReq  = new HttpRequestMessage(HttpMethod.Get, kuboUrl);
-                // Forzar streaming para no cargar 330 MB en RAM
-                using var proxyResp = await _http.SendAsync(
-                    proxyReq, HttpCompletionOption.ResponseHeadersRead);
+                using var proxyReq = new HttpRequestMessage(esHead ? HttpMethod.Head : HttpMethod.Get, kuboUrl);
+                // Forzar streaming para no cargar 330 MB en RAM.
+                using var proxyResp = await _httpGateway.SendAsync(
+                    proxyReq, HttpCompletionOption.ResponseHeadersRead, ct);
 
                 r.StatusCode = (int)proxyResp.StatusCode;
 
-                // Propagar Content-Type
-                string ct = proxyResp.Content.Headers.ContentType?.ToString()
-                            ?? "application/octet-stream";
-                r.ContentType = ct;
+                string ctUpstream = proxyResp.Content.Headers.ContentType?.ToString()
+                                    ?? "application/octet-stream";
+                r.ContentType = ctUpstream.Length <= 200 ? ctUpstream : "application/octet-stream";
 
-                // Propagar Content-Disposition si viene del gateway (activa descarga en el navegador)
-                if (proxyResp.Content.Headers.ContentDisposition != null)
-                    r.AddHeader("Content-Disposition",
-                        proxyResp.Content.Headers.ContentDisposition.ToString());
+                string? disposicion = proxyResp.Content.Headers.ContentDisposition?.ToString();
+                if (!string.IsNullOrEmpty(disposicion) &&
+                    disposicion.Length <= 1024 && !ContieneControl(disposicion))
+                    r.AddHeader("Content-Disposition", disposicion);
 
-                // CORS abierto para que otros nodos/scripts puedan acceder
-                r.AddHeader("Access-Control-Allow-Origin", "*");
+                r.AddHeader("X-Content-Type-Options", "nosniff");
+                r.AddHeader("X-Frame-Options", "DENY");
+                r.AddHeader("Referrer-Policy", "no-referrer");
+                r.AddHeader("Cache-Control", "no-store");
 
-                // Propagar tama├▒o si se conoce (evita chunked encoding innecesario)
                 if (proxyResp.Content.Headers.ContentLength.HasValue)
                     r.ContentLength64 = proxyResp.Content.Headers.ContentLength.Value;
 
-                await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync();
-                await upstreamStream.CopyToAsync(r.OutputStream);
+                if (!esHead)
+                {
+                    await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync(ct);
+                    await upstreamStream.CopyToAsync(r.OutputStream, ct);
+                }
             }
+            catch(OperationCanceledException){ }
             catch(Exception ex){
                 Debug.WriteLine($"[IPFS-Proxy] Error: {ex.Message}");
-                byte[] err = Encoding.UTF8.GetBytes(
-                    $"Error al obtener contenido IPFS (Kubo puede estar iniciando): {ex.Message}");
-                r.StatusCode  = 502;
-                r.ContentType = "text/plain; charset=UTF-8";
-                r.ContentLength64 = err.Length;
-                await r.OutputStream.WriteAsync(err, 0, err.Length);
+                await EscribirTextoAsync(r, 502, "Contenido IPFS no disponible temporalmente.");
             }
+        }
+
+        private async Task EscribirTextoAsync(HttpListenerResponse r, int status, string mensaje)
+        {
+            try
+            {
+                CabecerasSeguras.AplicarApi(r);
+                byte[] msg = Encoding.UTF8.GetBytes(mensaje);
+                r.StatusCode = status;
+                r.ContentType = "text/plain; charset=UTF-8";
+                r.ContentLength64 = msg.Length;
+                await r.OutputStream.WriteAsync(msg, 0, msg.Length);
+            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private async Task ServeZipAsync(HttpListenerResponse r)
         {
             if (!ZipReady || !File.Exists(ZipPath))
             {
-                byte[] msg = Encoding.UTF8.GetBytes("ZIP gener├índose, espera unos segundos.");
+                byte[] msg = Encoding.UTF8.GetBytes("ZIP generandose, espera unos segundos.");
+                CabecerasSeguras.AplicarApi(r);
                 r.StatusCode = 503; r.ContentType = "text/plain; charset=UTF-8";
                 r.ContentLength64 = msg.Length;
                 await r.OutputStream.WriteAsync(msg, 0, msg.Length);
                 return;
             }
+
+            CabecerasSeguras.AplicarApi(r);
+            string nombreZip = RutasSeguras.SanearNombreArchivo(
+                $"WoldVirtual_Visor_{NodeId}.zip", "WoldVirtual_Visor.zip");
             r.StatusCode  = 200;
             r.ContentType = "application/zip";
-            r.AddHeader("Content-Disposition", $"attachment; filename=\"WoldVirtual_Visor_{NodeId}.zip\"");
+            r.AddHeader("Content-Disposition", $"attachment; filename=\"{nombreZip}\"");
             await using var fs = File.OpenRead(ZipPath);
             r.ContentLength64 = fs.Length;
             await fs.CopyToAsync(r.OutputStream);
@@ -918,12 +950,16 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task ServeStatusAsync(HttpListenerResponse r)
         {
-            string json = $"{{\"zipReady\":{ZipReady.ToString().ToLower()}," +
-                          $"\"isOnIpfs\":{IsOnIpfs.ToString().ToLower()}," +
-                          $"\"publicUrl\":\"{ZipPublicUrl ?? ""}\"," +
-                          $"\"gatewayUrl\":\"{GatewayUrl ?? ""}\"," +
-                          $"\"localUrl\":\"{LocalUrl}\"}}";
+            string json = JsonSerializer.Serialize(new
+            {
+                zipReady = ZipReady,
+                isOnIpfs = IsOnIpfs,
+                publicUrl = ZipPublicUrl ?? "",
+                gatewayUrl = GatewayUrl ?? "",
+                localUrl = LocalUrl
+            });
             byte[] buf = Encoding.UTF8.GetBytes(json);
+            CabecerasSeguras.AplicarApi(r);
             r.StatusCode = 200; r.ContentType = "application/json; charset=UTF-8";
             r.ContentLength64 = buf.Length;
             await r.OutputStream.WriteAsync(buf, 0, buf.Length);
@@ -931,15 +967,13 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task ServeLandingAsync(HttpListenerResponse r)
         {
-            // Si el ZIP est├í listo localmente (o via t├║mel) usamos ruta relativa.
-            // As├¡ funciona tanto en localhost:8082 como a trav├®s del t├║mel (que proxea al mismo servidor).
             string dl;
             bool   isIpfs  = false;
             string? zipCid = null;
 
             if (ZipReady)
             {
-                dl = "/visor.zip";   // relativo ÔÇö siempre correcto sea cual sea el host
+                dl = "/visor.zip";
             }
             else if (!string.IsNullOrEmpty(ZipPublicUrl))
             {
@@ -953,16 +987,36 @@ namespace Visor3D.Services.P2PIPFS
             }
             else
             {
-                dl = "#";  // ZIP a├║n no listo
+                dl = "#";
             }
 
             byte[] buf = Encoding.UTF8.GetBytes(GetLandingHtml(dl, isIpfs, zipCid));
+            CabecerasSeguras.AplicarPortal(r, esRespuestaHtml: true);
             r.StatusCode = 200; r.ContentType = "text/html; charset=UTF-8";
             r.ContentLength64 = buf.Length;
             await r.OutputStream.WriteAsync(buf, 0, buf.Length);
         }
 
-        // ÔöÇÔöÇ Generaci├│n del ZIP ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+        private static bool ContieneControl(string texto)
+        {
+            foreach (char c in texto)
+            {
+                if (c == '\0' || c == '\r' || c == '\n' || (char.IsControl(c) && c != '\t'))
+                    return true;
+            }
+            return false;
+        }
+
+        private static string SanearUrlLanding(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return "#";
+            string u = url.Trim();
+            if (u == "#") return "#";
+            if (u.StartsWith("/", StringComparison.Ordinal) && !u.StartsWith("//", StringComparison.Ordinal))
+                return u.Length <= LimitesEntrada.MaxRutaWeb && UrlSegura.EsRutaWebPermitida(u) ? u : "#";
+            return UrlSegura.EsUrlHttpValida(u, out _) ? u : "#";
+        }
+
         private void GenerateRepositoryZip()
         {
             if (IsZipping) return;
