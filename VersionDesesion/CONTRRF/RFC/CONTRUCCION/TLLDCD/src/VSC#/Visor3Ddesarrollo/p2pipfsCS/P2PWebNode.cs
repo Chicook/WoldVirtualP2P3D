@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Visor3D.Services;
 using System.IO;
 using System.IO.Compression;
@@ -283,41 +283,69 @@ namespace Visor3D.Services.P2PIPFS
             // Ruta canónica en LocalAppData (T2-01: nunca escribir en la carpeta del repositorio)
             string localCf = Path.Combine(binDir, "cloudflared.exe");
 
-            string[] locations =
-            {
-                "cloudflared",       // En el PATH del sistema
-                localCf,
-                Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
-                Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"),
-                @"C:\ProgramData\chocolatey\bin\cloudflared.exe",
-                Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"),
-            };
+            var locations = new List<string>();
 
-            // ÔöÇÔöÇ 1. Buscar en el sistema ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-            foreach (var loc in locations)
+            // Resolver "cloudflared" del PATH a rutas absolutas (evita ejecutar un
+            // binario arbitrario del directorio de trabajo actual).
+            try
             {
+                string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+                if (!string.IsNullOrEmpty(pathEnv))
+                {
+                    foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string candidato = Path.Combine(dir.Trim().Trim('"'), "cloudflared.exe");
+                        if (File.Exists(candidato)) locations.Add(Path.GetFullPath(candidato));
+                    }
+                }
+            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+
+            locations.Add(localCf);
+            locations.Add(Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"));
+            locations.Add(Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"));
+            locations.Add(@"C:\ProgramData\chocolatey\bin\cloudflared.exe");
+            locations.Add(Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"));
+
+            // 1. Buscar en el sistema
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string loc in locations)
+            {
+                if (string.IsNullOrWhiteSpace(loc) || !Path.IsPathFullyQualified(loc)) continue;
+                string full;
+                try { full = Path.GetFullPath(loc); } catch { continue; }
+                if (!vistos.Add(full) || !File.Exists(full)) continue;
+                if (RutasSeguras.TienePuntoReparseo(full)) continue;
+
                 try
                 {
-                    using var test = Process.Start(new ProcessStartInfo
+                    var psiTest = ProcesoSeguro.Crear(
+                        full, new[] { "--version" }, redirigirSalida: true, redirigirError: true);
+                    using var test = Process.Start(psiTest);
+                    if (test != null)
                     {
-                        FileName               = loc,
-                        Arguments              = "--version",
-                        UseShellExecute        = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError  = true,
-                        CreateNoWindow         = true
-                    });
-                    if (test != null && test.WaitForExit(3000) && test.ExitCode == 0)
-                    {
-                        Debug.WriteLine($"[Cloudflared] Encontrado: {loc}");
-                        return loc;
+                        var lectura = test.StandardOutput.ReadToEndAsync();
+                        var lecturaErr = test.StandardError.ReadToEndAsync();
+                        if (test.WaitForExit(3000) && test.ExitCode == 0)
+                        {
+                            Debug.WriteLine($"[Cloudflared] Encontrado: {full}");
+                            return full;
+                        }
+                        try { test.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                     }
                 }
                 catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
-            // ÔöÇÔöÇ 2. No encontrado ÔåÆ descargar autom├íticamente ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-            LogStatus("Ô¼ç´©Å Descargando cloudflared (t├║nel sin advertencia)...");
+            // 2. No encontrado -> descargar automáticamente
+            if (RutasSeguras.TienePuntoReparseo(binDir))
+            {
+                LogStatus("Directorio de binarios con punto de reparseo; descarga rechazada.");
+                return null;
+            }
+
+            string temporal = localCf + ".download-" + Guid.NewGuid().ToString("N");
+            LogStatus("Descargando cloudflared (tunel sin advertencia)...");
             try
             {
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
@@ -325,30 +353,63 @@ namespace Visor3D.Services.P2PIPFS
                     TimeSpan.FromMinutes(3), userAgent: "WoldVirtualP2P/1.0");
 
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
-                if (resp.IsSuccessStatusCode)
+                if (!resp.IsSuccessStatusCode)
                 {
-                    await using var fs = File.Create(localCf);
-                    await resp.Content.CopyToAsync(fs, token);
-                    LogStatus("Ô£à cloudflared descargado correctamente.");
-                    Debug.WriteLine($"[Cloudflared] Descargado en: {localCf}");
-                    return localCf;
+                    LogStatus($"Descarga de cloudflared fallo: HTTP {(int)resp.StatusCode}");
+                    return null;
                 }
-                LogStatus($"ÔÜá´©Å Descarga de cloudflared fall├│: HTTP {(int)resp.StatusCode}");
+
+                long? anunciado = resp.Content.Headers.ContentLength;
+                if (anunciado.HasValue && (anunciado.Value < MinCloudflaredBytes || anunciado.Value > MaxCloudflaredBytes))
+                {
+                    LogStatus("Tamano anunciado de cloudflared fuera de limites; descarga rechazada.");
+                    return null;
+                }
+
+                long recibido = 0;
+                byte[]? primeros = null;
+                await using (var origen = await resp.Content.ReadAsStreamAsync(token))
+                await using (var fs = new FileStream(temporal, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] buffer = new byte[81920];
+                    int leidos;
+                    while ((leidos = await origen.ReadAsync(buffer.AsMemory(0, buffer.Length), token)) > 0)
+                    {
+                        if (primeros == null && leidos >= 2)
+                            primeros = new[] { buffer[0], buffer[1] };
+                        recibido += leidos;
+                        if (recibido > MaxCloudflaredBytes)
+                            throw new InvalidDataException("La descarga de cloudflared supera el tamano maximo permitido.");
+                        await fs.WriteAsync(buffer.AsMemory(0, leidos), token);
+                    }
+                    await fs.FlushAsync(token);
+                }
+
+                if (primeros == null || primeros[0] != (byte)'M' || primeros[1] != (byte)'Z' ||
+                    recibido < MinCloudflaredBytes)
+                    throw new InvalidDataException("El binario descargado de cloudflared no es un ejecutable PE valido.");
+
+                if (RutasSeguras.TienePuntoReparseo(localCf))
+                    throw new InvalidDataException("El destino de cloudflared contiene un punto de reparseo.");
+
+                File.Move(temporal, localCf, overwrite: true);
+                LogStatus("cloudflared descargado correctamente.");
+                Debug.WriteLine($"[Cloudflared] Descargado en: {localCf}");
+                return localCf;
             }
             catch(Exception ex){
-                LogStatus($"ÔÜá´©Å No se pudo descargar cloudflared: {ex.Message}");
+                LogStatus($"No se pudo descargar cloudflared: {ex.Message}");
                 Debug.WriteLine($"[Cloudflared-DL] {ex}");
+            }
+            finally
+            {
+                try { if (File.Exists(temporal)) File.Delete(temporal); }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             return null;
         }
 
-        // ÔöÇÔöÇ Ejecutor gen├®rico de proceso de t├║nel ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-        /// <summary>
-        /// Lanza un proceso de t├║nel (cloudflared, ssh, etc.), escanea stdout+stderr
-        /// buscando una URL con <paramref name="urlPattern"/> y devuelve la URL al detectarla.
-        /// Si no la encuentra dentro de <paramref name="timeoutMs"/>, mata el proceso y devuelve null.
-        /// </summary>
         private async Task<string?> TryRunProcessTunnelAsync(
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token)
         {
