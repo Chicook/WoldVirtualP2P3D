@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -205,6 +206,70 @@ namespace Visor3D.Tests
             Assert.Equal(1, AuditoriaBlindaje.TotalAmenazas);
             Assert.True(AuditoriaBlindaje.Recientes(1)[0].Amenaza);
             AuditoriaBlindaje.Limpiar();
+        }
+
+        /// <summary>
+        /// El límite de respuesta HTTP evita que un servidor hostil devuelva un
+        /// cuerpo enorme y agote la memoria del visor (DoS por agotamiento).
+        /// </summary>
+        [Fact]
+        public async Task Las_respuestas_http_se_leen_con_cota_estricta()
+        {
+            // Servidor local que devuelve un cuerpo mayor que el tope admitido.
+            var oyente = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            oyente.Start();
+            int puerto = ((System.Net.IPEndPoint)oyente.LocalEndpoint).Port;
+
+            var servidor = Task.Run(async () =>
+            {
+                using var cliente = await oyente.AcceptTcpClientAsync();
+                using var stream = cliente.GetStream();
+                byte[] cuerpo = System.Text.Encoding.UTF8.GetBytes(new string('A', 64 * 1024));
+                byte[] cabecera = System.Text.Encoding.ASCII.GetBytes(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " +
+                    cuerpo.Length + "\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(cabecera);
+                await stream.WriteAsync(cuerpo);
+                await stream.FlushAsync();
+            });
+
+            try
+            {
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(10));
+                string url = $"http://127.0.0.1:{puerto}/";
+
+                // Con un tope holgado la lectura funciona.
+                string ok = await HttpClientesVisor.ObtenerTextoAcotado(
+                    http, url, 256 * 1024);
+                Assert.Equal(64 * 1024, ok.Length);
+
+                // Con un tope estrecho la lectura se rechaza y NO se materializa el cuerpo.
+                await Assert.ThrowsAsync<EntradaInvalidaException>(async () =>
+                    await HttpClientesVisor.ObtenerTextoAcotado(http, url, 1024));
+            }
+            finally
+            {
+                oyente.Stop();
+                await servidor;
+            }
+        }
+
+        /// <summary>
+        /// La validación central de URL no admite credenciales embebidas, esquemas
+        /// local-file ni caracteres de control: es la puerta de entrada de las
+        /// peticiones salientes.
+        /// </summary>
+        [Fact]
+        public void La_validacion_central_de_url_rechaza_entradas_hostiles()
+        {
+            Assert.True(UrlSegura.EsUrlHttpValida("https://nodo.example.com/api", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida("file:///C:/Windows/win.ini", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida("ftp://nodo.example.com", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida("https://user:pass@nodo.example.com", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida("https://nodo.example.com/\r\nX: 1", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida(new string('a', LimitesEntrada.MaxUrl + 1), out _));
+            Assert.False(UrlSegura.EsUrlHttpValida("", out _));
+            Assert.False(UrlSegura.EsUrlHttpValida(null, out _));
         }
     }
 }
