@@ -222,18 +222,50 @@
   <!--
     Adaptativo: LuciaRuntimePath ya no queda anclado a rebuild287. Si la ruta
     por defecto no existe, se busca lucia_runtime.zip en .dev/rebuild*/ y se
-    toma el primero. ValidateLuciaRuntime sigue siendo la guardia fail-closed.
+    toma el de fecha de modificacion mas reciente. ValidateLuciaRuntime sigue
+    siendo la guardia fail-closed.
   -->
+  <UsingTask TaskName="WoldSeleccionarLuciaRuntime"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <RaizDev ParameterType="System.String" Required="true" />
+      <RutaSalida ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        RutaSalida = "";
+        if (System.IO.Directory.Exists(RaizDev))
+        {
+            System.DateTime mejorFecha = System.DateTime.MinValue;
+            string mejorRuta = "";
+            foreach (string dir in System.IO.Directory.GetDirectories(RaizDev, "rebuild*"))
+            {
+                string zip = System.IO.Path.Combine(dir, "lucia_runtime.zip");
+                if (!System.IO.File.Exists(zip)) continue;
+                System.DateTime fecha = System.IO.File.GetLastWriteTimeUtc(zip);
+                if (fecha > mejorFecha)
+                {
+                    mejorFecha = fecha;
+                    mejorRuta = zip;
+                }
+            }
+            RutaSalida = mejorRuta;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
   <Target Name="WoldResolverLuciaRuntime" BeforeTargets="ValidateLuciaRuntime;PrepareForBuild"
           Condition="'$(SkipGodotAssets)' != 'true' and !Exists('$(LuciaRuntimePath)')">
     <PropertyGroup>
-      <_DevRaiz>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev'))</_DevRaiz>
+      <_DevRaiz Condition="'$(_DevRaiz)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev'))</_DevRaiz>
     </PropertyGroup>
-    <ItemGroup>
-      <_LuciaZipCandidato Include="$(_DevRaiz)rebuild*\lucia_runtime.zip" />
-    </ItemGroup>
+    <WoldSeleccionarLuciaRuntime RaizDev="$(_DevRaiz)">
+      <Output TaskParameter="RutaSalida" PropertyName="_LuciaRuntimeResuelto" />
+    </WoldSeleccionarLuciaRuntime>
     <PropertyGroup>
-      <LuciaRuntimePath Condition="'@(_LuciaZipCandidato)' != ''">%(_LuciaZipCandidato.Identity)</LuciaRuntimePath>
+      <LuciaRuntimePath Condition="'$(_LuciaRuntimeResuelto)' != ''">$(_LuciaRuntimeResuelto)</LuciaRuntimePath>
     </PropertyGroup>
     <Message Importance="high" Condition="Exists('$(LuciaRuntimePath)')"
              Text="LuciaRuntimePath resuelto de forma adaptativa: $(LuciaRuntimePath)" />
