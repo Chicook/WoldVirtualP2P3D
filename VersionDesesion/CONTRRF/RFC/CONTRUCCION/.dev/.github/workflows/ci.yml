@@ -53,7 +53,7 @@ jobs:
           dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
           dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
       - name: Suite de seguridad del ejecutable
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMienta
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --seguridad-selftest
 
   csharp-tests:
