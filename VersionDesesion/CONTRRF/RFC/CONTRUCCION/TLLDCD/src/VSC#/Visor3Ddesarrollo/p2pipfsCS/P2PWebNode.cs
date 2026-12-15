@@ -805,7 +805,8 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
 
                 var resp = await _http.SendAsync(req);
-                string result = (await resp.Content.ReadAsStringAsync()).Trim();
+                string result = (await HttpClientesVisor.LeerTextoAcotado(
+                    _http, resp, LimitesEntrada.MaxCuerpoApi)).Trim();
                 Debug.WriteLine($"[Transfer.sh] HTTP {(int)resp.StatusCode} ÔåÆ {result}");
 
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
@@ -831,7 +832,8 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content = form;
 
                 var resp = await _http.SendAsync(req);
-                string result = (await resp.Content.ReadAsStringAsync()).Trim();
+                string result = (await HttpClientesVisor.LeerTextoAcotado(
+                    _http, resp, LimitesEntrada.MaxCuerpoApi)).Trim();
                 Debug.WriteLine($"[0x0.st] HTTP {(int)resp.StatusCode} ÔåÆ {result}");
 
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))

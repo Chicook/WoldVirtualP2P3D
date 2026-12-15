@@ -219,18 +219,23 @@ namespace Visor3D.Tests
             var oyente = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             oyente.Start();
             int puerto = ((System.Net.IPEndPoint)oyente.LocalEndpoint).Port;
+            oyente.Stop();
+
+            using var listener = new System.Net.HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{puerto}/");
+            listener.Start();
 
             var servidor = Task.Run(async () =>
             {
-                using var cliente = await oyente.AcceptTcpClientAsync();
-                using var stream = cliente.GetStream();
-                byte[] cuerpo = System.Text.Encoding.UTF8.GetBytes(new string('A', 64 * 1024));
-                byte[] cabecera = System.Text.Encoding.ASCII.GetBytes(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " +
-                    cuerpo.Length + "\r\nConnection: close\r\n\r\n");
-                await stream.WriteAsync(cabecera);
-                await stream.WriteAsync(cuerpo);
-                await stream.FlushAsync();
+                for (int i = 0; i < 4; i++)
+                {
+                    var ctx = await listener.GetContextAsync();
+                    byte[] cuerpo = System.Text.Encoding.UTF8.GetBytes(new string('A', 64 * 1024));
+                    ctx.Response.ContentType = "text/plain";
+                    ctx.Response.ContentLength64 = cuerpo.Length;
+                    await ctx.Response.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
+                    ctx.Response.Close();
+                }
             });
 
             try
@@ -249,8 +254,9 @@ namespace Visor3D.Tests
             }
             finally
             {
-                oyente.Stop();
-                await servidor;
+                try { listener.Stop(); } catch { }
+                try { listener.Close(); } catch { }
+                await Task.WhenAny(servidor, Task.Delay(1000));
             }
         }
 
