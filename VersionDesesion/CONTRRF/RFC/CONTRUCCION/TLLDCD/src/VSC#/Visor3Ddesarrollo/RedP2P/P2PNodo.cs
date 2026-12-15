@@ -344,24 +344,32 @@ namespace Visor3D.RedP2P
         {
             try
             {
+                using var doc = JsonDocument.Parse(body);
+                return doc.RootElement.TryGetProperty(propiedad, out var prop) ? prop.GetString() ?? "" : "";
+            }
+            catch { return ""; }
+        }
+
+        private void DepurarPresenciaBloqueado()
+        {
+            var limite = DateTime.UtcNow - ExpiracionPresencia;
+            foreach (var clave in _presencia.Where(p => p.Value.UltimoLatidoUtc < limite).Select(p => p.Key).ToList())
+                _presencia.Remove(clave);
+        }
+
+        /// <summary>Intenta contactar al par en <paramref name="urlPar"/> para anunciarse.</summary>
+        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica, string invitacion = "")
+        {
+            try
+            {
                 using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
-                var payload = new StringContent(
-                    JsonSerializer.Serialize(new { url = miUrlPublica }),
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{NormalizarUrl(urlPar)}/peer");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                mensaje.Content = new StringContent(
+                    JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
                     Encoding.UTF8, "application/json");
-                using var respuesta = await http.SendAsync(mensaje).ConfigureAwait(false);
-                if (respuesta.IsSuccessStatusCode)
-                {
-                    string body = await respuesta.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    using var doc = JsonDocument.Parse(body);
-                    if (doc.RootElement.TryGetProperty("pares", out var pares) && pares.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in pares.EnumerateArray())
-                        {
-                            string? url = item.GetString();
-                            if (!string.IsNullOrWhiteSpace(url)) RegistrarPar(url);
-                        }
-                    }
-                }
+                await http.SendAsync(mensaje).ConfigureAwait(false);
             }
             catch { /* el par puede no estar disponible aún */ }
         }
@@ -372,7 +380,10 @@ namespace Visor3D.RedP2P
             try
             {
                 using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(5));
-                var resp = await http.GetAsync($"{urlPar.TrimEnd('/')}/ping").ConfigureAwait(false);
+                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{NormalizarUrl(urlPar)}/ping");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
                 return resp.IsSuccessStatusCode;
             }
             catch { return false; }

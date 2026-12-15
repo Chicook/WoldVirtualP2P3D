@@ -598,7 +598,12 @@ namespace Visor3D
 
         private void ActualizarBotonChat()
         {
-            BtnChat.Content = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
+            string etiqueta = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
+            if (BtnSecciones_Chat.Content is TextBlock texto)
+                texto.Text = etiqueta;
+            BtnSecciones_Chat.ToolTip = _chatNoLeidos > 0
+                ? $"Abrir el chat del metaverso ({_chatNoLeidos} mensajes sin leer)"
+                : "Abrir el chat del metaverso (texto, voz y webcam)";
         }
 
         // ═══════════════════════════════════════════════════════════

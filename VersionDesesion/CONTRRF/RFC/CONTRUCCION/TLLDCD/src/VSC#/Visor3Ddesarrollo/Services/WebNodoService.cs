@@ -1087,7 +1087,7 @@ namespace Visor3D.Services
             catch (Exception ex)
             {
                 try { ctx.Response.StatusCode = 500; }
-                catch (Exception ex) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", ex); }
+                catch (Exception exStatusCode) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", exStatusCode); }
             }
             finally
             {
