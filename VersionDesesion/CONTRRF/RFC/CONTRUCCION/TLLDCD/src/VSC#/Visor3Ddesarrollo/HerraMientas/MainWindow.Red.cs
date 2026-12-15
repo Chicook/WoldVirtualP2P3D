@@ -1085,6 +1085,87 @@ namespace Visor3D
             _tunnelProcess = null;
         }
 
+        private async Task ReiniciarConexionAsync()
+        {
+            if (_reiniciandoConexion) return;
+
+            _reiniciandoConexion = true;
+            BtnSecciones_ReiniciarConexion.IsEnabled = false;
+            BtnSecciones_ReiniciarConexion.Content = "⟳ Reiniciando…";
+            TxtEstadoP2P.Text = "🔄 Reiniciando conexión pública…";
+            VisorLog.Info("[Tunel/Cloudflare] Reinicio solicitado desde el menú Secciones.");
+
+            try
+            {
+                Process? anterior = _tunnelProcess;
+                if (anterior is { HasExited: false })
+                {
+                    try
+                    {
+                        anterior.Kill(entireProcessTree: true);
+                        await anterior.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3));
+                    }
+                    catch { }
+                }
+
+                DetenerTunelWebNodo();
+                App.WebNodo.PublicTunnelUrl = null;
+                _urlPublica = "";
+                _enlaceCompartible = "";
+                _ultimoErrorTunelPublico = "";
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
+                    _hostSesionUrl = "";
+
+                // El indicador «Reconectando túnel…» pertenece al túnel P2P
+                // (puerto 7890), mientras que el enlace WebNodo es otro proceso.
+                // Reiniciar ambos evita que el botón solo renueve media conexión.
+                if (_p2pServicio != null)
+                {
+                    TxtEstadoP2P.Text = "🔄 Reiniciando túnel P2P y WebNodo…";
+                    await _p2pServicio.ReiniciarTunelAsync();
+                }
+
+                await EstablecerTunelEfimeroAsync();
+
+                if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl) &&
+                    !string.IsNullOrWhiteSpace(_enlaceCompartible))
+                {
+                    bool copiado = CopiarAlPortapapeles(_enlaceCompartible);
+                    TxtEstadoP2P.Text = copiado
+                        ? "🌍 Conexión renovada · invitación copiada"
+                        : "🌍 Conexión renovada";
+                    BtnSecciones_ReiniciarConexion.ToolTip = copiado
+                        ? "Conexión renovada. El nuevo enlace de invitación está en el portapapeles."
+                        : "Conexión renovada. No se pudo copiar la invitación al portapapeles.";
+                    VisorLog.Info("[Tunel/Cloudflare] Conexión reiniciada correctamente.");
+                }
+                else if (!string.IsNullOrWhiteSpace(_ultimoErrorTunelPublico))
+                {
+                    TxtEstadoP2P.Text = $"🔴 No se pudo reiniciar: {_ultimoErrorTunelPublico}";
+                    BtnSecciones_ReiniciarConexion.ToolTip = $"No se pudo renovar la conexión: {_ultimoErrorTunelPublico}";
+                    VisorLog.Warn($"[Tunel/Cloudflare] El reinicio no generó invitación: {_ultimoErrorTunelPublico}");
+                }
+                else
+                {
+                    TxtEstadoP2P.Text = "🔴 No se obtuvo una URL pública; revisa cloudflared y WebNodo.";
+                    BtnSecciones_ReiniciarConexion.ToolTip = _ultimoErrorTunelPublico;
+                    VisorLog.Warn("[Tunel/Cloudflare] Reinicio completado sin URL pública ni detalle del proveedor.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _ultimoErrorTunelPublico = ex.Message;
+                TxtEstadoP2P.Text = $"🔴 Error al reiniciar conexión: {ex.Message}";
+                VisorLog.Error("[Tunel/Cloudflare] Error al reiniciar conexión.", ex);
+            }
+            finally
+            {
+                BtnSecciones_ReiniciarConexion.IsEnabled = true;
+                BtnSecciones_ReiniciarConexion.Content = "⟳ Reiniciar conexión";
+                _reiniciandoConexion = false;
+            }
+        }
+
         private async Task<Visor3D.Services.P2PIPFS.EphemeralTunnelResult?> TryRunProcessTunnelAsync(
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token,
             Action<string>? onDiagnostic = null)
