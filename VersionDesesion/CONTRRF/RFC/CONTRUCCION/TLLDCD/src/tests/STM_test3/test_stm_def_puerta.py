@@ -25,6 +25,8 @@ _spec.loader.exec_module(_muestras)
 MUESTRA_DROPPER = _muestras.MUESTRA_DROPPER
 MUESTRA_EN_DISCO = _muestras.MUESTRA_EN_DISCO
 CODIGO_LIMPIO = _muestras.CODIGO_LIMPIO
+MARCA_SINTETICA = _muestras.MARCA_SINTETICA
+_ioc_sintetico = _muestras._ioc_sintetico
 
 from STM_HRTS.STM_DEF import (  # noqa: E402
     cuarentena, deteccion, historial, iocs, integridad,
@@ -57,7 +59,8 @@ def test_puerta_abierta_con_arbol_limpio(tmp_path, estado, cuarentena_tmp):
     assert resultado["bloqueos"] == []
 
 
-def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp):
+def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp, monkeypatch):
+    _ioc_sintetico(monkeypatch)
     (tmp_path / "aviso.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
     resultado = MotorDefensa([tmp_path]).puerta_seguridad()
     assert resultado["bloquea"] is True
@@ -96,7 +99,8 @@ def test_motor_informe_limpio(tmp_path, estado):
     assert informe.veredicto() == "LIMPIO"
 
 
-def test_motor_informe_infectado(tmp_path, estado):
+def test_motor_informe_infectado(tmp_path, estado, monkeypatch):
+    _ioc_sintetico(monkeypatch)
     (tmp_path / "aviso.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
     informe = MotorDefensa([tmp_path]).informe(escanear=True, vigilar=False)
     assert informe.veredicto() == ALTA
@@ -116,7 +120,7 @@ def test_allowlist_no_tiene_entradas_obsoletas():
 
 def test_allowlist_obsoleta_se_denuncia_como_hallazgo(tmp_path, monkeypatch):
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "existe.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+    (tmp_path / "tests" / "existe.py").write_text(CODIGO_LIMPIO, encoding="utf-8")
     (tmp_path / "lista.txt").write_text("tests/existe.py\ntests/fantasma.py\n", encoding="utf-8")
     monkeypatch.setattr(deteccion, "SRC_DIR", tmp_path)
     monkeypatch.setattr(deteccion, "IGNORADOS_POR_DEFECTO", ())
@@ -136,9 +140,10 @@ def test_allowlist_no_silencia_codigo_ejecutable_fuera_de_tests(tmp_path, monkey
 
 
 def test_escanear_arbol_respeta_allowlist(tmp_path, monkeypatch):
+    _ioc_sintetico(monkeypatch)
     documental = tmp_path / "tests" / "muestra.py"
     documental.parent.mkdir()
-    documental.write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+    documental.write_text(CODIGO_LIMPIO, encoding="utf-8")
     infectado = tmp_path / "sub" / "malo.py"
     infectado.parent.mkdir()
     infectado.write_text(MUESTRA_EN_DISCO, encoding="utf-8")
@@ -169,9 +174,13 @@ def _repo_con(tmp_path: Path, nombre: str, contenido: str) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git no disponible")
-def test_historial_detecta_introduccion(tmp_path):
-    repo = _repo_con(tmp_path, "transport.py", MUESTRA_DROPPER)
-    hallazgos = historial.escanear_historial(repo=repo)
+def test_historial_detecta_introduccion(tmp_path, monkeypatch):
+    _ioc_sintetico(monkeypatch)
+    monkeypatch.setattr(historial, "_SEVERIDAD_TERMINO", {MARCA_SINTETICA: ALTA})
+    repo = _repo_con(tmp_path, "transport.py", MUESTRA_EN_DISCO)
+    hallazgos = historial.escanear_historial(
+        repo=repo, terminos=(MARCA_SINTETICA,), rutas=(),
+    )
     assert hallazgos
     assert any(h.severidad == ALTA for h in hallazgos)
     assert all(h.origen.startswith("git:") for h in hallazgos)

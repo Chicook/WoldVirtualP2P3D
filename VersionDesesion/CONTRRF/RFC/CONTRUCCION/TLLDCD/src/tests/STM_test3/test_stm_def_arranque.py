@@ -21,6 +21,7 @@ assert _spec.loader is not None
 _spec.loader.exec_module(_muestras)
 MUESTRA_EN_DISCO = _muestras.MUESTRA_EN_DISCO
 CODIGO_LIMPIO = _muestras.CODIGO_LIMPIO
+_ioc_sintetico = _muestras._ioc_sintetico
 
 from STM_HRTS.STM_DEF import (  # noqa: E402
     arranque, firma_release, integridad, monitor, servicio,
@@ -46,6 +47,7 @@ def test_arranque_permite_arbol_limpio(tmp_path, monkeypatch):
 
 def test_arranque_detiene_con_hallazgo_alta(tmp_path, monkeypatch):
     _estado(tmp_path, monkeypatch)
+    _ioc_sintetico(monkeypatch)
     (tmp_path / "aviso.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
     resultado = arranque.arranque_seguro([tmp_path])
     assert resultado["permite"] is False
