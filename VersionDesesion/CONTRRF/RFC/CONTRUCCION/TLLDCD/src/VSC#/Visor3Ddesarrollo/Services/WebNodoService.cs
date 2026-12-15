@@ -1238,14 +1238,23 @@ namespace Visor3D.Services
             bool online = !string.IsNullOrWhiteSpace(tunnel);
             string tunnelUrl = tunnel?.Trim() ?? "";
 
-            // Credencial pública: sirve para la superficie /api/*, no para material secreto.
+            // Credencial publica: sirve para la superficie /api/*, no para material
+            // secreto. Se valida para dejar rastro de intentos con credenciales
+            // invalidas, aunque no condicione la respuesta.
             bool credencialApi = SesionSegura.CredencialCoincide(apiToken, tokenRecibido);
+            if (!credencialApi && !string.IsNullOrWhiteSpace(tokenRecibido))
+                AuditoriaBlindaje.Amenaza("WebNodo", "api_token_invalido_consulta_estado", "p2p-status");
 
-            // Credencial secreta: la invitación de sesión de esta sesión.
+            // Credencial secreta: la invitacion de sesion de esta sesion.
             bool invitacionValida = SesionSegura.CredencialCoincide(tokenInvitacion, invitacionRecibida);
 
-            // El túnel solo se anuncia a quien presenta alguna credencial.
-            string tunnelVisible = (credencialApi || invitacionValida) ? tunnelUrl : "";
+            // El tunel NO es un secreto: es la direccion publica del portal, ya
+            // visible en la pagina que sirve el propio portal y en el enlace que
+            // se comparte. Ocultarlo dejaba sin URL al HUD del mundo, que la
+            // consulta sin credencial para pintar el boton "WebNodo".
+            // Lo que SI es secreto es el token de invitacion: eso solo se
+            // entrega a quien presenta una invitacion valida.
+            string tunnelVisible = tunnelUrl;
 
             string invitacion = "";
             if (online && invitacionValida)

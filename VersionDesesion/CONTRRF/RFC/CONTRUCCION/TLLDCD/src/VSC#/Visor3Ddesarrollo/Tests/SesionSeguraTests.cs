@@ -149,6 +149,37 @@ namespace Visor3D.Tests
         }
 
         /// <summary>
+        /// La URL publica del tunel NO es un secreto: el HUD del mundo la consulta
+        /// sin credencial para pintar el boton «WebNodo». Ocultarla dejaba el boton
+        /// sin URL. Lo que si es secreto es el token de invitacion.
+        /// </summary>
+        [Fact]
+        public void El_tunel_es_publico_pero_la_invitacion_no()
+        {
+            const string tokenApi = "aaaabbbbccccdddd1111222233334444";
+            const string tokenSesion = "0123456789abcdef0123456789abcdef";
+            const string tunel = "https://nodo.trycloudflare.com";
+
+            // Sin credenciales: el mundo ve el tunel para poder pintar el boton.
+            var sinCredencial = WebNodoService.ConstruirEstadoP2P(
+                tunel, null, null, null, tokenSesion, tokenApi);
+            Assert.True(sinCredencial.Online);
+            Assert.Equal(tunel, sinCredencial.TunnelUrl);
+            Assert.True(string.IsNullOrEmpty(sinCredencial.InvitacionUrl));
+
+            // Con la credencial publica tampoco se entrega la invitacion.
+            var soloApi = WebNodoService.ConstruirEstadoP2P(
+                tunel, null, null, tokenApi, tokenSesion, tokenApi);
+            Assert.Equal(tunel, soloApi.TunnelUrl);
+            Assert.True(string.IsNullOrEmpty(soloApi.InvitacionUrl));
+
+            // Con la invitacion valida, si se entrega el enlace completo.
+            var conInvitacion = WebNodoService.ConstruirEstadoP2P(
+                tunel, null, tokenSesion, null, tokenSesion, tokenApi);
+            Assert.Contains("invitacion=" + tokenSesion, conInvitacion.InvitacionUrl);
+        }
+
+        /// <summary>
         /// La frontera zero-trust debe rechazar el path traversal incluso cuando
         /// la ruta normalizada acabaría dentro de la raíz canónica: normalizar
         /// antes de validar convertía el intento de escape en una ruta
