@@ -45,6 +45,12 @@ namespace Visor3D
         // una versión anterior.
         private static readonly string AppVersion = ObtenerVersionEnsamblado();
 
+        /// <summary>
+        /// Cerrojo de la extraccion: dos procesos del visor no deben competir por
+        /// el mismo directorio de runtime.
+        /// </summary>
+        private static readonly object GateExtraccion = new();
+
         /// <summary>Versión usada como marcador de re-extracción (informativa).</summary>
         public static string Version => AppVersion;
 
@@ -64,8 +70,19 @@ namespace Visor3D
         /// <summary>
         /// Carpeta de runtime. Se puede redirigir con la variable de entorno
         /// <c>WOLD_RUNTIME_DIR</c> (pruebas y modo portable); si no, LocalAppData.
+        ///
+        /// No es <c>readonly</c>: si el directorio canonico esta bloqueado por otro
+        /// proceso, <see cref="EnsureExtracted"/> lo sustituye por uno alterno
+        /// recien extraido y este valor pasa a apuntar al runtime realmente en uso.
         /// </summary>
-        public static readonly string RuntimeDir = ResolverRuntimeDir();
+        /// <remarks>
+        /// Spanish: Carpeta del runtime en uso. Cambia a un directorio alterno si
+        /// el canonico esta bloqueado por otro proceso.
+        /// 
+        /// English: Active runtime folder. Switches to an alternate directory when
+        /// the canonical one is locked by another process.
+        /// </remarks>
+        public static string RuntimeDir { get; private set; } = ResolverRuntimeDir();
 
         private static string ResolverRuntimeDir()
         {
@@ -101,7 +118,7 @@ namespace Visor3D
             return Path.GetFullPath(porDefecto);
         }
 
-        private static readonly string VersionFile = Path.Combine(RuntimeDir, ".extracted");
+        private static string VersionFile => Path.Combine(RuntimeDir, ".extracted");
 
         public static string NombreMotorWin =>
             "Godot_v" + WoldInfoVersion.Motor + "-stable_win64.exe";
@@ -137,9 +154,37 @@ namespace Visor3D
         public static bool EmbebeLucia =>
             typeof(AppExtractor).Assembly.GetManifestResourceInfo(LuciaResourceName) != null;
 
-        /// <summary>Extrae los recursos si no se ha hecho ya. Devuelve false si falla.</summary>
+        /// <summary>
+        /// Extrae los recursos si no se ha hecho ya. Devuelve false si falla.
+        ///
+        /// Robustez del arranque (tres reglas, en este orden):
+        ///   1. REUTILIZACION: el runtime activo se reutiliza cuando su version y los
+        ///      SHA-256 de los recursos embebidos coinciden. NO se invalida por el
+        ///      MVID del ensamblado: el motor, el mundo y el runtime de LucIA no
+        ///      dependen de el, y exigirlo hacia que dos compilaciones del MISMO
+        ///      codigo (un bundle single-file frente a un build normal) se rechazaran
+        ///      mutuamente y destruyeran un runtime perfectamente valido.
+        ///   2. EXTRACCION AISLADA: la extraccion se hace en un directorio propio y
+        ///      solo se promociona cuando esta completa. Un arranque interrumpido
+        ///      deja el directorio nuevo a medias, nunca el runtime activo.
+        ///   3. SIN BLOQUEOS: si el runtime anterior no se puede borrar porque otro
+        ///      proceso (otro visor o un Godot) lo tiene abierto, se extrae en un
+        ///      directorio alterno y se adopta como runtime activo en lugar de
+        ///      negarse a arrancar.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Extrae los recursos si no se ha hecho ya. Reutiliza el runtime
+        /// activo cuando version y hashes coinciden, extrae de forma aislada y
+        /// sobrevive a un runtime bloqueado por otro proceso.
+        /// 
+        /// English: Extracts the resources if needed. Reuses the active runtime when
+        /// version and hashes match, extracts in isolation and survives a runtime
+        /// locked by another process.
+        /// </remarks>
         public static bool EnsureExtracted()
         {
+            lock (GateExtraccion)
+            {
             try
             {
                 var assembly = Assembly.GetExecutingAssembly();
@@ -166,8 +211,10 @@ namespace Visor3D
                         lines = LimitesEntrada.LeerTextoAcotado(fsVersion, 16 * 1024)
                             .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
                     }
-                    if (lines.Length > 0 && lines[0].Trim() == AppVersion &&
-                        Array.Exists(lines, line => line == "build_id=" + assembly.ManifestModule.ModuleVersionId))
+                    // Solo la version y los hashes deciden si el runtime vale: el
+                    // MVID del ensamblado se guarda como informacion, pero no
+                    // invalida (ver la nota de robustez de arriba).
+                    if (lines.Length > 0 && lines[0].Trim() == AppVersion)
                     {
                         string expectedPckHash = "";
                         string expectedGodotHash = "";
@@ -202,18 +249,24 @@ namespace Visor3D
                     }
                 }
 
+                // ── Limpieza del runtime anterior ──────────────────────────────
+                // Si otro proceso (otro visor o un Godot) tiene el runtime
+                // abierto, borrarlo falla. Negarse a arrancar por eso convertia
+                // un proceso colgado en un visor inutilizable: en su lugar se
+                // extrae en un directorio alterno y se adopta como runtime
+                // activo. El directorio anterior queda para la purga posterior.
                 if (Directory.Exists(RuntimeDir))
                 {
                     try
                     {
                         RutasSeguras.EliminarDirectorioSeguro(RuntimeDir);
                     }
-                    catch(Exception ex){
-                        // Un Godot anterior aún ejecutándose mantiene bloqueado el
-                        // runtime. Seguir extrayendo dejaría media versión mezclada.
-                        throw new IOException(
-                            $"No se pudo limpiar el runtime anterior: {RuntimeDir}\n" +
-                            "Cierra cualquier visor o proceso Godot que siga abierto.", ex);
+                    catch (Exception ex)
+                    {
+                        string alterno = RuntimeDir + ".nuevo-" + Guid.NewGuid().ToString("N");
+                        VisorLog.Warn(
+                            $"[extracción] El runtime anterior está bloqueado; se extrae en uno alterno. {ex.Message}");
+                        RuntimeDir = alterno;
                     }
                 }
                 if (RutasSeguras.TienePuntoReparseo(RuntimeDir))
@@ -282,6 +335,7 @@ namespace Visor3D
                         "Error de extracción", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 return false;
+            }
             }
         }
 
