@@ -1,10 +1,10 @@
 ﻿# Vista previa del visor WoldVirtual P2P 3D v2.9.12.3
 
 **Visor:** `WoldVirtualP2P3Dv2.9.12.3.exe` (single-file, Windows x64, autocontenido)
-**SHA-256:** `40b3f622a47141e65086b38853d6c3c084cdc4b429b77f78e2f2dfa59c3763df`
+**SHA-256:** `f5c3d626217de7a4d33ca62a90659d717196919af0fca329c07a43a73bc496bb`
 
 **Mundo:** `WoldVirtual3DP2P_pckof.pck`
-**SHA-256:** `b1eedaccbca78a4bfbd0e654e244c055901a0c58ca371a054b1148359e096c6e`
+**SHA-256:** `6ad8f0e6a5c3d83564f491cb9c50465d5e7f9d483c1c0a0045ba81584ddd4a8c`
 
 ## Como probarlo
 
