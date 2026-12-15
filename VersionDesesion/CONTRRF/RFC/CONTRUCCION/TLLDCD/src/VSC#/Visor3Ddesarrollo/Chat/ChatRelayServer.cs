@@ -68,15 +68,36 @@ namespace Visor3D.Chat
         /// Invitación exigida en el handshake. Si está vacía el relay solo escucha
         /// en loopback (modo selftest/pruebas locales); con token escucha en todas
         /// las interfaces y exige la credencial de sesión.
+        ///
+        /// Solo admite el formato canónico (32 hexadecimales). Una credencial
+        /// mal formada se rechaza y se conserva la anterior: el relay nunca
+        /// queda esperando una credencial que nadie pueda presentar.
         /// </summary>
+        /// <remarks>
+        /// Spanish: Invitación exigida en el handshake. Solo admite el formato
+        /// canónico (32 hexadecimales); una credencial mal formada se rechaza y
+        /// se conserva la anterior (fail-closed).
+        /// 
+        /// English: Invitation required in the handshake. Only accepts the
+        /// canonical format (32 hex chars); a malformed credential is rejected
+        /// and the previous one is kept (fail-closed).
+        /// </remarks>
         public string TokenSesion
         {
             get { lock (_gate) return _tokenSesion; }
             set
             {
-                string token = (value ?? "").Trim();
-                if (token.Length > LimitesEntrada.MaxToken) token = token[..LimitesEntrada.MaxToken];
-                lock (_gate) _tokenSesion = token;
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    // Un token vacío (modo loopback) no es una amenaza; uno mal
+                    // formado sí lo es, porque abriría el relay a cualquier cosa.
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "Chat", "token_sesion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                lock (_gate) _tokenSesion = normalizado;
             }
         }
 

@@ -370,9 +370,37 @@ namespace Visor3D.Services
         /// reenvía handshakes que la traen en <c>?invitacion=</c>, de modo que
         /// conocer la URL del portal no basta para entrar en el mundo. Un invitado
         /// adopta el token del anfitrión raíz para poder re-alojar tras una migración.
+        ///
+        /// Solo admite el formato canónico (32 hexadecimales): un valor mal
+        /// formado se rechaza y se conserva la credencial válida anterior.
         /// </summary>
-        public string TokenInvitacion { get; set; } =
-            Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        /// <remarks>
+        /// Spanish: Credencial de la sesión P2P. Solo admite el formato canónico
+        /// (32 hexadecimales); un valor mal formado se rechaza y se conserva la
+        /// credencial válida anterior (fail-closed).
+        /// 
+        /// English: P2P session credential. Only accepts the canonical format
+        /// (32 hex chars); a malformed value is rejected and the previous valid
+        /// credential is kept (fail-closed).
+        /// </remarks>
+        public string TokenInvitacion
+        {
+            get => _tokenInvitacion;
+            set
+            {
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "WebNodo", "token_invitacion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                _tokenInvitacion = normalizado;
+            }
+        }
+
+        private string _tokenInvitacion = CriptoSegura.NuevoTokenHex();
 
         // La página y los estáticos NO se limitan: solo /api/* y /descargar.
         // El proxy de control no sigue redirecciones para evitar saltos a destinos no previstos.
