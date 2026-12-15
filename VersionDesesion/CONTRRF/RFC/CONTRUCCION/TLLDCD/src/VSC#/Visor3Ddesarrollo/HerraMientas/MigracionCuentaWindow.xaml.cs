@@ -71,9 +71,10 @@ namespace Visor3D
                 var payload = JsonSerializer.Serialize(new { nick = _nick, huella, ubicacion_hash = LeerUbicacionHash() });
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var resp = await http.PostAsync(BksvcbAlta, content);
-                string cuerpo = await resp.Content.ReadAsStringAsync();
+                string cuerpo = await HttpClientesVisor.LeerTextoAcotado(
+                    http, resp, Visor3D.Seguridad.Blindaje.LimitesEntrada.MaxCuerpoApi);
 
-                using var doc = JsonDocument.Parse(cuerpo);
+                using var doc = Visor3D.Seguridad.Blindaje.LimitesEntrada.ParsearJson(cuerpo);
                 var root = doc.RootElement;
 
                 if ((int)resp.StatusCode != 201)

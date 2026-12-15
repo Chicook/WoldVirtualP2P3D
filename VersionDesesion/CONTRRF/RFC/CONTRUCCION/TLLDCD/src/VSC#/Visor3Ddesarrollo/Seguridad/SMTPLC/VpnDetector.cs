@@ -10,6 +10,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 using Microsoft.Win32;
 
 namespace Visor3D.Seguridad.SMTPLC

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -190,11 +191,12 @@ namespace Visor3D.Services
         {
             try
             {
-                var resp = await _http.GetAsync($"{UrlServidor}/status");
+                var resp = await _http.GetAsync($"{UrlServidor}/status", HttpCompletionOption.ResponseHeadersRead);
                 if (resp.IsSuccessStatusCode)
                 {
-                    string json = await resp.Content.ReadAsStringAsync();
-                    using var doc = JsonDocument.Parse(json);
+                    string json = await HttpClientesVisor.LeerTextoAcotado(
+                        _http, resp, LimitesEntrada.MaxCuerpoApi);
+                    using var doc = LimitesEntrada.ParsearJson(json);
                     if (doc.RootElement.TryGetProperty("total_bloques", out var tb))
                     {
                         TotalBloques = tb.GetInt32();
