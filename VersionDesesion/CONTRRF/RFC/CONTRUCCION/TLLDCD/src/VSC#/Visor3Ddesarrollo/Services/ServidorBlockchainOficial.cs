@@ -516,6 +516,8 @@ namespace Visor3D.Services
 
         public void Dispose()
         {
+            // Detener() deja el servidor oficial ENCENDIDO (servicio persistente):
+            // la blockchain local sobrevive al cierre del visor.
             Detener();
             _http.Dispose();
             _inicio.Dispose();

@@ -583,6 +583,11 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
+                    // Subrutina de persistencia: la blockchain local debe quedar
+                    // encendida. Si el script se cae por un error propio, el
+                    // supervisor lo vuelve a levantar; ademas el proceso se
+                    // lanzo desacoplado del visor y sobrevive a su cierre.
+                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
