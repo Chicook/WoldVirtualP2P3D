@@ -198,6 +198,79 @@ namespace Visor3D.Services
             return false;
         }
 
+        /// <summary>
+        /// Subrutina de persistencia: vigila el servidor oficial y lo vuelve a
+        /// levantar si se cae, para que la blockchain local permanezca encendida
+        /// y disponible aunque el visor se cierre o el script falle.
+        ///
+        /// El servidor se lanza desacoplado (sin tuberias heredadas), de modo que
+        /// sobrevive al cierre del visor; esta subrutina cubre el otro caso: que
+        /// el proceso muera por un error propio.
+        /// </summary>
+        /// <param name="intervaloSegundos">Periodo de vigilancia.</param>
+        /// <param name="maxRelanzamientos">Tope de relanzamientos consecutivos sin respuesta.</param>
+        /// <remarks>
+        /// Spanish: Subrutina de persistencia que vigila el servidor oficial y lo
+        /// vuelve a levantar si se cae, con backoff y tope de relanzamientos.
+        /// 
+        /// English: Persistence routine that watches the official server and brings
+        /// it back up if it dies, with backoff and a relaunch cap.
+        /// </remarks>
+        public void IniciarSupervisor(int intervaloSegundos = 5, int maxRelanzamientos = 5)
+        {
+            if (_tareaSupervisor != null && !_tareaSupervisor.IsCompleted) return;
+
+            _ctsSupervisor?.Dispose();
+            _ctsSupervisor = new CancellationTokenSource();
+            CancellationToken ct = _ctsSupervisor.Token;
+
+            _tareaSupervisor = Task.Run(async () =>
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    try { await Task.Delay(TimeSpan.FromSeconds(intervaloSegundos), ct); }
+                    catch (OperationCanceledException) { break; }
+
+                    if (ct.IsCancellationRequested) break;
+                    if (await ConsultarSaludAsync())
+                    {
+                        _relanzamientosConsecutivos = 0;
+                        continue;
+                    }
+
+                    // El servidor no responde: se relevanta. El backoff evita un
+                    // bucle de relanzamientos si el script falla siempre.
+                    if (_relanzamientosConsecutivos >= maxRelanzamientos)
+                    {
+                        VisorLog.Error(
+                            $"[Blockchain] Se abandona el supervisor tras {_relanzamientosConsecutivos} " +
+                            $"reintentos sin respuesta en {UrlServidor}. {UltimoError ?? "sin detalle"}");
+                        break;
+                    }
+
+                    _relanzamientosConsecutivos++;
+                    int espera = Math.Min(30, 2 * _relanzamientosConsecutivos);
+                    VisorLog.Warn(
+                        $"[Blockchain] El servidor oficial no responde; se relanza " +
+                        $"(intento {_relanzamientosConsecutivos}, espera {espera}s).");
+                    try { await Task.Delay(TimeSpan.FromSeconds(espera), ct); }
+                    catch (OperationCanceledException) { break; }
+                    if (ct.IsCancellationRequested) break;
+
+                    await IniciarAsync(ct);
+                }
+            }, ct);
+        }
+
+        /// <summary>Detiene la subrutina de persistencia (no apaga el servidor).</summary>
+        public void DetenerSupervisor()
+        {
+            try { _ctsSupervisor?.Cancel(); } catch { }
+            _ctsSupervisor?.Dispose();
+            _ctsSupervisor = null;
+            _tareaSupervisor = null;
+        }
+
         public async Task<bool> ConsultarSaludAsync()
         {
             try
@@ -222,8 +295,44 @@ namespace Visor3D.Services
             return false;
         }
 
+        /// <summary>
+        /// Deja el servidor oficial ENCENDIDO. La blockchain local es un
+        /// servicio persistente: sobrevive al cierre del visor para que el
+        /// ledger y el puerto 8545 sigan disponibles, y el supervisor vuelve a
+        /// levantarlo si se cae. Use <see cref="DetenerDefinitivo"/> para
+        /// apagarlo de verdad.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Deja el servidor oficial encendido (servicio persistente).
+        /// English: Leaves the official server running (persistent service).
+        /// </remarks>
         public void Detener()
         {
+            DetenerSupervisor();
+            try
+            {
+                if (_proceso != null && !_proceso.HasExited)
+                    VisorLog.Info(
+                        "[Blockchain] El servidor oficial sigue encendido: la blockchain local " +
+                        "es persistente y queda disponible en el puerto.");
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error al soltar el servidor", ex);
+            }
+            finally
+            {
+                _proceso = null;
+                EstaEnLinea = false;
+            }
+        }
+
+        /// <summary>
+        /// Apaga de verdad el servidor oficial (apagado explicito del servicio).
+        /// </summary>
+        public void DetenerDefinitivo()
+        {
+            DetenerSupervisor();
             try
             {
                 if (_proceso != null && !_proceso.HasExited)
