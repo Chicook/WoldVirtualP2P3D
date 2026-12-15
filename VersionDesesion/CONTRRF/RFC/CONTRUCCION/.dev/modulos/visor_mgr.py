@@ -29,6 +29,75 @@ from .rutas import (
     localizar_dotnet,
 )
 
+#: Variables de entorno para Authenticode (la clave NUNCA vive en el repo):
+#:   WOLD_SIGN_PFX      ruta del .pfx (fuera del arbol o secreto de CI)
+#:   WOLD_SIGN_PASS     contrasena del .pfx
+#:   WOLD_SIGN_URL      URL del editor (opcional)
+ENV_SIGN_PFX = "WOLD_SIGN_PFX"
+ENV_SIGN_PASS = "WOLD_SIGN_PASS"
+ENV_SIGN_URL = "WOLD_SIGN_URL"
+
+
+def localizar_signtool() -> Optional[Path]:
+    """Devuelve signtool.exe del Windows SDK si existe; ``None`` si no.
+
+    Herramienta de Microsoft incluida con el SDK (gratuita); no se descarga
+    nada. No forma parte de .dev: solo se localiza.
+    """
+    candidatos: List[Path] = []
+    kits = Path(r"C:\Program Files (x86)\Windows Kits\10\bin")
+    if kits.is_dir():
+        for carpeta in kits.iterdir():
+            if carpeta.is_dir():
+                candidatos.append(carpeta / "x64" / "signtool.exe")
+                candidatos.append(carpeta / "x86" / "signtool.exe")
+    en_path = shutil.which("signtool")
+    if en_path:
+        return Path(en_path)
+    for candidato in candidatos:
+        if candidato.is_file():
+            return candidato
+    return None
+
+
+def firmar_authenticode(ruta: Path) -> Tuple[bool, str]:
+    """Firma Authenticode un binario con el .pfx de las variables de entorno.
+
+    Gratuita via Windows SDK (signtool). NO eleva la reputacion de
+    SmartScreen por si sola: para eso hace falta una CA publica
+    (SignPath OSS) o el envio a Microsoft. Devuelve (ok, mensaje).
+    """
+    ruta = Path(ruta)
+    if not ruta.is_file():
+        return False, f"No existe el binario a firmar: {ruta}"
+    pfx = os.environ.get(ENV_SIGN_PFX, "")
+    if not pfx:
+        return False, (
+            f"{ENV_SIGN_PFX} no definido: no se firma. "
+            "Exporta la ruta del .pfx (fuera del repositorio) o configuralo como secreto de CI."
+        )
+    if not Path(pfx).is_file():
+        return False, f"Certificado no encontrado: {pfx}"
+    signtool = localizar_signtool()
+    if signtool is None:
+        return False, "signtool.exe no encontrado (instala Windows SDK o anadelo al PATH)"
+    password = os.environ.get(ENV_SIGN_PASS, "")
+    url = os.environ.get(ENV_SIGN_URL, "")
+    cmd = [str(signtool), "sign", "/fd", "SHA256", "/f", str(pfx)]
+    if password:
+        cmd.extend(["/p", password])
+    if url:
+        cmd.extend(["/du", url])
+    cmd.append(str(ruta))
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=120)
+    except Exception as e:
+        return False, f"Excepcion al ejecutar signtool: {e}"
+    if res.returncode == 0:
+        return True, f"Binario firmado (Authenticode SHA-256): {ruta}"
+    detalle = (res.stdout or res.stderr or "").strip()
+    return False, f"signtool devolvio {res.returncode}: {detalle[:400]}"
+
 
 def comprobar_dotnet() -> Tuple[bool, str]:
     """Comprueba si dotnet está disponible (PATH o instalación habitual)."""
@@ -143,11 +212,14 @@ def reconstruir_visor(
     configuracion: str = "Debug",
     limpiar: bool = False,
     publicar_single_file: bool = False,
+    firmar: bool = False,
 ) -> Tuple[bool, str]:
     """Reconstruye el Visor3D ejecutando dotnet build con configuración canónica.
 
     Garantiza que DOTNET_CLI_TELEMETRY_OPTOUT=1 esté activo para evitar fallos de
     acceso al registro en Windows, y compila Visor3D.csproj sin abandonar el workspace.
+    Con ``firmar=True`` aplica Authenticode sobre el binario de salida
+    (requiere WOLD_SIGN_PFX; ver firmar_authenticode).
     """
     configurar_variables_entorno()
 
@@ -207,6 +279,12 @@ def reconstruir_visor(
                 f"Compilación exitosa en {elapsed:.2f}s.\n"
                 f"Ensamblado generado: {VISOR_OUTPUT_DLL}\n"
             )
+            if firmar:
+                objetivo = VISOR_OUTPUT_EXE if VISOR_OUTPUT_EXE.is_file() else VISOR_OUTPUT_DLL
+                ok_f, msg_f = firmar_authenticode(objetivo)
+                msg += f"[firma] {msg_f}\n"
+                if not ok_f:
+                    return False, msg
             return True, msg
         else:
             errores = [line for line in res.stdout.splitlines() if "error" in line.lower() or "fail" in line.lower()]

@@ -21,26 +21,35 @@
 
     <NoWarn>$(NoWarn);NU1701</NoWarn>
 
+    <!--
+      Identidad unica desde src/VERSION.json (U5.1). Nada de versiones
+      duplicadas a mano: el nombre del ensamblado, Title y FileVersion
+      salen de $(WoldVersion). Company/Copyright fijan la identidad del
+      editor ante Windows (SmartScreen las usa como metadatos de reputacion).
+    -->
     <AssemblyName>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</AssemblyName>
     <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
+    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
+    <Description>Visor 3D WoldVirtualP2P3D (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO y blockchain local)</Description>
+    <Company>WoldVirtualP2P3D</Company>
+    <Copyright>Copyright © 2026 WoldVirtualP2P3D. Proyecto libre.</Copyright>
+    <NeutralLanguage>es-ES</NeutralLanguage>
 
     <Version>$(WoldVersion)</Version>
     <AssemblyVersion>$(WoldVersion).0</AssemblyVersion>
     <FileVersion>$(WoldVersion).0</FileVersion>
 
-    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
-    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv2.9.5 (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO activa)</Description>
-    <AssemblyName>DAOLCDMWoldVirtualP2P3Dv2.9.6</AssemblyName>
-    <Product>DAOLCDMWoldVirtualP2P3Dv2.9.6</Product>
-    <RootNamespace>Visor3D</RootNamespace>
-
-    <Version>2.9.6</Version>
-    <AssemblyVersion>2.9.6.0</AssemblyVersion>
-    <FileVersion>2.9.6.0</FileVersion>
-
-    <Title>DAOLCDMWoldVirtualP2P3Dv2.9.6</Title>
-    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv2.9.6 (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
+    <!--
+      Firma de ensamblado fuerte (integridad, NO confianza de Windows):
+      solo se activa si existe WoldVisor.snk junto a este csproj. La clave
+      NUNCA se sube al repositorio. La confianza de SmartScreen/Defender se
+      trabaja aparte (Authenticode + envio a Microsoft); ver
+      .dev/docs/IDENTIDAD_VISOR_WINDOWS.md.
+    -->
+    <SignAssembly Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">true</SignAssembly>
+    <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">$(MSBuildThisFileDirectory)WoldVisor.snk</AssemblyOriginatorKeyFile>
+    <DelaySign>false</DelaySign>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
@@ -210,10 +219,30 @@
                       LogicalName="Visor3D.lucia_runtime.zip" />
   </ItemGroup>
 
+  <!--
+    Adaptativo: LuciaRuntimePath ya no queda anclado a rebuild287. Si la ruta
+    por defecto no existe, se busca lucia_runtime.zip en .dev/rebuild*/ y se
+    toma el primero. ValidateLuciaRuntime sigue siendo la guardia fail-closed.
+  -->
+  <Target Name="WoldResolverLuciaRuntime" BeforeTargets="ValidateLuciaRuntime;PrepareForBuild"
+          Condition="'$(SkipGodotAssets)' != 'true' and !Exists('$(LuciaRuntimePath)')">
+    <PropertyGroup>
+      <_DevRaiz>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev'))</_DevRaiz>
+    </PropertyGroup>
+    <ItemGroup>
+      <_LuciaZipCandidato Include="$(_DevRaiz)rebuild*\lucia_runtime.zip" />
+    </ItemGroup>
+    <PropertyGroup>
+      <LuciaRuntimePath Condition="'@(_LuciaZipCandidato)' != ''">%(_LuciaZipCandidato.Identity)</LuciaRuntimePath>
+    </PropertyGroup>
+    <Message Importance="high" Condition="Exists('$(LuciaRuntimePath)')"
+             Text="LuciaRuntimePath resuelto de forma adaptativa: $(LuciaRuntimePath)" />
+  </Target>
+
   <Target Name="ValidateLuciaRuntime" BeforeTargets="PrepareForBuild"
           Condition="'$(SkipGodotAssets)' != 'true'">
     <Error Condition="!Exists('$(LuciaRuntimePath)')"
-           Text="La distribución v2.9.2 requiere el runtime autónomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
+           Text="La distribucion requiere el runtime autonomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
   </Target>
 
 </Project>
