@@ -16,9 +16,26 @@ using Visor3D.Services;
 
 namespace Visor3D
 {
-    // Extraído de MainWindow.xaml.cs (R-05): chat de texto, voz y webcam,
-    // presencia, amigos y mensajes privados. Movimiento mecánico sin cambios
-    // de comportamiento; los campos compartidos siguen en el partial principal.
+    // ═══════════════════════════════════════════════════════════
+    // CHAT DEL METAVERSO (texto + voz + webcam)
+    // El anfitrión de la sesión retransmite; los invitados llegan a su
+    // relay por el mismo túnel público del WebNodo (ruta /chat), así
+    // que no hace falta un túnel adicional.
+    // ═══════════════════════════════════════════════════════════
+    /// <summary>
+    /// Partial class for the metaverse chat (text, voice and webcam).
+    /// Host relays; guests reach their relay via the same WebNodo public tunnel
+    /// (/chat path), so no additional tunnel is needed.
+    /// </summary>
+    /// <remarks>
+    /// Spanish: Clase parcial para el chat del metaverso (texto, voz y webcam).
+    /// Anfitrión retransmite; los invitados llegan a su relay por el mismo túnel
+    /// público del WebNodo (ruta /chat), así que no hace falta un túnel adicional.
+    /// 
+    /// English: Partial class for the metaverse chat (text, voice and webcam).
+    /// Host relays; guests reach their relay via the same WebNodo public tunnel
+    /// (/chat path), so no additional tunnel is needed.
+    /// </remarks>
     public partial class MainWindow : Window
     {
         // ═══════════════════════════════════════════════════════════

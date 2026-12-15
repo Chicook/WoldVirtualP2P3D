@@ -203,7 +203,7 @@ namespace Visor3D
 
                 string contenido;
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    contenido = LimitesEntrada.LeerTextoAcotada(fs, 16 * 1024);
+                    contenido = LimitesEntrada.LeerTextoAcotado(fs, 16 * 1024);
 
                 var eval = EvaluarMigracionHost(contenido, _hostSesionUrl, _urlPublica);
                 if (!eval.Cambio) return;
