@@ -51,6 +51,17 @@
     <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">$(MSBuildThisFileDirectory)WoldVisor.snk</AssemblyOriginatorKeyFile>
     <DelaySign>false</DelaySign>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
+    <!--
+      Mundo por defecto de esta rama: el PCK exportado desde el proyecto Godot
+      de la rama actual, en la raiz de VSC#. Se puede sobrescribir en la linea
+      de comandos con -p:MundoPckPath=<ruta>.
+
+      El .pck NO se versiona en Git (517 MB; GitHub rechaza blobs de mas de
+      100 MB), asi que la vinculacion con la rama se hace por esta ruta, no
+      por el historial. Si el fichero no esta, el build sigue usando el PCK
+      que se pase por linea de comandos o el que quede embebido.
+    -->
+    <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck')">$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck</MundoPckPath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
 
