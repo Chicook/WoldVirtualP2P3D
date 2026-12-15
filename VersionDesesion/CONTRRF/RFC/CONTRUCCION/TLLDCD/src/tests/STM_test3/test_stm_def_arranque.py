@@ -75,6 +75,104 @@ def test_integridad_bloqueos_sello_ausente_no_bloquea(tmp_path, monkeypatch):
     assert detalle["intacto"] is None
 
 
+def test_construir_sello_denuncia_objetivos_ausentes(tmp_path):
+    presente = tmp_path / "presente.py"
+    presente.write_text(CODIGO_LIMPIO, encoding="utf-8")
+    fantasma = tmp_path / "fantasma.py"
+    sello = integridad.construir_sello([presente, fantasma])
+    assert sello["ficheros"]
+    assert fantasma.resolve().as_posix() in sello["objetivos_ausentes"]
+
+
+def test_bloqueos_sello_con_objetivos_ausentes_es_fail_closed(tmp_path, monkeypatch):
+    _estado(tmp_path, monkeypatch)
+    vigilado = tmp_path / "critico.py"
+    vigilado.write_text("original\n", encoding="utf-8")
+    fantasma = tmp_path / "objetivo_que_no_existe.py"
+    monkeypatch.setattr(integridad, "_objetivos_por_defecto", lambda: [vigilado, fantasma])
+    integridad.guardar_sello(integridad.construir_sello(), integridad.SELLO_PATH)
+    bloqueos, detalle = integridad.bloqueos_sello(integridad.SELLO_PATH)
+    assert detalle["intacto"] is True
+    assert any("objetivos ausentes" in motivo for motivo in bloqueos)
+    assert arranque.arranque_seguro([tmp_path])["permite"] is False
+
+
+def test_monitor_procesos_con_c2_apagado_por_defecto(monkeypatch):
+    class _PsutilQueNoDebeUsarse:
+        def process_iter(self, *args, **kwargs):
+            raise AssertionError("el barrido de cmdline no debe ejecutarse por defecto")
+
+    monkeypatch.setitem(sys.modules, "psutil", _PsutilQueNoDebeUsarse())
+    assert monitor.procesos_con_c2() == []
+
+
+def test_monitor_vigilar_solo_barre_procesos_con_flag(monkeypatch):
+    llamadas = []
+
+    def _espia(incluir_cmdline=False):
+        llamadas.append(incluir_cmdline)
+        return []
+
+    monkeypatch.setattr(monitor, "revisar", lambda resolver=False: [])
+    monkeypatch.setattr(monitor, "procesos_con_c2", _espia)
+    assert monitor.vigilar(procesos=False) == []
+    assert llamadas == []
+    assert monitor.vigilar(procesos=True) == []
+    assert llamadas == [True]
+
+
+def test_servicio_solo_barre_procesos_con_flag(monkeypatch):
+    llamadas = []
+
+    def _espia(incluir_cmdline=False):
+        llamadas.append(incluir_cmdline)
+        return []
+
+    monkeypatch.setattr(monitor, "revisar", lambda resolver=False: [])
+    monkeypatch.setattr(monitor, "procesos_con_c2", _espia)
+    assert servicio.ServicioVigilancia().paso() == []
+    assert llamadas == []
+    assert servicio.ServicioVigilancia(procesos=True).paso() == []
+    assert llamadas == [True]
+
+
+def test_importar_stm_def_no_ejecuta_retirar_cargador(monkeypatch):
+    import importlib
+
+    import STM_HRTS.STM_DEF as paquete
+    from STM_HRTS.STM_DEF import eliminar
+
+    def _no_debe_ejecutarse(*args, **kwargs):
+        raise AssertionError("retirar_cargador no debe ejecutarse al importar")
+
+    monkeypatch.setattr(eliminar, "eliminar_cargador", _no_debe_ejecutarse)
+    importlib.reload(paquete)
+
+
+def test_cli_retirar_cargador_solo_bajo_peticion_explicita(monkeypatch, capsys):
+    import json
+
+    import STM_HRTS.STM_DEF.__main__ as cli
+
+    llamadas = []
+    monkeypatch.setattr(cli, "retirar_cargador", lambda: llamadas.append(True) or [])
+    assert cli.main(["retirar-cargador", "--json"]) == 0
+    assert llamadas == [True]
+    capturado = capsys.readouterr()
+    assert json.loads(capturado.out) == {"vaciados": []}
+
+
+def test_cli_procesos_apagado_por_defecto():
+    import STM_HRTS.STM_DEF.__main__ as cli
+
+    parser = cli.construir_parser()
+    for orden in ("vigilar", "servicio", "informe"):
+        base = parser.parse_args([orden])
+        activo = parser.parse_args([orden, "--procesos"])
+        assert base.procesos is False
+        assert activo.procesos is True
+
+
 def _conexion_c2() -> Conexion:
     return Conexion(
         pid=7, proceso="python.exe", ip_remota="51.15.70.7",

@@ -80,6 +80,17 @@ def test_puerta_bloquea_si_el_sello_no_cuadra(tmp_path, estado, cuarentena_tmp, 
     assert any("sello" in motivo for motivo in resultado["bloqueos"])
 
 
+def test_puerta_bloquea_si_el_sello_tiene_objetivos_ausentes(tmp_path, estado, cuarentena_tmp, monkeypatch):
+    vigilado = tmp_path / "critico.py"
+    vigilado.write_text("original\n", encoding="utf-8")
+    fantasma = tmp_path / "objetivo_que_no_existe.py"
+    monkeypatch.setattr(integridad, "_objetivos_por_defecto", lambda: [vigilado, fantasma])
+    integridad.guardar_sello(integridad.construir_sello(), integridad.SELLO_PATH)
+    resultado = MotorDefensa([tmp_path]).puerta_seguridad()
+    assert resultado["bloquea"] is True
+    assert any("objetivos ausentes" in motivo for motivo in resultado["bloqueos"])
+
+
 def test_puerta_bloquea_si_la_cuarentena_esta_alterada(tmp_path, estado, cuarentena_tmp):
     muestra = tmp_path / "nota.py"
     muestra.write_text(CODIGO_LIMPIO, encoding="utf-8")
