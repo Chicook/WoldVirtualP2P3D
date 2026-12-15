@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
 
 namespace Visor3D.RedP2P
@@ -37,11 +38,25 @@ namespace Visor3D.RedP2P
         private readonly Dictionary<string, PresenciaPar> _presencia = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ReplicaEstadoMundo> _replicas = new(StringComparer.OrdinalIgnoreCase);
         private string _urlPropia = "";
+        private string _tokenSesion = CriptoSegura.NuevoTokenHex();
 
         public int Puerto { get; }
 
         /// <summary>Lista de URLs base de pares descubiertos remotamente.</summary>
         public List<string> Pares { get; } = new();
+
+        /// <summary>Credencial de sesión exigida por la API local. Nunca queda vacía.</summary>
+        public string TokenSesion
+        {
+            get { lock (_sync) return _tokenSesion; }
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    lock (_sync) _tokenSesion = value.Trim();
+                }
+            }
+        }
 
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
@@ -55,7 +70,7 @@ namespace Visor3D.RedP2P
         public P2PNodo(int puerto, string nombreUsuario)
         {
             Puerto = puerto;
-            _nombreUsuario = nombreUsuario;
+            _nombreUsuario = LimitesEntrada.Recortar(nombreUsuario, LimitesEntrada.MaxNombre);
         }
 
         public int UsuariosActivos
@@ -105,6 +120,13 @@ namespace Visor3D.RedP2P
         {
             url = NormalizarUrl(url);
             if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!UrlSegura.EsUrlParPermitida(url, out _))
+            {
+                AuditoriaBlindaje.Amenaza("P2PNodo", "url_par_rechazada", url);
+                return false;
+            }
+            usuario = LimitesEntrada.Recortar(usuario, LimitesEntrada.MaxNombre);
+
             bool nuevo = false;
             int activos;
             lock (_sync)
@@ -115,14 +137,26 @@ namespace Visor3D.RedP2P
 
                 if (!Pares.Contains(url, StringComparer.OrdinalIgnoreCase))
                 {
+                    if (Pares.Count >= LimitesEntrada.MaxPares)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "limite_pares", $"max={LimitesEntrada.MaxPares}");
+                        return false;
+                    }
                     Pares.Add(url);
                     nuevo = true;
+                }
+
+                if (!_presencia.ContainsKey(url) && _presencia.Count >= LimitesEntrada.MaxPresencias)
+                {
+                    DepurarPresenciaBloqueado();
+                    if (_presencia.Count >= LimitesEntrada.MaxPresencias)
+                        return false;
                 }
 
                 _presencia[url] = new PresenciaPar
                 {
                     Url = url,
-                    Usuario = usuario ?? "",
+                    Usuario = usuario,
                     UltimoLatidoUtc = DateTime.UtcNow
                 };
                 DepurarPresenciaBloqueado();
@@ -136,6 +170,7 @@ namespace Visor3D.RedP2P
         public void RegistrarSalida(string url)
         {
             url = NormalizarUrl(url);
+            if (string.IsNullOrWhiteSpace(url) || url.Length > LimitesEntrada.MaxUrl) return;
             int activos;
             lock (_sync)
             {
@@ -148,9 +183,11 @@ namespace Visor3D.RedP2P
         /// <summary>Publica/actualiza la réplica local en la caché del nodo.</summary>
         public bool PublicarReplica(ReplicaEstadoMundo replica)
         {
-            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            if (!ReplicaValida(replica)) return false;
             lock (_sync)
             {
+                if (!_replicas.ContainsKey(replica.Origen) && _replicas.Count >= LimitesEntrada.MaxReplicas)
+                    return false;
                 if (_replicas.TryGetValue(replica.Origen, out var actual) &&
                     actual.Huella == replica.Huella && actual.Version >= replica.Version)
                     return false;
@@ -163,10 +200,12 @@ namespace Visor3D.RedP2P
         /// <summary>Mezcla una réplica remota si es más reciente que la conocida.</summary>
         public bool ImportarReplica(ReplicaEstadoMundo replica)
         {
-            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            if (!ReplicaValida(replica)) return false;
             bool aceptada = false;
             lock (_sync)
             {
+                if (!_replicas.ContainsKey(replica.Origen) && _replicas.Count >= LimitesEntrada.MaxReplicas)
+                    return false;
                 if (!_replicas.TryGetValue(replica.Origen, out var actual) ||
                     replica.Version > actual.Version ||
                     (replica.Version == actual.Version && replica.Huella != actual.Huella))
@@ -177,6 +216,16 @@ namespace Visor3D.RedP2P
             }
             if (aceptada) ReplicaNueva?.Invoke(replica.Clonar());
             return aceptada;
+        }
+
+        private static bool ReplicaValida(ReplicaEstadoMundo? replica)
+        {
+            if (replica == null) return false;
+            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            if (replica.Origen.Length > 512 || (replica.Huella?.Length ?? 0) > 256) return false;
+            if (replica.Json.Length > LimitesEntrada.MaxReplicaJson) return false;
+            if (Encoding.UTF8.GetByteCount(replica.Json) > LimitesEntrada.MaxReplicaJson) return false;
+            return true;
         }
 
         public Task IniciarAsync()
@@ -221,131 +270,184 @@ namespace Visor3D.RedP2P
 
         private async Task ProcesarPeticionAsync(HttpListenerContext ctx)
         {
-            string ruta = ctx.Request.Url?.AbsolutePath.ToLowerInvariant() ?? "/";
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+            var req = ctx.Request;
+            var res = ctx.Response;
+            try
+            {
+                CabecerasSeguras.AplicarApi(res);
+                res.ContentType = "application/json; charset=utf-8";
 
-            byte[] respuesta;
+                string ruta = req.Url?.AbsolutePath.ToLowerInvariant() ?? "/";
+                if (!UrlSegura.EsRutaWebPermitida(ruta) || ruta.Length > 64)
+                {
+                    await ResponderAsync(res, 400, new { error = "bad_request" }).ConfigureAwait(false);
+                    return;
+                }
 
-            if (ruta == "/ping")
-            {
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                if (!CabecerasSeguras.TokenValido(req, TokenSesion, "invitacion"))
                 {
-                    status = "pong",
-                    usuarios_activos = UsuariosActivos
-                }));
-            }
-            else if (ruta == "/info")
-            {
-                ctx.Response.StatusCode = 200;
-                var info = new
+                    AuditoriaBlindaje.Amenaza("P2PNodo", "token_invalido", $"{req.RemoteEndPoint} {ruta}");
+                    await ResponderAsync(res, 403, new { error = "forbidden" }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (ruta == "/ping")
                 {
-                    nodo = _nombreUsuario,
-                    version = "0.2.0",
-                    puerto = Puerto,
-                    pares = Pares.Count,
-                    usuarios_activos = UsuariosActivos,
-                    estado_huella = HuellaEstado,
-                    replicas = _replicas.Count
-                };
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info));
-            }
-            else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
-            {
-                // Registrar par remoto
-                using var reader = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
-                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
-                try
-                {
-                    using var doc = JsonDocument.Parse(body);
-                    if (doc.RootElement.TryGetProperty("url", out var urlProp))
+                    await ResponderAsync(res, 200, new
                     {
-                        string? urlPar = urlProp.GetString();
-                        if (!string.IsNullOrWhiteSpace(urlPar) && !Pares.Contains(urlPar!))
+                        status = "pong",
+                        usuarios_activos = UsuariosActivos
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/info")
+                {
+                    await ResponderAsync(res, 200, new
+                    {
+                        nodo = _nombreUsuario,
+                        version = "0.2.0",
+                        puerto = Puerto,
+                        pares = Pares.Count,
+                        usuarios_activos = UsuariosActivos,
+                        estado_huella = HuellaEstado,
+                        replicas = _replicas.Count
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/peer" && req.HttpMethod == "POST")
+                {
+                    try
+                    {
+                        string body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                            doc.RootElement.TryGetProperty("url", out var urlProp) &&
+                            urlProp.ValueKind == JsonValueKind.String)
                         {
-                            Pares.Add(urlPar!);
-                            NuevoPar?.Invoke(urlPar!);
+                            RegistrarPar(urlProp.GetString() ?? "", "");
                         }
                     }
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("P2PNodo: error procesando /peer", ex);
-                }
+                    catch (EntradaInvalidaException ex)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "cuerpo_invalido", $"/peer {ex.Message}");
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("P2PNodo: error procesando /peer", ex);
+                    }
 
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-                {
-                    status = "ok",
-                    pares = ObtenerPares(),
-                    usuarios_activos = UsuariosActivos
-                }));
-            }
-            else if (ruta == "/presencia" && ctx.Request.HttpMethod == "POST")
-            {
-                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
-                RegistrarPar(LeerCadenaJson(body, "url"), LeerCadenaJson(body, "usuario"));
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-                {
-                    status = "ok",
-                    usuarios_activos = UsuariosActivos,
-                    estado_huella = HuellaEstado
-                }));
-            }
-            else if (ruta == "/salida" && ctx.Request.HttpMethod == "POST")
-            {
-                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
-                RegistrarSalida(LeerCadenaJson(body, "url"));
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
-            }
-            else if (ruta == "/estado" && ctx.Request.HttpMethod == "GET")
-            {
-                ctx.Response.StatusCode = 200;
-                respuesta = JsonSerializer.SerializeToUtf8Bytes(new
-                {
-                    formato = 1,
-                    estado_huella = HuellaEstado,
-                    replicas = ObtenerReplicas()
-                });
-            }
-            else if (ruta == "/estado" && ctx.Request.HttpMethod == "POST")
-            {
-                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
-                bool ok = false;
-                try
-                {
-                    var replica = JsonSerializer.Deserialize<ReplicaEstadoMundo>(body);
-                    ok = replica != null && ImportarReplica(replica);
+                    await ResponderAsync(res, 200, new
+                    {
+                        status = "ok",
+                        pares = ObtenerPares(),
+                        usuarios_activos = UsuariosActivos
+                    }).ConfigureAwait(false);
                 }
-                catch { }
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { status = ok ? "updated" : "ok" }));
+                else if (ruta == "/presencia" && req.HttpMethod == "POST")
+                {
+                    string body;
+                    try
+                    {
+                        body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_too_large" }).ConfigureAwait(false);
+                        return;
+                    }
+                    RegistrarPar(LeerCadenaJson(body, "url"), LeerCadenaJson(body, "usuario"));
+                    await ResponderAsync(res, 200, new
+                    {
+                        status = "ok",
+                        usuarios_activos = UsuariosActivos,
+                        estado_huella = HuellaEstado
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/salida" && req.HttpMethod == "POST")
+                {
+                    string body;
+                    try
+                    {
+                        body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_too_large" }).ConfigureAwait(false);
+                        return;
+                    }
+                    RegistrarSalida(LeerCadenaJson(body, "url"));
+                    await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
+                }
+                else if (ruta == "/estado" && req.HttpMethod == "GET")
+                {
+                    await ResponderAsync(res, 200, new
+                    {
+                        formato = 1,
+                        estado_huella = HuellaEstado,
+                        replicas = ObtenerReplicas()
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/estado" && req.HttpMethod == "POST")
+                {
+                    bool ok = false;
+                    try
+                    {
+                        string body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoApi);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement))
+                        {
+                            var replica = doc.RootElement.Deserialize<ReplicaEstadoMundo>();
+                            ok = replica != null && ImportarReplica(replica);
+                        }
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                    catch { }
+                    await ResponderAsync(res, 200, new { status = ok ? "updated" : "ok" }).ConfigureAwait(false);
+                }
+                else
+                {
+                    await ResponderAsync(res, 404, new { error = "not_found" }).ConfigureAwait(false);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                ctx.Response.StatusCode = 404;
-                respuesta = Encoding.UTF8.GetBytes("{\"error\":\"not found\"}");
+                VisorLog.Error("P2PNodo: error procesando petición", ex);
+                try { res.StatusCode = 500; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
-
-            await ctx.Response.OutputStream.WriteAsync(respuesta).ConfigureAwait(false);
-            ctx.Response.Close();
+            finally
+            {
+                try { res.Close(); }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            }
         }
 
-        private static async Task<string> LeerCuerpo(HttpListenerContext ctx)
+        private static async Task ResponderAsync(HttpListenerResponse res, int codigo, object payload)
         {
-            using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
-            return await reader.ReadToEndAsync().ConfigureAwait(false);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+            res.StatusCode = codigo;
+            res.ContentType = "application/json; charset=utf-8";
+            res.ContentLength64 = bytes.Length;
+            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
         }
 
         private static string LeerCadenaJson(string body, string propiedad)
         {
             try
             {
-                using var doc = JsonDocument.Parse(body);
-                return doc.RootElement.TryGetProperty(propiedad, out var prop) ? prop.GetString() ?? "" : "";
+                using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
+                if (!LimitesEntrada.EsObjetoJson(doc.RootElement)) return "";
+                return doc.RootElement.TryGetProperty(propiedad, out var prop) && prop.ValueKind == JsonValueKind.String
+                    ? prop.GetString() ?? ""
+                    : "";
             }
             catch { return ""; }
         }
@@ -362,14 +464,22 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{NormalizarUrl(urlPar)}/peer");
-                if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                urlPar = NormalizarUrl(urlPar);
+                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return;
+                if (!UrlSegura.EsUrlParPermitida(NormalizarUrl(miUrlPublica), out _)) return;
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{urlPar}/peer");
+                string credencial = !string.IsNullOrWhiteSpace(invitacion) ? invitacion : TokenSesion;
+                if (!string.IsNullOrWhiteSpace(credencial))
+                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, credencial);
                 mensaje.Content = new StringContent(
-                    JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
+                    JsonSerializer.Serialize(new
+                    {
+                        url = NormalizarUrl(miUrlPublica),
+                        usuario = _nombreUsuario
+                    }),
                     Encoding.UTF8, "application/json");
-                await http.SendAsync(mensaje).ConfigureAwait(false);
+                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
             }
             catch { /* el par puede no estar disponible aún */ }
         }
@@ -379,11 +489,13 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(5));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{NormalizarUrl(urlPar)}/ping");
+                urlPar = NormalizarUrl(urlPar);
+                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return false;
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(5));
+                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{urlPar}/ping");
                 if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
-                var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
+                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, invitacion);
+                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
                 return resp.IsSuccessStatusCode;
             }
             catch { return false; }

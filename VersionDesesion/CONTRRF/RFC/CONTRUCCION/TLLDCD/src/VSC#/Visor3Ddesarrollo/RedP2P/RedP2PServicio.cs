@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -15,7 +17,7 @@ namespace Visor3D.RedP2P
     /// </summary>
     public class RedP2PServicio : IDisposable
     {
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+        private static readonly HttpClient Http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
 
         private bool _disposed;
         private CancellationTokenSource? _ctsSync;
@@ -23,6 +25,7 @@ namespace Visor3D.RedP2P
         private readonly string _nombreUsuario;
         private readonly bool _iniciarTunelPropio;
         private string _urlControlPropia = "";
+        private string _tokenInvitacion = "";
 
         public P2PNodo Nodo { get; }
         public P2PTunnelManager Tunel { get; }
@@ -34,7 +37,17 @@ namespace Visor3D.RedP2P
         public string HuellaEstado => Nodo.HuellaEstado;
 
         /// <summary>Invitación de sesión exigida por el proxy /p2p del portal remoto.</summary>
-        public string TokenInvitacion { get; set; } = "";
+        public string TokenInvitacion
+        {
+            get => _tokenInvitacion;
+            set
+            {
+                string token = (value ?? "").Trim();
+                _tokenInvitacion = token;
+                if (!string.IsNullOrWhiteSpace(token))
+                    Nodo.TokenSesion = token;
+            }
+        }
 
         /// <summary>Disparado cuando el túnel ya tiene URL pública lista.</summary>
         public event Action<string>? UrlTunnelLista;
@@ -59,9 +72,10 @@ namespace Visor3D.RedP2P
 
         public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
         {
-            _nombreUsuario = nombreUsuario;
+            _nombreUsuario = LimitesEntrada.Recortar(nombreUsuario, LimitesEntrada.MaxNombre);
             _iniciarTunelPropio = iniciarTunelPropio;
             Nodo = new P2PNodo(puertoLocal, nombreUsuario);
+            TokenInvitacion = Nodo.TokenSesion;
             Tunel = new P2PTunnelManager(puertoLocal);
 
             Tunel.UrlObtenida += url =>
@@ -121,8 +135,9 @@ namespace Visor3D.RedP2P
         public static string NormalizarUrlBase(string url)
         {
             string valor = (url ?? "").Trim();
-            if (Uri.TryCreate(valor, UriKind.Absolute, out var uri))
-                valor = uri.GetLeftPart(UriPartial.Path);
+            if (!UrlSegura.EsUrlParPermitida(valor, out Uri? uri) || uri == null)
+                return "";
+            valor = uri.GetLeftPart(UriPartial.Path);
             return valor.TrimEnd('/');
         }
 
@@ -181,7 +196,7 @@ namespace Visor3D.RedP2P
         private async Task SincronizarParAsync(string par, CancellationToken ct)
         {
             par = P2PNodo.NormalizarUrl(par);
-            if (string.IsNullOrWhiteSpace(par)) return;
+            if (string.IsNullOrWhiteSpace(par) || !UrlSegura.EsUrlParPermitida(par, out _)) return;
 
             string huellaRemota = "";
             if (!string.IsNullOrWhiteSpace(_urlControlPropia))
@@ -200,9 +215,12 @@ namespace Visor3D.RedP2P
                     if (resp.IsSuccessStatusCode)
                     {
                         Nodo.RegistrarPar(par);
-                        string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                        using var doc = JsonDocument.Parse(body);
-                        if (doc.RootElement.TryGetProperty("estado_huella", out var h))
+                        string body = await LimitesEntrada.LeerRespuestaAsync(
+                            resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                            doc.RootElement.TryGetProperty("estado_huella", out var h) &&
+                            h.ValueKind == JsonValueKind.String)
                             huellaRemota = h.GetString() ?? "";
                     }
                 }
@@ -222,9 +240,11 @@ namespace Visor3D.RedP2P
                 using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                 if (resp.IsSuccessStatusCode)
                 {
-                    string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                    using var doc = JsonDocument.Parse(body);
-                    if (doc.RootElement.TryGetProperty("replicas", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    string body = await LimitesEntrada.LeerRespuestaAsync(
+                        resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                    using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
+                    if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                        doc.RootElement.TryGetProperty("replicas", out var arr) && arr.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var item in arr.EnumerateArray())
                         {
@@ -258,6 +278,7 @@ namespace Visor3D.RedP2P
             {
                 try
                 {
+                    if (!UrlSegura.EsUrlParPermitida(par, out _)) return;
                     var payload = new StringContent(JsonSerializer.Serialize(new { url = _urlControlPropia }), Encoding.UTF8, "application/json");
                     using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/salida");
                     mensaje.Content = payload;
