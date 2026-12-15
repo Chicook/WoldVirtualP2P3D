@@ -24,11 +24,19 @@ namespace Visor3D.Services
         private readonly int _puerto;
         private readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2));
         private readonly SemaphoreSlim _inicio = new(1, 1);
+        private CancellationTokenSource? _ctsSupervisor;
+        private Task? _tareaSupervisor;
 
         public bool EstaEnLinea { get; private set; }
         public int TotalBloques { get; private set; }
         public string? UltimoError { get; private set; }
         public string UrlServidor => $"http://127.0.0.1:{_puerto}";
+
+        /// <summary>
+        /// Numero de relanzamientos consecutivos del supervisor. Acota el bucle
+        /// cuando el script falla de forma repetida (p. ej. ledger corrupto).
+        /// </summary>
+        private int _relanzamientosConsecutivos;
 
         public ServidorBlockchainOficial(int puerto = PuertoPorDefecto)
         {
@@ -102,18 +110,23 @@ namespace Visor3D.Services
 
                 try
                 {
+                    // El servidor se lanza DESACOPLADO del visor (sin tuberias
+                    // heredadas): si el visor se cierra, el Python no recibe un
+                    // pipe roto y la blockchain sigue viva y disponible. Su
+                    // salida va al fichero de registro, que es el mismo que se
+                    // puede leer luego.
                     var psi = new ProcessStartInfo
                     {
                         FileName = pyExe,
-                        Arguments = $"\"{scriptPath}\" --puerto {_puerto} --sin-cuota-ubicacion",
+                        Arguments = $"\"{scriptPath}\" --puerto {_puerto} --sin-cuota-ubicacion --log \"{logFile}\"",
                         WorkingDirectory = Path.GetDirectoryName(scriptPath) ?? "",
                         UseShellExecute = false,
                         CreateNoWindow = true,
                         WindowStyle = ProcessWindowStyle.Hidden,
-                        // Capturar la salida para que los fallos de importación,
-                        // permisos o puerto ocupado no queden invisibles.
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
+                        // Sin redireccion: nada que se rompa al cerrar el visor.
+                        // El script escribe su propia salida en --log.
+                        RedirectStandardOutput = false,
+                        RedirectStandardError = false
                     };
 
                     VisorLog.Info($"[Blockchain] Arrancando servidor oficial: {psi.FileName} {psi.Arguments}");
@@ -121,10 +134,8 @@ namespace Visor3D.Services
 
                     if (_proceso != null && !_proceso.HasExited)
                     {
-                        _proceso.OutputDataReceived += (_, e) => RegistrarSalida(e.Data);
-                        _proceso.ErrorDataReceived += (_, e) => RegistrarSalida(e.Data);
-                        _proceso.BeginOutputReadLine();
-                        _proceso.BeginErrorReadLine();
+                        // El servidor escribe su salida en el fichero de registro,
+                        // asi que no hay tuberias que capturar ni que se rompan.
                         TunnelProcessRegistry.Persistir(SlotPid, _proceso.Id);
 
                         // Esperar hasta 10 segundos a que responda /status
