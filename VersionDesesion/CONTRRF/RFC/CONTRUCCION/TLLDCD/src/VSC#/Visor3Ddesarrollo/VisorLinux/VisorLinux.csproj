@@ -44,6 +44,14 @@
     <Compile Include="../Seguridad/EstadoGlobal.cs" Link="Comun/Seguridad/EstadoGlobal.cs" />
     <Compile Include="../Seguridad/Bip39.cs" Link="Comun/Seguridad/Bip39.cs" />
     <Compile Include="../Seguridad/PasswordHasher.cs" Link="Comun/Seguridad/PasswordHasher.cs" />
+    <!--
+      Blindaje transversal (Visor3D.Seguridad.Blindaje): criptografía, límites de
+      entrada, validación de URL, confinamiento de rutas, lanzamiento de procesos,
+      cabeceras de seguridad, auditoría y política de credenciales de sesión.
+      El núcleo compartido (WebNodo, RedP2P, Chat, actualizador) depende de él:
+      sin estos ficheros el visor Linux no enlaza.
+    -->
+    <Compile Include="../Seguridad/Blindaje/*.cs" Link="Comun/Seguridad/Blindaje/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
