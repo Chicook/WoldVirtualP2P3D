@@ -198,6 +198,27 @@ namespace Visor3D
                         ?? throw new InvalidDataException("No se pudo leer el runtime embebido de LucIA.");
                     luciaHash = CalcularSha256(luciaStream);
                 }
+
+                // Hashes del CONTENIDO EMBEBIDO de esta build: son la referencia
+                // para decidir si el runtime en disco sirve. Sin esta comparacion,
+                // un runtime de una build anterior (con OTRO mundo) se reutilizaba
+                // solo porque su marcador y sus propios ficheros coincidian entre
+                // si: el visor arrancaba con el PCK viejo aunque su exe llevara
+                // el nuevo.
+                string pckHashEmbebido = "";
+                if (expectsPck)
+                {
+                    using var pckStream = assembly.GetManifestResourceStream("Visor3D.wvp3d.pck")
+                        ?? throw new InvalidDataException("No se pudo leer el mundo embebido.");
+                    pckHashEmbebido = CalcularSha256(pckStream) ?? "";
+                }
+                string godotZipHashEmbebido = "";
+                if (assembly.GetManifestResourceInfo("Visor3D.godot_exe.zip") != null)
+                {
+                    using var godotStream = assembly.GetManifestResourceStream("Visor3D.godot_exe.zip");
+                    if (godotStream != null)
+                        godotZipHashEmbebido = CalcularSha256(godotStream) ?? "";
+                }
                 if (File.Exists(VersionFile) &&
                     File.Exists(GodotExePath) &&
                     Directory.Exists(ConstructorTemplateDir) &&
@@ -218,6 +239,7 @@ namespace Visor3D
                     {
                         string expectedPckHash = "";
                         string expectedGodotHash = "";
+                        string expectedGodotZipHash = "";
                         string expectedPatchHash = "";
                         string expectedLuciaHash = "";
                         for (int i = 1; i < lines.Length; i++)
@@ -226,18 +248,26 @@ namespace Visor3D
                                 expectedPckHash = lines[i].Substring("pck_sha256=".Length).Trim();
                             else if (lines[i].StartsWith("godot_sha256=", StringComparison.OrdinalIgnoreCase))
                                 expectedGodotHash = lines[i].Substring("godot_sha256=".Length).Trim();
+                            else if (lines[i].StartsWith("godot_zip_sha256=", StringComparison.OrdinalIgnoreCase))
+                                expectedGodotZipHash = lines[i].Substring("godot_zip_sha256=".Length).Trim();
                             else if (lines[i].StartsWith("dao_patch_sha256=", StringComparison.OrdinalIgnoreCase))
                                 expectedPatchHash = lines[i].Substring("dao_patch_sha256=".Length).Trim();
                             else if (lines[i].StartsWith("lucia_sha256=", StringComparison.OrdinalIgnoreCase))
                                 expectedLuciaHash = lines[i].Substring("lucia_sha256=".Length).Trim();
                         }
 
-                        // Reutilizar solo si los hashes coinciden (H4: fiabilidad de extracción).
-                        // El mundo completo es obligatorio en la build 2.8.7: un marcador de
-                        // una build delta anterior no puede darse por válido.
+                        // Reutilizar solo si el runtime en disco corresponde al
+                        // CONTENIDO EMBEBIDO de esta build (H4: fiabilidad de
+                        // extraccion). El mundo completo es obligatorio: un marcador
+                        // de una build delta anterior no puede darse por valido.
                         bool pckOk = !expectsPck ||
-                            (!string.IsNullOrEmpty(expectedPckHash) && CalcularSha256(PckPath) == expectedPckHash);
-                        bool godotOk = string.IsNullOrEmpty(expectedGodotHash) || CalcularSha256(GodotExePath) == expectedGodotHash;
+                            (!string.IsNullOrEmpty(pckHashEmbebido) &&
+                             CalcularSha256(PckPath) == pckHashEmbebido &&
+                             expectedPckHash == pckHashEmbebido);
+                        bool godotOk = string.IsNullOrEmpty(expectedGodotHash) ||
+                            (CalcularSha256(GodotExePath) == expectedGodotHash &&
+                             (string.IsNullOrEmpty(godotZipHashEmbebido) ||
+                              expectedGodotZipHash == godotZipHashEmbebido));
                         bool patchOk = !expectsPatch ||
                             (!string.IsNullOrEmpty(expectedPatchHash) && CalcularSha256(DaoPatchPath) == expectedPatchHash);
                         bool luciaOk = !expectsLucia ||
@@ -314,6 +344,9 @@ namespace Visor3D
                     "build_id=" + assembly.ManifestModule.ModuleVersionId,
                     $"pck_sha256={pckHash}",
                     $"godot_sha256={godotHash}",
+                    // Hash del ZIP del motor tal como va embebido: permite saber si
+                    // el motor en disco corresponde a ESTA build sin desempaquetarlo.
+                    $"godot_zip_sha256={godotZipHashEmbebido}",
                     $"dao_patch_sha256={patchHash}",
                     $"lucia_sha256={luciaHash}"
                 });
