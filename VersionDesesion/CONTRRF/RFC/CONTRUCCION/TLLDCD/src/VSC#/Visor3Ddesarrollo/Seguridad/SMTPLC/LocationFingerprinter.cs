@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 using Microsoft.Win32;
 
 namespace Visor3D.Seguridad.SMTPLC
@@ -243,7 +244,8 @@ namespace Visor3D.Seguridad.SMTPLC
             {
                 try
                 {
-                    string ip = await http.GetStringAsync(ep, ct);
+                    string ip = await HttpClientesVisor.ObtenerTextoAcotado(
+                        http, ep, LimitesEntrada.MaxCuerpoPresencia, ct);
                     ip = ip.Trim();
                     if (IPAddress.TryParse(ip, out _))
                     {

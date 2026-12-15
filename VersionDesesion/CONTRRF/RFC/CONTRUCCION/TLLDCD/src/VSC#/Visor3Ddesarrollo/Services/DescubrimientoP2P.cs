@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -98,6 +99,10 @@ namespace Visor3D.Services
         /// True si el nodo del enlace está en línea. Consulta
         /// <c>/api/p2p-status</c> de su portal, que es lectura pública y no
         /// revela más de lo que ya muestra su página.
+        ///
+        /// La respuesta se lee ACOTADA (<see cref="LimitesEntrada"/>): una
+        /// respuesta hostil con un cuerpo enorme no puede agotar la memoria
+        /// del visor durante una simple comprobación de presencia.
         /// </summary>
         public static async Task<bool> ConsultarNodoAsync(string url, CancellationToken ct = default)
         {
@@ -105,8 +110,9 @@ namespace Visor3D.Services
             try
             {
                 using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
-                string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
+                string json = await HttpClientesVisor.ObtenerTextoAcotado(
+                    http, endpoint, LimitesEntrada.MaxCuerpoPresencia, ct).ConfigureAwait(false);
+                using var doc = LimitesEntrada.ParsearJson(json, LimitesEntrada.MaxCuerpoPresencia);
                 return doc.RootElement.TryGetProperty("online", out var online)
                        && online.ValueKind == JsonValueKind.True;
             }
@@ -135,8 +141,9 @@ namespace Visor3D.Services
             endpoint = "";
             string limpia = (url ?? "").Trim().Trim('"', '\'');
             if (limpia.Length == 0) return false;
-            if (!Uri.TryCreate(limpia, UriKind.Absolute, out Uri? uri)) return false;
-            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+            // Validación centralizada: esquema HTTP(S), sin credenciales embebidas,
+            // sin caracteres de control y con longitud acotada.
+            if (!UrlSegura.EsUrlHttpValida(limpia, out Uri? uri) || uri == null) return false;
             endpoint = $"{uri.Scheme}://{uri.Authority}/api/p2p-status";
             return true;
         }

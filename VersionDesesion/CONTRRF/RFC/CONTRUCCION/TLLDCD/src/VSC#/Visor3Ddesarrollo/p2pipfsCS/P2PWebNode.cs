@@ -722,12 +722,13 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content = form;
 
                 var resp = await _http.SendAsync(req);
-                string body = await resp.Content.ReadAsStringAsync();
+                string body = await HttpClientesVisor.LeerTextoAcotado(
+                    _http, resp, LimitesEntrada.MaxCuerpoApi);
                 Debug.WriteLine($"[Pixeldrain] HTTP {(int)resp.StatusCode} ÔåÆ {body}");
 
                 if (resp.IsSuccessStatusCode)
                 {
-                    using var doc = JsonDocument.Parse(body);
+                    using var doc = LimitesEntrada.ParsearJson(body);
                     if (doc.RootElement.TryGetProperty("id", out var idEl))
                     {
                         string id = idEl.GetString() ?? "";
@@ -748,8 +749,9 @@ namespace Visor3D.Services.P2PIPFS
                 string server = "store1";
                 try
                 {
-                    var srvResp = await _http.GetStringAsync("https://api.gofile.io/servers");
-                    using var srvDoc = JsonDocument.Parse(srvResp);
+                    var srvResp = await HttpClientesVisor.ObtenerTextoAcotado(
+                        _http, "https://api.gofile.io/servers", LimitesEntrada.MaxCuerpoApi);
+                    using var srvDoc = LimitesEntrada.ParsearJson(srvResp);
                     var data = srvDoc.RootElement.GetProperty("data");
                     if (data.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0)
                     {
@@ -767,7 +769,8 @@ namespace Visor3D.Services.P2PIPFS
                 form.Add(content, "file", fileName);
 
                 var resp = await _http.PostAsync($"https://{server}.gofile.io/contents/uploadfile", form);
-                string body = await resp.Content.ReadAsStringAsync();
+                string body = await HttpClientesVisor.LeerTextoAcotado(
+                    _http, resp, LimitesEntrada.MaxCuerpoApi);
                 Debug.WriteLine($"[GoFile] HTTP {(int)resp.StatusCode} ÔåÆ {body[..Math.Min(200,body.Length)]}");
 
                 if (resp.IsSuccessStatusCode)

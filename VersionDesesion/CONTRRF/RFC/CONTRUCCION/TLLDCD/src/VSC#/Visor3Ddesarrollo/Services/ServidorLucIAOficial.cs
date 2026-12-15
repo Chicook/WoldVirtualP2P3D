@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -137,7 +138,8 @@ namespace Visor3D.Services
             string url = (Environment.GetEnvironmentVariable("LUCIA_OLLAMA_URL") ?? "http://127.0.0.1:11434").TrimEnd('/');
             using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(3));
             string? datos = null;
-            try { datos = await http.GetStringAsync(url + "/api/tags", ct); }
+            try { datos = await HttpClientesVisor.ObtenerTextoAcotado(
+                    http, url + "/api/tags", LimitesEntrada.MaxCuerpoPresencia, ct); }
             catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
             if (datos == null && url == "http://127.0.0.1:11434")
             {
