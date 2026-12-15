@@ -1061,6 +1061,11 @@ namespace Visor3D.Services.P2PIPFS
         // ÔöÇÔöÇ Landing page HTML ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private string GetLandingHtml(string downloadUrl, bool isIpfsHosted = false, string? zipCid = null)
         {
+            downloadUrl = SanearUrlLanding(downloadUrl);
+            zipCid = string.IsNullOrWhiteSpace(zipCid) ? null : zipCid.Trim();
+            string nodeIdHtml = WebUtility.HtmlEncode(NodeId ?? "");
+            string urlHtml = WebUtility.HtmlEncode(downloadUrl);
+            string cidHtml = WebUtility.HtmlEncode(zipCid ?? "");
             bool   hasLink     = !string.IsNullOrEmpty(downloadUrl) && downloadUrl != "#";
             // Es "p├║blico" si la URL es absoluta Y externa, O si es relativa pero hay t├║mel activo
             bool   isPublic    = hasLink && (
@@ -1092,7 +1097,7 @@ namespace Visor3D.Services.P2PIPFS
                 extraIpfsBox = $@"
   <div class=""info-box"" style=""margin-top: 14px; border-color: rgba(0,255,140,0.3);"">
     <span class=""lbl"" style=""color: #00ff8c;"">CID del Visor (IPFS)</span>
-    <span class=""val"" style=""color: #fff; font-family: monospace; font-size: 11px;"">{zipCid}</span>
+    <span class=""val"" style=""color: #fff; font-family: monospace; font-size: 11px;"">{cidHtml}</span>
   </div>";
             }
 
@@ -1130,13 +1135,13 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
   <div class=""sub"">P2P Network ÔÇö Nodo Activo</div>
   <div class=""info-box"">
     <span class=""lbl"">ID del Nodo</span>
-    <span class=""val"">{NodeId}</span>
+    <span class=""val"">{nodeIdHtml}</span>
   </div>
   <p class=""desc"">
     Has sido invitado al metaverso 3D descentralizado.<br>
     Descarga el visor, descompr├¡melo y ejec├║talo para unirte.
   </p>
-  <a href=""{downloadUrl}"" class=""btn {btnClass}"" download>
+  <a href=""{urlHtml}"" class=""btn {btnClass}"" download>
     Ô¼ç Descargar Visor (.ZIP)
   </a>
   <div class=""status"">{statusMsg}</div>
@@ -1162,14 +1167,27 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
         // ÔöÇÔöÇ Proxy TCP Local (Reescritura de Cabecera Host) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private async Task ProxyLoop(CancellationToken token)
         {
+            const int MaxClientesProxy = 64;
             while (!token.IsCancellationRequested)
             {
                 try
                 {
                     TcpClient client = await _proxyListener!.AcceptTcpClientAsync(token);
-                    _ = Task.Run(() => HandleProxyClientAsync(client, token));
+                    int actuales = Interlocked.Increment(ref _proxyAtendiendo);
+                    if (actuales > MaxClientesProxy)
+                    {
+                        Interlocked.Decrement(ref _proxyAtendiendo);
+                        try { client.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        continue;
+                    }
+                    _ = Task.Run(async () =>
+                    {
+                        try { await HandleProxyClientAsync(client, token); }
+                        finally { Interlocked.Decrement(ref _proxyAtendiendo); }
+                    }, token);
                 }
                 catch(ObjectDisposedException){ break; }
+                catch(OperationCanceledException){ break; }
                 catch(Exception ex){
                     Debug.WriteLine($"[Proxy] Error de aceptaci├│n: {ex.Message}");
                 }
@@ -1184,99 +1202,113 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
                 using TcpClient target = new TcpClient();
                 try
                 {
-                    await target.ConnectAsync("127.0.0.1", _internalPort, token);
+                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, token);
                     target.NoDelay = true;
 
                     using NetworkStream clientStream = client.GetStream();
                     using NetworkStream targetStream = target.GetStream();
 
-                    byte[] buffer = new byte[8192];
-                    int bytesRead = 0;
-                    using MemoryStream ms = new MemoryStream();
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    CancellationToken ct = timeout.Token;
 
-                    // Leer cabeceras HTTP (m├íximo 16 KB)
-                    while (true)
+                    byte[] buffer = new byte[4096];
+                    using MemoryStream ms = new MemoryStream();
+                    int headerEnd = -1;
+                    int escaneado = 0;
+
+                    // Leer cabeceras HTTP con cota estricta (m├íximo MaxCabeceraHttp).
+                    while (ms.Length <= LimitesEntrada.MaxCabeceraHttp)
                     {
-                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, token);
+                        int read = await clientStream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
                         if (read <= 0) break;
                         ms.Write(buffer, 0, read);
-                        bytesRead += read;
 
-                        byte[] currentBytes = ms.ToArray();
-                        if (FindBytes(currentBytes, new byte[] { 13, 10, 13, 10 }) != -1 || bytesRead > 16384)
+                        byte[] datos = ms.GetBuffer();
+                        int largo = (int)ms.Length;
+                        int inicio = Math.Max(0, escaneado - 3);
+                        for (int i = inicio; i <= largo - 4; i++)
                         {
-                            break;
+                            if (datos[i] == 13 && datos[i + 1] == 10 &&
+                                datos[i + 2] == 13 && datos[i + 3] == 10)
+                            {
+                                headerEnd = i;
+                                break;
+                            }
                         }
+                        if (headerEnd >= 0) break;
+                        escaneado = largo;
                     }
 
-                    byte[] requestBytes = ms.ToArray();
-                    if (requestBytes.Length > 0)
+                    if (headerEnd < 0)
                     {
-                        byte[] separator = new byte[] { 13, 10, 13, 10 };
-                        int headerEndIdx = FindBytes(requestBytes, separator);
-                        
-                        if (headerEndIdx >= 0)
-                        {
-                            // Convertir cabeceras a string para manipulaci├│n segura
-                            string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEndIdx);
-                            
-                            // Reemplazar la cabecera Host por la del servidor local interno
-                            var hostRegex = new System.Text.RegularExpressions.Regex(@"\r\nHost:\s*[^\r\n]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                            if (hostRegex.IsMatch(headersStr))
-                            {
-                                headersStr = hostRegex.Replace(headersStr, $"\r\nHost: localhost:{_internalPort}");
-                            }
-                            else
-                            {
-                                headersStr += $"\r\nHost: localhost:{_internalPort}";
-                            }
-
-                            byte[] headerBytes = Encoding.UTF8.GetBytes(headersStr);
-                            await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, token);
-                            await targetStream.WriteAsync(separator, 0, separator.Length, token);
-
-                            // Enviar bytes del cuerpo le├¡dos de forma anticipada
-                            int bodyOffset = headerEndIdx + separator.Length;
-                            int bodyLength = requestBytes.Length - bodyOffset;
-                            if (bodyLength > 0)
-                            {
-                                await targetStream.WriteAsync(requestBytes, bodyOffset, bodyLength, token);
-                            }
-                        }
-                        else
-                        {
-                            await targetStream.WriteAsync(requestBytes, 0, requestBytes.Length, token);
-                        }
+                        // Cabecera incompleta o demasiado grande: cerrar sin reenviar nada.
+                        return;
                     }
 
-                    // Copiar bidireccionalmente el tr├ífico de red remanente
-                    var clientToTarget = clientStream.CopyToAsync(targetStream, token);
-                    var targetToClient = targetStream.CopyToAsync(clientStream, token);
+                    byte[] requestBytes = ms.GetBuffer();
+                    int totalLeido = (int)ms.Length;
+                    string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEnd);
+                    if (headersStr.IndexOf('\0') >= 0) return;
 
-                    await Task.WhenAll(clientToTarget, targetToClient);
+                    string[] lineas = headersStr.Split("\r\n");
+                    if (lineas.Length == 0) return;
+                    string[] peticion = lineas[0].Split(' ');
+                    if (peticion.Length != 3) return;
+                    string metodo = peticion[0];
+                    if (!metodo.Equals("GET", StringComparison.Ordinal) &&
+                        !metodo.Equals("HEAD", StringComparison.Ordinal)) return;
+                    if (!peticion[2].StartsWith("HTTP/1.1", StringComparison.OrdinalIgnoreCase) &&
+                        !peticion[2].StartsWith("HTTP/1.0", StringComparison.OrdinalIgnoreCase)) return;
+
+                    string objetivo = peticion[1];
+                    if (objetivo.Length > LimitesEntrada.MaxUrl ||
+                        !objetivo.StartsWith("/", StringComparison.Ordinal) ||
+                        objetivo.StartsWith("//", StringComparison.Ordinal))
+                        return;
+                    int interrogacion = objetivo.IndexOf('?');
+                    string rutaObjetivo = interrogacion >= 0 ? objetivo[..interrogacion] : objetivo;
+                    if (!UrlSegura.EsRutaWebPermitida(rutaObjetivo)) return;
+                    if (interrogacion >= 0 && ContieneControl(objetivo[interrogacion..])) return;
+
+                    var salida = new StringBuilder();
+                    salida.Append(lineas[0]).Append("\r\n");
+                    for (int i = 1; i < lineas.Length; i++)
+                    {
+                        string linea = lineas[i];
+                        if (linea.Length == 0) continue;
+                        if (linea.Length > 4096 || ContieneControl(linea)) return;
+                        int sep = linea.IndexOf(':');
+                        if (sep <= 0) return;
+                        string nombre = linea[..sep].Trim();
+                        if (nombre.Length == 0) return;
+                        if (nombre.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                            nombre.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                            nombre.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        salida.Append(linea).Append("\r\n");
+                    }
+                    salida.Append("Host: localhost:").Append(_internalPort).Append("\r\n\r\n");
+
+                    byte[] headerBytes = Encoding.UTF8.GetBytes(salida.ToString());
+                    await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, ct);
+
+                    // Bytes del cuerpo le├¡dos de forma anticipada (p. ej. siguiente petici├│n en pipelining).
+                    int bodyOffset = headerEnd + 4;
+                    int bodyLength = totalLeido - bodyOffset;
+                    if (bodyLength > 0)
+                    {
+                        await targetStream.WriteAsync(requestBytes.AsMemory(bodyOffset, bodyLength), ct);
+                    }
+
+                    await Task.WhenAll(
+                        clientStream.CopyToAsync(targetStream, token),
+                        targetStream.CopyToAsync(clientStream, token));
                 }
                 catch(Exception ex){
                     Debug.WriteLine($"[Proxy-Session] Error de comunicaci├│n: {ex.Message}");
                 }
             }
-        }
-
-        private int FindBytes(byte[] src, byte[] find)
-        {
-            for (int i = 0; i < src.Length - find.Length + 1; i++)
-            {
-                bool match = true;
-                for (int j = 0; j < find.Length; j++)
-                {
-                    if (src[i + j] != find[j])
-                    {
-                        match = false;
-                        break;
-                    }
-                }
-                if (match) return i;
-            }
-            return -1;
         }
 
         private void LogStatus(string msg) => OnStatusChanged?.Invoke(msg);
