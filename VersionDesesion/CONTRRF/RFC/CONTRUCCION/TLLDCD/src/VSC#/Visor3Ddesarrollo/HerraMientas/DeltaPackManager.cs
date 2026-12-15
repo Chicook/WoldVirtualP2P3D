@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D
 {
@@ -13,16 +14,38 @@ namespace Visor3D
     public static class DeltaPackManager
     {
         private const string VersionBase = "2.8.6";
+        private const long TamanoMinimoPck = 100L * 1024 * 1024;
+        private const long TamanoMaximoPck = LimitesEntrada.MaxBytesZip;
 
         public static string BasePckPath
         {
             get
             {
-                string? cache = Environment.GetEnvironmentVariable("WOLD_BASE_PCK_CACHE");
-                if (!string.IsNullOrWhiteSpace(cache)) return Path.Combine(cache, "wvp3d.pck");
-                return Path.Combine(
+                string porDefecto = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "WoldVirtualP2P3D", "base_packs", VersionBase, "wvp3d.pck");
+                string? cache = Environment.GetEnvironmentVariable("WOLD_BASE_PCK_CACHE");
+                if (!string.IsNullOrWhiteSpace(cache))
+                {
+                    try
+                    {
+                        string limpia = cache.Trim();
+                        if (Path.IsPathFullyQualified(limpia) &&
+                            limpia.IndexOfAny(new[] { '\0', '\r', '\n' }) < 0)
+                        {
+                            string fullDir = Path.GetFullPath(limpia);
+                            string? root = Path.GetPathRoot(fullDir);
+                            bool esRaiz = root != null &&
+                                fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                    .Equals(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                            StringComparison.OrdinalIgnoreCase);
+                            if (!esRaiz && !RutasSeguras.TienePuntoReparseo(fullDir))
+                                return RutasSeguras.CombinarBajoRaiz(fullDir, "wvp3d.pck");
+                        }
+                    }
+                    catch (Exception exFallo) { Services.VisorLog.FalloMudo(exFallo); }
+                }
+                return Path.GetFullPath(porDefecto);
             }
         }
 
@@ -30,32 +53,68 @@ namespace Visor3D
         {
             try
             {
-                if (EsPckValido(BasePckPath)) return true;
+                string destino = BasePckPath;
+                string? dirDestino = Path.GetDirectoryName(destino);
+                if (string.IsNullOrWhiteSpace(dirDestino)) return false;
+                if (RutasSeguras.TienePuntoReparseo(destino)) return false;
+                if (EsPckValido(destino)) return true;
 
                 string runtimeAnterior = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "WoldVirtualP2P3D", "runtime", VersionBase, "wvp3d.pck");
-                if (EsPckValido(runtimeAnterior))
+                if (!RutasSeguras.TienePuntoReparseo(runtimeAnterior) && EsPckValido(runtimeAnterior))
                 {
-                    CopiarPck(runtimeAnterior, BasePckPath);
-                    return true;
+                    CopiarPck(runtimeAnterior, destino);
+                    return EsPckValido(destino);
                 }
 
                 string? archivoBase = BuscarPaqueteBase();
                 if (archivoBase == null) return false;
+                if (RutasSeguras.TienePuntoReparseo(archivoBase)) return false;
 
-                using var stream = File.OpenRead(archivoBase);
-                using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-                var entrada = zip.Entries.FirstOrDefault(e =>
-                    string.Equals(e.FullName.Replace('\\', '/'), "mundo/wvp3d.pck",
-                        StringComparison.OrdinalIgnoreCase));
-                if (entrada == null || entrada.Length < 100L * 1024 * 1024) return false;
+                Directory.CreateDirectory(dirDestino);
+                if (RutasSeguras.TienePuntoReparseo(dirDestino)) return false;
 
-                Directory.CreateDirectory(Path.GetDirectoryName(BasePckPath)!);
-                using var entradaStream = entrada.Open();
-                using var salida = File.Create(BasePckPath);
-                entradaStream.CopyTo(salida);
-                return salida.Length >= 100L * 1024 * 1024;
+                string parcial = destino + ".part-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    using var stream = new FileStream(archivoBase, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                    var entrada = zip.Entries.FirstOrDefault(e =>
+                        string.Equals(e.FullName.Replace('\\', '/'), "mundo/wvp3d.pck",
+                            StringComparison.OrdinalIgnoreCase));
+                    if (entrada == null ||
+                        !RutasSeguras.EsEntradaZipSegura(entrada) ||
+                        entrada.Length < TamanoMinimoPck ||
+                        entrada.Length > TamanoMaximoPck)
+                        return false;
+
+                    using (var entradaStream = entrada.Open())
+                    using (var salida = new FileStream(parcial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buffer = new byte[81920];
+                        long total = 0;
+                        int leidos;
+                        while ((leidos = entradaStream.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            total += leidos;
+                            if (total > TamanoMaximoPck)
+                                throw new InvalidDataException("La base PCK supera el tamaño máximo permitido.");
+                            salida.Write(buffer, 0, leidos);
+                        }
+                        salida.Flush();
+                    }
+
+                    if (!EsPckValido(parcial)) return false;
+                    if (RutasSeguras.TienePuntoReparseo(destino)) return false;
+                    File.Move(parcial, destino, overwrite: true);
+                    return EsPckValido(destino);
+                }
+                finally
+                {
+                    try { if (File.Exists(parcial)) File.Delete(parcial); }
+                    catch (Exception exFallo) { Services.VisorLog.FalloMudo(exFallo); }
+                }
             }
             catch (Exception ex)
             {
@@ -64,13 +123,41 @@ namespace Visor3D
             }
         }
 
-        private static bool EsPckValido(string ruta) =>
-            File.Exists(ruta) && new FileInfo(ruta).Length >= 100L * 1024 * 1024;
+        private static bool EsPckValido(string ruta)
+        {
+            try
+            {
+                if (!File.Exists(ruta) || RutasSeguras.TienePuntoReparseo(ruta)) return false;
+                var info = new FileInfo(ruta);
+                return info.Length >= TamanoMinimoPck && info.Length <= TamanoMaximoPck;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         private static void CopiarPck(string origen, string destino)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
-            File.Copy(origen, destino, overwrite: true);
+            string? dir = Path.GetDirectoryName(destino);
+            if (string.IsNullOrWhiteSpace(dir)) throw new InvalidDataException("Destino de base PCK inválido.");
+            Directory.CreateDirectory(dir);
+            if (RutasSeguras.TienePuntoReparseo(dir) || RutasSeguras.TienePuntoReparseo(destino))
+                throw new InvalidDataException("Ruta de base PCK con punto de reparseo.");
+            if (!EsPckValido(origen)) throw new InvalidDataException("Base PCK de origen inválida.");
+
+            string parcial = destino + ".copy-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.Copy(origen, parcial, overwrite: false);
+                if (!EsPckValido(parcial)) throw new InvalidDataException("Copia de base PCK incompleta.");
+                File.Move(parcial, destino, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(parcial)) File.Delete(parcial); }
+                catch (Exception exFallo) { Services.VisorLog.FalloMudo(exFallo); }
+            }
         }
 
         private static string? BuscarPaqueteBase()

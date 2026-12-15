@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D
 {
@@ -29,9 +30,13 @@ namespace Visor3D
                 if (raiz == null) return;
 
                 string marcador = Path.Combine(raiz, Marcador);
-                if (!File.Exists(marcador)) return;
+                if (!File.Exists(marcador) || RutasSeguras.TienePuntoReparseo(marcador)) return;
 
-                string anterior = File.ReadAllText(marcador).Split('\n')[0].Trim();
+                string anterior;
+                using (var fm = new FileStream(marcador, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    anterior = LimitesEntrada.LeerTextoAcotado(fm, 4096).Split('\n')[0].Trim();
+                }
                 string vigente = AppExtractor.Version;
                 if (anterior.Length == 0 ||
                     string.Equals(anterior, vigente, StringComparison.OrdinalIgnoreCase))
@@ -79,6 +84,7 @@ namespace Visor3D
             var borradas = new List<string>();
             var fallos = new List<string>();
 
+            if (RutasSeguras.TienePuntoReparseo(raiz)) return (borradas, fallos);
             foreach (string dir in Directory.GetDirectories(raiz))
             {
                 string nombre = Path.GetFileName(dir);
@@ -88,7 +94,12 @@ namespace Visor3D
 
                 try
                 {
-                    Directory.Delete(dir, recursive: true);
+                    if (!RutasSeguras.EsRutaContenida(raiz, dir, out _))
+                    {
+                        fallos.Add($"{nombre} (fuera de raíz)");
+                        continue;
+                    }
+                    RutasSeguras.EliminarDirectorioSeguro(dir);
                     borradas.Add(nombre);
                 }
                 catch (Exception ex)
@@ -106,11 +117,17 @@ namespace Visor3D
         /// </summary>
         private static string? RaizRuntime()
         {
+            string raizCanonica = Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D", "runtime"));
             string? raiz = Path.GetDirectoryName(AppExtractor.RuntimeDir.TrimEnd('\\', '/'));
             if (string.IsNullOrWhiteSpace(raiz)) return null;
-            if (!string.Equals(new DirectoryInfo(raiz).Name, "runtime", StringComparison.OrdinalIgnoreCase))
-                return null;
-            return raiz;
+            string raizFull = Path.GetFullPath(raiz);
+            // Solo la carpeta canónica de runtime; nunca un padre arbitrario elegido
+            // mediante WOLD_RUNTIME_DIR.
+            if (!string.Equals(raizFull, raizCanonica, StringComparison.OrdinalIgnoreCase)) return null;
+            if (RutasSeguras.TienePuntoReparseo(raizFull)) return null;
+            return raizFull;
         }
     }
 }

@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Windows;
 using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D
 {
@@ -45,13 +46,36 @@ namespace Visor3D
 
         private static string ResolverRuntimeDir()
         {
-            string? custom = Environment.GetEnvironmentVariable("WOLD_RUNTIME_DIR");
-            if (!string.IsNullOrWhiteSpace(custom))
-                return custom;
-
-            return Path.Combine(
+            string porDefecto = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WoldVirtualP2P3D", "runtime", AppVersion);
+            string? custom = Environment.GetEnvironmentVariable("WOLD_RUNTIME_DIR");
+            if (!string.IsNullOrWhiteSpace(custom))
+            {
+                // Solo se acepta una ruta absoluta, sin caracteres de control, que
+                // no sea una raíz/unidad ni contenga puntos de reparseo. Si la
+                // variable es sospechosa se ignora y se usa la ruta canónica.
+                try
+                {
+                    string full = Path.GetFullPath(custom.Trim());
+                    string? root = Path.GetPathRoot(full);
+                    bool raizPlana = string.IsNullOrEmpty(root) ||
+                                     full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                         .Equals(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                                 StringComparison.OrdinalIgnoreCase);
+                    bool tieneControl = false;
+                    foreach (char c in custom)
+                    {
+                        if (c == '\0' || c == '\r' || c == '\n' || char.IsControl(c)) { tieneControl = true; break; }
+                    }
+                    if (Path.IsPathFullyQualified(custom.Trim()) && !tieneControl && !raizPlana &&
+                        !RutasSeguras.TienePuntoReparseo(full))
+                        return full;
+                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            }
+
+            return Path.GetFullPath(porDefecto);
         }
 
         private static readonly string VersionFile = Path.Combine(RuntimeDir, ".extracted");
@@ -108,9 +132,17 @@ namespace Visor3D
                 }
                 if (File.Exists(VersionFile) &&
                     File.Exists(GodotExePath) &&
-                    Directory.Exists(ConstructorTemplateDir))
+                    Directory.Exists(ConstructorTemplateDir) &&
+                    !RutasSeguras.TienePuntoReparseo(RuntimeDir) &&
+                    !RutasSeguras.TienePuntoReparseo(VersionFile) &&
+                    !RutasSeguras.TienePuntoReparseo(GodotExePath))
                 {
-                    var lines = File.ReadAllLines(VersionFile);
+                    string[] lines;
+                    using (var fsVersion = new FileStream(VersionFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        lines = LimitesEntrada.LeerTextoAcotado(fsVersion, 16 * 1024)
+                            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+                    }
                     if (lines.Length > 0 && lines[0].Trim() == AppVersion &&
                         Array.Exists(lines, line => line == "build_id=" + assembly.ManifestModule.ModuleVersionId))
                     {
@@ -151,7 +183,7 @@ namespace Visor3D
                 {
                     try
                     {
-                        Directory.Delete(RuntimeDir, recursive: true);
+                        RutasSeguras.EliminarDirectorioSeguro(RuntimeDir);
                     }
                     catch(Exception ex){
                         // Un Godot anterior aún ejecutándose mantiene bloqueado el
@@ -161,6 +193,8 @@ namespace Visor3D
                             "Cierra cualquier visor o proceso Godot que siga abierto.", ex);
                     }
                 }
+                if (RutasSeguras.TienePuntoReparseo(RuntimeDir))
+                    throw new IOException($"El directorio de runtime contiene un punto de reparseo: {RuntimeDir}");
                 Directory.CreateDirectory(RuntimeDir);
 
                 // 1. Motor Godot → Servidor3D
@@ -235,10 +269,14 @@ namespace Visor3D
                 Path.GetFullPath(Path.Combine(LuciaDir, "celebro_3D", "nucleo", "orquestador_lucia.py"))
             };
 
+            if (RutasSeguras.TienePuntoReparseo(LuciaDir)) return false;
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
-                string targetPath = ResolverRutaEntrada(LuciaDir, entry.FullName);
+                if (!RutasSeguras.EsEntradaZipSegura(entry)) return false;
+                string targetPath;
+                try { targetPath = RutasSeguras.ResolverEntradaZip(LuciaDir, entry.FullName); }
+                catch (InvalidDataException) { return false; }
                 var file = new FileInfo(targetPath);
                 if (!file.Exists || file.Length != entry.Length ||
                     (esenciales.Contains(targetPath) && entry.Length == 0))
@@ -269,21 +307,8 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName)
-        {
-            string relativePath = entryName.Replace('\\', '/');
-            if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))
-                throw new InvalidDataException($"Ruta absoluta o inválida en ZIP: {entryName}");
-
-            string destDirFull = Path.GetFullPath(destDir);
-            string destDirWithSep = Path.EndsInDirectorySeparator(destDirFull)
-                ? destDirFull
-                : destDirFull + Path.DirectorySeparatorChar;
-            string targetPath = Path.GetFullPath(Path.Combine(destDirFull, relativePath));
-            if (!targetPath.StartsWith(destDirWithSep, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Ruta fuera del directorio de extracción: {entryName}");
-            return targetPath;
-        }
+        private static string ResolverRutaEntrada(string destDir, string entryName) =>
+            RutasSeguras.ResolverEntradaZip(destDir, entryName);
 
         private static bool ExtractResource(Assembly asm, string resourceName, string destDir)
         {
@@ -293,23 +318,15 @@ namespace Visor3D
                 // Si no está embebido (modo debug o sin recursos embebidos), omitir sin error fatal
                 return false;
             }
+            if (!RutasSeguras.EsRutaContenida(RuntimeDir, destDir, out _) &&
+                !string.Equals(Path.GetFullPath(destDir), Path.GetFullPath(RuntimeDir), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Directorio de extracción fuera del runtime: {destDir}");
 
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-
-            foreach (var entry in archive.Entries)
-            {
-                if (string.IsNullOrEmpty(entry.Name)) continue; // Carpeta
-                string targetPath = ResolverRutaEntrada(destDir, entry.FullName);
-
-                string? parentDir = Path.GetDirectoryName(targetPath);
-                if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
-                {
-                    Directory.CreateDirectory(parentDir);
-                }
-
-                entry.ExtractToFile(targetPath, overwrite: true);
-            }
-
+            RutasSeguras.ExtraerZipSeguro(
+                stream, destDir,
+                maxTotalBytes: LimitesEntrada.MaxBytesZip,
+                maxEntryBytes: LimitesEntrada.MaxBytesZip,
+                maxEntries: LimitesEntrada.MaxEntradasZip);
             return true;
         }
 
@@ -318,12 +335,23 @@ namespace Visor3D
         {
             using Stream? stream = asm.GetManifestResourceStream(resourceName);
             if (stream == null) return false;
+            if (!RutasSeguras.EsRutaContenida(RuntimeDir, destPath, out _))
+                throw new InvalidDataException($"Destino de extracción fuera del runtime: {destPath}");
 
             string? dir = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
             using var fs = File.Create(destPath);
-            stream.CopyTo(fs);
+            byte[] buffer = new byte[81920];
+            long total = 0;
+            int leidos;
+            while ((leidos = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += leidos;
+                if (total > LimitesEntrada.MaxBytesZip)
+                    throw new InvalidDataException($"Recurso embebido supera el límite permitido: {resourceName}");
+                fs.Write(buffer, 0, leidos);
+            }
             return true;
         }
     }
