@@ -2,7 +2,6 @@ using System;
 using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
-using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -20,7 +19,28 @@ namespace Visor3D.RedP2P
     ///
     /// Se usa un "<c>slot</c>" por túnel para poder gestionar varios a la vez
     /// (p. ej. "p2p" para la API P2P y "webnodo" para el portal del metaverso).
+    ///
+    /// Postura de seguridad:
+    ///   · La carpeta de PID puede redirigirse con <c>WVP_TUNNEL_PID_DIR</c>, pero
+    ///     la variable se lee EN CADA LLAMADA y solo se acepta si es una ruta
+    ///     absoluta, sin caracteres de control, que no sea una raiz/unidad y que no
+    ///     contenga puntos de reparseo; en caso contrario se usa la ruta canonica
+    ///     de LocalAppData.
+    ///   · El nombre del slot se sanea antes de construir el nombre de fichero,
+    ///     de modo que un slot manipulado no escapa de la carpeta.
+    ///   · El barrido solo mata procesos cuyo nombre corresponde a un tunel
+    ///     (ssh/cloudflared) Y cuya hora de arranque coincide con la guardada:
+    ///     un PID reciclado por un proceso ajeno nunca se mata.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Persiste el PID del tunel y barre los procesos huerfanos. La carpeta
+    /// se valida en cada llamada, el slot se sanea, y el barrido solo mata procesos
+    /// de tunel con hora de arranque coincidente (nunca un PID reciclado).
+    /// 
+    /// English: Persists the tunnel PID and sweeps orphan processes. The folder is
+    /// validated on every call, the slot is sanitized, and the sweep only kills
+    /// tunnel processes whose start time matches (never a recycled PID).
+    /// </remarks>
     internal static class TunnelProcessRegistry
     {
         private static string CarpetaActual()

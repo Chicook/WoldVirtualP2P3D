@@ -26,7 +26,26 @@ namespace Visor3D.CargaVolatil
     /// <see cref="Liberar"/> se invoca al cerrar la aplicación (App.Exit) y como
     /// red de seguridad en ProcessExit, liberando los buffers en RAM y purgando
     /// el directorio temporal.
+    ///
+    /// Postura de seguridad:
+    ///   · Las entradas de configuracion (cuenta, sesion, version, manifest) se
+    ///     leen SOLO en RAM: nunca se escriben en disco.
+    ///   · El numero de entradas y el tamano descomprimido total tienen tope.
+    ///   · Cada destino se confina al directorio temporal con
+    ///     <see cref="RutasSeguras.CombinarBajoRaiz"/> (anti zip-slip) y se
+    ///     rechazan los enlaces simbolicos.
+    ///   · Las rutas de camuflaje del cargador remoto nunca se materializan: se
+    ///     deja un fichero vacio para que un import residual no ejecute nada.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Carga volatil del paquete de actualizacion embebido. La
+    /// configuracion vive solo en RAM, el mundo se materializa en un temporal
+    /// acotado y las entradas se confian con proteccion anti zip-slip.
+    /// 
+    /// English: Volatile load of the embedded update package. Configuration lives
+    /// in RAM only, the world is materialized in a bounded temporary folder and
+    /// entries are confined with zip-slip protection.
+    /// </remarks>
     public static class VolatilePackage
     {
         // Nombre lógico estable del recurso (el .csproj fija el LogicalName aunque

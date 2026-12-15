@@ -8,7 +8,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Services;
 using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Update
@@ -30,7 +29,27 @@ namespace Visor3D.Update
     /// <summary>
     /// Descarga el binario de la release en segundo plano (async/await), con
     /// reanudación por rangos, verificación SHA-256 y estado "listo para aplicar".
+    ///
+    /// Postura de seguridad (fail-closed):
+    ///   · La URL del asset debe ser HTTPS pública; se rechazan destinos locales,
+    ///     credenciales embebidas y esquemas no permitidos.
+    ///   · El tamano anunciado se compara con un tope global; si el servidor
+    ///     entrega mas bytes de los anunciados, la descarga se descarta.
+    ///   · El nombre del asset se sanea y se confina al directorio pendiente.
+    ///   · SIN digest SHA-256 publicado no se marca la descarga como valida: el
+    ///     fichero se borra y no se entra en la fase de aplicacion.
+    ///   · El fichero solo pasa a existir con su nombre definitivo cuando esta
+    ///     completo y verificado (renombrado atomico desde el <c>.part</c>).
     /// </summary>
+    /// <remarks>
+    /// Spanish: Descarga el binario de la release con reanudacion por rangos y
+    /// verificacion SHA-256. Fail-closed: sin digest publicado la descarga se
+    /// descarta; el nombre se sanea y se confina; el renombrado es atomico.
+    /// 
+    /// English: Downloads the release binary with ranged resume and SHA-256
+    /// verification. Fail-closed: without a published digest the download is
+    /// discarded; the name is sanitized and confined; the rename is atomic.
+    /// </remarks>
     public class UpdateDownloader
     {
         private readonly string baseDir;

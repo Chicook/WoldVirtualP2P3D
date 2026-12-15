@@ -10,7 +10,24 @@ namespace Visor3D
     /// Resuelve la base inmutable 2.8.6 para el PCK delta 2.8.7.
     /// La base original nunca se reescribe: se reutiliza el runtime instalado o se
     /// extrae una copia de mundo/wvp3d.pck desde el ZIP de la carpeta 2.8.6.
+    ///
+    /// Postura de seguridad:
+    ///   · La ruta de la base puede redirigirse con <c>WOLD_BASE_PCK_CACHE</c>,
+    ///     pero solo se acepta una ruta absoluta sin caracteres de control que no
+    ///     sea una raiz/unidad ni contenga puntos de reparseo.
+    ///   · La entrada ZIP se valida (no es un enlace simbolico) y su tamano se
+    ///     acota; la extraccion se escribe en un fichero <c>.part</c> y solo se
+    ///     publica con un renombrado atomico tras validar el PCK resultante.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Resuelve la base inmutable 2.8.6 para el PCK delta. Ruta
+    /// validada, entrada ZIP acotada y sin enlaces simbolicos, escritura en .part
+    /// y publicacion atomica solo tras validar el PCK.
+    /// 
+    /// English: Resolves the immutable 2.8.6 base for the delta PCK. Validated
+    /// path, bounded and symlink-free ZIP entry, .part write and atomic publish
+    /// only after validating the PCK.
+    /// </remarks>
     public static class DeltaPackManager
     {
         private const string VersionBase = "2.8.6";

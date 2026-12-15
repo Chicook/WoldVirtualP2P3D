@@ -12,7 +12,24 @@ namespace Visor3D
     /// Se conservan siempre la versión en ejecución y la última que arrancó bien, y
     /// la purga sólo ocurre cuando el marcador <c>.arranque_ok</c> demuestra que el
     /// arranque anterior terminó, nunca antes de extraer la versión nueva.
+    ///
+    /// Postura de seguridad:
+    ///   · La purga solo actúa sobre la carpeta canónica
+    ///     <c>LocalAppData\WoldVirtualP2P3D\runtime</c>; si
+    ///     <c>WOLD_RUNTIME_DIR</c> apunta a otro sitio, el recolector se omite.
+    ///   · Cada carpeta se borra con <see cref="RutasSeguras.EliminarDirectorioSeguro"/>,
+    ///     que rechaza raices, carpetas de sistema y puntos de reparseo.
+    ///   · Se conservan siempre la versión vigente y la última que arrancó bien.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Recolector de runtimes antiguos. Solo actúa sobre la carpeta
+    /// canonica de runtime, borra con la eliminacion segura y conserva la version
+    /// vigente y la ultima que arranco bien.
+    /// 
+    /// English: Collector for old runtimes. It only acts on the canonical runtime
+    /// folder, deletes through the safe removal helper and always keeps the
+    /// current version plus the last one that started successfully.
+    /// </remarks>
     public static class RuntimeCleaner
     {
         private const string Marcador = ".arranque_ok";

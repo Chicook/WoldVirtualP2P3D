@@ -109,7 +109,28 @@ namespace Visor3D.Seguridad.SesionUnica
     /// Cada mensaje lleva su propio mac = HMAC(secretoSesion, nonce + type + payload).
     /// Máx. tamaño de mensaje: 64 KB. Timeout de handshake: 5 s.
     /// Impersonation level: Identification (mínimo necesario).
+    ///
+    /// Postura de seguridad:
+    ///   · El nombre del pipe incluye el SID del usuario: evita colisiones entre
+    ///     sesiones de usuario distintas.
+    ///   · La ACL concede lectura/escritura solo al usuario actual y a SYSTEM:
+    ///     «solo localhost» no es una frontera suficiente en Windows.
+    ///   · Anti-replay: cada nonce se consume una sola vez (inserción atómica) y
+    ///     los nonces caducados se podan para acotar la memoria.
+    ///   · El MAC se compara en tiempo constante y solo se consume el nonce
+    ///     cuando la firma ya es válida (fail-closed ante firma inválida).
+    ///   · El tipo de operación se valida contra un enum conocido: una operación
+    ///     desconocida se deniega sin llegar al motor de autorización.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Canal IPC local sobre Named Pipe con seguridad Zero Trust. ACL
+    /// restringida al usuario actual y SYSTEM, anti-replay por nonce de un solo
+    /// uso, MAC en tiempo constante y validación del tipo de operación.
+    /// 
+    /// English: Local IPC channel over Named Pipe with Zero Trust security. ACL
+    /// restricted to the current user and SYSTEM, single-use nonce anti-replay,
+    /// constant-time MAC and strict operation-type validation.
+    /// </remarks>
     public static class IpcCanalSeguro
     {
         // ── Constantes ──────────────────────────────────────────────────────────

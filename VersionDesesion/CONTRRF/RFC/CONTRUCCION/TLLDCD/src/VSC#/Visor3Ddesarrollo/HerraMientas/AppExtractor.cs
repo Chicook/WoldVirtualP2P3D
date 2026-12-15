@@ -13,7 +13,30 @@ namespace Visor3D
     /// Extrae los recursos embebidos (motor Godot, mundo .pck y LucIA) a
     /// %LOCALAPPDATA%\WoldVirtualP2P3D\runtime\<versión>\.
     /// Verifica su integridad antes de reutilizarlos.
+    ///
+    /// Postura de seguridad:
+    ///   · La ruta del runtime puede redirigirse con <c>WOLD_RUNTIME_DIR</c>, pero
+    ///     solo se acepta una ruta absoluta, sin caracteres de control, que no sea
+    ///     una raiz/unidad ni contenga puntos de reparseo; en caso contrario se
+    ///     usa la ruta canonica de LocalAppData.
+    ///   · La extraccion se confina al directorio de runtime y usa
+    ///     <see cref="RutasSeguras.ExtraerZipSeguro"/>: limites de entradas y
+    ///     bytes, rechazo de zip-slip y de enlaces simbolicos.
+    ///   · El marcador <c>.extracted</c> guarda version, build_id y los SHA-256
+    ///     de PCK, motor, parche DAO y runtime de LucIA: el runtime solo se
+    ///     reutiliza si TODO coincide con lo embebido.
+    ///   · El runtime de LucIA se verifica entrada por entrada: hashes y la
+    ///     presencia de los ficheros esenciales.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Extrae los recursos embebidos a LocalAppData y verifica su
+    /// integridad. Extraccion confinada con limites y proteccion zip-slip; el
+    /// runtime solo se reutiliza si version, build_id y hashes coinciden.
+    /// 
+    /// English: Extracts the embedded resources to LocalAppData and verifies their
+    /// integrity. Extraction is confined, bounded and zip-slip safe; the runtime
+    /// is reused only when version, build_id and hashes all match.
+    /// </remarks>
     public static class AppExtractor
     {
         // El marcador de re-extracción es la versión del propio ensamblado, no una
