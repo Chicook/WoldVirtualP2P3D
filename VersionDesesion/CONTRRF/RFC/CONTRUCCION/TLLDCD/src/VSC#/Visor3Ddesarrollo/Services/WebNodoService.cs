@@ -25,7 +25,33 @@ namespace Visor3D.Services
     ///   GET /descargar  -> redirige al release de GitHub
     ///   GET /api/info  -> JSON con info del .exe disponible
     ///   GET /api/p2p-status -> estado de la sesion P2P (si esta activa)
+    ///
+    /// Superficie HTTP y modelo de credenciales (dos niveles):
+    ///   · CREDENCIAL PUBLICA (token de API): va embebida en el HTML del portal,
+    ///     que sirve cualquiera. Autoriza la superficie <c>/api/*</c> (informacion
+    ///     de release) y la consulta de presencia. NO puede revelar material
+    ///     secreto: el enlace de invitacion de sesion solo se entrega a quien
+    ///     presenta la propia invitacion (<see cref="SesionSegura"/>).
+    ///   · CREDENCIAL SECRETA (invitacion de sesion): gobierna el proxy WebSocket
+    ///     (raiz del motor y <c>/chat</c>), el proxy de control <c>/p2p</c> y la
+    ///     API del nodo P2P. Sin ella, copiar la URL del portal NO abre la sesion.
+    ///   · Todas las comparaciones de credencial son fail-closed y en tiempo
+    ///     constante; las rutas se validan contra travesia; los cuerpos se leen
+    ///     con cota; y la superficie lleva cabeceras de seguridad y topes de tasa.
     /// </summary>
+    /// <remarks>
+    /// Spanish: WebNodo embebido en el visor C#. Dos niveles de credencial: la
+    /// publica (token de API, embebido en el HTML) autoriza la superficie /api/* y
+    /// la presencia, pero NO puede revelar el enlace de invitacion de sesion; la
+    /// secreta (invitacion) gobierna el proxy WebSocket, el plano /p2p y la API P2P.
+    /// Todas las comparaciones son fail-closed y en tiempo constante.
+    /// 
+    /// English: WebNodo embedded in the C# viewer. Two credential levels: the public
+    /// one (API token, embedded in the HTML) authorizes the /api/* surface and the
+    /// presence probe, but CANNOT reveal the session invitation link; the secret one
+    /// (invitation) governs the WebSocket proxy, the /p2p plane and the P2P API.
+    /// All comparisons are fail-closed and constant-time.
+    /// </remarks>
     public class WebNodoService : IDisposable
     {
         private HttpListener? _listener;
@@ -914,8 +940,10 @@ namespace Visor3D.Services
                 {
                     // Sin la invitación de esta sesión no se reenvía nada al motor:
                     // copiar la URL del portal no abre una sesión de metaverso.
+                    // SesionSegura es fail-closed: si TokenInvitacion estuviera vacío
+                    // o mal formado, la comparación se deniega en lugar de aceptar.
                     string? invitacion = req.QueryString["invitacion"];
-                    if (!CriptoSegura.IgualesTiempoConstante(invitacion, TokenInvitacion))
+                    if (!SesionSegura.CredencialCoincide(TokenInvitacion, invitacion))
                     {
                         AuditoriaBlindaje.Amenaza("WebNodo", "ws_invitacion_invalida", $"{req.RemoteEndPoint} {path}");
                         VisorLog.Warn($"WS rechazado por invitación no válida desde {req.RemoteEndPoint} ({path})");
@@ -962,7 +990,7 @@ namespace Visor3D.Services
                     string? invitacionControl = req.QueryString["invitacion"];
                     if (string.IsNullOrWhiteSpace(invitacionControl))
                         invitacionControl = req.Headers["X-WVP-Invitacion"];
-                    if (!CriptoSegura.IgualesTiempoConstante(invitacionControl, TokenInvitacion))
+                    if (!SesionSegura.CredencialCoincide(TokenInvitacion, invitacionControl))
                     {
                         AuditoriaBlindaje.Amenaza("WebNodo", "p2p_invitacion_invalida", $"{req.RemoteEndPoint} {path}");
                         res.StatusCode = 403;
@@ -982,7 +1010,7 @@ namespace Visor3D.Services
                 bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
                 if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-                    !CriptoSegura.IgualesTiempoConstante(req.QueryString["token"], _apiToken))
+                    !SesionSegura.CredencialCoincide(_apiToken, req.QueryString["token"]))
                 {
                     AuditoriaBlindaje.Amenaza("WebNodo", "api_token_invalido", $"{req.RemoteEndPoint} {path}");
                     res.StatusCode = 403;
@@ -1134,6 +1162,7 @@ namespace Visor3D.Services
             }
             catch (Exception ex)
             {
+                VisorLog.Error("WebNodo: error procesando la petición", ex);
                 try { ctx.Response.StatusCode = 500; }
                 catch (Exception exStatusCode) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", exStatusCode); }
             }
@@ -1151,24 +1180,52 @@ namespace Visor3D.Services
 
         private static bool EsTokenInvitacion(string? token) => CriptoSegura.EsTokenHex(token);
 
+        /// <summary>
+        /// Construye el estado P2P que publica <c>/api/p2p-status</c>.
+        ///
+        /// Jerarquía de credenciales (fail-closed):
+        ///   · <c>online</c>       → señal de presencia; no requiere credencial.
+        ///   · <c>tunnel_url</c>  → lo revela la credencial PÚBLICA de la API
+        ///                          (embebida en el propio HTML del portal) o la
+        ///                          invitación de sesión.
+        ///   · <c>invitacion_url</c> → lo revela EXCLUSIVAMENTE la invitación de
+        ///                          sesión. El token público de la API no sirve aquí:
+        ///                          está en la página que sirve cualquiera, y el
+        ///                          token de invitación gobierna el proxy WebSocket,
+        ///                          el plano de control /p2p y la API del nodo P2P.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Construye el estado P2P que publica <c>/api/p2p-status</c>.
+        /// La credencial pública de la API (embebida en el HTML del portal) NO puede
+        /// revelar el token de invitación de sesión: solo la invitación válida lo hace.
+        /// 
+        /// English: Builds the P2P state published by <c>/api/p2p-status</c>.
+        /// The public API credential (embedded in the portal HTML) CANNOT reveal the
+        /// session invitation token: only a valid invitation does.
+        /// </remarks>
         internal static (bool Online, string TunnelUrl, string InvitacionUrl, string Timestamp) ConstruirEstadoP2P(
             string? tunnel, string? hostRaiz, string? invitacionRecibida, string? tokenRecibido,
             string? tokenInvitacion, string? apiToken)
         {
             bool online = !string.IsNullOrWhiteSpace(tunnel);
             string tunnelUrl = tunnel?.Trim() ?? "";
-            bool tokenValido = !string.IsNullOrWhiteSpace(tokenRecibido) &&
-                               CriptoSegura.IgualesTiempoConstante(tokenRecibido, apiToken ?? "");
-            bool invitacionValida = CriptoSegura.EsTokenHex(invitacionRecibida) &&
-                                    CriptoSegura.IgualesTiempoConstante(invitacionRecibida, tokenInvitacion ?? "");
+
+            // Credencial pública: sirve para la superficie /api/*, no para material secreto.
+            bool credencialApi = SesionSegura.CredencialCoincide(apiToken, tokenRecibido);
+
+            // Credencial secreta: la invitación de sesión de esta sesión.
+            bool invitacionValida = SesionSegura.CredencialCoincide(tokenInvitacion, invitacionRecibida);
+
+            // El túnel solo se anuncia a quien presenta alguna credencial.
+            string tunnelVisible = (credencialApi || invitacionValida) ? tunnelUrl : "";
+
             string invitacion = "";
-            if (online && (tokenValido || invitacionValida))
+            if (online && invitacionValida)
             {
-                string token = invitacionValida ? invitacionRecibida! : (tokenInvitacion ?? "");
-                if (CriptoSegura.EsTokenHex(token))
-                    invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, token);
+                string token = tokenInvitacion!;
+                invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, token);
             }
-            return (online, tunnelUrl, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+            return (online, tunnelVisible, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
         }
 
         private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
@@ -1263,6 +1320,7 @@ namespace Visor3D.Services
             }
             catch (Exception ex)
             {
+                VisorLog.Error("WebNodo: plano de control P2P no disponible", ex);
                 res.StatusCode = 503;
                 var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible" }));
                 res.ContentType = "application/json; charset=utf-8";

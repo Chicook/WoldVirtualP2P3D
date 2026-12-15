@@ -294,17 +294,20 @@ namespace Visor3D
             return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
 
-        /// <summary>Token de sesión P2P: 32 caracteres hexadecimales.</summary>
-        public static bool EsTokenInvitacion(string? valor)
-        {
-            if (valor == null || valor.Length != 32) return false;
-            foreach (char c in valor)
-            {
-                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                if (!hex) return false;
-            }
-            return true;
-        }
+        /// <summary>
+        /// Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
+        /// Delegado en la política única de credenciales para que el visor no
+        /// tenga dos reglas distintas de formato de token.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
+        /// Delegado en la política única de credenciales.
+        /// 
+        /// English: P2P session token: 32 lowercase hexadecimal characters.
+        /// Delegated to the single credential policy.
+        /// </remarks>
+        public static bool EsTokenInvitacion(string? valor) =>
+            SesionSegura.EsTokenSesionValido(valor);
 
         /// <summary>
         /// Un invitado adopta la invitación del anfitrión raíz: así su propio
@@ -994,9 +997,16 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    try { Clipboard.SetText(publicUrl); } catch { }
+                    // Se abre y se copia el enlace COMPARTIBLE (con la invitación de
+                    // sesión). El portal solo revela el enlace con invitación a quien
+                    // la presenta: abrir el túnel crudo dejaría al anfitrión sin
+                    // botón «Entrar» ni enlace de sesión en su propia página.
+                    string enlaceCompartible = string.IsNullOrWhiteSpace(_enlaceCompartible)
+                        ? publicUrl
+                        : _enlaceCompartible;
+                    try { Clipboard.SetText(enlaceCompartible); } catch { }
 
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(enlaceCompartible)
                     {
                         UseShellExecute = true
                     });

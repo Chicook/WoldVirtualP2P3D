@@ -18,7 +18,29 @@ namespace Visor3D.RedP2P
     /// Servidor HTTP embebido que actúa como plano de control P2P del visor.
     /// Además del descubrimiento de pares mantiene presencia (usuarios activos)
     /// y una caché de réplicas del estado del mundo, ordenada por propietario.
+    ///
+    /// Postura de seguridad:
+    ///   · Escucha EXCLUSIVAMENTE en loopback (localhost + 127.0.0.1): el acceso
+    ///     externo lo hace el proxy /p2p del portal WebNodo, que exige la
+    ///     invitación de sesión antes de reenviar nada.
+    ///   · Todas las rutas exigen la credencial de sesión (<see cref="TokenSesion"/>),
+    ///     comparada en tiempo constante y fail-closed. No hay ruta anónimo.
+    ///   · Los cuerpos se leen con cota estricta (<see cref="LimitesEntrada"/>)
+    ///     y las URLs de par se validan contra SSRF (<see cref="UrlSegura"/>).
+    ///   · La lista de pares, la presencia y la caché de réplicas tienen topes
+    ///     máximos, de modo que un par hostil no puede agotar la memoria.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Servidor HTTP embebido que actúa como plano de control P2P del visor.
+    /// Escucha solo en loopback, exige credencial de sesión en todas las rutas
+    /// (fail-closed, comparación en tiempo constante), acota los cuerpos de entrada
+    /// y valida las URLs de par contra SSRF.
+    /// 
+    /// English: Embedded HTTP server acting as the viewer's P2P control plane.
+    /// Listens on loopback only, requires a session credential on every route
+    /// (fail-closed, constant-time comparison), bounds input bodies and validates
+    /// peer URLs against SSRF.
+    /// </remarks>
     public class P2PNodo : IDisposable
     {
         private static readonly TimeSpan ExpiracionPresencia = TimeSpan.FromSeconds(28);
@@ -45,16 +67,32 @@ namespace Visor3D.RedP2P
         /// <summary>Lista de URLs base de pares descubiertos remotamente.</summary>
         public List<string> Pares { get; } = new();
 
-        /// <summary>Credencial de sesión exigida por la API local. Nunca queda vacía.</summary>
+        /// <summary>
+        /// Credencial de sesión exigida por la API local. Nunca queda vacía y solo
+        /// admite el formato canónico (32 hexadecimales): una credencial débil o
+        /// mal formada se rechaza y se conserva la anterior, que ya era válida.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Credencial de sesión exigida por la API local. Nunca queda vacía y
+        /// solo admite el formato canónico (32 hexadecimales).
+        /// 
+        /// English: Session credential required by the local API. Never empty and only
+        /// accepts the canonical format (32 hexadecimal characters).
+        /// </remarks>
         public string TokenSesion
         {
             get { lock (_sync) return _tokenSesion; }
             set
             {
-                if (!string.IsNullOrWhiteSpace(value))
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
                 {
-                    lock (_sync) _tokenSesion = value.Trim();
+                    // Fail-closed: se conserva la credencial válida previa.
+                    SesionSegura.AuditarCredencialInvalida(
+                        "P2PNodo", "token_sesion_mal_formado", $"longitud={value?.Length ?? 0}");
+                    return;
                 }
+                lock (_sync) _tokenSesion = normalizado;
             }
         }
 

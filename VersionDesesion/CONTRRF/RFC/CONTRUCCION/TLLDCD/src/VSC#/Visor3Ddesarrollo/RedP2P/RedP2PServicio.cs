@@ -14,7 +14,25 @@ namespace Visor3D.RedP2P
     /// Coordina el nodo de control local, su túnel efímero y la sincronización
     /// entre pares. El plano de datos del metaverso sigue usando el WebSocket de
     /// Godot; este servicio mantiene presencia, descubrimiento y réplicas de estado.
+    ///
+    /// Postura de seguridad:
+    ///   · Toda llamada saliente lleva la credencial de sesión en la cabecera
+    ///     <c>X-WVP-Invitacion</c>; el cliente HTTP no sigue redirecciones, de modo
+    ///     que un salto no puede desviar la credencial a un destino no previsto.
+    ///   · Los destinos de par se validan contra SSRF antes de cualquier petición.
+    ///   · Las respuestas se leen con cota estricta y se parsean con límite de
+    ///     profundidad, de modo que un par hostil no puede agotar memoria ni
+    ///     provocar un desbordamiento de pila al parsear JSON.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Coordina el nodo de control local, su túnel efímero y la
+    /// sincronización entre pares. Toda llamada saliente lleva la credencial de
+    /// sesión, los destinos se validan contra SSRF y las respuestas se acotan.
+    /// 
+    /// English: Coordinates the local control node, its ephemeral tunnel and the
+    /// synchronization between peers. Every outgoing call carries the session
+    /// credential, destinations are validated against SSRF and responses are bounded.
+    /// </remarks>
     public class RedP2PServicio : IDisposable
     {
         private static readonly HttpClient Http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
@@ -36,16 +54,34 @@ namespace Visor3D.RedP2P
         public int UsuariosActivos => Nodo.UsuariosActivos;
         public string HuellaEstado => Nodo.HuellaEstado;
 
-        /// <summary>Invitación de sesión exigida por el proxy /p2p del portal remoto.</summary>
+        /// <summary>
+        /// Invitación de sesión exigida por el proxy /p2p del portal remoto.
+        /// Solo admite el formato canónico: una invitación vacía o mal formada se
+        /// rechaza y se conserva la anterior (fail-closed), de modo que el nodo
+        /// nunca queda esperando una credencial que ningún par pueda presentar.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Invitación de sesión exigida por el proxy /p2p del portal remoto.
+        /// Solo admite el formato canónico (32 hexadecimales) y es fail-closed.
+        /// 
+        /// English: Session invitation required by the remote portal /p2p proxy.
+        /// Only accepts the canonical format (32 hex chars) and is fail-closed.
+        /// </remarks>
         public string TokenInvitacion
         {
             get => _tokenInvitacion;
             set
             {
-                string token = (value ?? "").Trim();
-                _tokenInvitacion = token;
-                if (!string.IsNullOrWhiteSpace(token))
-                    Nodo.TokenSesion = token;
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "RedP2P", "token_invitacion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                _tokenInvitacion = normalizado;
+                Nodo.TokenSesion = normalizado;
             }
         }
 

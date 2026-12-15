@@ -13,7 +13,31 @@ namespace Visor3D.Services.P2PIPFS
     /// Gestiona el ciclo de vida del daemon Kubo (go-ipfs):
     /// descarga autom├ítica, inicializaci├│n del repo, arranque del daemon y parada limpia.
     /// El daemon expone la API IPFS en http://127.0.0.1:5001 y el gateway en http://127.0.0.1:8080.
+    ///
+    /// Postura de seguridad de la descarga (fail-closed):
+    ///   1. Se descarga el SHA-512 OFICIAL publicado junto al binario
+    ///      (<c>kubo_*.zip.sha512</c>) y se valida su formato antes de nada.
+    ///   2. El ZIP se descarga a un temporal con tope de tamano y nombre unico.
+    ///   3. Se compara el SHA-512 del fichero descargado con el publicado; si no
+    ///      coincide, la descarga se descarta SIN descomprimir.
+    ///   4. La extraccion ocurre en un directorio de staging con limites de
+    ///      entradas y bytes y proteccion anti zip-slip / enlaces simbolicos
+    ///      (<see cref="RutasSeguras"/>), y solo despues se sustituye la
+    ///      instalacion anterior mediante un cambio de directorio atomico.
+    ///   · El daemon se configura en loopback y con CORS cerrado (<c>[]</c>):
+    ///     el gateway no sirve contenido de terceros a scripts de otros origenes.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Gestiona el ciclo de vida del daemon Kubo. La descarga se verifica
+    /// contra el SHA-512 oficial antes de descomprimir (fail-closed), la extraccion
+    /// se hace en staging con limites y proteccion zip-slip, y el daemon se
+    /// configura en loopback con CORS cerrado.
+    /// 
+    /// English: Manages the Kubo daemon lifecycle. The download is verified against
+    /// the official SHA-512 before decompression (fail-closed), extraction happens
+    /// in a bounded, zip-slip-safe staging directory, and the daemon is configured
+    /// for loopback with closed CORS.
+    /// </remarks>
     public class IpfsManager : IDisposable
     {
         // ÔöÇÔöÇÔöÇ Versi├│n y URL de descarga ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ

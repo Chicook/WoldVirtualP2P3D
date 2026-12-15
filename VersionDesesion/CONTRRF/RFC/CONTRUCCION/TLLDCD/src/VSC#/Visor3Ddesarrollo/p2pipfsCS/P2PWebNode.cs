@@ -24,7 +24,27 @@ namespace Visor3D.Services.P2PIPFS
     ///                                 URL activa SOLO mientras el avatar est├® conectado. Al apagar: URL desaparece.
     ///   3. IPFS en background       ÔåÆ Kubo anuncia el contenido en el DHT para seeding P2P adicional
     ///   4. Fallback CDN             ÔåÆ Pixeldrain/GoFile/Transfer.sh si SSH e IPFS fallan ambos
+    ///
+    /// Postura de seguridad:
+    ///   · La descarga de cloudflared se valida como ejecutable PE (cabecera MZ),
+    ///     con tope minimo y maximo de tamano y destino sin puntos de reparseo.
+    ///   · El proxy del gateway IPFS solo admite GET/HEAD, valida la ruta
+    ///     (<see cref="UrlSegura"/>) y NO abre CORS: el nodo no sirve contenido de
+    ///     terceros a scripts de otros origenes.
+    ///   · El proxy TCP local reescribe la cabecera Host, solo admite GET/HEAD,
+    ///     acota la cabecera HTTP y la URL, y descarta cabeceras smuggling
+    ///     (<c>Host</c>, <c>Content-Length</c>, <c>Transfer-Encoding</c>).
+    ///   · Tope de clientes simultaneos y timeout de sesion en el proxy TCP.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Nodo P2P del visor. Valida la descarga de cloudflared como PE, el
+    /// proxy IPFS solo admite GET/HEAD sin CORS, y el proxy TCP reescribe el Host
+    /// descartando cabeceras smuggling, con topes de clientes y timeout.
+    /// 
+    /// English: Viewer's P2P node. Validates the cloudflared download as a PE, the
+    /// IPFS proxy only allows GET/HEAD without CORS, and the TCP proxy rewrites the
+    /// Host header dropping smuggling headers, with client caps and a timeout.
+    /// </remarks>
     public class P2PWebNode
     {
         // ÔöÇÔöÇ Propiedades p├║blicas ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ

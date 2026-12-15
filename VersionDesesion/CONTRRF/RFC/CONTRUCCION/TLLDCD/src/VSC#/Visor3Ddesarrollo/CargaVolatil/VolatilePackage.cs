@@ -222,6 +222,8 @@ namespace Visor3D.CargaVolatil
                         {
                             // Contexto síncrono de cierre (App.Exit/ProcessExit):
                             // aquí no se puede esperar con await sin desatender la salida.
+                            System.Diagnostics.Debug.WriteLine(
+                                $"[VolatilePackage] temporal aún en uso: {exFallo.Message}");
                             System.Threading.Thread.Sleep(120);
                         }
                     }

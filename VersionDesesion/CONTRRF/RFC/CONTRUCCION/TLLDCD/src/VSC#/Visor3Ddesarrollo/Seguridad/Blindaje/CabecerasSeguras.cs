@@ -80,12 +80,24 @@ namespace Visor3D.Seguridad.Blindaje
             return string.IsNullOrEmpty(query) ? null : query.Trim();
         }
 
+        /// <summary>
+        /// Comprueba la credencial de sesión de una petición HTTP.
+        /// Fail-closed: sin credencial esperada válida la petición se deniega;
+        /// la comparación es en tiempo constante.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Comprueba la credencial de sesión de una petición HTTP.
+        /// Fail-closed: sin credencial esperada válida la petición se deniega.
+        /// 
+        /// English: Checks the session credential of an HTTP request.
+        /// Fail-closed: without a valid expected credential the request is denied.
+        /// </remarks>
         public static bool TokenValido(HttpListenerRequest peticion, string? tokenEsperado, string nombreQuery = "invitacion")
         {
             if (string.IsNullOrWhiteSpace(tokenEsperado)) return false;
             string? recibido = ObtenerTokenDePeticion(peticion, nombreQuery);
             if (string.IsNullOrEmpty(recibido) || recibido.Length > LimitesEntrada.MaxToken) return false;
-            return CriptoSegura.IgualesTiempoConstante(recibido, tokenEsperado);
+            return SesionSegura.CredencialCoincide(tokenEsperado, recibido);
         }
 
         public static bool OrigenPermitido(HttpListenerRequest peticion, params string[] origenesPermitidos)

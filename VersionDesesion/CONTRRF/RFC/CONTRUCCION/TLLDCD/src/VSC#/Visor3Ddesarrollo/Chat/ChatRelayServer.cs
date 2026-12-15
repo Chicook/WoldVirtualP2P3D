@@ -21,7 +21,31 @@ namespace Visor3D.Chat
     /// que el anfitrión pueda atender tanto al túnel público como a la LAN.
     /// El servidor implementa el handshake y las tramas básicas de RFC 6455 para no
     /// depender de HttpListener (que exigiría reservar la URL con permisos de admin).
+    ///
+    /// Postura de seguridad:
+    ///   · Con invitación de sesión, escucha en todas las interfaces y EXIGE la
+    ///     credencial en el handshake; sin ella, escucha solo en loopback (modo
+    ///     autoprueba) y no acepta credenciales de red.
+    ///   · El handshake RFC 6455 se valida sin tocar la red: versión 13, clave de
+    ///     16 bytes, <c>Connection: upgrade</c> y ruta exacta <c>/chat</c>.
+    ///   · Se rechaza cualquier handshake con cabecera <c>Origin</c>: solo entran
+    ///     clientes nativos, nunca un navegador desde un origen arbitrario.
+    ///   · La comparación del token es en tiempo constante y fail-closed
+    ///     (<see cref="SesionSegura"/>).
+    ///   · Tope de clientes simultáneos, tasa de mensajes por cliente y tamaño
+    ///     máximo de trama: un cliente hostil no puede monopolizar el relay.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Relay del chat del metaverso. Con invitación escucha en todas las
+    /// interfaces y exige la credencial en el handshake; sin ella, solo en loopback.
+    /// Rejects any handshake carrying an <c>Origin</c> header, bounds clients,
+    /// message rate and frame size.
+    /// 
+    /// English: Metaverse chat relay. With a session invitation it listens on all
+    /// interfaces and requires the credential in the handshake; without one, it
+    /// listens on loopback only. It rejects any handshake carrying an <c>Origin</c>
+    /// header and bounds clients, message rate and frame size.
+    /// </remarks>
     public sealed class ChatRelayServer : IDisposable
     {
         private const string WsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -886,8 +910,10 @@ namespace Visor3D.Chat
                     }
                 }
                 string? recibido = !string.IsNullOrEmpty(tokenQuery) ? tokenQuery : tokenCabecera;
-                if (string.IsNullOrEmpty(recibido) || recibido.Length > LimitesEntrada.MaxToken ||
-                    !CriptoSegura.IgualesTiempoConstante(recibido, tokenEsperado))
+                // Fail-closed: si el token esperado de la sesión está vacío o mal
+                // formado, la comparación se deniega (nunca «coincide» con vacío).
+                if (recibido == null || recibido.Length > LimitesEntrada.MaxToken ||
+                    !SesionSegura.CredencialCoincide(tokenEsperado, recibido))
                 {
                     error = "403 Forbidden";
                     return false;

@@ -239,7 +239,9 @@ namespace Visor3D.Seguridad.SesionUnica
                 bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
 
                 Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                    estadoProc == null
+                        ? "diagnóstico no disponible"
+                        : $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
             }
             catch(Exception ex){
                 Check("EndurecimientoProceso_Mitigaciones", false, ex.Message);
@@ -606,6 +608,35 @@ namespace Visor3D.Seguridad.SesionUnica
             }
             catch(Exception ex){
                 Check("Blindaje_ProcesoSeguro", false, ex.Message);
+            }
+
+            // ── Test 25: Política de credenciales de sesión (fail-closed) ──────
+            try
+            {
+                string tokenOk = CriptoSegura.NuevoTokenHex();
+                bool formatoOk = SesionSegura.EsTokenSesionValido(tokenOk) &&
+                                 !SesionSegura.EsTokenSesionValido(tokenOk.ToUpperInvariant()) &&
+                                 !SesionSegura.EsTokenSesionValido(tokenOk[..31]);
+
+                // Vector T-01: una credencial esperada vacía NUNCA autoriza.
+                bool failClosed = !SesionSegura.CredencialCoincide("", "") &&
+                                  !SesionSegura.CredencialCoincide("", tokenOk) &&
+                                  !SesionSegura.CredencialCoincide(null, tokenOk);
+
+                // Vector T-02: la credencial pública del portal no revela la invitación.
+                string tokenApi = "aaaabbbbccccdddd1111222233334444";
+                var soloApi = Services.WebNodoService.ConstruirEstadoP2P(
+                    "https://nodo.invalid", null, null, tokenApi, tokenOk, tokenApi);
+                bool secretosSeparados = string.IsNullOrEmpty(soloApi.InvitacionUrl);
+
+                bool coincide = SesionSegura.CredencialCoincide(tokenOk, tokenOk) &&
+                                !SesionSegura.CredencialCoincide(tokenOk, CriptoSegura.NuevoTokenHex());
+
+                Check("Blindaje_Credenciales_Sesion", formatoOk && failClosed && secretosSeparados && coincide,
+                    "Formato canónico, fail-closed y separación entre credencial pública y secreto de sesión");
+            }
+            catch(Exception ex){
+                Check("Blindaje_Credenciales_Sesion", false, ex.Message);
             }
 
             string resumen = fallos == 0 ? $"RESULTADO SEGURIDAD: OK ({total}/{total} superadas)" : $"RESULTADO SEGURIDAD: {fallos} FALLO(S)";
