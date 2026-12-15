@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using Visor3D.Seguridad.Blindaje;
+using Visor3D.Seguridad.SesionUnica;
 using Visor3D.Services;
 using Xunit;
 
@@ -144,6 +146,45 @@ namespace Visor3D.Tests
             Assert.True(reciente[0].Amenaza);
             Assert.Equal("Test", reciente[0].Categoria);
             AuditoriaBlindaje.Limpiar();
+        }
+
+        /// <summary>
+        /// La frontera zero-trust debe rechazar el path traversal incluso cuando
+        /// la ruta normalizada acabaría dentro de la raíz canónica: normalizar
+        /// antes de validar convertía el intento de escape en una ruta
+        /// aparentemente inocua.
+        /// </summary>
+        [Fact]
+        public void La_frontera_zero_trust_rechaza_el_segmento_de_travesia()
+        {
+            Assert.False(FronteraSeguraZeroTrust.EsRutaPermitida(
+                "../../Windows/System32/cmd.exe", out _));
+            Assert.False(FronteraSeguraZeroTrust.EsRutaPermitida(
+                @"..\..\Windows\System32\cmd.exe", out _));
+            Assert.False(FronteraSeguraZeroTrust.EsRutaPermitida(
+                "VersionDesesion/../../fuera.txt", out _));
+
+            // Las rutas canónicas legítimas siguen aceptándose.
+            Assert.True(FronteraSeguraZeroTrust.EsRutaPermitida(
+                Path.Combine(FronteraSeguraZeroTrust.RaizRepositorio, "VersionDesesion"),
+                out string canonica));
+            Assert.False(string.IsNullOrEmpty(canonica));
+        }
+
+        /// <summary>
+        /// El argumento con travesía debe propagar la excepción de frontera:
+        /// la supresión silenciosa convertiría un rechazo en un permiso.
+        /// </summary>
+        [Fact]
+        public void La_validacion_de_argumentos_propaga_el_rechazo_de_frontera()
+        {
+            Assert.Throws<SecurityBoundaryException>(() =>
+                FronteraSeguraZeroTrust.ValidarArgumentos(
+                    ("posicional_0", "VersionDesesion"),
+                    ("kwarg_peligroso", @"..\..\..\Windows\System32")));
+
+            // Un argumento inocuo no debe lanzar.
+            FronteraSeguraZeroTrust.ValidarArgumentos(("posicional_0", "VersionDesesion"));
         }
     }
 }
