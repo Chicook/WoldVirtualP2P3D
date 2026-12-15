@@ -6,9 +6,16 @@ using System.IO;
 namespace Visor3D.Seguridad.Blindaje
 {
     /// <summary>
-    /// Lanzamiento de procesos hijos sin shell, con argumentos separados y
-    /// validación de rutas usadas por scripts batch del actualizador.
+    /// Launch of child processes without shell, with separated arguments and
+    /// validation of routes used by batch scripts of the updater.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Lanzamiento de procesos hijos sin shell, con argumentos separados y
+    /// validación de rutas usadas por scripts batch del actualizador.
+    /// 
+    /// English: Launch of child processes without shell, with separated arguments and
+    /// validation of routes used by batch scripts of the updater.
+    /// </remarks>
     public static class ProcesoSeguro
     {
         public static ProcessStartInfo Crear(

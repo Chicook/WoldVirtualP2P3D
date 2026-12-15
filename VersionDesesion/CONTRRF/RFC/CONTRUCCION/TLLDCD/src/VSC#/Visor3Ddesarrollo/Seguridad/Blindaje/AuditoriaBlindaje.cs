@@ -15,9 +15,16 @@ namespace Visor3D.Seguridad.Blindaje
     }
 
     /// <summary>
-    /// Registro unificado y acotado de eventos del blindaje. Se usa para que
-    /// rechazos y anomalías de seguridad queden trazados sin inundar los logs.
+    /// Unified and bounded registry of blindness events. Used so that security rejections
+    /// and anomalies are traced without flooding the logs.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Registro unificado y acotado de eventos del blindaje. Se usa para que
+    /// rechazos y anomalías de seguridad queden trazados sin inundar los logs.
+    /// 
+    /// English: Unified and bounded registry of blindness events. Used so that security rejections
+    /// and anomalies are traced without flooding the logs.
+    /// </remarks>
     public static class AuditoriaBlindaje
     {
         private const int MaxEventos = 512;

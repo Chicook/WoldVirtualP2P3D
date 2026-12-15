@@ -4,9 +4,16 @@ using System.Net;
 namespace Visor3D.Seguridad.Blindaje
 {
     /// <summary>
-    /// Validación central de URLs: esquemas permitidos, ausencia de credenciales,
-    /// rechazo de rutas web sospechosas y de destinos SSRF para pares P2P.
+    /// Central URL validation: allowed schemes, absence of credentials,
+    /// rejection of suspicious web routes and SSRF destinations for P2P peers.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Validación central de URLs: esquemas permitidos, ausencia de credenciales,
+    /// rechazo de rutas web sospechosas y de destinos SSRF para pares P2P.
+    /// 
+    /// English: Central URL validation: allowed schemes, absence of credentials,
+    /// rejection of suspicious web routes and SSRF destinations for P2P peers.
+    /// </remarks>
     public static class UrlSegura
     {
         public const string CabeceraInvitacion = "X-WVP-Invitacion";

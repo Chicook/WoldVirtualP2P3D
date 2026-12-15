@@ -6,10 +6,19 @@ using System.Text;
 namespace Visor3D.Seguridad.Blindaje
 {
     /// <summary>
-    /// Primitivas criptográficas y comparaciones en tiempo constante usadas por
+    /// Cryptographic primitives and constant-time comparisons used by the
+    /// transverse blindness of the viewer. Does not replace session keys:
+    /// centralizes their generation, verification and memory cleanup.
+    /// </summary>
+    /// <remarks>
+    /// Spanish: Primitivas criptográficas y comparaciones en tiempo constante usadas por
     /// el blindaje transversal del visor. No sustituye a las claves de sesión:
     /// centraliza su generación, verificación y limpieza de memoria.
-    /// </summary>
+    /// 
+    /// English: Cryptographic primitives and constant-time comparisons used by the
+    /// viewer's transverse blindness. Does not replace session keys:
+    /// centralizes their generation, verification and memory cleanup.
+    /// </remarks>
     public static class CriptoSegura
     {
         public const int BytesTokenPorDefecto = 16;

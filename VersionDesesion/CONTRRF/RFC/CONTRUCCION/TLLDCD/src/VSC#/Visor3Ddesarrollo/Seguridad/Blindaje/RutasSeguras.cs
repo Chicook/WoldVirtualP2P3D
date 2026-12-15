@@ -8,10 +8,17 @@ using System.Threading.Tasks;
 namespace Visor3D.Seguridad.Blindaje
 {
     /// <summary>
-    /// Confinamiento de rutas: nombres de archivo, rutas bajo una raíz, entradas
+    /// Route confinement: file names, routes under a root, ZIP entries (zip-slip,
+    /// symbolic links and reserved devices) and safe deletion of temporary directories.
+    /// </summary>
+    /// <remarks>
+    /// Spanish: Confinamiento de rutas: nombres de archivo, rutas bajo una raíz, entradas
     /// ZIP (zip-slip, enlaces simbólicos y dispositivos reservados) y borrado
     /// seguro de directorios temporales.
-    /// </summary>
+    /// 
+    /// English: Route confinement: file names, routes under a root, ZIP entries (zip-slip,
+    /// symbolic links and reserved devices) and safe deletion of temporary directories.
+    /// </remarks>
     public static class RutasSeguras
     {
         private static readonly StringComparison Comparador =

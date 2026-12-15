@@ -15,9 +15,16 @@ namespace Visor3D.Seguridad.Blindaje
     }
 
     /// <summary>
-    /// Límites únicos para cuerpos HTTP, JSON, listas y campos de red. Evita que
-    /// una petición local o remota agote memoria o amplifique trabajo.
+    /// Unique limits for HTTP bodies, JSON, lists and network fields. Prevents
+    /// a local or remote request from exhausting memory or amplifying work.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Límites únicos para cuerpos HTTP, JSON, listas y campos de red. Evita que
+    /// una petición local o remota agote memoria o amplifique trabajo.
+    /// 
+    /// English: Unique limits for HTTP bodies, JSON, lists and network fields. Prevents
+    /// a local or remote request from exhausting memory or amplifying work.
+    /// </remarks>
     public static class LimitesEntrada
     {
         public const int MaxCuerpoApi = 64 * 1024;

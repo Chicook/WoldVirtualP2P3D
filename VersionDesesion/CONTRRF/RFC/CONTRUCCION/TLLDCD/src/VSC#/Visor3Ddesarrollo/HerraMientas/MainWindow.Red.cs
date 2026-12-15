@@ -134,6 +134,25 @@ namespace Visor3D
             }
         }
 
+        /// <summary>
+        /// Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
+        /// Normaliza las URLs y compara la sesión actual con la propuesta.
+        /// </summary>
+        /// <param name="contenidoArchivo">Contenido leído del archivo session_host.txt de Godot.</param>
+        /// <param name="hostSesionActual">URL del anfitrión actual de esta sesión.</param>
+        /// <param name="urlPublicaPropia">URL pública que este nodo intenta anunciar.</param>
+        /// <returns>(Cambio, SoyNuevoAnfitrion, NuevoHost)` donde:
+        /// - Cambio: true si la URL difiere de la actual.
+        /// - SoyNuevoAnfitrion: true si esta URL pertenece a este nodo (promoción a anfitrión).
+        /// - NuevoHost: la URL limpia y normalizada resultante.
+        /// </returns>
+        /// <remarks>
+        /// Spanish: Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
+        /// Normaliza las URLs y compara la sesión actual con la propuesta.
+        /// 
+        /// English: Evaluates whether the Godot session file content indicates a host change.
+        /// Normalizes URLs and compares the current session with the proposal.
+        /// </remarks>
         internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(
             string? contenidoArchivo, string? hostSesionActual, string? urlPublicaPropia)
         {
@@ -151,9 +170,22 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Godot escribe user://session_host.txt cuando migra el anfitrión.
-        /// Se relee para actualizar el enlace de invitación sin reiniciar.
+        /// Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
+        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
+        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
+        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
         /// </summary>
+        /// <remarks>
+        /// Spanish: Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
+        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
+        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
+        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
+        /// 
+        /// English: Checks if Godot has written a new session_host.txt file and updates
+        /// the host state in real time without restarting the application. If the file
+        /// was modified before the current startup, it is ignored (it's from a previous session).
+        /// Also validates the path against reparse points to avoid route escape.
+        /// </remarks>
         private void ComprobarHostMigrado()
         {
             try
@@ -171,7 +203,7 @@ namespace Visor3D
 
                 string contenido;
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    contenido = LimitesEntrada.LeerTextoAcotado(fs, 16 * 1024);
+                    contenido = LimitesEntrada.LeerTextoAcotada(fs, 16 * 1024);
 
                 var eval = EvaluarMigracionHost(contenido, _hostSesionUrl, _urlPublica);
                 if (!eval.Cambio) return;
@@ -300,9 +332,29 @@ namespace Visor3D
             : App.WebNodo.TokenInvitacion;
 
         /// <summary>Portal compartible con anfitrión raíz e invitación de la sesión.</summary>
+        /// <remarks>
+        /// Spanish: Genera una URL de invitación que incluye el anfitrión raíz y el token
+        /// de la sesión si están disponibles. El formato resultante lleva la forma
+        /// https://host?host=anfitorio&invitacion=token.
+        /// 
+        /// English: Generates an invitation URL that includes the root host and session token
+        /// if available. The resulting format takes the form https://host?host=host&invitacion=token.
+        /// </remarks>
         private string EnlaceInvitacion(string baseUrl) =>
             ConstruirEnlaceInvitacion(baseUrl, _hostSesionUrl, TokenSesionP2P);
 
+        /// <summary>Construye la cadena de consulta de invitación para la URL pública.</summary>
+        /// <param name="baseUrl">URL base del túnel o portal.</param>
+        /// <param name="hostSesionUrl">URL del anfitrión raíz (opcional).</param>
+        /// <param name="token">Token de invitación P2P de 32 caracteres hexadecimales (opcional).</param>
+        /// <returns>URL completa con parámetros de anfitrión e invitación, o la URL base si no hay datos.</returns>
+        /// <remarks>
+        /// Spanish: Construye la cadena de consulta de invitación para la URL pública.
+        /// Agrega los parámetros ?host= y ?invitacion= si el anfitrión y/o token están presentes.
+        /// 
+        /// English: Constructs the invitation query string for the public URL.
+        /// Adds ?host= and ?invitacion= parameters if the host and/or token are present.
+        /// </remarks>
         internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)
         {
             string baseLimpia = (baseUrl ?? "").Trim().TrimEnd('/');

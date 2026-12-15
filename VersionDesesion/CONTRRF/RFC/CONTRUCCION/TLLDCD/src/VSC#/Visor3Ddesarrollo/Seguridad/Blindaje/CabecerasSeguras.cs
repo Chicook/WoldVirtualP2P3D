@@ -5,9 +5,16 @@ using System.Text;
 namespace Visor3D.Seguridad.Blindaje
 {
     /// <summary>
-    /// Cabeceras de seguridad para las superficies HTTP locales (portal WebNodo,
-    /// API P2P y proxy IPFS) y validación uniforme de tokens de sesión.
+    /// Security headers for local HTTP surfaces (WebNodo portal, P2P API and IPFS proxy)
+    /// and uniform session token validation.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Cabeceras de seguridad para las superficies HTTP locales (portal WebNodo,
+    /// API P2P y proxy IPFS) y validación uniforme de tokens de sesión.
+    /// 
+    /// English: Security headers for local HTTP surfaces (WebNodo portal, P2P API and IPFS proxy)
+    /// and uniform session token validation.
+    /// </remarks>
     public static class CabecerasSeguras
     {
         public const string CspPortal =
