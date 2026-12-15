@@ -216,7 +216,7 @@ namespace Visor3D.Update
                     return false;
                 }
 
-                if (release.AssetSize > 340 && recibido != release.AssetSize)
+                if (release.AssetSize > 0 && recibido != release.AssetSize)
                 {
                     LastError = $"La descarga quedó incompleta ({recibido} de {release.AssetSize} bytes). Se reanudará.";
                     return false;   // conserva el .part para el siguiente intento
@@ -256,8 +256,8 @@ namespace Visor3D.Update
                 string esperado = release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                     ? release.Digest.Substring(7).Trim()
                     : release.Digest.Trim();
-
-                if (!hash.Equals(esperado, StringComparison.OrdinalIgnoreCase))
+                if (!CriptoSegura.EsTokenHex(esperado, 32) ||
+                    !CriptoSegura.HashHexIgual(hash, esperado))
                 {
                     try
                     {
