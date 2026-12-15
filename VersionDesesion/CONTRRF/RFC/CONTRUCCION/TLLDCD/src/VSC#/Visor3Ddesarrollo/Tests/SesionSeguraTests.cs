@@ -107,11 +107,13 @@ namespace Visor3D.Tests
             Assert.True(string.IsNullOrEmpty(soloApi.InvitacionUrl),
                 "el token público de la API no puede revelar la invitación de sesión");
 
-            // Sin ninguna credencial: solo la presencia.
+            // Sin ninguna credencial: se anuncia la presencia y el tunel (que es
+            // publico por diseno: el HUD del mundo lo necesita para pintar el
+            // boton «WebNodo»), pero NUNCA la invitacion de sesion.
             var sinCredencial = WebNodoService.ConstruirEstadoP2P(
                 tunel, null, null, null, tokenSesion, tokenApi);
             Assert.True(sinCredencial.Online);
-            Assert.True(string.IsNullOrEmpty(sinCredencial.TunnelUrl));
+            Assert.Equal(tunel, sinCredencial.TunnelUrl);
             Assert.True(string.IsNullOrEmpty(sinCredencial.InvitacionUrl));
 
             // Con la invitación válida de la sesión: sí se revela.
