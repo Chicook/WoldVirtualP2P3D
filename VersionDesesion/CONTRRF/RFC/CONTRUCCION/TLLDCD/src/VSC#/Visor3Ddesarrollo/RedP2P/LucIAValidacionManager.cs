@@ -1,9 +1,9 @@
-using System;                      // Tipos base / Base types (Action, Console, IDisposable)
-using System.IO;                   // Archivos y rutas / Files and paths
-using System.Text.Json;            // Serialización JSON / JSON serialization
-using System.Threading;            // CancellationTokenSource
-using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
-using Visor3D.Services;            // VisorLog
+using System;
+using Visor3D.Services;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Visor3D.RedP2P
 {
@@ -194,7 +194,6 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_lucia_url.json → exito={exito}, url={url}");
             }
-            catch(Exception ex){
             catch (Exception ex)
             {
                 // ES: Un fallo de escritura no debe tumbar la app; solo se registra.

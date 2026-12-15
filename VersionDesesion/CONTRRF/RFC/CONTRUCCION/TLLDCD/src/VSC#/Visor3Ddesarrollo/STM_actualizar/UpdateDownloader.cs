@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Update
 {
@@ -29,7 +29,27 @@ namespace Visor3D.Update
     /// <summary>
     /// Descarga el binario de la release en segundo plano (async/await), con
     /// reanudación por rangos, verificación SHA-256 y estado "listo para aplicar".
+    ///
+    /// Postura de seguridad (fail-closed):
+    ///   · La URL del asset debe ser HTTPS pública; se rechazan destinos locales,
+    ///     credenciales embebidas y esquemas no permitidos.
+    ///   · El tamano anunciado se compara con un tope global; si el servidor
+    ///     entrega mas bytes de los anunciados, la descarga se descarta.
+    ///   · El nombre del asset se sanea y se confina al directorio pendiente.
+    ///   · SIN digest SHA-256 publicado no se marca la descarga como valida: el
+    ///     fichero se borra y no se entra en la fase de aplicacion.
+    ///   · El fichero solo pasa a existir con su nombre definitivo cuando esta
+    ///     completo y verificado (renombrado atomico desde el <c>.part</c>).
     /// </summary>
+    /// <remarks>
+    /// Spanish: Descarga el binario de la release con reanudacion por rangos y
+    /// verificacion SHA-256. Fail-closed: sin digest publicado la descarga se
+    /// descarta; el nombre se sanea y se confina; el renombrado es atomico.
+    /// 
+    /// English: Downloads the release binary with ranged resume and SHA-256
+    /// verification. Fail-closed: without a published digest the download is
+    /// discarded; the name is sanitized and confined; the rename is atomic.
+    /// </remarks>
     public class UpdateDownloader
     {
         private readonly string baseDir;
@@ -65,6 +85,16 @@ namespace Visor3D.Update
                 LastError = "La release no tiene un binario descargable.";
                 return false;
             }
+            if (!UrlSegura.EsUrlHttpsPublica(release.AssetUrl, out _))
+            {
+                LastError = "La URL del binario no es HTTPS válida. Descarga rechazada por seguridad.";
+                return false;
+            }
+            if (release.AssetSize < 0 || release.AssetSize > LimitesEntrada.MaxDescargaActualizacion)
+            {
+                LastError = "El tamaño anunciado del binario está fuera de los límites permitidos.";
+                return false;
+            }
 
             try
             {
@@ -95,18 +125,20 @@ namespace Visor3D.Update
                     return false;
                 }
 
-                // El nombre del asset viene del JSON de la release: quedarse solo con el
-                // nombre de fichero evita que un "..\\.." escriba fuera de PendingDir.
-                string nombre = Path.GetFileName(
-                    string.IsNullOrWhiteSpace(release.AssetName) ? "update.exe" : release.AssetName!);
-                if (string.IsNullOrWhiteSpace(nombre) || nombre == "." || nombre == ".." ||
-                    nombre.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                string nombre = RutasSeguras.SanearNombreArchivo(release.AssetName, "update.exe");
+                if (!RutasSeguras.EsNombreArchivoSeguro(nombre) ||
+                    !nombre.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    LastError = "El nombre del binario de la release no es válido.";
+                    LastError = "El nombre del binario anunciado no es un ejecutable válido.";
                     return false;
                 }
-                string destino = Path.Combine(PendingDir, nombre);
+                string destino = RutasSeguras.CombinarBajoRaiz(PendingDir, nombre);
                 string temporal = destino + ".part";
+                if (RutasSeguras.TienePuntoReparseo(destino) || RutasSeguras.TienePuntoReparseo(PendingDir))
+                {
+                    LastError = "El directorio de actualización contiene rutas no confiables.";
+                    return false;
+                }
 
                 // Limpia restos de OTRA descarga, pero conserva el .part para reanudar.
                 foreach (var f in Directory.GetFiles(PendingDir))
@@ -126,6 +158,12 @@ namespace Visor3D.Update
                 }
 
                 long inicio = File.Exists(temporal) ? new FileInfo(temporal).Length : 0;
+                if (inicio > LimitesEntrada.MaxDescargaActualizacion ||
+                    (release.AssetSize > 0 && inicio > release.AssetSize))
+                {
+                    try { File.Delete(temporal); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    inicio = 0;
+                }
                 if (release.AssetSize > 0 && inicio >= release.AssetSize)
                 {
                     // El .part ya tiene el tamaño final: se valida sin volver a bajar.
@@ -164,6 +202,10 @@ namespace Visor3D.Update
                 long total = (reanudando ? inicio : 0) + (resp.Content.Headers.ContentLength ?? 0);
                 if (total <= 0) total = release.AssetSize;
                 long recibido = inicio;
+                long maxDescarga = Math.Min(
+                    (long)LimitesEntrada.MaxDescargaActualizacion,
+                    release.AssetSize > 0 ? (long)release.AssetSize : long.MaxValue);
+                bool excedeLimite = false;
 
                 var buffer = new byte[81920];
                 await using (var origen = await resp.Content.ReadAsStreamAsync(ct))
@@ -174,11 +216,23 @@ namespace Visor3D.Update
                     int leidos;
                     while ((leidos = await origen.ReadAsync(buffer.AsMemory(0, buffer.Length), ct)) > 0)
                     {
+                        if (recibido + leidos > maxDescarga)
+                        {
+                            excedeLimite = true;
+                            break;
+                        }
                         await fs.WriteAsync(buffer.AsMemory(0, leidos), ct);
                         recibido += leidos;
                         progress?.Report(new DownloadProgress(recibido, total));
                     }
                     await fs.FlushAsync(ct);
+                }
+
+                if (excedeLimite)
+                {
+                    try { File.Delete(temporal); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    LastError = "La descarga supera el tamaño máximo permitido. Descarta por seguridad.";
+                    return false;
                 }
 
                 if (release.AssetSize > 0 && recibido != release.AssetSize)
@@ -221,8 +275,8 @@ namespace Visor3D.Update
                 string esperado = release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                     ? release.Digest.Substring(7).Trim()
                     : release.Digest.Trim();
-
-                if (!hash.Equals(esperado, StringComparison.OrdinalIgnoreCase))
+                if (!CriptoSegura.EsTokenHex(esperado, 32) ||
+                    !CriptoSegura.HashHexIgual(hash, esperado))
                 {
                     try
                     {
