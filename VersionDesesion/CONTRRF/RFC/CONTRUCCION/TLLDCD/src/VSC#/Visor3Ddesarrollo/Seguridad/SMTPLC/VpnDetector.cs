@@ -281,10 +281,11 @@ namespace Visor3D.Seguridad.SMTPLC
             {
                 try
                 {
-                    var response = await http.GetAsync(url, ct);
+                    var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
                     if (response.IsSuccessStatusCode)
                     {
-                        json = await response.Content.ReadAsStringAsync(ct);
+                        json = await HttpClientesVisor.LeerTextoAcotado(
+                            http, response, LimitesEntrada.MaxCuerpoPresencia, ct);
                         break;
                     }
                 }
