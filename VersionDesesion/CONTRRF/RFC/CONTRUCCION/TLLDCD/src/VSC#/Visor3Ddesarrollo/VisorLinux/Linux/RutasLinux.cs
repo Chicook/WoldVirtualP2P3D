@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 
 namespace Visor3D.Linux
 {
@@ -14,13 +13,13 @@ namespace Visor3D.Linux
     public static class RutasLinux
     {
         /// <summary>
-        /// Versión del visor Linux, derivada del ensamblado (definida en
-        /// <c>VisorLinux.csproj</c>). Evita que la UI, el diagnóstico y el
+        /// Versión del visor Linux, derivada de <c>src/VERSION.json</c> mediante
+        /// <c>WoldInfoVersion</c>. Evita que la UI, el diagnóstico y el
         /// actualizador anuncien una versión distinta a la del binario.
         /// </summary>
-        public static string Version { get; } = ResolverVersion();
+        public static string Version => WoldInfoVersion.Version;
 
-        public const string NombreMotor = "Godot_v4.7.2-stable_linux.x86_64";
+        public const string NombreMotor = "Godot_v" + WoldInfoVersion.Motor + "-stable_linux.x86_64";
         public const string NombrePck = "wvp3d.pck";
 
         public static string BaseDir => AppContext.BaseDirectory;
@@ -41,20 +40,6 @@ namespace Visor3D.Linux
             Path.Combine("src", "VSC#", NombrePck));
 
         public static bool Disponible => MotorExe != null && Pck != null;
-
-        private static string ResolverVersion()
-        {
-            var asm = typeof(RutasLinux).Assembly;
-            var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (!string.IsNullOrWhiteSpace(info))
-            {
-                int plus = info.IndexOf('+'); // descarta metadatos "+<sha>"
-                return plus >= 0 ? info[..plus] : info;
-            }
-
-            var v = asm.GetName().Version;
-            return v is null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
-        }
 
         /// <summary>
         /// <c>user://</c> del motor en Linux: <c>$XDG_DATA_HOME/godot/app_userdata/&lt;proyecto&gt;</c>
