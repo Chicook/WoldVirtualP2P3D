@@ -9,7 +9,7 @@
 
 $visor = Join-Path $PSScriptRoot 'WoldVirtualP2P3Dv2.9.12.3.exe'
 $pck = Join-Path $PSScriptRoot 'WoldVirtual3DP2P_pckof.pck'
-$esperadoExe = '7c19e45703327f3716ff37628e0a4c21e8a6863cb3176a72078540cd3d8cbfd9'
+$esperadoExe = '40b3f622a47141e65086b38853d6c3c084cdc4b429b77f78e2f2dfa59c3763df'
 $esperadoPck = 'b1eedaccbca78a4bfbd0e654e244c055901a0c58ca371a054b1148359e096c6e'
 
 function Verificar-Huella([string], [string], [string]) {
