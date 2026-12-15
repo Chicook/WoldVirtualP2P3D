@@ -74,7 +74,7 @@ namespace Visor3D.Seguridad.Blindaje
             if (!EsRutaBatchSegura(full))
                 throw new ArgumentException("Ruta de script batch con caracteres peligrosos.", nameof(rutaScript));
 
-            string comspec = Environment.GetEnvironmentVariable("ComSpec");
+            string? comspec = Environment.GetEnvironmentVariable("ComSpec");
             if (string.IsNullOrWhiteSpace(comspec) || !Path.IsPathFullyQualified(comspec))
                 comspec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
 

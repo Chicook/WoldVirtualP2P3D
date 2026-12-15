@@ -31,6 +31,8 @@ namespace Visor3D.Services
         private HttpListener? _listener;
         private TcpListener? _proxyListener;
         private int _internalPort;
+        private int _proxyAtendiendo;
+        private const int MaxClientesProxy = 64;
         private CancellationTokenSource? _cts;
         private Thread? _thread;
         private bool _disposed;
@@ -666,7 +668,17 @@ namespace Visor3D.Services
                     if (pl == null) break;
 
                     TcpClient client = await pl.AcceptTcpClientAsync(token).ConfigureAwait(false);
-                    _ = Task.Run(() => HandleProxyClientAsync(client, token), token);
+                    if (Interlocked.Increment(ref _proxyAtendiendo) > MaxClientesProxy)
+                    {
+                        Interlocked.Decrement(ref _proxyAtendiendo);
+                        try { client.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        continue;
+                    }
+                    _ = Task.Run(async () =>
+                    {
+                        try { await HandleProxyClientAsync(client, token).ConfigureAwait(false); }
+                        finally { Interlocked.Decrement(ref _proxyAtendiendo); }
+                    }, token);
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (OperationCanceledException) { break; }
@@ -685,7 +697,11 @@ namespace Visor3D.Services
                 using var target = new TcpClient();
                 try
                 {
-                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, token).ConfigureAwait(false);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    CancellationToken ct = timeout.Token;
+
+                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, ct).ConfigureAwait(false);
                     target.NoDelay = true;
 
                     using NetworkStream clientStream = client.GetStream();
@@ -699,17 +715,19 @@ namespace Visor3D.Services
 
                     while (bytesRead <= LimitesEntrada.MaxCabeceraHttp)
                     {
-                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false);
+                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
                         if (read <= 0) break;
                         ms.Write(buffer, 0, read);
                         bytesRead += read;
 
-                        headerEndIdx = FindBytes(ms.GetBuffer(), (int)Math.Min(ms.Length, LimitesEntrada.MaxCabeceraHttp + 4), separator);
-                        if (headerEndIdx >= 0 && headerEndIdx + separator.Length <= bytesRead) break;
+                        int limiteEscaneo = (int)Math.Min(ms.Length, LimitesEntrada.MaxCabeceraHttp + 4);
+                        headerEndIdx = FindBytes(ms.GetBuffer(), limiteEscaneo, separator);
+                        if (headerEndIdx >= 0) break;
+                        if (bytesRead > LimitesEntrada.MaxCabeceraHttp) break;
                     }
 
                     if (ms.Length == 0) return;
-                    if (bytesRead > LimitesEntrada.MaxCabeceraHttp + separator.Length * 2 && headerEndIdx < 0) return;
+                    if (headerEndIdx < 0 && bytesRead > LimitesEntrada.MaxCabeceraHttp) return;
                     byte[] requestBytes = ms.ToArray();
                     if (headerEndIdx < 0)
                     {
@@ -752,9 +770,13 @@ namespace Visor3D.Services
             }
         }
 
-        private static int FindBytes(byte[] src, byte[] pattern)
+        private static int FindBytes(byte[] src, byte[] pattern) =>
+            FindBytes(src, src.Length, pattern);
+
+        private static int FindBytes(byte[] src, int length, byte[] pattern)
         {
-            for (int i = 0; i <= src.Length - pattern.Length; i++)
+            if (length > src.Length) length = src.Length;
+            for (int i = 0; i <= length - pattern.Length; i++)
             {
                 bool match = true;
                 for (int j = 0; j < pattern.Length; j++)

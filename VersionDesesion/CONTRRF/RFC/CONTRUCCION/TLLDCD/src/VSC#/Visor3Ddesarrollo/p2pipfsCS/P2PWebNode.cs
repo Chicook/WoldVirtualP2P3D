@@ -843,7 +843,7 @@ namespace Visor3D.Services.P2PIPFS
             }
         }
 
-        // Gateway IPFS local: proxy transparente hacia Kubo:80867 (solo GET/HEAD, ruta validada).
+        // Gateway IPFS local: proxy transparente hacia Kubo:8080 (solo GET/HEAD, ruta validada).
         // Se elimina CORS abierto: el nodo no expone contenido de terceros a scripts de otros orígenes.
         private async Task ServeIpfsProxyAsync(HttpListenerRequest req, HttpListenerResponse r, CancellationToken ct)
         {

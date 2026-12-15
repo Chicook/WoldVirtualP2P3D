@@ -165,23 +165,28 @@ namespace Visor3D.Chat
                     if (!await EscribirHandshakeAsync(stream, clave!, ctHandshake))
                         return;
 
+                    bool lleno;
                     lock (_gate)
                     {
-                        if (_clientes.Count >= ChatProtocol.MaxClients)
+                        lleno = _clientes.Count >= ChatProtocol.MaxClients;
+                        if (!lleno)
                         {
-                            _ = ResponderHttpAsync(stream, "503 Service Unavailable", ct);
-                            return;
+                            cliente = new Cliente
+                            {
+                                Id = _siguienteId++,
+                                Tcp = tcp,
+                                Stream = stream
+                            };
+                            _clientes.Add(cliente);
                         }
-                        cliente = new Cliente
-                        {
-                            Id = _siguienteId++,
-                            Tcp = tcp,
-                            Stream = stream
-                        };
-                        _clientes.Add(cliente);
+                    }
+                    if (lleno)
+                    {
+                        await ResponderHttpAsync(stream, "503 Service Unavailable", ct);
+                        return;
                     }
 
-                    await BucleClienteAsync(cliente, ct);
+                    await BucleClienteAsync(cliente!, ct);
                 }
             }
             catch(Exception ex){
@@ -202,7 +207,8 @@ namespace Visor3D.Chat
         {
             MemoryStream? fragmentado = null;
             int opcodeFragmentado = 0;
-
+            try
+            {
             while (!ct.IsCancellationRequested)
             {
                 Marco? marco = await LeerMarcoAsync(c.Stream, ct);
@@ -256,6 +262,11 @@ namespace Visor3D.Chat
                     default:
                         return;
                 }
+            }
+            }
+            finally
+            {
+                fragmentado?.Dispose();
             }
         }
 

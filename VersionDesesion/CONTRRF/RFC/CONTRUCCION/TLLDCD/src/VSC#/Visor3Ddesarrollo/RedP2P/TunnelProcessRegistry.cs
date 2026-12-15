@@ -23,21 +23,54 @@ namespace Visor3D.RedP2P
     /// </summary>
     internal static class TunnelProcessRegistry
     {
-        private static readonly string Carpeta = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WoldVirtualP2P3D");
+        private static string CarpetaActual()
+        {
+            string porDefecto = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D");
+            string? custom = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            if (!string.IsNullOrWhiteSpace(custom))
+            {
+                try
+                {
+                    string limpia = custom.Trim();
+                    bool control = false;
+                    foreach (char c in limpia)
+                    {
+                        if (c == '\0' || c == '\r' || c == '\n' || char.IsControl(c)) { control = true; break; }
+                    }
+                    if (Path.IsPathFullyQualified(limpia) && !control)
+                    {
+                        string full = Path.GetFullPath(limpia);
+                        string? root = Path.GetPathRoot(full);
+                        bool esRaiz = root != null &&
+                            full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                .Equals(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                        StringComparison.OrdinalIgnoreCase);
+                        if (!esRaiz && !Visor3D.Seguridad.Blindaje.RutasSeguras.TienePuntoReparseo(full))
+                            return full;
+                    }
+                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            }
+            return Path.GetFullPath(porDefecto);
+        }
 
         private static string Archivo(string slot)
         {
+            string carpeta = CarpetaActual();
             try
             {
-                Directory.CreateDirectory(Carpeta);
+                Directory.CreateDirectory(carpeta);
             }
             catch (Exception ex)
             {
                 VisorLog.Error("TunnelProcessRegistry: error creando carpeta", ex);
             }
-            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+            string nombreSlot = string.IsNullOrWhiteSpace(slot)
+                ? "default"
+                : Visor3D.Seguridad.Blindaje.RutasSeguras.SanearNombreArchivo(slot, "default");
+            return Path.Combine(carpeta, $"tunnel-{nombreSlot}.pid");
         }
 
         /// <summary>Registra el PID y su hora de arranque para poder validarlo más adelante.</summary>

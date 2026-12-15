@@ -56,7 +56,7 @@ namespace Visor3D
 
             try
             {
-                _chatServer = new ChatRelayServer();
+                _chatServer = new ChatRelayServer { TokenSesion = TokenSesionP2P };
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
                 if (_chatServer.Start(8920, 10))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
@@ -169,30 +169,30 @@ namespace Visor3D
         private string ResolverEndpointChat()
         {
             int puertoLocal = _chatServer?.Port ?? 8920;
-            if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat";
+            string tokenSesion = TokenSesionP2P;
+            string consulta = string.IsNullOrWhiteSpace(tokenSesion)
+                ? ""
+                : $"?invitacion={Uri.EscapeDataString(tokenSesion)}";
+            if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
 
             string anfitrion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
                 ? _hostSesionUrl
                 : _urlAmigoPendiente;
             if (string.IsNullOrWhiteSpace(anfitrion))
-                return $"ws://127.0.0.1:{puertoLocal}/chat";
+                return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
 
             if (Uri.TryCreate(anfitrion, UriKind.Absolute, out Uri? uri) &&
                 (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
                 string esquema = uri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws";
-                string token = TokenSesionP2P;
-                string consulta = string.IsNullOrWhiteSpace(token)
-                    ? ""
-                    : $"?invitacion={Uri.EscapeDataString(token)}";
                 return $"{esquema}://{uri.Authority}/chat{consulta}";
             }
 
             // IP o host:puerto de la red local: el relay del anfitrión escucha en 8920.
             if (TryParseConnectionTarget(anfitrion, out string host, out _))
-                return $"ws://{host}:8920/chat";
+                return $"ws://{host}:8920/chat{consulta}";
 
-            return $"ws://127.0.0.1:{puertoLocal}/chat";
+            return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
         }
 
         /// <summary>

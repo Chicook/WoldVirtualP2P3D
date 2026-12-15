@@ -229,7 +229,7 @@ namespace Visor3D.Seguridad.Blindaje
             {
                 string full = Path.GetFullPath(ruta).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 string? root = Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (string.IsNullOrWhiteSpace(full) || full.Length <= 4) return false;
+                if (string.IsNullOrWhiteSpace(full)) return false;
                 if (!string.IsNullOrEmpty(root) && full.Equals(root, StringComparison.OrdinalIgnoreCase)) return false;
                 if (full.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0) return false;
                 if (TienePuntoReparseo(full)) return false;
