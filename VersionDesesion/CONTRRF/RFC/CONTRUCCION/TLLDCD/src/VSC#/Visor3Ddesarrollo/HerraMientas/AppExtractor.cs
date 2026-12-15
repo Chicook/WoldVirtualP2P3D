@@ -268,6 +268,13 @@ namespace Visor3D
             }
             catch(Exception ex){
                 VisorLog.Info($"[extracción] {ex.GetType().Name}: {ex.Message}");
+                // El log puede fallar (permisos, carpeta bloqueada por el
+                // antivirus) y entonces el usuario vería un MessageBox sin
+                // explicación. Se escribe también en la salida de error estándar:
+                // el diagnóstico nunca se pierde.
+                Console.Error.WriteLine($"[extracción] {ex.GetType().Name}: {ex.Message}");
+                Console.Error.WriteLine($"[extracción] runtime: {RuntimeDir}");
+                Console.Error.WriteLine($"[extracción] traza: {ex.StackTrace}");
                 if (!SilentErrors)
                 {
                     MessageBox.Show(
