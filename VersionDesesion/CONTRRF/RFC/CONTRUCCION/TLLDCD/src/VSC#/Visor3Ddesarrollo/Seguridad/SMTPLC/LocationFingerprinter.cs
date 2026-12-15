@@ -13,7 +13,6 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SMTPLC
 {

@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {

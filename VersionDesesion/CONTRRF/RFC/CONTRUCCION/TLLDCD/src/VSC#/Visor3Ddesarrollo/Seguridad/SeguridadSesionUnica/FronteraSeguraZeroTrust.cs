@@ -14,7 +14,6 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
-using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {

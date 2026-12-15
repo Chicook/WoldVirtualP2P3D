@@ -8,7 +8,6 @@ using System;
 using Visor3D.Services;
 using System.IO;
 using System.Windows;
-using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
