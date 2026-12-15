@@ -197,6 +197,15 @@ namespace Visor3D.Seguridad.SesionUnica
                     return false;
                 }
 
+                // ── Path traversal explícito (fail-closed) ──────────────────────
+                // Una ruta con segmentos «..» se rechaza SIEMPRE, aunque tras
+                // normalizar con GetFullPath acabara dentro de una raíz permitida.
+                // Normalizar antes de validar convertía un intento de travesía
+                // en una ruta aparentemente inocua: el prefijo canónico se
+                // cumplía y el escape pasaba inadvertido.
+                if (ContieneSegmentoTravesia(ruta))
+                    return false;
+
                 // Normalización canónica completa
                 string res = Path.GetFullPath(ruta);
 
@@ -250,6 +259,27 @@ namespace Visor3D.Seguridad.SesionUnica
                 return true;
 
             return normalizadaRuta.StartsWith(normalizadoPrefijo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True si la ruta contiene algún segmento de travesía «..».
+        /// Se examina la ruta ORIGINAL, no la normalizada: normalizar con
+        /// <c>GetFullPath</c> resolvería el «..» y ocultaría el intento de escape.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: True si la ruta contiene algún segmento de travesía «..».
+        /// Se examina la ruta original, no la normalizada.
+        /// 
+        /// English: True if the route contains any «..» traversal segment.
+        /// The original route is inspected, not the normalized one.
+        /// </remarks>
+        private static bool ContieneSegmentoTravesia(string ruta)
+        {
+            foreach (string segmento in ruta.Split('/', '\\'))
+            {
+                if (segmento == "..") return true;
+            }
+            return false;
         }
 
         private static bool EsDispositivoReservadoWindows(string nombre)
