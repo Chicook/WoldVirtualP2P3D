@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -61,6 +62,10 @@ namespace Visor3D.Services.P2PIPFS
         private CancellationTokenSource? _cts;
         private readonly string          _repoPath;
         private static readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromMinutes(20));
+        private static readonly HttpClient _httpGateway = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromMinutes(5));
+        private const long MaxCloudflaredBytes = 200L * 1024 * 1024;
+        private const long MinCloudflaredBytes = 512L * 1024;
+        private int _proxyAtendiendo;
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
