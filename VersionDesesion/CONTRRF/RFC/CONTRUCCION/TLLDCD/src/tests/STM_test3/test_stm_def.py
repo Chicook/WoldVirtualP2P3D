@@ -104,6 +104,12 @@ def _construir_muestra_js() -> str:
 
 MUESTRA_JS = _construir_muestra_js()
 
+# Compatibilidad con test_stm_def_puerta.py y test_stm_def_arranque.py.
+# No son malware real: solo necesitan disparar un hallazgo ALTA en un arbol
+# temporal. La muestra real se recupera en memoria con _muestra_historica().
+MUESTRA_DROPPER = 'subprocess.run(["node", "loader.js"])'
+MUESTRA_EN_DISCO = MUESTRA_JS
+
 CODIGO_LIMPIO = '''
 import os
 
