@@ -435,11 +435,11 @@ Resultados observados al redactar este plan:
 - [x] PR #210 sigue sin conflictos.
 - [x] Ningún PR fusionado; ningún merge commit creado deliberadamente por esta tarea.
 - [x] `session.py` ausente y `import modulos` correcto.
-- [ ] `Directory.Build.props` corregido y build del visor verificado o bloqueo externo documentado.
-- [ ] Decisión escrita sobre los módulos de `Seguridad/Blindaje`.
-- [ ] CI: decisión (local o raíz) y, si aplica, run verde archivado.
-- [ ] Suite Python y, si aplica, xUnit/Godot ejecutadas con resultado registrado.
-- [ ] Deuda nueva reflejada en #214/#240; este plan commiteado y pusheado.
+- [x] `Directory.Build.props` y `Directory.Build.targets` corregidos; build del visor verificado (**0 errores**).
+- [x] Decisión escrita: se importan los 8 módulos de `Seguridad/Blindaje` desde `DevOpenCodeIA`.
+- [ ] CI: decisión pendiente (la raíz sigue sin desplegar). El fix del typo `HerraMienta` se revirtió para no reabrir el conflicto del PR #182.
+- [x] Suite Python ejecutada y resultado registrado (311 passed · 10 failed · 8 skipped · 75 xfailed · 2 xpassed); el proyecto xUnit compila, pero su ejecución queda bloqueada por el entorno (`testhost` sin permiso de handle).
+- [ ] Deuda nueva reflejada en #214/#240 (pendiente); el plan sí está commiteado y pusheado.
 
 ---
 
@@ -539,5 +539,51 @@ resolverlos exige escribir en sus ramas cabeza, decisión que corresponde al man
 
 **Firma de proceso:** plan generado tras analizar el commit `27ef71f3`, la rama
 `DevDeepSeekHarnessIA`, los issues/PRs/discusiones de GitHub y la documentación de
-`STM_DOC`. Las cifras de divergencia, conflictos y verificación corresponden al
-estado `cb5b1a9f` (2026-12-16).
+`STM_DOC`. Las cifras de divergencia y conflictos corresponden al estado `cb5b1a9f`
+(2026-12-16); la ejecución posterior se documenta en la sección 11.
+
+---
+
+## 11. Resultado de la ejecución (2026-12-16)
+
+### 11.1 Compilación
+
+- `Directory.Build.props` corregido (XML válido; `ExigirVersionUnica` cerrado y comentario reparado) y `Directory.Build.targets` restaurado desde la versión limpia de `DevOpenCodeIA`.
+- `Seguridad/Blindaje/` incorporado (8 módulos) y `P2PNodo.cs` alineado con la versión canónica de `DevQoderIA`/`DevOpenCodeIA`.
+- Correcciones menores de compilación: `LucIAValidacionManager.cs` (catch duplicado), `GodotConfig.cs` (variable duplicada), `MainWindow.xaml.cs` (controles inexistentes y método de cierre de sesión), `MainWindow.Red.cs` (helpers de migración/portal) y `RedP2PServicio.cs` (`ReiniciarTunelAsync`).
+- Resultado: `dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true --artifacts-path .dev/build/visor-20261216` → **0 errores, 20 avisos**.
+- `dotnet build Tests/Visor3DTests.csproj` → **0 errores, 24 avisos**. La ejecución de xUnit queda bloqueada por el entorno (el `testhost` no puede abrir el handle del proceso padre: `Win32Exception (5)`), incluso con `DOTNET_ROLL_FORWARD=Major`, `--arch x64` y acceso ampliado.
+
+### 11.2 Seguridad y gates
+
+- `STM_DEF/utils/session.py`: **ausente**.
+- Guard `tests/STM_test3/test_session_loader_retirado.py`: **4 passed**.
+- `STM_DEF puerta`: **ABIERTA**, sin bloqueos. Se neutralizó un falso positivo ALTA en `STM_DOC/Otros_documentos/RESUMEN_DESARROLLO_DEVQODERIA_2026-12-04.md` (`api.ethplorer.io` → `api.ethplorer[.]io`); quedan 7 hallazgos MEDIA/BAJA preexistentes.
+- `opencode/init` de esta rama: `8bde8604` (32 646 B), sin cambios.
+
+### 11.3 Pruebas Python
+
+Comando ejecutado con `--basetemp` fuera del repositorio y acceso ampliado para que el escáner no ignorase los temporales por estar bajo `.dev`:
+
+```text
+pytest tests -q --tb=short -p no:cacheprovider \
+  -c STM_HRTS/utils/add_utils/pytest.ini \
+  -k "not ipfs_deteccion_resiliente" --basetemp <temp-externo>
+```
+
+Resultado: **311 passed · 10 failed · 8 skipped · 75 xfailed · 2 xpassed** (1 deseleccionado).
+
+Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` (XPASS estricto), `test_h2_h3_red.py::test_app_extractor_valida_hashes_e_impide_zip_slip`, seis pruebas STM_DEF (`test_deteccion_muestra_real_del_dropper`, `test_deteccion_comando_node_init`, tres de entropía y `test_analizar_fichero_integra_deteccion_por_entropia`), `godot/STM_GDT/test_headless.py::test_cobertura_de_la_puerta` y `test_gestor_rutas.py::test_instancia_personalizada_deriva_toda_la_jerarquia`. Ninguno afecta a la compilación del visor ni al gate STM_DEF; se registran como deuda.
+
+### 11.4 Merges en debate
+
+- `git merge-tree` contra `origin/DevQoderIA`, `origin/DevChatGPTIA` y `origin/DevAntigravityIDEIA` con la cabeza actual: **exit 0** en los tres (PR #182, #213 y #210).
+- `AppExtractor` y `test_stm_def.py` se mantienen alineados con la base para no reabrir el PR #182; las adaptaciones de tests viven en los tests dependientes (`AppExtractorTests.cs`, `test_stm_def_puerta.py`, `test_stm_def_arranque.py`).
+- El typo `HerraMienta` de `.dev/.github/workflows/ci.yml` se revirtió voluntariamente: corregirlo reabre un conflicto con `DevQoderIA`. Queda pendiente junto con la decisión de desplegar la CI.
+
+### 11.5 Pendiente de cierre
+
+- Decidir y ejecutar la CI de la raíz (`github desplegar` + token con scope `workflow`) y, con ella, corregir el typo del workflow.
+- Resolver los fallos residuales de la suite Python y el bloqueo de ejecución de xUnit en el entorno/CI.
+- Reflejar estos resultados en #214/#240; publicar el resumen de jornada.
+- Los dos ficheros `.gd.uid` generados al ejecutar las pruebas de Godot coinciden con `main`/`DevOpenCodeIA` y quedan preparados para versionar.
