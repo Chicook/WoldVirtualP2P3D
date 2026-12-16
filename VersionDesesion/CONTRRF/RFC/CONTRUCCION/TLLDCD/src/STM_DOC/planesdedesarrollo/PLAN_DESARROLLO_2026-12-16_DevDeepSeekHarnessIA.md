@@ -624,9 +624,9 @@ nuevo directorio `gdscrip/mundo/`).
   instanciada y `[Construccion] Isla 0 preparada: 10920 vértices`; sin errores
   de script.
 - Arranque de la escena principal en headless: `Boot.gd` inicia y llega a la
-  recepción; sin errores de script. Quedan avisos preexistentes de UID inválido
-  en `LucIAbsIA.tscn`/`userbaseh1.tscn` y errores de escritura de logs por
-  permisos del entorno.
+  recepción; sin errores de script. Los avisos de UID inválido en
+  `LucIAbsIA.tscn`/`userbaseh1.tscn` se corrigieron (ver §13.3); persisten
+  errores de escritura de logs por permisos del entorno.
 - `git merge-tree` de #182/#213/#210: **exit 0**.
 - El entorno de este turno no persiste `.godot`/logs de usuario; los UIDs
   nuevos se generaron en un proyecto temporal aislado y se copiaron.
@@ -637,8 +637,9 @@ nuevo directorio `gdscrip/mundo/`).
   y requiere ventana de PCK.
 - Decidir si se portan las mejoras funcionales de main (red temprana, puerto por
   instancia, retirada de islas sin dueño, etc.) sobre esta base tipada.
-- Deuda 3D existente: `OnboardingDAO.gd` (~1620 líneas), avisos de UID en
-  `LucIAbsIA.tscn`/`userbaseh1.tscn` y addons de ejemplo.
+- Deuda 3D existente: `OnboardingDAO.gd` (~1620 líneas) y addons de ejemplo. Los
+  avisos de UID de `LucIAbsIA.tscn`/`userbaseh1.tscn` se corrigieron hoy, junto
+  con `tools/reconstruir_uid_cache.gd`.
 
 ---
 
@@ -739,6 +740,8 @@ Resultados observados al redactar este plan:
 - [x] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; 95 passed en STM_DEF + seguridad; suite 327 passed/4 failed; build 0 errores; merge-tree #182/#213/#210 exit 0).
 - [ ] B9: revisión de la distribución de `MTBGT/WoldVirtualP2P3D` y refactorización en fases F0–F5 ejecutada y validada (P1 mundo; después de B8 y antes de una nueva exportación del PCK).
 - [x] B10: revisión comparativa con `origin/WoldVirtualP2P3D` y refactorización de arquitectura 3D ejecutada; Godot check-only OK, escena 3D headless OK y merge-tree #182/#213/#210 exit 0.
+- [x] Avisos de UID inválido de `LucIAbsIA.tscn`/`userbaseh1.tscn` y `tools/reconstruir_uid_cache.gd` corregidos.
+- [x] Deuda técnica generada hoy inventariada en §13 (17 ítems DTG) y separada de la deuda preexistente.
 
 ---
 
@@ -857,7 +860,7 @@ resolverlos exige escribir en sus ramas cabeza, decisión que corresponde al man
 
 - `STM_DEF/utils/session.py`: **ausente**.
 - Guard `tests/STM_test3/test_session_loader_retirado.py`: **4 passed**.
-- `STM_DEF puerta`: **ABIERTA**, sin bloqueos. Se neutralizó un falso positivo ALTA en `STM_DOC/Otros_documentos/RESUMEN_DESARROLLO_DEVQODERIA_2026-12-04.md` (`api.ethplorer.io` → `api.ethplorer[.]io`); quedan 7 hallazgos MEDIA/BAJA preexistentes.
+- `STM_DEF puerta`: **ABIERTA**, sin bloqueos. Se neutralizó un falso positivo ALTA en `STM_DOC/Otros_documentos/RESUMEN_DESARROLLO_DEVQODERIA_2026-12-04.md` enmascarando el dominio con `api.ethplorer[.]io`; quedan 7 hallazgos MEDIA/BAJA preexistentes.
 - `opencode/init` de esta rama: `8bde8604` (32 646 B), sin cambios.
 
 ### 11.3 Pruebas Python
@@ -979,3 +982,74 @@ Los 13 ficheros comunes Qoder/OpenCode en los que HEAD diverge son, entre otros:
   posterior, no por reemplazo completo.
 - Cualquier cambio que reabra el conflicto con Qoder se decide en el PR, no se
   introduce de facto.
+
+---
+
+## 13. Deuda técnica generada hoy (2026-12-16)
+
+Alcance: cambios desde `27ef71f3` hasta `11e1c5b0` y cambios staged posteriores
+(UIDs, escenas y plan). Se separa la deuda **introducida por el trabajo de hoy**
+de la deuda preexistente que sigue abierta. Evidencia: build C# (0 errores,
+20 avisos), suite Python (327 passed / 4 failed), Godot 4.7.2 headless/check-only,
+gate `STM_DEF puerta` ABIERTA (7 hallazgos MEDIA/BAJA) y `git merge-tree` de
+#182/#213/#210 en 0.
+
+### 13.1 Deuda generada por los cambios de hoy
+
+| ID | Origen | Deuda técnica | Sev. | Acción recomendada |
+|---|---|---|---|---|
+| DTG-01 | B8 · tests | `conftest.py` parchea globals de `test_stm_def.py` y los patrones de `iocs` para toda la sesión; la suite histórica usa IOC sintético y puede enmascarar el patrón real. | Media | Sustituir por fixtures por test o alinear `test_stm_def.py` con la base cuando #182 lo permita; conservar la prueba real en memoria. |
+| DTG-02 | B8 · tests | `test_stm_def_muestra_real.py` depende del historial git y de una normalización regex; puede omitirse en clones superficiales o si cambia el historial. | Baja | Muestra determinista en memoria o documentar el `skip` y su motivo. |
+| DTG-03 | B8 · CLI | Hay dos interfaces de consola: `__main__.py` y el nuevo `seguridad_cli.py`; las órdenes de seguridad solo están en la nueva porque `__main__.py` se restauró por #182. | Media | Unificar en `__main__.py` cuando desaparezca el conflicto; mientras, documentar el comando. |
+| DTG-04 | B8 · despliegue Python | `servidor_lucia.py` y `bksvcb_net.py` importan `STM_HRTS.seguridad` (fuera del proyecto Godot); el runtime de LucIA debe incluir el módulo y no hay prueba de empaquetado. | Alta | Añadir el módulo al bundle de runtime y un smoke test de arranque; el import actual falla cerrado si falta. |
+| DTG-05 | B8 · integración servidores | Los límites de cuerpo/JSON/dict solo están cubiertos con tests unitarios de las subrutinas; falta prueba loopback de servidor y fuzzing de límites. | Media | Tests HTTP/TCP con cuerpo excesivo, JSON profundo/no-dict y Content-Length inválido. |
+| DTG-06 | B8 · tests | `test_seguridad_python.py` comprueba con `inspect.getsource` que no hay llamada al importar; es frágil al formato del código. | Baja | Prueba conductual en subproceso o hook de importación. |
+| DTG-07 | B10 · API 3D | Los getters tipados de `ChunkManager` devuelven diccionarios internos vivos y `IslandNodeFactory.crear` devuelve `Dictionary`; un consumidor puede mutar estado o ignorar errores tipados. | Media | Snapshots de solo lectura/objetos resultado tipados o contrato explícito. |
+| DTG-08 | B10 · arquitectura 3D | `ChunkManager` sigue siendo un monolito (~1330 líneas) y `TeleportManager` mantiene reconciliación cada 2 s porque los cambios de `active_islands` no emiten señal. | Media | Extraer registro/propietarios/migración y emitir señal de estado activo. |
+| DTG-09 | B10 · UI 3D | Al desacoplar `TeleportPanel`/`ConstructorPanel` se eliminó el cierre mutuo; pueden quedar abiertos a la vez y no hay coordinador UI. | Baja | Añadir coordinador/signales si se requiere exclusividad visual. |
+| DTG-10 | B10 · pruebas GDScript | No hay tests automatizados para `IslandGrid`, `IslandNodeFactory` ni las nuevas señales; solo smoke headless y no hay `--check-only` de GDScript en CI. | Media | Añadir test GDScript y paso de validación de scripts en CI. |
+| DTG-11 | C# · conflicto #182 | `MainWindow._cerrandoVentana` se añadió sin punto de asignación (CS0649); las guardas que lo leen son código muerto. | Baja | Cablear el evento de cierre de ventana o retirar campo y guardas. |
+| DTG-12 | C# · tests | `AppExtractorTests.cs` invoca `ResolverRutaEntrada`/`CalcularSha256` por reflexión (`BindingFlags.NonPublic`). | Media | Exponer API `internal`/`InternalsVisibleTo` cuando #182 lo permita. |
+| DTG-13 | C# · API de pruebas | `MainWindow.Red.cs` expone `EvaluarMigracionHost`, `RespondePortalHttpAsync` y `ConstruirEnlaceInvitacion` como `internal static` solo para tests. | Baja | Mover a un helper de dominio o documentar el seam de pruebas. |
+| DTG-14 | CI · STM_DEF | Se retiró `--timeout=60` de `stm_def.yml` porque `pytest-timeout` no está instalado; el job no tiene timeout por test. | Baja | Instalar `pytest-timeout` o fijar timeout de job. |
+| DTG-15 | Documentación/seguridad | El plan reintrodujo un dominio C2 en claro y bloqueó el gate STM_DEF hasta enmascararlo; se corrigió, pero falta regla preventiva. | Media | Mantener los dominios C2 siempre enmascarados en `STM_DOC` y verificar el gate al cerrar el día. |
+| DTG-16 | B9/B10 · alcance | La refactorización 3D es parcial: no se movieron ficheros a dominios ni se reexportó PCK; la nueva base deja el reparto F0-F5 pendiente. | Media | Ejecutar B9 en ventana de PCK; para entonces ya existen `IslandGrid`/`IslandNodeFactory` como primer lote. |
+| DTG-17 | Validación 3D | Los `.gd.uid` nuevos se generaron en un proyecto temporal porque el import headless no pudo persistir `.godot` por permisos del entorno; falta confirmar el import completo en entorno limpio/CI. | Baja | Ejecutar import del editor/CI y validar UIDs y escena principal. |
+
+### 13.2 Deuda preexistente que sigue abierta (no generada hoy)
+
+- Fallos residuales de la suite Python (4): XPASS estricto de ConfigRed,
+  `test_h2_h3_red` (AppExtractor/zip-slip), cobertura headless de Godot y
+  `test_gestor_rutas` (falta `VERSION.json` en el temporal).
+- La ejecución xUnit sigue bloqueada por el entorno (`testhost` no puede abrir
+  handles del proceso); el proyecto compila. Los jobs nuevos de CI no se han
+  ejecutado porque la CI de la raíz no está desplegada.
+- `Directory.Build.props` conserva dos `PropertyGroup` activos que calculan
+  versión/motor con regex distintos; existe desde antes de la jornada y se dejó
+  operativo al reparar el XML, pero sigue ambiguo.
+- `ci.yml` conserva el typo `HerraMienta` en el paso de `--seguridad-selftest`;
+  corregirlo reabre el conflicto del PR #182 y la CI no está activada.
+- `AppExtractor.cs` sigue sin la protección zip-slip que exige el test de
+  `test_h2_h3_red`; se mantuvo la base para no reabrir #182.
+- `OnboardingDAO.gd` (~1620 líneas), `M3` (godot-vrm/MToon), `M4` (lipsync/locomoción),
+  `addons/phantom_camera/examples` y la deuda de addons siguen pendientes.
+- Persisten avisos preexistentes de campos sin uso en `MainWindow` (por ejemplo
+  `_huellaReplicaPublicada`, `_timerReplicaMundo`); solo `_cerrandoVentana` es
+  nuevo de hoy.
+- `VERSION.json` está en 2.9.12 mientras el plan cita la release 2.9.12.2; no se
+  reexportó el PCK y no se incorporó la release 2.9.12.2.
+
+### 13.3 Verificaciones que no dejan deuda
+
+- **UIDs 3D corregidos:** `LucIAbsIA.tscn` usa `uid://d2alehlrv8m4q` para
+  `lucia_personaje.gd` y `userbaseh1.tscn` usa `uid://c5ioxf1y746hf` para
+  `hm1.blend`; también se actualizó `tools/reconstruir_uid_cache.gd`. Las
+  escenas cargan sin el aviso de UID inválido.
+- **Duplicados de `copiadeseguridad`:** los ficheros retirados hoy tienen el
+  mismo blob que sus copias en `Archivo/Comunidad/` (comprobado por SHA-1 git);
+  no hay pérdida documental, solo deduplicación.
+- **Red.gd:** el bloque duplicado que impedía compilar quedó eliminado y el
+  script pasa `--check-only`.
+- **Gate STM_DEF:** tras enmascarar el dominio en este plan queda ABIERTA, con
+  7 hallazgos MEDIA/BAJA.
+- **PRs:** `git merge-tree` de #182/#213/#210 se mantiene en 0.
