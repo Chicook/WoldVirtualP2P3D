@@ -579,11 +579,99 @@ Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_
 
 - `git merge-tree` contra `origin/DevQoderIA`, `origin/DevChatGPTIA` y `origin/DevAntigravityIDEIA` con la cabeza actual: **exit 0** en los tres (PR #182, #213 y #210).
 - `AppExtractor` y `test_stm_def.py` se mantienen alineados con la base para no reabrir el PR #182; las adaptaciones de tests viven en los tests dependientes (`AppExtractorTests.cs`, `test_stm_def_puerta.py`, `test_stm_def_arranque.py`).
+- Aplicado el commit `87a98c4f`: se retiró `--timeout=60` de `.dev/.github/workflows/stm_def.yml` (pytest-timeout no está instalado). El PR #182 sigue sin conflictos.
 - El typo `HerraMienta` de `.dev/.github/workflows/ci.yml` se revirtió voluntariamente: corregirlo reabre un conflicto con `DevQoderIA`. Queda pendiente junto con la decisión de desplegar la CI.
 
 ### 11.5 Pendiente de cierre
 
-- Decidir y ejecutar la CI de la raíz (`github desplegar` + token con scope `workflow`) y, con ella, corregir el typo del workflow.
+- Decidir y ejecutar la CI. La política confirmada por `87a98c4f` es no mantener `.github` en la raíz: se activa por exportación puntual (`gestor.bat github desplegar-ci` en OpenCode; `gestor_entorno.py github desplegar` en esta rama) y, al hacerlo, corregir el typo del workflow.
 - Resolver los fallos residuales de la suite Python y el bloqueo de ejecución de xUnit en el entorno/CI.
 - Reflejar estos resultados en #214/#240; publicar el resumen de jornada.
 - Los dos ficheros `.gd.uid` generados al ejecutar las pruebas de Godot coinciden con `main`/`DevOpenCodeIA` y quedan preparados para versionar.
+
+---
+
+## 12. Contexto de los commits de DevOpenCodeIA del 2026-12-15
+
+Se revisaron los **53 commits** de esa jornada en `origin/DevOpenCodeIA`, incluidos
+los autocommits con mensaje `addev`/`adev`/`add`. En conjunto tocan **298 ficheros
+únicos**. El análisis se hizo comparando contenido (no ancestría de commits),
+porque esta rama no contiene esos commits como ancestros.
+
+### 12.1 Alineación de esta rama con la jornada de OpenCode
+
+| Categoría | Ficheros |
+|---|---:|
+| HEAD coincide con OpenCode (10 de ellos también con Qoder) | 205 |
+| HEAD coincide con Qoder pero no con OpenCode | 43 |
+| HEAD difiere de Qoder y OpenCode, que coinciden entre sí | 13 |
+| HEAD difiere de ambos | 37 |
+
+Los 13 ficheros comunes Qoder/OpenCode en los que HEAD diverge son, entre otros:
+`ChatRelayServer.cs`, `MainWindow.Chat.cs`, `MainWindow.Mundo.cs`, `Visor3D.csproj`,
+`LucIAValidacionManager.cs`, `IpcCanalSeguro.cs`, `SeguridadSelfTest.cs`,
+`WebNodoService.cs`, `RutasLinux.cs`, `STM_DEF/__main__.py` y `test_stm_def.py`.
+
+### 12.2 Qué hizo OpenCode el 2026-12-15
+
+- **Blindaje y seguridad:** 8 módulos `Seguridad/Blindaje`, validación del formato
+  canónico de credenciales (`1b37cf76`), endurecimiento de WebNodo, ChatRelay, P2P,
+  IPC, OTA y extracción de runtime; lotes `bba2774b`, `82af276b`, `b4f46a5b`,
+  `752d20d6`, `63d6f3a7`, `8ec7059b` y `9f58e1b8`.
+- **STM_DEF (`37a40143`):** ninguna muestra real a disco en las pruebas; sacar
+  `retirar-cargador` del import; apagar por defecto el barrido de cmdline de
+  procesos; objetivos de integridad adaptativos; arreglo de duplicados en
+  `version_unica.py`.
+- **Identidad y versión (`49158333`):** XML válido de `Directory.Build.*`,
+  `VERSION.json` sin bloque duplicado, Company/Copyright, firma condicional con
+  `WoldVisor.snk` y utilidades de firma Authenticode.
+- **CI:** `87a98c4f` quita `--timeout=60`; `2be83b32` corrige
+  `HerraMienta`→`HerraMientas`; la CI se activa por exportación puntual, sin
+  `.github` permanente en la raíz.
+- **Documentación:** `DEUDA_TECNICA_2026-12-15_VISOR3D.md` (base de #240) y
+  `2026-12-15_MERGE_Y_COLABORACION_COMUNIDAD_ES-EN.md`.
+
+### 12.3 Ya incorporado o aplicado
+
+- Blindaje (8 módulos), `P2PNodo.cs`, `AppExtractor.cs`/`UpdateDownloader.cs`,
+  correcciones de `Directory.Build.*`, `LucIAValidacionManager.cs`,
+  `MainWindow.xaml.cs`/`MainWindow.Red.cs` y `RedP2PServicio.cs`.
+- `RutasLinux.cs` alineado con Qoder/OpenCode.
+- El ajuste de CI `87a98c4f` en `.dev/.github/workflows/stm_def.yml`.
+- No se aplicó el typo de `ci.yml` (`2be83b32`) para no reabrir el PR #182.
+
+### 12.4 Huecos prioritarios sobre la jornada de OpenCode
+
+1. **STM_DEF (`37a40143`):** portar el apagado por defecto del barrido de
+   procesos y la nueva CLI manteniendo la variante DT-06 de esta rama (sin
+   literal real del dropper en el árbol). Esto debe ayudar a cerrar los fallos
+   de STM_DEF de la suite Python.
+2. **Credenciales de sesión (`1b37cf76`):** validar el formato canónico en
+   `ChatRelayServer.TokenSesion` y `WebNodoService.TokenInvitacion`. En esta
+   rama `ChatRelayServer` todavía no tiene `TokenSesion` y `WebNodoService` usa
+   una autopropiedad; requiere portado selectivo.
+3. **Endurecimiento de WebNodo/Chat/P2P/IPC/MainWindow:** no se reemplazan en
+   bloque porque contienen funcionalidad propia (sesiones P2P, acceso directo,
+   etc.) y el reemplazo reabre conflictos con Qoder. Se intentó incorporar el
+   `SeguridadSelfTest.cs` nuevo; exige `WebNodoService.ConstruirEstadoP2P` y
+   tocar `WebNodoService` reabre el conflicto, así que se revirtió.
+4. **Identidad/firma (`49158333`):** `Directory.Build.*` y versión ya están
+   corregidos; faltan los documentos y utilidades de firma (`visor_mgr`,
+   `IDENTIDAD_VISOR_WINDOWS.md`) si se decide publicar firmado.
+5. **CI completa:** falta decidir y ejecutar el despliegue explícito de CI
+   (`github desplegar` + token `workflow`) y corregir el typo del workflow; el
+   cambio `87a98c4f` ya está aplicado.
+6. **Pruebas de OpenCode:** `BlindajeTests.cs`, `SesionSeguraTests.cs` y
+   `WebNodoSelfTest.cs` no están incorporadas; portarlas exige verificar sus
+   APIs y no romper el árbol.
+
+### 12.5 Criterio de integración
+
+- Mantener `AppExtractor`, `test_stm_def.py` y `ci.yml` alineados con la base
+  mientras el PR #182 deba seguir sin conflictos.
+- Aceptar un fichero de OpenCode solo si Qoder y OpenCode coinciden, si no
+  elimina funcionalidad única de esta rama y si `git merge-tree` sigue en 0.
+- Los ficheros con funciones propias se portan por hunks y con build/test
+  posterior, no por reemplazo completo.
+- Cualquier cambio que reabra el conflicto con Qoder se decide en el PR, no se
+  introduce de facto.
