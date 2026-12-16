@@ -17,6 +17,7 @@ CEREBRO_BASE = (
     CONSTRUCCION / "TLLDCD" / "src" / "MTBGT" / "WoldVirtualP2P3D"
     / "lucia3D" / "GLTF_lucIA" / "celebro_3D"
 )
+SEGURIDAD_BASE = CONSTRUCCION / "TLLDCD" / "src" / "STM_HRTS"
 SALIDA = Path(__file__).resolve().with_name("lucia_runtime.zip")
 VERSION = "2.9.2"
 ABI = "cp315-win_amd64"
