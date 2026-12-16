@@ -198,6 +198,15 @@ de aquí, sin fusionar. Se dejan inventariados para no confundirlos con los nues
 5. **Verificar seguridad y gates** (P0): `session.py` ausente, `STM_DEF` en verde,
    `verificar-merge` sobre el árbol correcto.
 6. **Avanzar deuda de producto** (P1/P2) solo con los P0 cerrados.
+7. **Crear subrutinas Python de refuerzo de seguridad** (P1 alta, bloque B8):
+   equivalentes Python de las protecciones desarrolladas en `DevOpenCodeIA` el
+   2026-12-15 (STM_DEF, tokens, rutas, URLs, JSON/ZIP y servidores Python). Se
+   ejecuta cuando se cierre el P0 de CI y antes de la deuda de producto B6.
+8. **Revisar la distribución de `MTBGT/WoldVirtualP2P3D` y refactorizarla**
+   (P1 mundo, bloque B9): tomar `origin/WoldVirtualP2P3D` como referencia, separar
+   runtime de pruebas/herramientas/capturas y proponer una distribución modular
+   que mejore la actual, sin copiar/pegar. Se ejecuta después de B8 y antes de la
+   próxima exportación del PCK.
 
 **Fuera de alcance hoy:** fusionar cualquiera de los PRs; publicar release; reescribir
 historia publicada; tocar las ramas de otros equipos (#242, #190, #203, #196, #174).
@@ -344,6 +353,184 @@ python -m pytest tests -q --cov --cov-fail-under=28
 3. Regenerar el resumen de jornada al final del día si hay avances funcionales.
 4. No publicar release hoy; la release vigente es 2.9.12.2 y esta rama no la contiene.
 
+### B8. Subrutinas Python de refuerzo de seguridad — P1 alta
+
+**Origen:** commits de `DevOpenCodeIA` del 2026-12-15, especialmente `37a40143`
+(STM_DEF: muestras sintéticas, `retirar-cargador`, procesos, integridad adaptativa),
+`13a30037` (pruebas STM_DEF), `49158333` (identidad/firma) y el endurecimiento de
+servidores Python de la jornada. **Programación:** se ejecuta cuando se cierre el
+P0 pendiente de CI y antes de la deuda de producto del bloque B6; no forma parte
+del cierre P0 actual.
+
+**Objetivo:** llevar a Python, en esta rama, subrutinas equivalentes a las
+protecciones desarrolladas ayer en el visor C# y en STM_DEF, sin sustituir las
+funciones propias de la rama ni reintroducir muestras reales en el árbol.
+
+1. **STM_DEF (portado selectivo de `37a40143`).**
+   - `retirar_cargador()` ejecutable solo por subcomando explícito
+     (`python -m STM_HRTS.STM_DEF retirar-cargador`), nunca al importar.
+   - `monitor.procesos_con_c2(incluir_cmdline=False)` y
+     `motor.vigilar(..., procesos=False)` / CLI `--procesos`; el barrido de
+     líneas de comandos queda apagado por defecto.
+   - Integridad con objetivos adaptativos al árbol real y `objetivos_ausentes`
+     visibles; sin rutas fantasma.
+   - Pruebas con IOC sintéticos: las pruebas no escriben la muestra real en disco;
+     se conserva la variante DT-06 de esta rama (sin literal real en el árbol) y
+     se adaptan los tests dependientes.
+   - Corregir el `if` duplicado de `version_unica` y su test.
+2. **Módulo Python de validación de entradas** para los puntos Python que reciben
+   datos externos:
+   - `es_token_hex` / `normalizar_token_sesion` (32 hexadecimales) y
+     `comparar_tiempo_constante`.
+   - `ruta_contenida` / `resolver_ruta_entrada` frente a path traversal.
+   - `url_http_valida` / `url_par_permitida` frente a SSRF y esquemas peligrosos.
+   - `leer_texto_acotado` / `parsear_json_acotado` con límite de bytes y
+     profundidad.
+   - `extraer_zip_seguro` con límites y sin zip-slip.
+   - `lanzar_proceso_sin_shell` si se usa en servidores o automatización.
+3. **Integración en servidores Python.**
+   - `servidor_lucia.py`: validar que cada mensaje sea `dict`, no cerrar el hilo
+     con mensajes no-dict y aplicar límites de tamaño y validación de tokens.
+   - `STM_BKCH/stm_bkch1/servidor_oficial.py`: aplicar límites y validación a la
+     entrada, y comparación en tiempo constante donde haya credenciales.
+   - Cualquier servidor Python de la rama que reciba entrada externa o gestione
+     tokens debe usar las subrutinas anteriores.
+4. **Pruebas y aceptación.**
+   - Tests unitarios Python de las subrutinas y de los puntos integrados, sin
+     muestras reales en disco.
+   - Suite Python sin nuevos fallos y reducción de los 10 fallos residuales
+     actuales; `python -m STM_HRTS.STM_DEF puerta` ABIERTA.
+   - `dotnet build` y `git merge-tree` de los PR #182/#213/#210 siguen en 0.
+   - Sin nuevos hallazgos ALTA en STM_DEF; `session.py` ausente.
+5. **Límites.**
+   - No reemplazar en bloque ficheros con funcionalidad única de la rama
+     (sesiones P2P, acceso directo, etc.).
+   - No reintroducir el dropper ni muestras reales en el árbol; no tocar el
+     histórico de sesiones de forma que rompa el guard.
+
+### B9. Revisión y refactorización de la distribución de `MTBGT/WoldVirtualP2P3D` — P1 (mundo)
+
+**Origen:** revisión solicitada por el mantenedor el 2026-12-16 comparando
+`E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\MTBGT\WoldVirtualP2P3D`
+con `origin/WoldVirtualP2P3D`. **Estado:** planificada; no se ejecuta en esta
+pasada ni reexporta el PCK. Se programa después de B8 y antes de la próxima
+exportación del mundo.
+
+#### B9.1 Revisión de la distribución
+
+| Dato | Rama actual | `origin/WoldVirtualP2P3D` |
+|---|---:|---:|
+| Ficheros bajo el proyecto | 878 | 883 |
+| Entradas de primer nivel | 14 carpetas + 9 ficheros | las mismas |
+| `project.godot` | — | idéntico |
+| Contenido distinto | — | 17 (16 scripts + `export_presets.cfg`) |
+| `requests/*.req` | 1 | 6 (main añade 5) |
+
+**Conclusión:** la distribución de nombres y carpetas ya coincide con la rama
+principal; no faltan ni sobran directorios. Lo que diverge es el contenido de
+16 scripts (GDScript/Python), el preset de exportación y 5 capturas `.req` de
+main. Por tanto no se trata de copiar main: ambas ramas comparten una
+distribución con deuda estructural y esta tarea propone una mejora.
+
+**Deuda estructural (común a ambas):**
+
+- `tests/` (89 ficheros), `tools/` (26), `_herramientas/` (2) y `requests/`
+  (1/6) están dentro del proyecto Godot; solo hay dos `.gdignore` y el
+  `exclude_filter` de exportación está vacío → riesgo de incluir recursos de
+  desarrollo en el PCK.
+- La raíz mezcla runtime, configuración, documentación (`RUTAS_CORREGIDAS.md`),
+  escenas sueltas (`MNCNT.tscn`, `WoldVirtual3DP2P.tscn`,
+  `VistaPreviaRecepcion.*`) y capturas de red.
+- `gdscrip/` (74 ficheros) mezcla boot, red, mundo, UI y avatares; `lucia3D/`
+  (338) es un módulo grande; `avatares/` (51), `SLCAV/` (28), `avtrnCRS/` (3) y
+  `gltfimport/` (28) reparten avatares/modelos en varias raíces.
+- `export_presets.cfg` de esta rama está en formato anterior; main ya usa el
+  formato de Godot 4.7 (preset `WoldVirtual3DP2PPCKOF`, `embed_pck=true`), pero
+  ambos mantienen el filtro de exclusión vacío.
+- `ESCENAS/` tiene anidamientos profundos; mover assets desde ahí sin mapa de
+  dependencias es arriesgado.
+- `addons/` (189 ficheros) es de terceros y queda fuera de la refactorización.
+
+**Diferencia de contenido (fuera de B9):** los 16 scripts que difieren de main
+(`gdscrip/{Boot,ChunkManager,Construccion,ConstructorPanel,LuciaMovimiento,Red,ServicioConexionModular,Sonda,TeleportManager,TeleportPanel}.gd` y
+`lucia3D/.../{lucia_cliente.gd,voz_lucia.py,ENRN/__init__.py,RF_SL1_5.py,OnboardingDAO.gd,VozLucIA.gd}`)
+no se copian aquí; se revisarán por contenido en tarea aparte. Los 5 `.req` de
+main no se traen al runtime.
+
+#### B9.2 Distribución objetivo (mejora propuesta)
+
+```text
+WoldVirtualP2P3D/
+├─ project.godot
+├─ export_presets.cfg
+├─ .editorconfig
+├─ src/
+│  ├─ core/      # Boot, Sonda, OptimizadorAvatares, DAOBasePackLoader
+│  ├─ net/       # Red, ServicioConexionModular, TeleportManager
+│  ├─ world/     # ChunkManager, Construccion, ISLA3D
+│  ├─ ui/        # ConstructorPanel, TeleportPanel, HUD
+│  ├─ players/   # LuciaMovimiento y avatares de juego
+│  └─ lucia/     # lucia3D en runtime (o módulo con frontera propia)
+├─ scenes/       # ESCENAS, MNCNT.tscn, WoldVirtual3DP2P.tscn, VistaPreviaRecepcion.tscn
+├─ assets/
+│  ├─ avatars/   # avatares, SLCAV, avtrnCRS
+│  ├─ models/    # gltfimport
+│  └─ shaders/   # gdshader
+├─ addons/       # terceros; no se toca
+├─ tests/        # .gdignore; fuera del PCK
+├─ tools/        # .gdignore; unir _herramientas
+├─ requests/     # .gdignore / fuera del proyecto; no versionar capturas nuevas
+└─ docs/         # RUTAS_CORREGIDAS.md y documentación del proyecto
+```
+
+No es una copia de la distribución de main: separa runtime de desarrollo,
+introduce dominios funcionales y saca del PCK tests/tools/requests/documentación.
+El movimiento de `lucia3D` a `src/lucia` se decidirá en F0 según su grafo de
+referencias; si está demasiado acoplado se queda como módulo de primer nivel con
+frontera declarada.
+
+#### B9.3 Fases
+
+- **F0 · Inventario y línea base (sin mover nada).** Mapear ficheros, referencias
+  `res://`, UIDs, autoloads (`OptimizadorAvatares`, `Avatares`,
+  `PhantomCameraManager`), escenas, dependencias, duplicados y tamaño. Guardar
+  hash del PCK/estado de partida y separar el mapa de contenido de los 16 scripts
+  de main.
+- **F1 · Contención sin mover scripts.** Crear `.gdignore` en `tests/`, `tools/`,
+  `_herramientas/`, `requests/` y `docs/`; actualizar `export_presets.cfg` al
+  formato Godot actual con filtros de exclusión y verificar que esos directorios
+  no entran en el PCK. Es la fase de menor riesgo y puede hacerse primero.
+- **F2 · Separar desarrollo del runtime.** Decidir si `tests/`, `tools/` y
+  `requests/` se mueven fuera del proyecto o se quedan con `.gdignore`; unificar
+  `_herramientas/` en `tools/`; sacar `requests/` del runtime; mover
+  `RUTAS_CORREGIDAS.md` a `docs/`.
+- **F3 · Modularizar scripts.** Crear `src/` por dominios y mover un dominio por
+  lote con `git mv`, llevando su `.uid` y actualizando `res://` y autoloads en
+  `project.godot`. Mantener wrappers de compatibilidad donde todavía existan
+  referencias externas. Un lote = una validación.
+- **F4 · Consolidar escenas y assets.** Llevar `ESCENAS/` a `scenes/`, los
+  avatares a `assets/avatars/`, modelos a `assets/models/` y shaders a
+  `assets/shaders/`; reducir anidamiento solo tras el mapa de F0. `addons/` no se
+  toca.
+- **F5 · Validación y cierre.** Importación headless (`godot --headless --import`),
+  carga de la escena principal, pruebas smoke existentes, exportación de PCK y
+  comprobación de que no contiene `tests/`, `tools/`, `requests/` ni `docs/`.
+  Comparar tamaño/hash con la línea base; actualizar README/hoja de ruta.
+
+#### B9.4 Criterios de aceptación
+
+- `project.godot` y sus autoloads resuelven tras el movimiento; no hay recursos
+  huérfanos ni UIDs rotos.
+- El PCK exportado no incluye `tests/`, `tools/`, `_herramientas/`, `requests/`
+  ni documentación de desarrollo.
+- Se conserva la funcionalidad (escena principal, avatares, red/P2P, LucIA,
+  teleport, construcción) y las pruebas existentes siguen su curso.
+- `git merge-tree` de #182/#213/#210 sigue en 0.
+- No se copian los 16 scripts de main ni los 5 `.req`; su revisión de contenido
+  es una tarea separada.
+- La refactorización se ejecuta en lotes revisables y no reexporta el PCK hasta
+  que exista una ventana acordada.
+
 ---
 
 ## 6. Matriz de conflictos y protocolo común
@@ -440,6 +627,8 @@ Resultados observados al redactar este plan:
 - [ ] CI: decisión pendiente (la raíz sigue sin desplegar). El fix del typo `HerraMienta` se revirtió para no reabrir el conflicto del PR #182.
 - [x] Suite Python ejecutada y resultado registrado (311 passed · 10 failed · 8 skipped · 75 xfailed · 2 xpassed); el proyecto xUnit compila, pero su ejecución queda bloqueada por el entorno (`testhost` sin permiso de handle).
 - [ ] Deuda nueva reflejada en #214/#240 (pendiente); el plan sí está commiteado y pusheado.
+- [ ] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; se ejecuta tras cerrar el P0 de CI y antes de B6).
+- [ ] B9: revisión de la distribución de `MTBGT/WoldVirtualP2P3D` y refactorización en fases F0–F5 ejecutada y validada (P1 mundo; después de B8 y antes de una nueva exportación del PCK).
 
 ---
 
@@ -588,6 +777,7 @@ Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_
 - Resolver los fallos residuales de la suite Python y el bloqueo de ejecución de xUnit en el entorno/CI.
 - Reflejar estos resultados en #214/#240; publicar el resumen de jornada.
 - Los dos ficheros `.gd.uid` generados al ejecutar las pruebas de Godot coinciden con `main`/`DevOpenCodeIA` y quedan preparados para versionar.
+- B9: revisión de la distribución Godot y refactorización en fases F0–F5 (ver §5, bloque B9). Queda planificada; no se mueven ficheros del mundo en esta pasada.
 
 ---
 
@@ -664,6 +854,11 @@ Los 13 ficheros comunes Qoder/OpenCode en los que HEAD diverge son, entre otros:
 6. **Pruebas de OpenCode:** `BlindajeTests.cs`, `SesionSeguraTests.cs` y
    `WebNodoSelfTest.cs` no están incorporadas; portarlas exige verificar sus
    APIs y no romper el árbol.
+7. **Tarea B8 (seguridad en Python):** crear en esta rama subrutinas Python de
+   refuerzo de seguridad inspiradas en los commits de OpenCode del 2026-12-15
+   (STM_DEF, tokens, rutas, URLs, límites JSON/ZIP y servidores Python). Queda
+   programada como P1 alta, después de cerrar el P0 de CI y antes de B6; el
+   detalle está en §5, bloque B8.
 
 ### 12.5 Criterio de integración
 
