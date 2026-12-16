@@ -1,6 +1,8 @@
 extends CanvasLayer
-## Panel de construcción (terreno + prims). Solo emite intenciones; la lógica
-## y la red viven en Construccion.gd.
+## [ES] Panel de construcción (terreno + prims). Solo emite intenciones; la
+##      lógica y la red viven en Construccion.gd. No busca otros paneles.
+## [EN] Construction panel (terrain + primitives). It only emits intents; the
+##      logic and networking live in Construccion.gd. It does not search other panels.
 
 signal alternar_solicitado
 signal salir_solicitado
@@ -93,10 +95,6 @@ func abrir(activo: bool) -> void:
 	_abierto = activo
 	_panel.visible = activo
 	_btn_abrir.text = "Cerrar construcción" if activo else "Construcción (B)"
-	if activo:
-		var explorador := get_tree().root.find_child("TeleportPanel", true, false)
-		if explorador != null and explorador.has_method("ocultar_lista"):
-			explorador.ocultar_lista()
 
 
 func herramienta() -> int:
