@@ -369,15 +369,3 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_CH/pycache/
 # Estado local de STM_DEF (clave HMAC, sello, cuarentena): nunca en el repositorio
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/estado/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/cuarentena/
-<<<<<<< HEAD
-=======
-
-# Raíz limpia: herramientas y dependencias viven en CONTRUCCION/.dev
-/.dev/
-/_build/
-/_hook_test/
-
-# Artefactos de construcción y proyecto Godot generado por el flujo de construcción
-VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/build/
-VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/*/ISLA3D/
->>>>>>> 71a1bb5474eff0692b94b9f0256a193ef5443d48
