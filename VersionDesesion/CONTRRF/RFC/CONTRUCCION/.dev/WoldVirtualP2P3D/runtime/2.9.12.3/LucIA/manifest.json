@@ -10543,6 +10543,261 @@
       "path": "python/vcruntime140_1.dll",
       "size": 50112,
       "sha256": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/IAFREE.py",
+      "size": 22794,
+      "sha256": "8f3c55c496d01735f7d4b95eb9a41cfa0b9eb92f622d05918f8278f5057c36d0"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/__init__.py",
+      "size": 18381,
+      "sha256": "9eec4e667a5b94ef17c9e4cc0db4adbbd238d3613283d0d028cb5f5d6cd46001"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/accesores.py",
+      "size": 5636,
+      "sha256": "a1b735abeb5e0c948a71705bc4e734a5ce4a695e690c85a55781c15e30dbb496"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/autodiagnostico.py",
+      "size": 19395,
+      "sha256": "bf98d04a1209c4c71ce8b812a6970d0ac25b08d78ce74abe4254f924e51eb881"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/comandos.py",
+      "size": 2808,
+      "sha256": "f40bf9f2723d1e4be3e28df476826ff98f5e85db21614ed8430a68870b0e90a8"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/emocion.py",
+      "size": 2671,
+      "sha256": "fc8d2d1c5fadd5d5d25ecd2bf706d7dae238b985f3e96a3d265243222bf3bc09"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/escucha.py",
+      "size": 4818,
+      "sha256": "ceea39901d6e8d16ffd2153cc4fe87d14f3c9e287f60c5f638f58145498abfb9"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_1/gestor_errores.py",
+      "size": 1989,
+      "sha256": "3e4a3b68300a7b485bc1a0b417c4c410d0ee6dcf6c45bd8aced115f7db509f64"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/IALOCAL.py",
+      "size": 15180,
+      "sha256": "1284dd049579be04978547436ca59c991cd003f04008781735ff4d47a7756977"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/RPLC.py",
+      "size": 17190,
+      "sha256": "d63880a71bed837550b53e11ae30c6ee3ca5d695b0f5427392a69261a20bc6c9"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/SNSBSTNPRB.py",
+      "size": 18583,
+      "sha256": "751a57e895b164b8e57eac4bfe8edaf4f71f0cb4c177e68a256684fb39e49bf6"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/__init__.py",
+      "size": 137,
+      "sha256": "5893bac0211901206bd3e021b590e7d92247658e6a70967a430d8f69497d04ee"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/memoria_sesion.py",
+      "size": 5463,
+      "sha256": "fd742d224cf31159aa33b1980d26528a70f545a929db7fb1aa9e06dd03bdddf7"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/perfil.py",
+      "size": 4925,
+      "sha256": "1b2b4b3865bc55386f2109c21cb38c6d89655755365a64df03c5330a2517c827"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/rubrica.py",
+      "size": 2363,
+      "sha256": "d7148873f6e53ed385cdc99ebb1b5a3ab790745f2ee1c286c8ae2c8e68e68ca9"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/self_context.py",
+      "size": 7576,
+      "sha256": "7fb854b226ead315e81e51253cdede10da396be0e889a954d4b754a0f1e09afe"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py",
+      "size": 8163,
+      "sha256": "6d8b0aa2aeb6b653994d794de93d15f9eab25cceb29a068f6893ad8b85068932"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/STYLOS.py",
+      "size": 21637,
+      "sha256": "5c43441d6c8b60e1f1db22e877ff37df32971888fb97e130d362c913a24f38d8"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/__init__.py",
+      "size": 136,
+      "sha256": "85a2f07fe79a01caa22b606076e46bae4e17705946ff5e8b92f0a3b99156c7c7"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/subsistema_evolutivo.py",
+      "size": 29118,
+      "sha256": "0bf236c27757d5c918eb6279463f89b3958a8b226f63d7a1c1ff43251979afa4"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/subsistema_neural.py",
+      "size": 40565,
+      "sha256": "a58f6e99daabaa9523299008a8c2f6e829c0234ba1e04bf5b4d9f2692201c54c"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/voice_engine.py",
+      "size": 18770,
+      "sha256": "82440cac265507b97c7d0c748c65521f9f2e1eb714501cf7ec244d175c75ed0c"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/STM_SBTM_3/voice_helpers.py",
+      "size": 11958,
+      "sha256": "8e3b9817c77835d7ca96b53e3bfafbe2735b5d6239e6edea1ee27898023da202"
+    },
+    {
+      "path": "src/SBSTM/SistemasLC/__init__.py",
+      "size": 743,
+      "sha256": "a7d073200950e5011bac35e8d788e17dec64b237f1349db2bbfc349b258b9ba9"
+    },
+    {
+      "path": "src/SBSTM/__init__.py",
+      "size": 702,
+      "sha256": "f2bbbc0e730bb201037006a1681a23ca7a43c3be9c5ab59403116916d585e553"
+    },
+    {
+      "path": "src/STMIPFS/SBSTMPYIPFS/__init__.py",
+      "size": 15499,
+      "sha256": "1e1444f1dba9754dde7ea525b893ba66ca90baf5bc8569de195d3e8b0fae8763"
+    },
+    {
+      "path": "src/STMIPFS/SBSTMPYIPFS/ipfs_launcher.py",
+      "size": 13306,
+      "sha256": "0617f1cab1685953b4f53c73b2b8911633e925ed9f05db87b36880792f2efedc"
+    },
+    {
+      "path": "src/STMIPFS/__init__.py",
+      "size": 109,
+      "sha256": "f283c8cd3c51bc97d1825ee1571684cdacc43bce477e5fed16180b46001779df"
+    },
+    {
+      "path": "src/STM_BKCH/__init__.py",
+      "size": 287,
+      "sha256": "ab88a645f5fcb84d6cc96a89cf63781a667b17706c883d686d79bcf5bcdece5e"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/BKSVCB.py",
+      "size": 36805,
+      "sha256": "8c07782de53a72a56d24b4eb634b7a94c275e4586be6e6154d3211aa5f941464"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/__init__.py",
+      "size": 16786,
+      "sha256": "e668262cd39c1c4eacd56d7373584214d56cd61d2497f290afeb484438c407a1"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/bksvcb_net.py",
+      "size": 10348,
+      "sha256": "c1677782cd7d068e436289976125da5917463993fb1b1cf5157a8ad66f670c2f"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/compat_local.py",
+      "size": 16825,
+      "sha256": "a7843dcfb8719cf313e2e7d66bba28b37ee57e5196ade666a891045a6451a7cd"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/robustez_local.py",
+      "size": 4348,
+      "sha256": "cbe6a909b1b4399f93aff95917f48bdaa3bdbe941c02bd28380c37dc95484212"
+    },
+    {
+      "path": "src/STM_BKCH/stm_bkch1/servidor_oficial.py",
+      "size": 3202,
+      "sha256": "ed5fbc86754c4b0a3893e33ccb94596a644661b2aeaa05fb1b209488eeff35be"
+    },
+    {
+      "path": "src/STM_CH/STM_herramientas/__init__.py",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "src/STM_CH/STM_herramientas/rutas.py",
+      "size": 6668,
+      "sha256": "81a638da0ab350b722dff690bb2c39847d3ba75fcfc2272ed0c810fa1631a72e"
+    },
+    {
+      "path": "src/STM_CH/STM_herramientas/rutas_json.py",
+      "size": 3888,
+      "sha256": "63d2a4229c4a20cd8f6c475ea4858fb3f2f3730d74ed31d25f4cbcf83e4223b7"
+    },
+    {
+      "path": "src/STM_CH/__init__.py",
+      "size": 300,
+      "sha256": "f8d44ca64e990d3bab380108333e355acf82ce76c9b2a29fa4b5dbf671b49079"
+    },
+    {
+      "path": "src/STM_CH/blockchain_ledger.json",
+      "size": 133,
+      "sha256": "c8ded513556604d3b36c2781680279ceff4621a8a31add6cf33cad0a486e358c"
+    },
+    {
+      "path": "src/STM_HRTS/__init__.py",
+      "size": 104,
+      "sha256": "77231ba65ab835308e58e15403d4a193112ee5d176fbf2fba725fc7d0b0f8857"
+    },
+    {
+      "path": "src/STM_HRTS/seguridad.py",
+      "size": 18656,
+      "sha256": "c853392ca69d8bfd2887789ada675ea1125a6c8f261da78ef27a969c09486c23"
+    },
+    {
+      "path": "src/STM_HRTS/utils/__init__.py",
+      "size": 85,
+      "sha256": "036040e9a508c590894d494dd80080a63228a01e2621082fa035183ee4fe81ce"
+    },
+    {
+      "path": "src/STM_HRTS/utils/add_utils/__init__.py",
+      "size": 488,
+      "sha256": "70bc2dd1119dd5750e9d78784eb457da8bb1781e5dafa22c2cbf9649ae468e06"
+    },
+    {
+      "path": "src/STM_HRTS/utils/add_utils/registro_hrts.py",
+      "size": 2249,
+      "sha256": "dc8283fff4ee2f17ace6b5a9fef776d316f5fa307e08247ebdc65ab4cfec9707"
+    },
+    {
+      "path": "src/STM_HRTS/utils/add_utils/rutas.py",
+      "size": 10338,
+      "sha256": "99448b6e4389bdd26db88b300b1d84d50158b4d413b437f9dded544a837b018e"
+    },
+    {
+      "path": "src/STM_IA/STM_Informacion/__init__.py",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "src/STM_IA/STM_Informacion/conocimiento.py",
+      "size": 4957,
+      "sha256": "976441ce5ef9e8e6210a820f073c285bc155dcaf8af6cc05a79d771289e8ea77"
+    },
+    {
+      "path": "src/STM_IA/STM_Informacion/modelosIAlocal/IALOCAL/__init__.py",
+      "size": 398,
+      "sha256": "9f964d0d34ae51f4279b21cb2d74e01e4e3de9295b4053b21a79ee709f303efb"
+    },
+    {
+      "path": "src/STM_IA/STM_Informacion/modelosIAlocal/IALOCAL/gestor.py",
+      "size": 17334,
+      "sha256": "a8b9e0ba379eff0c21987975dcd0330cf68e75cab05c72f3082f272c23b67d23"
+    },
+    {
+      "path": "src/STM_IA/__init__.py",
+      "size": 302,
+      "sha256": "2ddfc605bc5e875ffc729302769f9bbe391d923057a69d95e629a5a6da01a396"
     }
   ]
 }
