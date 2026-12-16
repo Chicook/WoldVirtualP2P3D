@@ -38,9 +38,9 @@ MAX_ENTRADAS_LEIDAS = 64 * 1024
 
 _RE_TOKEN_HEX = re.compile(r"^[0-9a-f]{32}$")
 _RESERVADOS_WINDOWS = frozenset(
-    {"con", "prn", "aux", "nul"}
-    | {f"com{i}" for i in range(1, 10)}
-    | {f"lpt{i}" for i in range(1, 10)}
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
 )
 
 
