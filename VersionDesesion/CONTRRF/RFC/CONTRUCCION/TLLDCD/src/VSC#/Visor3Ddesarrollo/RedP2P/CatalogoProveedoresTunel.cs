@@ -104,13 +104,15 @@ namespace Visor3D.RedP2P
             }
 
             string ssh = ResolverSsh();
+            // IPv4 explícito: el reenvío con "localhost" puede resolver a ::1 mientras el
+            // servicio local escucha sólo en 127.0.0.1, y el proveedor devuelve 502.
             lista.Add(new ProveedorTunel(
                 ClaveLocalhostRun, "localhost.run", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} nokey@localhost.run",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} nokey@localhost.run",
                 PatronLocalhostRun, TimeoutSshMs, false));
             lista.Add(new ProveedorTunel(
                 ClaveServeo, "serveo.net", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} serveo.net",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} serveo.net",
                 PatronServeo, TimeoutSshMs, false));
 
             return lista;

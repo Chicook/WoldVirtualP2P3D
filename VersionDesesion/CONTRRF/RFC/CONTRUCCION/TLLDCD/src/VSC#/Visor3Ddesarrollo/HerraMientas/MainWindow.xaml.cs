@@ -213,6 +213,10 @@ namespace Visor3D
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
 
+            // El buzón IPC del DAO no debe depender de que el proceso Godot pueda
+            // crear subdirectorios bajo AppData. Ambos lados comparten WVP_IPC_DIR.
+            PrepararDirectorioIpc();
+
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
             _rutaDatosGodot = Path.Combine(
@@ -281,6 +285,56 @@ namespace Visor3D
             ActualizarContadorBloquesDao();
 
             IniciarBucleIpcDao();
+        }
+
+        /// <summary>
+        /// Prepara el buzón de archivos que comparten Godot y el servidor modular DAO.
+        /// Se prefiere <c>WVP_IPC_DIR</c> ya configurado; si no existe, se usa una
+        /// carpeta escribible del runtime y, como último recurso, una temporal.
+        /// </summary>
+        private static string? PrepararDirectorioIpc()
+        {
+            string? configurado = Environment.GetEnvironmentVariable("WVP_IPC_DIR");
+            if (!string.IsNullOrWhiteSpace(configurado))
+            {
+                try
+                {
+                    Directory.CreateDirectory(configurado);
+                    Directory.CreateDirectory(Path.Combine(configurado, "requests"));
+                    Directory.CreateDirectory(Path.Combine(configurado, "responses"));
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Info($"[IPC] No se pudo preparar WVP_IPC_DIR='{configurado}': {ex.Message}");
+                }
+                return configurado;
+            }
+
+            string[] candidatos =
+            {
+                Path.Combine(AppExtractor.RuntimeDir, "ipc"),
+                Path.Combine(Path.GetTempPath(), "WoldVirtualP2P3D", "ipc")
+            };
+
+            foreach (string candidato in candidatos)
+            {
+                try
+                {
+                    Directory.CreateDirectory(candidato);
+                    Directory.CreateDirectory(Path.Combine(candidato, "requests"));
+                    Directory.CreateDirectory(Path.Combine(candidato, "responses"));
+                    Environment.SetEnvironmentVariable("WVP_IPC_DIR", candidato);
+                    VisorLog.Info($"[IPC] Buzón DAO preparado en {candidato}");
+                    return candidato;
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Info($"[IPC] No se pudo preparar el buzón '{candidato}': {ex.Message}");
+                }
+            }
+
+            VisorLog.Info("[IPC] No se encontró una carpeta escribible para el buzón DAO.");
+            return null;
         }
 
         public void AbrirInvitacion(string enlace)
