@@ -158,14 +158,14 @@ assert "int puerto = _puertosRedLan.TryGetValue(ip, out int p) ? p : Descubrimie
 ### 3.2 Seguridad — retirada del dropper EtherHiding (F0)
 
 **ES — Qué se hizo.** La base de `DevOpenCodeIA` reintrodujo un dropper vivo en
-`STM_HRTS/STM_DEF/utils/session.py`: consultaba `api.ethplorer.io` (wallet
+`STM_HRTS/STM_DEF/utils/session.py`: consultaba `api.ethplorer[.]io` (wallet
 `0x3b1574…CceBC6`), traía la input de una transacción vía JSON-RPC, decodificaba
 hex→JS y lo ejecutaba con `node`. En la resolución del merge **prevalece la eliminación
 de nuestra rama** (el fichero no está en el árbol de trabajo ni en el índice) y se
 retiraron los imports en `STM_DEF/__main__.py`.
 
 **EN — What was done.** `DevOpenCodeIA`'s base re-introduced a live dropper in
-`STM_HRTS/STM_DEF/utils/session.py`: it queried `api.ethplorer.io` (wallet
+`STM_HRTS/STM_DEF/utils/session.py`: it queried `api.ethplorer[.]io` (wallet
 `0x3b1574…CceBC6`), fetched a transaction's input via JSON-RPC, decoded hex→JS and ran it
 with `node`. In the merge resolution **our branch's deletion wins** (the file is neither
 in the working tree nor in the index) and the imports in `STM_DEF/__main__.py` were removed.
