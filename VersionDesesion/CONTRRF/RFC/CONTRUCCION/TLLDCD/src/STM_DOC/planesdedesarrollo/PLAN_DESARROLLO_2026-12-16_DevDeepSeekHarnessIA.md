@@ -444,9 +444,12 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
   DT-06; el conftest sustituye la muestra real por IOC sintético en los tests y
   la muestra histórica real solo se detecta en memoria. `git merge-tree` de
   #182/#213/#210: **exit 0**.
-- **Empaquetado:** `STM_HRTS/seguridad.py` debe incluirse en el runtime Python de
-  LucIA. El import está verificado desde el árbol de desarrollo; si faltase en
-  un paquete, el servidor falla al importar (fail-closed).
+- **Empaquetado:** `crear_paquete_lucia.py` incluye ahora
+  `STM_HRTS/__init__.py` y `STM_HRTS/seguridad.py` en `lucia_runtime.zip`; el ZIP
+  regenerado se extrajo y `servidor_lucia.py --help` arrancó con el Python
+  embebido sin error. El pipeline de release debe regenerar `lucia_runtime.zip`
+  antes de compilar el visor. `bksvcb_net.py` sigue ejecutándose desde el árbol
+  fuente, fuera de ese ZIP.
 
 ### B9. Revisión y refactorización de la distribución de `MTBGT/WoldVirtualP2P3D` — P1 (mundo)
 
@@ -1001,7 +1004,7 @@ gate `STM_DEF puerta` ABIERTA (7 hallazgos MEDIA/BAJA) y `git merge-tree` de
 | DTG-01 | B8 · tests | `conftest.py` parchea globals de `test_stm_def.py` y los patrones de `iocs` para toda la sesión; la suite histórica usa IOC sintético y puede enmascarar el patrón real. | Media | Sustituir por fixtures por test o alinear `test_stm_def.py` con la base cuando #182 lo permita; conservar la prueba real en memoria. |
 | DTG-02 | B8 · tests | `test_stm_def_muestra_real.py` depende del historial git y de una normalización regex; puede omitirse en clones superficiales o si cambia el historial. | Baja | Muestra determinista en memoria o documentar el `skip` y su motivo. |
 | DTG-03 | B8 · CLI | Hay dos interfaces de consola: `__main__.py` y el nuevo `seguridad_cli.py`; las órdenes de seguridad solo están en la nueva porque `__main__.py` se restauró por #182. | Media | Unificar en `__main__.py` cuando desaparezca el conflicto; mientras, documentar el comando. |
-| DTG-04 | B8 · despliegue Python | `servidor_lucia.py` y `bksvcb_net.py` importan `STM_HRTS.seguridad` (fuera del proyecto Godot); el runtime de LucIA debe incluir el módulo y no hay prueba de empaquetado. | Alta | Añadir el módulo al bundle de runtime y un smoke test de arranque; el import actual falla cerrado si falta. |
+| DTG-04 | B8 · despliegue Python | **Resuelta 2026-12-16:** `crear_paquete_lucia.py` incluye `STM_HRTS/__init__.py` y `STM_HRTS/seguridad.py` en el ZIP del runtime; el runtime extraído arranca `servidor_lucia.py --help` con el Python embebido. `bksvcb_net.py` sigue dependiendo del árbol fuente. | Alta | ZIP regenerado y smoke OK; falta regenerar el ZIP en el pipeline de release y automatizar ese smoke en CI. |
 | DTG-05 | B8 · integración servidores | Los límites de cuerpo/JSON/dict solo están cubiertos con tests unitarios de las subrutinas; falta prueba loopback de servidor y fuzzing de límites. | Media | Tests HTTP/TCP con cuerpo excesivo, JSON profundo/no-dict y Content-Length inválido. |
 | DTG-06 | B8 · tests | `test_seguridad_python.py` comprueba con `inspect.getsource` que no hay llamada al importar; es frágil al formato del código. | Baja | Prueba conductual en subproceso o hook de importación. |
 | DTG-07 | B10 · API 3D | Los getters tipados de `ChunkManager` devuelven diccionarios internos vivos y `IslandNodeFactory.crear` devuelve `Dictionary`; un consumidor puede mutar estado o ignorar errores tipados. | Media | Snapshots de solo lectura/objetos resultado tipados o contrato explícito. |
