@@ -574,7 +574,8 @@ namespace Visor3D
             lock (_candadoBlockchain)
             {
                 if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
-                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result
+                    && _servidorBlockchain.EstaEnLinea) return t;
                 _tareaBlockchain = IniciarServidorBlockchainAsync();
                 return _tareaBlockchain;
             }
@@ -676,7 +677,8 @@ namespace Visor3D
         {
             try
             {
-                if (!_servidorBlockchain.EstaEnLinea)
+                if (!_servidorBlockchain.EstaEnLinea
+                    || !(await _servidorBlockchain.ConsultarSaludAsync()))
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
                     await IniciarBlockchainUnaVezAsync();
