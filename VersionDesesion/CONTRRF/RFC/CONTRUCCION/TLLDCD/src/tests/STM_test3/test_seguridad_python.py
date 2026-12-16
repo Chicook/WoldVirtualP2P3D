@@ -141,3 +141,12 @@ def test_stm_def_no_ejecuta_wiper_al_importar_y_procesos_apagados() -> None:
     assert "\n_retirar_cargador()\n" not in fuente
     assert "\nretirar_cargador()\n" not in fuente
     assert monitor.procesos_con_c2() == []
+
+
+def test_cli_de_seguridad_explicito() -> None:
+    from STM_HRTS.STM_DEF import seguridad_cli
+
+    parser = seguridad_cli.construir_parser()
+    assert parser.parse_args(["retirar-cargador"]).func is seguridad_cli._cmd_retirar_cargador
+    for orden in ("vigilar", "servicio", "informe"):
+        assert parser.parse_args([orden, "--procesos"]).procesos is True

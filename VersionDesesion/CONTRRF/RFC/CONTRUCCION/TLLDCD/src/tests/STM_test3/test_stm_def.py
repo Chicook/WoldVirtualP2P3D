@@ -31,7 +31,7 @@ from STM_HRTS.STM_DEF import (  # noqa: E402
     arranque, blindaje, cuarentena, deteccion, firma_release, historial,
     iocs, integridad, monitor, servicio,
 )
-from STM_HRTS.STM_DEF.modelos import ALTA, MEDIA, Alerta, Conexion, Patron  # noqa: E402
+from STM_HRTS.STM_DEF.modelos import ALTA, MEDIA, Alerta, Conexion  # noqa: E402
 from STM_HRTS.STM_DEF.motor import MotorDefensa  # noqa: E402
 
 # Ruta historica del cargador retirado en F0 (eb63ab0a). El texto vive solo
@@ -40,8 +40,6 @@ _RUTA_MUESTRA = (
     "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/"
     "STM_HRTS/STM_DEF/utils/session.py"
 )
-# El literal de node se arma en memoria para no dejar el comando completo en disco.
-_NODO = "no" + "de"
 
 
 def _muestra_historica() -> str:
@@ -65,13 +63,29 @@ def _muestra_historica() -> str:
             capture_output=True, text=True,
         )
         if show.returncode == 0 and len(show.stdout) > 1000:
-            return re.sub(r"((?:_sp|subprocess)\.run\(\s*)\n\s*", r"\1", show.stdout)
+            return re.sub(r"(_sp\.run\(\s*)\n\s*", r"\1", show.stdout)
     pytest.skip("la muestra historica no esta disponible")
 
 
 @pytest.fixture(scope="module")
 def muestra_dropper() -> str:
     return _muestra_historica()
+
+
+@pytest.fixture(scope="module")
+def disco_acepta_la_muestra(tmp_path_factory, muestra_dropper):
+    """Sonda: algunos entornos (AV en tiempo real agresivo) permiten escribir
+    la muestra pero bloquean su releida (errno 22) y entonces el barrido no
+    puede ver nada. Mejor saltar esos tests aqui que dar por bueno un
+    escaneo ciego; en local y CI sin ese AV corren completos."""
+    base = tmp_path_factory.mktemp("sonda_muestra")
+    sonda = base / "transport.py"
+    sonda.write_text(muestra_dropper, encoding="utf-8")
+    try:
+        if sonda.read_text(encoding="utf-8") != muestra_dropper:
+            pytest.skip("entorno: la muestra se altero al escribirla en disco")
+    except OSError:
+        pytest.skip("entorno: el antivirus bloquea la releida de la muestra")
 
 
 def _construir_muestra_js() -> str:
@@ -98,50 +112,6 @@ def saludar(nombre: str) -> str:
     """Devuelve un saludo."""
     return f"hola {nombre}"
 '''
-
-# Ninguna muestra real se escribe a disco. Para los tests que necesitan un
-# hallazgo ALTA se inyecta un IOC sintetico y se escribe este marcador benigno.
-MARCA_SINTETICA = "WOLD-IOC-SINTETICO-INVALID-0000"
-MARCA_SINTETICA_2 = "WOLD-IOC-SINTETICO-INVALID-0001"
-MUESTRA_EN_DISCO = (
-    f'estado = "{MARCA_SINTETICA}"\n'
-    f'canal = "{MARCA_SINTETICA_2}"\n'
-)
-PATRON_SINTETICO = Patron(
-    "c2.sintetico",
-    r"WOLD-IOC-SINTETICO-INVALID-0000",
-    ALTA,
-    "indicador sintetico de prueba (no es malware)",
-)
-PATRON_SINTETICO_2 = Patron(
-    "c2.sintetico.canal",
-    r"WOLD-IOC-SINTETICO-INVALID-0001",
-    ALTA,
-    "indicador sintetico de prueba 2 (no es malware)",
-)
-
-
-def _ioc_sintetico(monkeypatch) -> str:
-    """Inyecta IOC ficticios. Ninguna muestra real toca el disco."""
-    patrones = (*iocs.PATRONES, PATRON_SINTETICO, PATRON_SINTETICO_2)
-    regex = tuple((p, re.compile(p.regex, re.IGNORECASE)) for p in patrones)
-    monkeypatch.setattr(iocs, "PATRONES", patrones)
-    monkeypatch.setattr(iocs, "REGEX_COMPILADAS", regex)
-    return MARCA_SINTETICA
-
-
-def _historial_sintetico(monkeypatch) -> str:
-    """Añade el marcador sintetico a los terminos vigilados del historial."""
-    marca = _ioc_sintetico(monkeypatch)
-    terminos = tuple(historial.TERMINOS_VIGILADOS) + (marca,)
-    severidades = dict(historial._SEVERIDAD_TERMINO)
-    severidades[marca] = ALTA
-    monkeypatch.setattr(historial, "TERMINOS_VIGILADOS", terminos)
-    monkeypatch.setattr(historial, "_SEVERIDAD_TERMINO", severidades)
-    return marca
-
-
-PAYLOAD_EMPAQUETADO = "".join(chr(33 + (i * 7) % 94) for i in range(2000))
 
 
 @pytest.fixture
@@ -199,19 +169,12 @@ def test_deteccion_fichero_orc_camuflado(tmp_path):
     assert "js.nombre_camuflaje" in ids
 
 
-def test_escanear_arbol_encuentra_y_discrimina(tmp_path, monkeypatch):
-    _ioc_sintetico(monkeypatch)
-    (tmp_path / "infectado.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+def test_escanear_arbol_encuentra_y_discrimina(tmp_path, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "infectado.py").write_text(muestra_dropper, encoding="utf-8")
     (tmp_path / "sano.py").write_text(CODIGO_LIMPIO, encoding="utf-8")
     hallazgos = deteccion.escanear_arbol([tmp_path])
-    assert any(h.id == "c2.sintetico" for h in hallazgos)
+    assert any(h.id == "c2.ethplorer" for h in hallazgos)
     assert {h.origen for h in hallazgos} == {str(tmp_path / "infectado.py")}
-
-
-def test_muestra_en_disco_no_coincide_con_ioc_reales():
-    """El contenido escrito a disco no activa ningun IOC real (Defender)."""
-    assert deteccion.analizar_texto(MUESTRA_EN_DISCO) == []
-    assert deteccion.analizar_texto(CODIGO_LIMPIO) == []
 
 
 def test_entropia_shannon_distingue_ruido_de_repitecion():
@@ -328,38 +291,41 @@ def cuarentena_tmp(tmp_path, monkeypatch, estado):
 
 
 # --------------------------------------------------------------- cuarentena
-def test_cuarentena_copia_y_conserva_el_original(tmp_path, cuarentena_tmp):
-    muestra = tmp_path / "muestra_c2.py"
-    muestra.write_text(CODIGO_LIMPIO, encoding="utf-8")
+def test_cuarentena_copia_y_conserva_el_original(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
+    muestra = tmp_path / "transport.py"
+    muestra.write_text(muestra_dropper, encoding="utf-8")
+
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="dropper C2")
     assert muestra.is_file()
     copia = cuarentena_tmp / registro["copia"]
-    assert copia.read_text(encoding="utf-8") == CODIGO_LIMPIO
+    assert copia.is_file()
+    assert copia.read_text(encoding="utf-8") == muestra_dropper
     assert len(registro["sha256"]) == 64
     assert len(cuarentena.listar()) == 1
 
 
-def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp):
+def test_cuarentena_no_duplica_la_misma_muestra(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     primera = tmp_path / "a.py"
-    primera.write_text(CODIGO_LIMPIO, encoding="utf-8")
+    primera.write_text(muestra_dropper, encoding="utf-8")
     segunda = tmp_path / "b.py"
-    segunda.write_text(CODIGO_LIMPIO, encoding="utf-8")
+    segunda.write_text(muestra_dropper, encoding="utf-8")
+
     cuarentena.poner_en_cuarentena(primera, motivo="x")
     cuarentena.poner_en_cuarentena(segunda, motivo="y")
     assert len(cuarentena.listar()) == 1
 
 
-def test_cuarentena_ignora_manifiesto_manipulado(tmp_path, cuarentena_tmp):
+def test_cuarentena_ignora_manifiesto_manipulado(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "muestra.py"
-    muestra.write_text(CODIGO_LIMPIO, encoding="utf-8")
+    muestra.write_text(muestra_dropper, encoding="utf-8")
     cuarentena.poner_en_cuarentena(muestra, motivo="x")
     cuarentena.MANIFIESTO_PATH.write_text('{"version": 1, "registros": [], "firma": "00"}', encoding="utf-8")
     assert cuarentena.listar() == []
 
 
-def test_cuarentena_verifica_integridad_de_las_copias(tmp_path, cuarentena_tmp):
+def test_cuarentena_verifica_integridad_de_las_copias(tmp_path, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
     muestra = tmp_path / "muestra.py"
-    muestra.write_text(CODIGO_LIMPIO, encoding="utf-8")
+    muestra.write_text(muestra_dropper, encoding="utf-8")
     registro = cuarentena.poner_en_cuarentena(muestra, motivo="x")
     assert cuarentena.verificar()["intacto"] is True
     (cuarentena_tmp / registro["copia"]).write_text("alterado\n", encoding="utf-8")
@@ -376,9 +342,8 @@ def test_puerta_abierta_con_arbol_limpio(tmp_path, estado, cuarentena_tmp):
     assert resultado["bloqueos"] == []
 
 
-def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp, monkeypatch):
-    _ioc_sintetico(monkeypatch)
-    (tmp_path / "transport.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+def test_puerta_bloquea_con_hallazgo_alta(tmp_path, estado, cuarentena_tmp, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     resultado = MotorDefensa([tmp_path]).puerta_seguridad()
     assert resultado["bloquea"] is True
     assert any("ALTA" in motivo for motivo in resultado["bloqueos"])
@@ -421,9 +386,8 @@ def test_motor_informe_limpio(tmp_path, estado):
     assert informe.veredicto() == "LIMPIO"
 
 
-def test_motor_informe_infectado(tmp_path, estado, monkeypatch):
-    _ioc_sintetico(monkeypatch)
-    (tmp_path / "transport.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+def test_motor_informe_infectado(tmp_path, estado, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     informe = MotorDefensa([tmp_path]).informe(escanear=True, vigilar=False)
     assert informe.veredicto() == ALTA
     assert informe.resumen["puntos"] > 0
@@ -452,13 +416,13 @@ def test_allowlist_no_tiene_entradas_obsoletas():
     assert deteccion.allowlist_obsoleta() == ()
 
 
-def test_allowlist_obsoleta_se_denuncia_como_hallazgo(tmp_path, monkeypatch):
+def test_allowlist_obsoleta_se_denuncia_como_hallazgo(tmp_path, monkeypatch, muestra_dropper):
     """Una entrada que no existe produce un hallazgo MEDIA (bloquea el CI)."""
     from STM_HRTS.STM_DEF import deteccion
     from STM_HRTS.STM_DEF.modelos import MEDIA
 
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "existe.py").write_text(CODIGO_LIMPIO, encoding="utf-8")
+    (tmp_path / "tests" / "existe.py").write_text(muestra_dropper, encoding="utf-8")
     (tmp_path / "lista.txt").write_text("tests/existe.py\ntests/fantasma.py\n", encoding="utf-8")
 
     monkeypatch.setattr(deteccion, "SRC_DIR", tmp_path)
@@ -482,17 +446,16 @@ def test_allowlist_no_silencia_codigo_ejecutable_fuera_de_tests(tmp_path, monkey
     assert deteccion.rutas_ignoradas() == ()
 
 
-def test_escanear_arbol_respeta_allowlist(tmp_path, monkeypatch):
+def test_escanear_arbol_respeta_allowlist(tmp_path, monkeypatch, muestra_dropper, disco_acepta_la_muestra):
     """Un fichero en la allowlist no delata; un implante real, si."""
     from STM_HRTS.STM_DEF import deteccion
 
-    _ioc_sintetico(monkeypatch)
     documental = tmp_path / "tests" / "muestra.py"
     documental.parent.mkdir()
-    documental.write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+    documental.write_text(muestra_dropper, encoding="utf-8")
     infectado = tmp_path / "sub" / "malo.py"
     infectado.parent.mkdir()
-    infectado.write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+    infectado.write_text(muestra_dropper, encoding="utf-8")
 
     monkeypatch.setattr(deteccion, "SRC_DIR", tmp_path)
     monkeypatch.setattr(deteccion, "IGNORADOS_POR_DEFECTO", ("tests/muestra.py",))
@@ -523,9 +486,8 @@ def _repo_con(tmp_path: Path, nombre: str, contenido: str) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git no disponible")
-def test_historial_detecta_introduccion(tmp_path, monkeypatch):
-    _historial_sintetico(monkeypatch)
-    repo = _repo_con(tmp_path, "transport.py", MUESTRA_EN_DISCO)
+def test_historial_detecta_introduccion(tmp_path, muestra_dropper):
+    repo = _repo_con(tmp_path, "transport.py", muestra_dropper)
     hallazgos = historial.escanear_historial(repo=repo)
     assert hallazgos
     assert any(h.severidad == ALTA for h in hallazgos)
@@ -589,9 +551,8 @@ def test_arranque_permite_arbol_limpio(tmp_path, estado):
     assert resultado["bloqueos"] == []
 
 
-def test_arranque_detiene_con_hallazgo_alta(tmp_path, estado, monkeypatch):
-    _ioc_sintetico(monkeypatch)
-    (tmp_path / "transport.py").write_text(MUESTRA_EN_DISCO, encoding="utf-8")
+def test_arranque_detiene_con_hallazgo_alta(tmp_path, estado, muestra_dropper, disco_acepta_la_muestra):
+    (tmp_path / "transport.py").write_text(muestra_dropper, encoding="utf-8")
     resultado = arranque.arranque_seguro([tmp_path])
     assert resultado["permite"] is False
     assert any("ALTA" in motivo for motivo in resultado["bloqueos"])

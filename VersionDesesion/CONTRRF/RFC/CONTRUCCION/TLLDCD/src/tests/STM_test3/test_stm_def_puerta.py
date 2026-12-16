@@ -168,9 +168,8 @@ def _repo_con(tmp_path: Path, nombre: str, contenido: str) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git no disponible")
-def test_historial_detecta_introduccion(tmp_path, monkeypatch):
-    _muestras._historial_sintetico(monkeypatch)
-    repo = _repo_con(tmp_path, "transport.py", _muestras.MUESTRA_EN_DISCO)
+def test_historial_detecta_introduccion(tmp_path):
+    repo = _repo_con(tmp_path, "transport.py", _muestras._muestra_historica())
     hallazgos = historial.escanear_historial(repo=repo)
     assert hallazgos
     assert any(h.severidad == ALTA for h in hallazgos)
