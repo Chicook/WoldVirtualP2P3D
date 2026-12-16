@@ -455,9 +455,9 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
 
 **Origen:** revisión solicitada por el mantenedor el 2026-12-16 comparando
 `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\MTBGT\WoldVirtualP2P3D`
-con `origin/WoldVirtualP2P3D`. **Estado:** pendiente en su parte de distribución;
-B10 ya ejecutó un primer lote de arquitectura 3D sin mover ficheros. El reparto
-F0-F5 sigue requiriendo ventana de exportación/validación del PCK.
+con `origin/WoldVirtualP2P3D`. **Estado:** en curso. B10 ya ejecutó un primer lote
+de arquitectura 3D sin mover ficheros y F0 tiene un avance de inventario
+(B9.5); F1-F5 siguen requiriendo ventana de exportación/validación del PCK.
 
 #### B9.1 Revisión de la distribución
 
@@ -573,6 +573,29 @@ frontera declarada.
   es una tarea separada.
 - La refactorización se ejecuta en lotes revisables y no reexporta el PCK hasta
   que exista una ventana acordada.
+
+#### B9.5 Avance F0 — inventario de referencias (2026-12-16)
+
+- Escaneados 328 ficheros de texto del proyecto: 172 `.gd`, 109 `.tscn`,
+  42 `.tres`, 4 `.cfg` y `project.godot`.
+- 754 referencias `res://` detectadas. Principales destinos: `addons` 276,
+  `gdscrip` 83, `gltfimport` 72, `lucia3D` 70, `avatares` 59, `SLCAV` 46,
+  `AreaDeTrabajo` 33, `ESCENAS` 27, `tests` 22, `gdshader` 17 y resto 49.
+- **Cero referencias runtime → desarrollo:** `tests`, `tools`, `_herramientas`,
+  `requests` y `docs` no son referenciados desde scripts/escenas de runtime. Las
+  22 referencias a `tests` y las 6 a `tools` salen de los propios directorios de
+  desarrollo. F1 (`.gdignore`/filtro de exportación) no exige mover ficheros de
+  runtime.
+- 35 literales `res://` no resolvieron por el escáner: incluyen plantillas
+  dinámicas (`avatares/%s.tscn`), rutas generadas bajo `.godot/`, falsos
+  positivos de regex y assets de avatar ausentes; no son todos enlaces rotos y
+  deben clasificarse antes de F2-F4.
+- Línea base declarada en `VERSION.json`: versión 2.9.12, `pck_sha256`
+  `6ad8f0e6a5c3d83564f491cb9c50465d5e7f9d483c1c0a0045ba81584ddd4a8c`,
+  517086644 bytes, fecha 2026-12-15. No se reexportó el PCK.
+- Decisión: F1 puede prepararse en una ventana controlada sin tocar el runtime;
+  F2-F4 (mover) siguen esperando el mapa completo de UIDs/autoloads y la ventana
+  de PCK.
 
 ### B10. Revisión y refactorización de la arquitectura 3D — ejecutada (2026-12-16)
 
