@@ -55,6 +55,9 @@ CEREBRO_ARCHIVOS = (
     "sub_sistemas/rubrica.py",
     "sub_sistemas/voice_helpers.py",
 )
+# Módulo compartido por los servidores Python; servidor_lucia.py lo busca
+# subiendo por sus ancestros. Debe quedar en la raíz del runtime extraído.
+SEGURIDAD_ARCHIVOS = ("__init__.py", "seguridad.py")
 
 OMITIR_DIRECTORIOS = {
     "test", "tests", "__pycache__", "cache", "caches", ".cache",
@@ -204,6 +207,8 @@ def seleccionar() -> dict[str, Path]:
 
     for nombre in CEREBRO_ARCHIVOS:
         agregar(CEREBRO_BASE / nombre, CEREBRO_BASE, "celebro_3D")
+    for nombre in SEGURIDAD_ARCHIVOS:
+        agregar(SEGURIDAD_BASE / nombre, SEGURIDAD_BASE, "STM_HRTS")
     # Fallar antes de escribir si faltan piezas básicas para arrancar el runtime.
     for nombre in (
         "python/Lib/os.py", "python/Lib/encodings/__init__.py",
@@ -211,6 +216,7 @@ def seleccionar() -> dict[str, Path]:
         "python/DLLs/_ctypes.pyd", "python/DLLs/libssl-3.dll",
         "python/DLLs/libcrypto-3.dll", "python/DLLs/libffi-8.dll",
         "python/Lib/site-packages/certifi/cacert.pem",
+        "STM_HRTS/__init__.py", "STM_HRTS/seguridad.py",
     ):
         if nombre not in archivos:
             raise FileNotFoundError(f"Runtime incompleto: {nombre}")
