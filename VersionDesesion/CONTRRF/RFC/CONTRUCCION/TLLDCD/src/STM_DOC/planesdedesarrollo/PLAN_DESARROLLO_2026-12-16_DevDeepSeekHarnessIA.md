@@ -765,6 +765,7 @@ Resultados observados al redactar este plan:
 - [ ] Deuda nueva reflejada en #214/#240 (pendiente); el plan sí está commiteado y pusheado.
 - [x] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; 95 passed en STM_DEF + seguridad; suite 327 passed/4 failed; build 0 errores; merge-tree #182/#213/#210 exit 0).
 - [ ] B9: revisión de la distribución de `MTBGT/WoldVirtualP2P3D` y refactorización en fases F0–F5 ejecutada y validada (P1 mundo; después de B8 y antes de una nueva exportación del PCK).
+- [x] B9-F0 (avance): inventario de referencias runtime/dev realizado (cero referencias runtime → dev); F1-F5 pendientes de ventana de PCK.
 - [x] B10: revisión comparativa con `origin/WoldVirtualP2P3D` y refactorización de arquitectura 3D ejecutada; Godot check-only OK, escena 3D headless OK y merge-tree #182/#213/#210 exit 0.
 - [x] Avisos de UID inválido de `LucIAbsIA.tscn`/`userbaseh1.tscn` y `tools/reconstruir_uid_cache.gd` corregidos.
 - [x] Deuda técnica generada hoy inventariada en §13 (17 ítems DTG) y separada de la deuda preexistente.
@@ -1040,7 +1041,7 @@ gate `STM_DEF puerta` ABIERTA (7 hallazgos MEDIA/BAJA) y `git merge-tree` de
 | DTG-13 | C# · API de pruebas | `MainWindow.Red.cs` expone `EvaluarMigracionHost`, `RespondePortalHttpAsync` y `ConstruirEnlaceInvitacion` como `internal static` solo para tests. | Baja | Mover a un helper de dominio o documentar el seam de pruebas. |
 | DTG-14 | CI · STM_DEF | Se retiró `--timeout=60` de `stm_def.yml` porque `pytest-timeout` no está instalado; el job no tiene timeout por test. | Baja | Instalar `pytest-timeout` o fijar timeout de job. |
 | DTG-15 | Documentación/seguridad | El plan reintrodujo un dominio C2 en claro y bloqueó el gate STM_DEF hasta enmascararlo; se corrigió, pero falta regla preventiva. | Media | Mantener los dominios C2 siempre enmascarados en `STM_DOC` y verificar el gate al cerrar el día. |
-| DTG-16 | B9/B10 · alcance | La refactorización 3D es parcial: no se movieron ficheros a dominios ni se reexportó PCK; la nueva base deja el reparto F0-F5 pendiente. | Media | Ejecutar B9 en ventana de PCK; para entonces ya existen `IslandGrid`/`IslandNodeFactory` como primer lote. |
+| DTG-16 | B9/B10 · alcance | La refactorización 3D es parcial: F0 tiene inventario (B9.5) pero no se movieron ficheros a dominios ni se reexportó el PCK; F1-F5 siguen pendientes. | Media | Ejecutar B9 F1-F5 en ventana de PCK; ya existen `IslandGrid`/`IslandNodeFactory` como primer lote. |
 | DTG-17 | Validación 3D | Los `.gd.uid` nuevos se generaron en un proyecto temporal porque el import headless no pudo persistir `.godot` por permisos del entorno; falta confirmar el import completo en entorno limpio/CI. | Baja | Ejecutar import del editor/CI y validar UIDs y escena principal. |
 
 ### 13.2 Deuda preexistente que sigue abierta (no generada hoy)
