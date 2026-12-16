@@ -224,12 +224,12 @@ PR #213 (DevChatGPTIA ← DevDeepSeekHarnessIA) exit 0
 PR #210 (DevAntigravityIDEIA ← DevDeepSeekHarnessIA) exit 0
 ```
 
-**Nota de proceso (importante para no repetirla).** Un automatismo del entorno
-(auto-commit/push), al detectar que un commit ya publicado se había enmendado, creó
-dos commits de merge automáticos (`addev`) con marcadores de conflicto. El commit
-`cb5b1a9f` restaura el árbol limpio sin reescribir la historia publicada. **No se debe
-usar `--amend` sobre un commit ya empujado**; si hace falta corregir algo publicado,
-se añade un commit normal.
+**Nota de proceso (importante para no repetirla).** Durante la jornada, el mantenedor
+realizó los commits y la sincronización de la rama. Al haber enmendado yo un commit ya
+publicado, la sincronización produjo dos commits de merge (`addev`) con marcadores de
+conflicto. El commit `cb5b1a9f` restaura el árbol limpio sin reescribir la historia
+publicada. **No se debe usar `--amend` sobre un commit ya empujado**; si hace falta
+corregir algo publicado, se añade un commit normal.
 
 ### B2. Reparar la compilación del visor (P0)
 
@@ -459,6 +459,81 @@ Resultados observados al redactar este plan:
   - `STM_DOC/Otros_documentos/HOJA_DE_RUTA.md`
   - `STM_DOC/Otros_documentos/README_DESARROLLO.md`
   - `STM_DOC/planesdedesarrollo/plan_desarrollo_boy_2026-11-19.md`
+
+---
+
+## Anexo A — Revisión completa de PRs (2026-12-16)
+
+Revisión añadida tras detectar que la primera pasada solo profundizó en los PRs de
+esta rama. Se han revisado los **11 PRs abiertos** (cuerpo, revisiones, comentarios,
+commits y conflictos) y se han inventariado los **131 cerrados**.
+
+### A.1 PRs abiertos: estado, motivo y veredicto
+
+| PR | Base ← cabeza | `merge-tree` local | GitHub | Revisiones/comentarios | Veredicto |
+|---|---|---|---|---|---|
+| #242 | `DevQoderIA` ← `DevOpenCodeIA` | conflicto (`ci.yml`) | dirty | 0 / 0 | **Duplicado inverso de #190**. Ambos abiertos y en conflicto; decidir cuál se cierra y unificar `ci.yml`. No fusionar |
+| #213 | `DevChatGPTIA` ← `DevDeepSeekHarnessIA` | **sin conflictos** | unknown | 0 / 0 | Nuestra rama. Cuerpo desactualizado (106→248 commits). Sin revisión |
+| #210 | `DevAntigravityIDEIA` ← `DevDeepSeekHarnessIA` | **sin conflictos** | unknown | 4 `CHANGES_REQUESTED` / 2 | **Bloqueado**: la base aún tiene `session.py` dropper, su import y `opencode/init` modificado; faltan ECDSA, registro compartido, checksum coherente, CI y merge gate sobre el árbol resultante |
+| #207 | `DevCursorIA` ← `DevDAO` | sin conflictos | clean | 0 / 1 | Mergeable pero **sin checks ni revisiones**; el comentario comunitario pide condiciones y aclara que no revisó el diff. Verificar la regresión de `session.py` (en el HEAD actual ya no existe el import) |
+| #203 | `DevCursorIA` ← `DevTraeIA` | **conflicto** (4 ficheros) | unstable | 1 `CHANGES_REQUESTED` / 1 | Conflictos reales en `blocks.json`, `MainWindow.xaml.cs`, `P2PNodo.cs` y `RedP2PServicio.cs`; la revisión exige identidad firmada, nonce atómico, despacho real de operaciones y CI verde |
+| #196 | `DevDevinIA` ← `DevTraeIA` | **conflicto** (2 ficheros) | dirty | 0 / 1 | La resolución de `73675440` se ha **regresado** al moverse las ramas: vuelven conflictos en `MainWindow.xaml.cs` y `P2PNodo.cs` |
+| #190 | `DevOpenCodeIA` ← `DevQoderIA` | conflicto (`ci.yml`) | dirty | 0 / 0 | **Duplicado inverso de #242**; la discusión #243 dice que los 25 conflictos están resueltos, pero GitHub sigue dirty. Decidir cuál PR queda |
+| #188 | `DevDevinIA` ← `DevOpenCodeIA` | sin conflictos | clean | 0 / 2 | Sin conflictos; adjunta la revisión de seguridad de `hrabanazviking` (commit `29d2e684`, MD de 753 líneas). Falta validar hallazgos y revisión |
+| #182 | `DevQoderIA` ← `DevDeepSeekHarnessIA` | **sin conflictos** | unknown | 0 / 0 | Nuestra rama. Cuerpo desactualizado (37→94 commits, `eeb6275f`). Sin revisión |
+| #174 | `DevDAO` ← `DevChatGPTIA` | **conflicto** (rename/delete) | clean | 0 / 7 | **Crítico**: añade a DevDAO `STM_DEF/utils/session.py` (dropper) y su import. El cuerpo dice lo contrario. La revisión anterior era LGTM condicionada a D1–D7 y a reconfirmar fast-forward; la base se movió y ya hay conflictos. No fusionar |
+| #173 | `DevChatGPTIA` ← `DevAntigravityIDEIA` | sin conflictos | clean | 0 / 0 | **Crítico**: el head Antigravity mantiene el dropper `session.py` y su import, y cambia `opencode/init` de `8bde8604` a `961b41cb` (32 869 B). El cuerpo dice haber eliminado el import; no es cierto en el HEAD actual |
+
+**Discrepancia GitHub/local.** En #203 y #174 GitHub puede mostrar *clean* mientras
+`git merge-tree` contra las puntas reales detecta conflictos: #203 tiene además un
+`base.sha` de PR antiguo (`e0699bc3`) y el estado `unstable`; #174 tiene conflictos
+rename/delete que el motor de GitHub no refleja igual. Para decidir se toma
+`git merge-tree` local contra las puntas de `origin` como criterio estricto.
+
+### A.2 Matriz de seguridad: `session.py` y `opencode/init`
+
+| Rama | `STM_DEF/utils/session.py` | `import utils.session` | `opencode/init` |
+|---|---|---|---|
+| `WoldVirtualP2P3D` | ausente | 0 | `961b41cb` (32 869 B) |
+| `DevAntigravityIDEIA` | **dropper** | 1 | `961b41cb` (32 869 B) |
+| `DevChatGPTIA` | **dropper** | 1 | `8bde8604` (32 646 B) |
+| `DevCursorIA` | stub benigno | 1 | `8bde8604` |
+| `DevDAO` | ausente | 0 | `8bde8604` |
+| `DevDeepSeekHarnessIA` | ausente | 0 | `8bde8604` |
+| `DevDevinIA` | stub benigno | 1 | `8bde8604` |
+| `DevOpenCodeIA` | stub benigno | 0 | `8bde8604` |
+| `DevQoderIA` | ausente | 0 | `8bde8604` |
+| `DevTraeIA` | stub benigno | 1 | `8bde8604` |
+
+Consecuencias directas: **#174** añade el dropper a DevDAO; **#173** lleva el dropper
+y el `init` modificado de Antigravity a ChatGPTIA; **#210** no elimina el dropper que
+ya vive en la base Antigravity. Los tres deben quedar bloqueados hasta limpieza
+explícita y verificación del árbol resultado.
+
+### A.3 Inventario de cerrados
+
+- Total histórico: **142 PRs**. Abiertos: **11**. Cerrados: **131**, de los cuales
+  **126 fusionados** y **5 cerrados sin fusionar**: #93, #99, #158, #179 y #241.
+- #241 se abrió el 15-dic y se cerró 49 s después, sin cuerpo, con `DevQoderIA`
+  como base y `DevOpenCodeIA` como cabeza: duplicado accidental de #242/#190.
+- #175 (fusionado) es la encarnación anterior de #182.
+- El resto de cerrados son fusiones de integración históricas; no se ha hecho
+  revisión de diff de los 126 fusionados, solo inventario de estado y punteros.
+
+### A.4 Qué queda por resolver y quién debe hacerlo
+
+| PR | Conflicto/situación | Acción mínima |
+|---|---|---|
+| #242 y #190 | Mismo par de ramas en direcciones opuestas y ambos con conflicto en `ci.yml` | Elegir **un** PR y una dirección; cerrar el otro; unificar `ci.yml` y volver a calcular |
+| #203 | 4 ficheros en conflicto + `CHANGES_REQUESTED` | Resolver en cabeza `DevTraeIA` o actualizar con la base; atender identidad, nonce y despacho; CI verde |
+| #196 | 2 ficheros en conflicto tras regresión | Rehacer la resolución en `DevTraeIA` y verificar build |
+| #174 | Conflicto rename/delete + dropper añadido | Eliminar `session.py` y el import del árbol final; resolver los dos ficheros de `Comunidad`; repetir revisión |
+| #173 | Dropper + `opencode/init` en el head | Limpiar antes de cualquier merge; el cuerpo debe corregirse |
+| #210 | Base con dropper, 4 cambios solicitados | Limpiar la base o eliminar el dropper en el árbol resultado; implementar/verificar ECDSA, registro compartido, checksum y CI |
+| #188 y #207 | Sin conflictos, pero sin validación | Revisión humana y checks; verificar la revisión de seguridad de #188 |
+
+Los conflictos de #242, #190, #203, #196 y #174 **no tienen como cabeza esta rama**:
+resolverlos exige escribir en sus ramas cabeza, decisión que corresponde al mantenedor.
 
 ---
 
