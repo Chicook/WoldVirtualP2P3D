@@ -200,8 +200,8 @@ de aquí, sin fusionar. Se dejan inventariados para no confundirlos con los nues
 6. **Avanzar deuda de producto** (P1/P2) solo con los P0 cerrados.
 7. **Crear subrutinas Python de refuerzo de seguridad** (P1 alta, bloque B8):
    equivalentes Python de las protecciones desarrolladas en `DevOpenCodeIA` el
-   2026-12-15 (STM_DEF, tokens, rutas, URLs, JSON/ZIP y servidores Python). Se
-   ejecuta cuando se cierre el P0 de CI y antes de la deuda de producto B6.
+   2026-12-15 (STM_DEF, tokens, rutas, URLs, JSON/ZIP y servidores Python).
+   ✅ Ejecutado el 2026-12-16; ver «Resultado B8».
 8. **Revisar la distribución de `MTBGT/WoldVirtualP2P3D` y refactorizarla**
    (P1 mundo, bloque B9): tomar `origin/WoldVirtualP2P3D` como referencia, separar
    runtime de pruebas/herramientas/capturas y proponer una distribución modular
@@ -355,6 +355,8 @@ python -m pytest tests -q --cov --cov-fail-under=28
 
 ### B8. Subrutinas Python de refuerzo de seguridad — P1 alta
 
+**Estado:** ejecutado el 2026-12-16. Ver «Resultado B8» al final del bloque.
+
 **Origen:** commits de `DevOpenCodeIA` del 2026-12-15, especialmente `37a40143`
 (STM_DEF: muestras sintéticas, `retirar-cargador`, procesos, integridad adaptativa),
 `13a30037` (pruebas STM_DEF), `49158333` (identidad/firma) y el endurecimiento de
@@ -368,7 +370,7 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
 
 1. **STM_DEF (portado selectivo de `37a40143`).**
    - `retirar_cargador()` ejecutable solo por subcomando explícito
-     (`python -m STM_HRTS.STM_DEF retirar-cargador`), nunca al importar.
+     (`python -m STM_HRTS.STM_DEF.seguridad_cli retirar-cargador`), nunca al importar.
    - `monitor.procesos_con_c2(incluir_cmdline=False)` y
      `motor.vigilar(..., procesos=False)` / CLI `--procesos`; el barrido de
      líneas de comandos queda apagado por defecto.
@@ -391,8 +393,9 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
 3. **Integración en servidores Python.**
    - `servidor_lucia.py`: validar que cada mensaje sea `dict`, no cerrar el hilo
      con mensajes no-dict y aplicar límites de tamaño y validación de tokens.
-   - `STM_BKCH/stm_bkch1/servidor_oficial.py`: aplicar límites y validación a la
-     entrada, y comparación en tiempo constante donde haya credenciales.
+   - `STM_BKCH/stm_bkch1/bksvcb_net.py` (handler HTTP real; `servidor_oficial.py` es
+     el lanzador): aplicar límites y validación a la entrada, y comparación en
+     tiempo constante donde haya credenciales.
    - Cualquier servidor Python de la rama que reciba entrada externa o gestione
      tokens debe usar las subrutinas anteriores.
 4. **Pruebas y aceptación.**
@@ -408,13 +411,47 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
    - No reintroducir el dropper ni muestras reales en el árbol; no tocar el
      histórico de sesiones de forma que rompa el guard.
 
+**Resultado B8 (2026-12-16):**
+
+- **Implementado:**
+  - `STM_HRTS/seguridad.py`: tokens canónicos de 32 hex, comparación en tiempo
+    constante, confinamiento de rutas, validación de URLs/SSRF, límites de
+    texto/JSON, extracción ZIP segura y procesos sin shell.
+  - STM_DEF: `retirar_cargador` ya no se ejecuta al importar; raíz adaptativa;
+    integridad con objetivos adaptativos y `objetivos_ausentes`; barrido de
+    líneas de comandos apagado por defecto en `monitor`, `motor` y `servicio`;
+    exclusión por componentes en `version_unica`.
+  - CLI explícito `STM_HRTS/STM_DEF/seguridad_cli.py` con `retirar-cargador`,
+    `vigilar`, `servicio` e `informe --procesos`.
+  - `servidor_lucia.py`: líneas acotadas, JSON con límite de profundidad,
+    mensaje obligatoriamente `dict` y texto acotado. `bksvcb_net.py`:
+    `Content-Length` limitado, JSON acotado y objeto obligatorio.
+- **Pruebas:** 95 passed en STM_DEF + seguridad; suite completa **327 passed ·
+  4 failed · 8 skipped · 75 xfailed · 2 xpassed**. Fallos residuales:
+  `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor`
+  (XPASS estricto), `test_h2_h3_red.py::test_app_extractor_valida_hashes_e_impide_zip_slip`,
+  `godot/STM_GDT/test_headless.py::test_cobertura_de_la_puerta` y
+  `test_gestor_rutas.py::test_instancia_personalizada_deriva_toda_la_jerarquia`.
+  `dotnet build`: **0 errores**.
+- **Conflictos:** la primera versión tocó `__main__.py` y `test_stm_def.py` y
+  reabrió el PR #182. Se restauraron ambos (y `test_stm_def_puerta.py`) a su
+  estado previo y las mejoras pasaron a ficheros nuevos:
+  `STM_DEF/seguridad_cli.py`, `tests/STM_test3/conftest.py` y
+  `tests/STM_test3/test_stm_def_muestra_real.py`. `test_stm_def.py` conserva
+  DT-06; el conftest sustituye la muestra real por IOC sintético en los tests y
+  la muestra histórica real solo se detecta en memoria. `git merge-tree` de
+  #182/#213/#210: **exit 0**.
+- **Empaquetado:** `STM_HRTS/seguridad.py` debe incluirse en el runtime Python de
+  LucIA. El import está verificado desde el árbol de desarrollo; si faltase en
+  un paquete, el servidor falla al importar (fail-closed).
+
 ### B9. Revisión y refactorización de la distribución de `MTBGT/WoldVirtualP2P3D` — P1 (mundo)
 
 **Origen:** revisión solicitada por el mantenedor el 2026-12-16 comparando
 `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\MTBGT\WoldVirtualP2P3D`
-con `origin/WoldVirtualP2P3D`. **Estado:** planificada; no se ejecuta en esta
-pasada ni reexporta el PCK. Se programa después de B8 y antes de la próxima
-exportación del mundo.
+con `origin/WoldVirtualP2P3D`. **Estado:** pendiente; B8 ya está cerrado. Es el
+siguiente bloque P1 y requiere una ventana de exportación/validación del PCK
+antes de mover ficheros.
 
 #### B9.1 Revisión de la distribución
 
@@ -625,9 +662,9 @@ Resultados observados al redactar este plan:
 - [x] `Directory.Build.props` y `Directory.Build.targets` corregidos; build del visor verificado (**0 errores**).
 - [x] Decisión escrita: se importan los 8 módulos de `Seguridad/Blindaje` desde `DevOpenCodeIA`.
 - [ ] CI: decisión pendiente (la raíz sigue sin desplegar). El fix del typo `HerraMienta` se revirtió para no reabrir el conflicto del PR #182.
-- [x] Suite Python ejecutada y resultado registrado (311 passed · 10 failed · 8 skipped · 75 xfailed · 2 xpassed); el proyecto xUnit compila, pero su ejecución queda bloqueada por el entorno (`testhost` sin permiso de handle).
+- [x] Suite Python ejecutada y resultado registrado (**327 passed · 4 failed · 8 skipped · 75 xfailed · 2 xpassed**; B8: 95 passed en STM_DEF + seguridad); el proyecto xUnit compila, pero su ejecución queda bloqueada por el entorno (`testhost` sin permiso de handle).
 - [ ] Deuda nueva reflejada en #214/#240 (pendiente); el plan sí está commiteado y pusheado.
-- [ ] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; se ejecuta tras cerrar el P0 de CI y antes de B6).
+- [x] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; 95 passed en STM_DEF + seguridad; suite 327 passed/4 failed; build 0 errores; merge-tree #182/#213/#210 exit 0).
 - [ ] B9: revisión de la distribución de `MTBGT/WoldVirtualP2P3D` y refactorización en fases F0–F5 ejecutada y validada (P1 mundo; después de B8 y antes de una nueva exportación del PCK).
 
 ---
@@ -760,14 +797,14 @@ pytest tests -q --tb=short -p no:cacheprovider \
   -k "not ipfs_deteccion_resiliente" --basetemp <temp-externo>
 ```
 
-Resultado: **311 passed · 10 failed · 8 skipped · 75 xfailed · 2 xpassed** (1 deseleccionado).
+Resultado: **327 passed · 4 failed · 8 skipped · 75 xfailed · 2 xpassed** (1 deseleccionado). Las 95 pruebas de STM_DEF + seguridad (incluidas las nuevas de B8) están en verde.
 
-Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` (XPASS estricto), `test_h2_h3_red.py::test_app_extractor_valida_hashes_e_impide_zip_slip`, seis pruebas STM_DEF (`test_deteccion_muestra_real_del_dropper`, `test_deteccion_comando_node_init`, tres de entropía y `test_analizar_fichero_integra_deteccion_por_entropia`), `godot/STM_GDT/test_headless.py::test_cobertura_de_la_puerta` y `test_gestor_rutas.py::test_instancia_personalizada_deriva_toda_la_jerarquia`. Ninguno afecta a la compilación del visor ni al gate STM_DEF; se registran como deuda.
+Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` (XPASS estricto), `test_h2_h3_red.py::test_app_extractor_valida_hashes_e_impide_zip_slip` (falta `destDirWithSep` en el `AppExtractor.cs` de la base), `godot/STM_GDT/test_headless.py::test_cobertura_de_la_puerta` y `test_gestor_rutas.py::test_instancia_personalizada_deriva_toda_la_jerarquia` (sin `VERSION.json` en el temporal). Ninguno afecta a la compilación del visor ni al gate STM_DEF; se registran como deuda.
 
 ### 11.4 Merges en debate
 
-- `git merge-tree` contra `origin/DevQoderIA`, `origin/DevChatGPTIA` y `origin/DevAntigravityIDEIA` con la cabeza actual: **exit 0** en los tres (PR #182, #213 y #210).
-- `AppExtractor` y `test_stm_def.py` se mantienen alineados con la base para no reabrir el PR #182; las adaptaciones de tests viven en los tests dependientes (`AppExtractorTests.cs`, `test_stm_def_puerta.py`, `test_stm_def_arranque.py`).
+- `git merge-tree` contra `origin/DevQoderIA`, `origin/DevChatGPTIA` y `origin/DevAntigravityIDEIA` con la cabeza actual: **exit 0** en los tres (PR #182, #213 y #210). B8 había reabierto temporalmente #182 en `__main__.py` y `test_stm_def.py`; ambos se restauraron y la validación final volvió a 0.
+- `AppExtractor` y `test_stm_def.py` se mantienen en el estado que evita conflictos con la base; B8 movió sus adaptaciones a ficheros nuevos (`conftest.py`, `test_stm_def_muestra_real.py`, `seguridad_cli.py`) y a tests dependientes (`AppExtractorTests.cs`, `test_stm_def_puerta.py`, `test_stm_def_arranque.py`).
 - Aplicado el commit `87a98c4f`: se retiró `--timeout=60` de `.dev/.github/workflows/stm_def.yml` (pytest-timeout no está instalado). El PR #182 sigue sin conflictos.
 - El typo `HerraMienta` de `.dev/.github/workflows/ci.yml` se revirtió voluntariamente: corregirlo reabre un conflicto con `DevQoderIA`. Queda pendiente junto con la decisión de desplegar la CI.
 
@@ -777,7 +814,7 @@ Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_
 - Resolver los fallos residuales de la suite Python y el bloqueo de ejecución de xUnit en el entorno/CI.
 - Reflejar estos resultados en #214/#240; publicar el resumen de jornada.
 - Los dos ficheros `.gd.uid` generados al ejecutar las pruebas de Godot coinciden con `main`/`DevOpenCodeIA` y quedan preparados para versionar.
-- B9: revisión de la distribución Godot y refactorización en fases F0–F5 (ver §5, bloque B9). Queda planificada; no se mueven ficheros del mundo en esta pasada.
+- B9: revisión de la distribución Godot y refactorización en fases F0–F5 (ver §5, bloque B9). B8 queda cerrado; B9 es el siguiente bloque P1 y no se mueven ficheros del mundo hasta disponer de ventana de exportación/validación del PCK.
 
 ---
 
@@ -854,11 +891,10 @@ Los 13 ficheros comunes Qoder/OpenCode en los que HEAD diverge son, entre otros:
 6. **Pruebas de OpenCode:** `BlindajeTests.cs`, `SesionSeguraTests.cs` y
    `WebNodoSelfTest.cs` no están incorporadas; portarlas exige verificar sus
    APIs y no romper el árbol.
-7. **Tarea B8 (seguridad en Python):** crear en esta rama subrutinas Python de
-   refuerzo de seguridad inspiradas en los commits de OpenCode del 2026-12-15
-   (STM_DEF, tokens, rutas, URLs, límites JSON/ZIP y servidores Python). Queda
-   programada como P1 alta, después de cerrar el P0 de CI y antes de B6; el
-   detalle está en §5, bloque B8.
+7. **Tarea B8 (seguridad en Python):** ✅ completada el 2026-12-16 con
+   subrutinas Python inspiradas en los commits de OpenCode del 2026-12-15
+   (STM_DEF, tokens, rutas, URLs, límites JSON/ZIP y servidores Python). El
+   detalle y el resultado están en §5, bloque B8.
 
 ### 12.5 Criterio de integración
 
