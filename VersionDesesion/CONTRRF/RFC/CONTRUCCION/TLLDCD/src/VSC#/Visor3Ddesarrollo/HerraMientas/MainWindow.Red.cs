@@ -28,6 +28,7 @@ using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
 using Visor3D.Seguridad;
+using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
 using Visor3D.Update;
 
@@ -1938,6 +1939,61 @@ namespace Visor3D
             {
                 System.Diagnostics.Debug.WriteLine($"[EscribirResultado] Error: {ex.Message}");
             }
+        }
+
+        internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(
+            string? contenidoArchivo, string? hostSesionActual, string? urlPublicaPropia)
+        {
+            string limpio = NormalizarUrlSesion(contenidoArchivo ?? "", out _, out _);
+            if (string.IsNullOrWhiteSpace(limpio)) return (false, false, "");
+
+            string actualLimpio = NormalizarUrlSesion(hostSesionActual ?? "", out _, out _);
+            if (limpio.Equals(actualLimpio, StringComparison.OrdinalIgnoreCase))
+                return (false, false, limpio);
+
+            string propiaLimpia = NormalizarUrlSesion(urlPublicaPropia ?? "", out _, out _);
+            bool soyNuevoAnfitrion = !string.IsNullOrEmpty(propiaLimpia) &&
+                                     limpio.Equals(propiaLimpia, StringComparison.OrdinalIgnoreCase);
+            return (true, soyNuevoAnfitrion, limpio);
+        }
+
+        internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)
+        {
+            try
+            {
+                if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri)) return false;
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(2200);
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(3));
+                using var resp = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                    .ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return false;
+                string body = await LimitesEntrada.LeerRespuestaAsync(resp.Content, 64 * 1024, cts.Token)
+                    .ConfigureAwait(false);
+                return body.Contains("\"online\"", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)
+        {
+            string baseLimpia = (baseUrl ?? "").Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseLimpia)) return "";
+            string hostLimpio = (hostSesionUrl ?? "").Trim().TrimEnd('/');
+            var sb = new StringBuilder(baseLimpia);
+            char sep = baseLimpia.Contains('?') ? '&' : '?';
+            if (!string.IsNullOrWhiteSpace(hostLimpio) &&
+                !hostLimpio.Equals(baseLimpia, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append(sep).Append("host=").Append(Uri.EscapeDataString(hostLimpio));
+                sep = '&';
+            }
+            if (!string.IsNullOrWhiteSpace(token))
+                sb.Append(sep).Append("invitacion=").Append(Uri.EscapeDataString(token));
+            return sb.ToString();
         }
     }
 }

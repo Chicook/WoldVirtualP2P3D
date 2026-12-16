@@ -17,6 +17,9 @@
   <Target Name="ExigirVersionUnica" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(WoldVersionFile)')" Text="Falta VERSION.json en $(WoldVersionFile)" />
     <Error Condition="'$(WoldVersion)' == ''" Text="VERSION.json no contiene un semver en el campo version" />
+  </Target>
+
+  <!--
     Fuente única de versión (U5.1): src/VERSION.json. Este fichero vive en
     VSC#/ para que todos los proyectos C# del visor lo hereden subiendo por el
     árbol. Lee la tabla con ReadAllText y extrae 'version' y 'motor' con una
