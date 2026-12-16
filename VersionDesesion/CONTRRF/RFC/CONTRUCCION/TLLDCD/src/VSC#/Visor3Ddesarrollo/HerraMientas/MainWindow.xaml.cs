@@ -94,6 +94,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
+        private System.Windows.Threading.DispatcherTimer? _timerBloquesDao;
+        private int _bloquesDaoMostrados = -1;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -161,6 +163,7 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
+                _timerBloquesDao?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
@@ -264,6 +267,18 @@ namespace Visor3D
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "Godot", "app_userdata", "WoldVirtualP2P3D"
                 );
+
+            // La cadena local que ve el usuario son los bloques de las cuatro
+            // estaciones DAO que el onboarding escribe en user://cuenta.json.
+            // Godot termina ese registro después de cargar esta ventana, así que
+            // el contador se refresca mientras la ventana está abierta.
+            _timerBloquesDao = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(1)
+            };
+            _timerBloquesDao.Tick += (s, e) => ActualizarContadorBloquesDao();
+            _timerBloquesDao.Start();
+            ActualizarContadorBloquesDao();
 
             IniciarBucleIpcDao();
         }
@@ -595,18 +610,16 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
-                    TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
+                    // El contador de la barra superior es el de las estaciones DAO
+                    // (cuenta.json). Este aviso solo describe el servicio oficial.
+                    TxtEstadoServidorBlockchain.Text = "⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                    TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
-                    BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(6, 78, 59));
                 }
                 else
                 {
                     string err = _servidorBlockchain.UltimoError ?? "Desconectado";
                     TxtEstadoServidorBlockchain.Text = $"⚠️ Servidor Blockchain Oficial: {err}";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68));
-                    TxtEstadoBlockchainTop.Text = "⚠️ Blockchain: Offline";
-                    BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(127, 29, 29));
                 }
                 return ok;
             }
@@ -615,6 +628,65 @@ namespace Visor3D
                 Log($"[Blockchain] Error en IniciarServidorBlockchainAsync: {ex.Message}");
                 return false;
             }
+        }
+
+        private int ContarBloquesDaoLocales()
+        {
+            foreach (string ruta in RutasCuentaDaoCandidatas())
+            {
+                try
+                {
+                    if (!File.Exists(ruta)) continue;
+                    using var flujo = new FileStream(
+                        ruta, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete);
+                    using var documento = JsonDocument.Parse(flujo);
+                    if (documento.RootElement.TryGetProperty("bloques_dao", out var bloques)
+                        && bloques.ValueKind == JsonValueKind.Array)
+                    {
+                        return bloques.GetArrayLength();
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (JsonException) { }
+            }
+            return 0;
+        }
+
+        private IEnumerable<string> RutasCuentaDaoCandidatas()
+        {
+            var rutas = new List<string>();
+            void Agregar(string? ruta)
+            {
+                if (string.IsNullOrWhiteSpace(ruta)) return;
+                string completa = Path.GetFullPath(ruta);
+                if (!rutas.Contains(completa, StringComparer.OrdinalIgnoreCase))
+                    rutas.Add(completa);
+            }
+
+            if (!string.IsNullOrWhiteSpace(_rutaDatosGodot))
+                Agregar(Path.Combine(_rutaDatosGodot, "cuenta.json"));
+            Agregar(PerfilUsuario.CuentaJsonPath);
+            Agregar(Path.Combine(_sesionSemilla.UserDataActiva, "cuenta.json"));
+            Agregar(Path.Combine(PerfilUsuario.BaseDir, "cuenta.json"));
+            return rutas;
+        }
+
+        /// <summary>
+        /// Refleja en la barra superior el registro DAO: 0 bloques antes del
+        /// onboarding y 4 cuando se sellan las cuatro estaciones. El servidor
+        /// 8545 sigue siendo el servicio oficial de cuentas y su cadena no se
+        /// muestra aquí para no mezclar ambos contadores.
+        /// </summary>
+        private void ActualizarContadorBloquesDao()
+        {
+            int bloques = ContarBloquesDaoLocales();
+            if (bloques == _bloquesDaoMostrados) return;
+            _bloquesDaoMostrados = bloques;
+            TxtEstadoBlockchainTop.Text = $"⛓ Blockchain local: {bloques} bloques";
+            BordeEstadoBlockchainTop.Background = new SolidColorBrush(
+                bloques > 0 ? Color.FromRgb(6, 78, 59) : Color.FromRgb(30, 58, 138));
         }
 
         private async Task IniciarServidorLuciaAsync()

@@ -19,6 +19,9 @@ CEREBRO_BASE = (
 )
 SEGURIDAD_BASE = CONSTRUCCION / "TLLDCD" / "src" / "STM_HRTS"
 BLOCKCHAIN_SRC_BASE = CONSTRUCCION / "TLLDCD" / "src"
+# El exe descargado no debe heredar la cadena de pruebas del checkout. El
+# servidor creará su génesis y el registro DAO sus propios bloques.
+BLOCKCHAIN_LEDGER_INICIAL = Path(__file__).resolve().with_name("blockchain_ledger_inicial")
 SALIDA = Path(__file__).resolve().with_name("lucia_runtime.zip")
 VERSION = "2.9.2"
 ABI = "cp315-win_amd64"
@@ -98,7 +101,6 @@ BLOCKCHAIN_ARCHIVOS = (
     "STM_BKCH/stm_bkch1/robustez_local.py",
     "STM_BKCH/stm_bkch1/servidor_oficial.py",
     "STM_CH/__init__.py",
-    "STM_CH/blockchain_ledger.json",
     "STM_CH/STM_herramientas/__init__.py",
     "STM_CH/STM_herramientas/rutas.py",
     "STM_CH/STM_herramientas/rutas_json.py",
@@ -270,6 +272,11 @@ def seleccionar() -> dict[str, Path]:
         agregar(SEGURIDAD_BASE / nombre, SEGURIDAD_BASE, "STM_HRTS")
     for nombre in BLOCKCHAIN_ARCHIVOS:
         agregar(BLOCKCHAIN_SRC_BASE / nombre, BLOCKCHAIN_SRC_BASE, "src")
+    agregar(
+        BLOCKCHAIN_LEDGER_INICIAL / "blockchain_ledger.json",
+        BLOCKCHAIN_LEDGER_INICIAL,
+        "src/STM_CH",
+    )
     # Fallar antes de escribir si faltan piezas básicas para arrancar el runtime.
     for nombre in (
         "python/Lib/os.py", "python/Lib/encodings/__init__.py",

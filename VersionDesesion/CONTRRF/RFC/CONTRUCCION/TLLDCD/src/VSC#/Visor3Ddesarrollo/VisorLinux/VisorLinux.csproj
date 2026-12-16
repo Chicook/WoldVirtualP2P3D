@@ -44,6 +44,9 @@
     <Compile Include="../Seguridad/EstadoGlobal.cs" Link="Comun/Seguridad/EstadoGlobal.cs" />
     <Compile Include="../Seguridad/Bip39.cs" Link="Comun/Seguridad/Bip39.cs" />
     <Compile Include="../Seguridad/PasswordHasher.cs" Link="Comun/Seguridad/PasswordHasher.cs" />
+    <!-- Blindaje compartido: P2PNodo usa LimitesEntrada/AuditoriaBlindaje y
+         UpdateDownloader usa LimitesEntrada/RutasSeguras. Son piezas portables. -->
+    <Compile Include="../Seguridad/Blindaje/*.cs" Link="Comun/Seguridad/Blindaje/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

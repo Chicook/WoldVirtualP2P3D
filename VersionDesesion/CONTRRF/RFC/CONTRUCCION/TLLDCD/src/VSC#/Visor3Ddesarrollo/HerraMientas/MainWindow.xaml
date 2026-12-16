@@ -303,7 +303,7 @@
                             <TextBlock x:Name="TxtEstadoP2P" Text="⏳ Red P2P: iniciando..." Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
                         </Border>
                         <Border x:Name="BordeEstadoBlockchainTop" Background="#064E3B" CornerRadius="4" Padding="7,3" Margin="0,0,6,0">
-                            <TextBlock x:Name="TxtEstadoBlockchainTop" Text="⚡ Blockchain: 8545" Foreground="#6EE7B7" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtEstadoBlockchainTop" Text="⛓ Blockchain local: 0 bloques" Foreground="#6EE7B7" FontSize="11" FontWeight="SemiBold"/>
                         </Border>
                         <Border x:Name="BordeEstadoLuciaTop" Background="#3B0764" CornerRadius="4" Padding="7,3" Margin="0,0,6,0">
                             <TextBlock x:Name="TxtEstadoLuciaTop" Text="🧠 LucIA: iniciando" Foreground="#F5D0FE" FontSize="11" FontWeight="SemiBold"/>
