@@ -206,8 +206,11 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+<<<<<<< HEAD
     "firmar_authenticode",
     "localizar_signtool",
+=======
+>>>>>>> 71a1bb5474eff0692b94b9f0256a193ef5443d48
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",
