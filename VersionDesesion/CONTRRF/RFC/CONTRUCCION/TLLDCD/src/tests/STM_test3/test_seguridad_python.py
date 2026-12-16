@@ -1,6 +1,7 @@
 """Pruebas de las subrutinas Python de seguridad (B8)."""
 from __future__ import annotations
 
+import inspect
 import io
 import sys
 import zipfile
@@ -128,3 +129,15 @@ def test_lanzar_proceso_sin_shell() -> None:
     )
     assert resultado.returncode == 0
     assert b"hola-seguro" in resultado.stdout
+
+
+def test_stm_def_no_ejecuta_wiper_al_importar_y_procesos_apagados() -> None:
+    from STM_HRTS import STM_DEF
+    from STM_HRTS.STM_DEF import monitor
+
+    fuente = inspect.getsource(STM_DEF)
+    assert callable(STM_DEF.retirar_cargador)
+    assert "_retirar_cargador" not in vars(STM_DEF)
+    assert "\n_retirar_cargador()\n" not in fuente
+    assert "\nretirar_cargador()\n" not in fuente
+    assert monitor.procesos_con_c2() == []
