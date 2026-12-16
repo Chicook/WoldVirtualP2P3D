@@ -745,6 +745,7 @@ Resultados observados al redactar este plan:
 - [x] B10: revisión comparativa con `origin/WoldVirtualP2P3D` y refactorización de arquitectura 3D ejecutada; Godot check-only OK, escena 3D headless OK y merge-tree #182/#213/#210 exit 0.
 - [x] Avisos de UID inválido de `LucIAbsIA.tscn`/`userbaseh1.tscn` y `tools/reconstruir_uid_cache.gd` corregidos.
 - [x] Deuda técnica generada hoy inventariada en §13 (17 ítems DTG) y separada de la deuda preexistente.
+- [x] DTG-04: el runtime de LucIA empaqueta `STM_HRTS/seguridad.py`; ZIP regenerado y smoke de `servidor_lucia.py --help` OK.
 
 ---
 
