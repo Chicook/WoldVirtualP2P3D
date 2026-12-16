@@ -1059,7 +1059,7 @@ namespace Visor3D
 
             try
             {
-                VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; proveedores SSH desactivados.");
+                VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; proveedores SSH de reserva disponibles.");
                 Console.WriteLine("[Tunel/Cloudflare] Iniciando publicación del WebNodo.");
                 // Barrido defensivo: si una ejecución anterior murió sin limpiar (p. ej. el
                 // usuario "finalizó la tarea" desde el Administrador de tareas), aquí matamos
@@ -1073,7 +1073,9 @@ namespace Visor3D
                 }
 
                 int webPort = App.WebNodo.ActivePort;
-                // Cloudflare es el único proveedor habilitado para publicar el WebNodo.
+                // Cloudflare primero. La URL solo se publica si sirve de verdad el
+                // portal: un trycloudflare sin resolución DNS no debe tapar el
+                // fallback SSH.
                 string? cfExe = await BuscarODescargarCloudflaredAsync(CancellationToken.None);
                 if (cfExe != null)
                 {
@@ -1093,32 +1095,57 @@ namespace Visor3D
                         });
                     if (res != null && !string.IsNullOrEmpty(res.Url))
                     {
-                        _tunnelProcess = res.Process;
-                        VigilarCaidaTunel(res.Process);
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        VisorLog.Info($"[Tunel/Cloudflare] URL pública lista: {pubUrl}");
-                        Console.WriteLine($"[Tunel/Cloudflare] URL pública lista: {pubUrl}");
-                        Dispatcher.Invoke(() =>
+                        if (await UrlPublicaSirvePortalAsync(res.Url))
                         {
-                            TxtEstadoP2P.Text = "🌍 Túnel público activo";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                        });
-                        return;
+                            ActivarTunelWebNodo(res, "Cloudflare");
+                            return;
+                        }
+                        fallosProveedor["Cloudflare"] = $"URL pública no accesible: {res.Url}";
+                        VisorLog.Warn($"[Tunel/Cloudflare] {fallosProveedor["Cloudflare"]}");
+                        DetenerProcesoTunel(res.Process);
                     }
                 }
                 else
                 {
                     fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
                     VisorLog.Warn("[Tunel/Cloudflare] No se pudo localizar o ejecutar cloudflared.exe.");
+                }
+
+                // Respaldo: mismo catálogo que usan los demás túneles del visor.
+                // OpenSSH debe apuntar a 127.0.0.1 porque el portal escucha en IPv4;
+                // "localhost" puede resolver primero a ::1 y devolver 502.
+                foreach (var candidato in CatalogoProveedoresTunel.ObtenerCandidatos())
+                {
+                    if (candidato.EsCloudflare || string.IsNullOrWhiteSpace(candidato.Ejecutable))
+                        continue;
+
+                    string argsSsh = string.Format(candidato.PlantillaArgs, webPort)
+                        .Replace("localhost:", "127.0.0.1:");
+                    VisorLog.Info($"[Tunel/{candidato.Nombre}] Probando proveedor de reserva...");
+                    var resSsh = await TryRunProcessTunnelAsync(
+                        candidato.Ejecutable,
+                        argsSsh,
+                        candidato.PatronUrl,
+                        candidato.TimeoutMs,
+                        CancellationToken.None,
+                        detalle =>
+                        {
+                            fallosProveedor[candidato.Nombre] = detalle;
+                            VisorLog.Warn($"[Tunel/{candidato.Nombre}] {detalle}");
+                            Console.WriteLine($"[Tunel/{candidato.Nombre}] {detalle}");
+                        });
+                    if (resSsh == null || string.IsNullOrEmpty(resSsh.Url))
+                        continue;
+
+                    if (await UrlPublicaSirvePortalAsync(resSsh.Url))
+                    {
+                        ActivarTunelWebNodo(resSsh, candidato.Nombre);
+                        return;
+                    }
+
+                    fallosProveedor[candidato.Nombre] = $"URL pública no accesible: {resSsh.Url}";
+                    VisorLog.Warn($"[Tunel/{candidato.Nombre}] {fallosProveedor[candidato.Nombre]}");
+                    DetenerProcesoTunel(resSsh.Process);
                 }
 
                 Dispatcher.Invoke(() =>
@@ -1139,6 +1166,88 @@ namespace Visor3D
                 VisorLog.Error("[Tunel/Cloudflare] Excepción al iniciar el túnel.", ex);
                 Console.WriteLine($"[Tunel/Cloudflare] Error: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[Tunel] Error: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Publica el WebNodo con una URL ya validada: registra el proceso, persiste
+        /// el PID y actualiza la UI. La validación previa evita abrir una URL
+        /// trycloudflare que no resuelve.
+        /// </summary>
+        private void ActivarTunelWebNodo(Visor3D.Services.P2PIPFS.EphemeralTunnelResult res, string proveedor)
+        {
+            _tunnelProcess = res.Process;
+            VigilarCaidaTunel(res.Process);
+            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
+            string pubUrl = res.Url;
+            VisorLog.Info($"[Tunel/{proveedor}] URL pública lista: {pubUrl}");
+            Console.WriteLine($"[Tunel/{proveedor}] URL pública lista: {pubUrl}");
+            Dispatcher.Invoke(() =>
+            {
+                TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                App.WebNodo.PublicTunnelUrl = pubUrl;
+                GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
+                MostrarEnlacePublico(pubUrl);
+                BtnWebNodo.Content = "🌐 WebNodo (Online)";
+                BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
+                BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(6, 78, 59));
+                BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(34, 197, 94));
+            });
+        }
+
+        /// <summary>
+        /// Comprueba que la URL pública no solo resuelva, sino que esté sirviendo el
+        /// portal de WebNodo. Reintenta unos segundos para DNS/arranque del túnel.
+        /// </summary>
+        private static async Task<bool> UrlPublicaSirvePortalAsync(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                return false;
+
+            using var cliente = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(8));
+            for (int intento = 0; intento < 3; intento++)
+            {
+                try
+                {
+                    using var respuesta = await cliente.GetAsync(
+                        uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                    if (respuesta.IsSuccessStatusCode)
+                    {
+                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                        string html = await LimitesEntrada.LeerRespuestaAsync(
+                            respuesta.Content, 256 * 1024, cts.Token).ConfigureAwait(false);
+                        if (html.Contains("Wold Virtual", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                catch
+                {
+                    // DNS o túnel aún no disponible: se reintenta.
+                }
+                if (intento < 2)
+                    await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            return false;
+        }
+
+        private static void DetenerProcesoTunel(Process? proceso)
+        {
+            if (proceso == null) return;
+            try
+            {
+                if (!proceso.HasExited)
+                    proceso.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
+            finally
+            {
+                proceso.Dispose();
             }
         }
 
@@ -1367,7 +1476,8 @@ namespace Visor3D
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token,
             Action<string>? onDiagnostic = null)
         {
-            return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token);
+            return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(
+                exe, args, urlPattern, timeoutMs, token, onDiagnostic);
         }
 
         private async Task<string?> BuscarODescargarCloudflaredAsync(CancellationToken token)
