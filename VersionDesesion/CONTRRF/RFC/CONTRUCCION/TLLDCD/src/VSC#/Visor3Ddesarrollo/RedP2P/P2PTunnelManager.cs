@@ -179,10 +179,10 @@ namespace Visor3D.RedP2P
                 var libres = candidatos.Where(c => !EstaEnCuarentena(c.Clave, ahora)).ToList();
                 if (libres.Count == 0)
                 {
-                    TimeSpan espera = EsperaHastaFinCuarentena(candidatos, ahora);
-                    int segundos = Math.Max(1, (int)Math.Ceiling(espera.TotalSeconds));
+                    TimeSpan esperaCuarentena = EsperaHastaFinCuarentena(candidatos, ahora);
+                    int segundos = Math.Max(1, (int)Math.Ceiling(esperaCuarentena.TotalSeconds));
                     InvocarReintento(intento + 1, segundos);
-                    await EsperarAsync(espera, token).ConfigureAwait(false);
+                    await EsperarAsync(esperaCuarentena, token).ConfigureAwait(false);
                     continue;
                 }
 
