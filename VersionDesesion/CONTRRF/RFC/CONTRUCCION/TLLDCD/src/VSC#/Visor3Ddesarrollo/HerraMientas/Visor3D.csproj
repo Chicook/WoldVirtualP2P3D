@@ -228,6 +228,8 @@
     <EmbeddedResource Include="$(LuciaRuntimePath)"
                       Condition="'$(SkipGodotAssets)' != 'true' and Exists('$(LuciaRuntimePath)')"
                       LogicalName="Visor3D.lucia_runtime.zip" />
+    <EmbeddedResource Include="Assets\logo_inicio.png"
+                      LogicalName="Visor3D.Assets.logo_inicio.png" />
   </ItemGroup>
 
   <!--
