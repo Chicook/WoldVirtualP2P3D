@@ -207,6 +207,9 @@ de aquí, sin fusionar. Se dejan inventariados para no confundirlos con los nues
    runtime de pruebas/herramientas/capturas y proponer una distribución modular
    que mejore la actual, sin copiar/pegar. Se ejecuta después de B8 y antes de la
    próxima exportación del PCK.
+9. **Revisar y refactorizar la arquitectura 3D de Godot** (bloque B10):
+   contrastar con `origin/WoldVirtualP2P3D`, eliminar duplicados y acoplamientos
+   por cadena, y extraer layout/factory 3D. ✅ Ejecutado el 2026-12-16; ver B10.
 
 **Fuera de alcance hoy:** fusionar cualquiera de los PRs; publicar release; reescribir
 historia publicada; tocar las ramas de otros equipos (#242, #190, #203, #196, #174).
@@ -449,9 +452,9 @@ funciones propias de la rama ni reintroducir muestras reales en el árbol.
 
 **Origen:** revisión solicitada por el mantenedor el 2026-12-16 comparando
 `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\MTBGT\WoldVirtualP2P3D`
-con `origin/WoldVirtualP2P3D`. **Estado:** pendiente; B8 ya está cerrado. Es el
-siguiente bloque P1 y requiere una ventana de exportación/validación del PCK
-antes de mover ficheros.
+con `origin/WoldVirtualP2P3D`. **Estado:** pendiente en su parte de distribución;
+B10 ya ejecutó un primer lote de arquitectura 3D sin mover ficheros. El reparto
+F0-F5 sigue requiriendo ventana de exportación/validación del PCK.
 
 #### B9.1 Revisión de la distribución
 
@@ -568,6 +571,75 @@ frontera declarada.
 - La refactorización se ejecuta en lotes revisables y no reexporta el PCK hasta
   que exista una ventana acordada.
 
+### B10. Revisión y refactorización de la arquitectura 3D — ejecutada (2026-12-16)
+
+**Origen:** petición del mantenedor de revisar la parte 3D de Godot, contrastarla
+con `origin/WoldVirtualP2P3D` y refactorizarla con buenas prácticas, sin copiar.
+Se usan como referencia `PLAN_REFACTORIZACION_3D_GODOT.md` y
+`HOJA_DE_RUTA_REFACTORIZACION_3D_OS.md`. **Alcance:** capa 3D de mundo/islas y su
+interfaz de exploración/construcción (`gdscrip/ChunkManager.gd`,
+`TeleportManager.gd`, `TeleportPanel.gd`, `ConstructorPanel.gd`, `Red.gd` y el
+nuevo directorio `gdscrip/mundo/`).
+
+#### Hallazgos
+
+- La rama principal difiere en 10 scripts de `gdscrip/` y 5 `.req`; no hay
+  cambios en `avatares/`, `SLCAV/`, `ISLA3D/`, `gltfimport/`, `gdshader/` ni
+  `ESCENAS/`. Esos cambios de main son de flujo/red/UI (red temprana, puerto por
+  instancia, retirada de islas sin dueño, desacoplo de paneles), no un refactor
+  arquitectónico.
+- `Red.gd` tenía declaraciones duplicadas (`_objetivo_validado`,
+  `guardar_validacion`, `sesion_validada`, `limpiar_validacion`) que impedían
+  compilarlo y arrastraban a `Boot.gd` y `ChunkManager.gd`.
+- `ChunkManager` y `TeleportManager` duplicaban la rejilla de islas; el primero
+  creaba nodos y capas de colisión, y el segundo accedía con `get("...")`,
+  `has_method` y `call` por cadena, con sondeo cada 1 s.
+- `TeleportPanel` y `ConstructorPanel` se buscaban mutuamente con `find_child`;
+  `ChunkManager._despawn_island` buscaba `TeleportManager` por nombre.
+
+#### Cambios
+
+- Nuevo `gdscrip/mundo/IslandGrid.gd`: fuente única de la geometría de reparto
+  por anillos; usado por `ChunkManager` y `TeleportManager`.
+- Nuevo `gdscrip/mundo/IslandNodeFactory.gd`: fábrica tipada de isla y océano,
+  con captura y reactivación de capas de colisión; `ChunkManager` delega en ella.
+- `ChunkManager.gd`: `class_name`, API tipada de lectura (`obtener_nodos_isla`,
+  `obtener_islas_activas`, etc.), señales `isla_actualizada`/`isla_retirada`, uso
+  de la fábrica y de `IslandGrid`, y retirada de la búsqueda directa de
+  `TeleportManager` al despoblar.
+- `TeleportManager.gd`: referencia tipada a `ChunkManager`, actualización por
+  eventos (`isla_actualizada`/`isla_retirada`), reconciliación cada 2 s y sin
+  `get`/`call` por cadena; el cálculo de centros usa `IslandGrid`.
+- `TeleportPanel.gd`: gestor tipado, `manager_path` inyectable, conexión directa
+  de señales y llamadas tipadas; sin búsqueda ni cierre de `ConstructorPanel`.
+- `ConstructorPanel.gd`: sin búsqueda global de `TeleportPanel`.
+- `Red.gd`: eliminado el bloque duplicado; vuelve a compilar.
+- `IslandGrid.gd.uid` y `IslandNodeFactory.gd.uid` generados con Godot 4.7.2.
+
+#### Validación
+
+- `godot --headless --path <proyecto> --check-only --script ...`: OK en los 7
+  scripts tocados.
+- Escena `ISLA3Dblock.tscn` en headless: WebSocket activo en 8911, isla 0
+  instanciada y `[Construccion] Isla 0 preparada: 10920 vértices`; sin errores
+  de script.
+- Arranque de la escena principal en headless: `Boot.gd` inicia y llega a la
+  recepción; sin errores de script. Quedan avisos preexistentes de UID inválido
+  en `LucIAbsIA.tscn`/`userbaseh1.tscn` y errores de escritura de logs por
+  permisos del entorno.
+- `git merge-tree` de #182/#213/#210: **exit 0**.
+- El entorno de este turno no persiste `.godot`/logs de usuario; los UIDs
+  nuevos se generaron en un proyecto temporal aislado y se copiaron.
+
+#### Pendiente
+
+- B9 F0-F5 (mover todo `gdscrip` a dominios, escenas y assets) sigue pendiente
+  y requiere ventana de PCK.
+- Decidir si se portan las mejoras funcionales de main (red temprana, puerto por
+  instancia, retirada de islas sin dueño, etc.) sobre esta base tipada.
+- Deuda 3D existente: `OnboardingDAO.gd` (~1620 líneas), avisos de UID en
+  `LucIAbsIA.tscn`/`userbaseh1.tscn` y addons de ejemplo.
+
 ---
 
 ## 6. Matriz de conflictos y protocolo común
@@ -666,6 +738,7 @@ Resultados observados al redactar este plan:
 - [ ] Deuda nueva reflejada en #214/#240 (pendiente); el plan sí está commiteado y pusheado.
 - [x] B8: subrutinas Python de refuerzo de seguridad implementadas y probadas (P1 alta; 95 passed en STM_DEF + seguridad; suite 327 passed/4 failed; build 0 errores; merge-tree #182/#213/#210 exit 0).
 - [ ] B9: revisión de la distribución de `MTBGT/WoldVirtualP2P3D` y refactorización en fases F0–F5 ejecutada y validada (P1 mundo; después de B8 y antes de una nueva exportación del PCK).
+- [x] B10: revisión comparativa con `origin/WoldVirtualP2P3D` y refactorización de arquitectura 3D ejecutada; Godot check-only OK, escena 3D headless OK y merge-tree #182/#213/#210 exit 0.
 
 ---
 
@@ -814,7 +887,7 @@ Fallos residuales: `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_
 - Resolver los fallos residuales de la suite Python y el bloqueo de ejecución de xUnit en el entorno/CI.
 - Reflejar estos resultados en #214/#240; publicar el resumen de jornada.
 - Los dos ficheros `.gd.uid` generados al ejecutar las pruebas de Godot coinciden con `main`/`DevOpenCodeIA` y quedan preparados para versionar.
-- B9: revisión de la distribución Godot y refactorización en fases F0–F5 (ver §5, bloque B9). B8 queda cerrado; B9 es el siguiente bloque P1 y no se mueven ficheros del mundo hasta disponer de ventana de exportación/validación del PCK.
+- B9: revisión de la distribución Godot y refactorización en fases F0–F5 (ver §5, bloque B9). B10 ya ejecutó un primer lote de arquitectura 3D (layout compartido, fábrica de islas y API tipada de teleport) sin mover ficheros; el reparto F0-F5 sigue pendiente de ventana de exportación/validación del PCK.
 
 ---
 
