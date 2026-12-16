@@ -51,6 +51,40 @@ jobs:
           dotnet run --project Visor3D.csproj --no-build -- --red-selftest
           dotnet run --project Visor3D.csproj --no-build -- --cuenta-selftest
           dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
+          dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
+      - name: Suite de seguridad del ejecutable
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMienta
+        run: dotnet run --project Visor3D.csproj --no-build -- --seguridad-selftest
+
+  csharp-tests:
+    name: C# Tests (xUnit)
+    runs-on: windows-latest
+    env:
+      WOLD_RUNTIME_DIR: ${{ runner.temp }}\wold-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      # La suite xUnit fija el comportamiento del blindaje transversal:
+      # credenciales de sesion, limites de entrada, rutas, ZIP y procesos.
+      - name: Suite xUnit del visor
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Tests
+        run: dotnet test Visor3DTests.csproj -c Debug --nologo -v:minimal
+
+  visor-linux:
+    name: C# Visor Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      # El visor Linux comparte el nucleo con el de Windows: si no enlaza,
+      # la build de Linux queda rota sin que nadie se entere.
+      - name: Compilar visor Linux
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/VisorLinux
+        run: dotnet build VisorLinux.csproj -c Debug -p:SkipGodotAssets=true
 
   stm-def:
     name: Puerta STM_DEF

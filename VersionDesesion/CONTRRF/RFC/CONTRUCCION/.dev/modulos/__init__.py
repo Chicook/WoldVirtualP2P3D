@@ -28,12 +28,6 @@ from .entorno import (
     obtener_pythonw_activo,
     traer_pytest_ini,
 )
-from .github_actions import (
-    centralizar_workflows_github,
-    desplegar_github_workflows,
-    estado_github,
-    sincronizar_github_workflows,
-)
 from .lucia_mgr import (
     detener_lucia,
     estado_lucia,
@@ -41,14 +35,11 @@ from .lucia_mgr import (
     reiniciar_lucia,
 )
 from .rutas import (
-    GestorRutas,
-    RUTAS,
     BLOCKCHAIN_DIR,
     BLOCKCHAIN_SCRIPT,
     CONTRRF_DIR,
     CONTRUCCION_DIR,
     DEV_DIR,
-    GESTOR_ENTORNO_PY,
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
@@ -66,10 +57,7 @@ from .rutas import (
     PYTHON_EXE,
     PYTHONW_EXE,
     PYCACHE_DIR,
-    PIP_CACHE_DIR,
     REPO_ROOT,
-    REQUIREMENTS_TXT,
-    DEPENDENCIAS_JSON,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -103,18 +91,11 @@ from .rutas import (
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
-from .deuda import (
-    construir_registro,
-    informe as informe_deuda,
-    verificar_todo as verificar_deuda,
-)
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
-    instalar_requirements,
     obtener_version_python_dev,
     verificar_centralizacion_dev,
-    verificar_requirements,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -141,39 +122,9 @@ from .temporales import (
     limpiar_temporales,
     listar_temporales,
 )
-from .compilacion import (
-    BUILD_ARTIFACTS_DIR,
-    BUILD_DIR,
-    BUILD_RUNTIME_DIR,
-    SERVIDOR_CSPROJ,
-    SERVIDOR_TESTS_CSPROJ,
-    asegurar_build,
-    compilar,
-    entorno_servidor,
-    estado_compilacion,
-    probar,
-)
-from .artefactos import (
-    PCK,
-    VERSION_JSON,
-    verificar_pck,
-)
-from .bootstrap import bootstrap, estado_bootstrap
-from .higiene import formatear_higiene, revisar_raiz
-from .merge_gate import formatear as formatear_merge, revisar_arbol as revisar_merge
-from .cobertura import (
-    ejecutar_suite,
-    formatear_cobertura,
-    guardar_baseline,
-    resumen_por_paquete,
-    verificar_cobertura,
-)
-from .precommit import ejecutar as ejecutar_precommit, instalar as instalar_precommit
 
 __all__ = [
     # Rutas
-    "GestorRutas",
-    "RUTAS",
     "DEV_DIR",
     "CONTRUCCION_DIR",
     "RFC_DIR",
@@ -182,9 +133,6 @@ __all__ = [
     "REPO_ROOT",
     "PYTHON_DIR",
     "PYTHON_EXE",
-    "GESTOR_ENTORNO_PY",
-    "REQUIREMENTS_TXT",
-    "DEPENDENCIAS_JSON",
     "PYTHONW_EXE",
     "VENV_DIR",
     "VENV_PYTHON",
@@ -192,7 +140,6 @@ __all__ = [
     "PYTEST_CACHE_DIR",
     "RUFF_CACHE_DIR",
     "PYCACHE_DIR",
-    "PIP_CACHE_DIR",
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
@@ -228,8 +175,6 @@ __all__ = [
     "validar_frontera_carpetas",
     "comprobar_todas_dependencias",
     "formatear_informe_dependencias",
-    "verificar_requirements",
-    "instalar_requirements",
     # Seguridad y Contención de Entorno
     "ValidadorFronteraSegura",
     "GestorVenvSeguro",
@@ -245,10 +190,6 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
-    "centralizar_workflows_github",
-    "sincronizar_github_workflows",
-    "desplegar_github_workflows",
-    "estado_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
@@ -265,10 +206,6 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
-    # Deuda técnica
-    "construir_registro",
-    "informe_deuda",
-    "verificar_deuda",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",
@@ -278,7 +215,74 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
-    # Compilación (.dev/build)
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Extensiones propias de DevDeepSeekHarnessIA.
+# Se importan al final para no alterar el orden canónico de la rama base y
+# mantener el merge de texto libre de conflictos.
+# ─────────────────────────────────────────────────────────────────────────────
+from .artefactos import PCK, VERSION_JSON, verificar_pck
+from .bootstrap import bootstrap, estado_bootstrap
+from .cobertura import (
+    ejecutar_suite,
+    formatear_cobertura,
+    guardar_baseline,
+    resumen_por_paquete,
+    verificar_cobertura,
+)
+from .compilacion import (
+    BUILD_ARTIFACTS_DIR,
+    BUILD_DIR,
+    BUILD_RUNTIME_DIR,
+    SERVIDOR_CSPROJ,
+    SERVIDOR_TESTS_CSPROJ,
+    asegurar_build,
+    compilar,
+    entorno_servidor,
+    estado_compilacion,
+    probar,
+)
+from .dependencias import instalar_requirements, verificar_requirements
+from .deuda import (
+    construir_registro,
+    informe as informe_deuda,
+    verificar_todo as verificar_deuda,
+)
+from .github_actions import (
+    centralizar_workflows_github,
+    desplegar_github_workflows,
+    estado_github,
+    sincronizar_github_workflows,
+)
+from .higiene import formatear_higiene, revisar_raiz
+from .merge_gate import formatear as formatear_merge, revisar_arbol as revisar_merge
+from .precommit import ejecutar as ejecutar_precommit, instalar as instalar_precommit
+from .rutas import (
+    DEPENDENCIAS_JSON,
+    GESTOR_ENTORNO_PY,
+    PIP_CACHE_DIR,
+    REQUIREMENTS_TXT,
+    RUTAS,
+    GestorRutas,
+)
+
+__all__ += [
+    "GestorRutas",
+    "RUTAS",
+    "GESTOR_ENTORNO_PY",
+    "REQUIREMENTS_TXT",
+    "DEPENDENCIAS_JSON",
+    "PIP_CACHE_DIR",
+    "verificar_requirements",
+    "instalar_requirements",
+    "centralizar_workflows_github",
+    "sincronizar_github_workflows",
+    "desplegar_github_workflows",
+    "estado_github",
+    "construir_registro",
+    "informe_deuda",
+    "verificar_deuda",
     "BUILD_DIR",
     "BUILD_ARTIFACTS_DIR",
     "BUILD_RUNTIME_DIR",
