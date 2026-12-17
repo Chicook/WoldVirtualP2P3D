@@ -3,10 +3,10 @@ using System;
 namespace Visor3D.RedP2P
 {
     /// <summary>
-    /// Tabla única de puertos del visor. Godot declara los mismos números en
-    /// <c>Red.gd</c>; la prueba <c>test_config_red</c> obliga a que coincidan.
-    /// Un puerto del portal, de la API o de HTTP no escucha el mundo: se
-    /// reescribe al WebSocket del motor.
+    /// Tabla canónica de puertos y parser de destinos compartido por los visores.
+    /// Godot declara los mismos números en <c>Red.gd</c>; las pruebas verifican
+    /// que ambas tablas coincidan. Los puertos de portal, API y HTTP se
+    /// reescriben al WebSocket del motor.
     /// </summary>
     public static class ConfigRed
     {
@@ -19,45 +19,63 @@ namespace Visor3D.RedP2P
         public const int DesplazamientoProxyInterno = 100;
         public const int RangoChat = 10;
 
-        /// <summary>
-        /// True cuando el número leído en un enlace no es el del motor.
-        /// </summary>
-        public static bool EsPuertoReescribibleAlMotor(int puerto)
-        {
-            bool portal = puerto >= PuertoPortal && puerto <= PuertoPortalMax;
-            bool api = puerto == PuertoApiP2P;
-            bool http = puerto == 80 || puerto == 443;
-            return portal || api || http;
-        }
+        public static bool EsPuertoReescribibleAlMotor(int puerto) =>
+            (puerto >= PuertoPortal && puerto <= PuertoPortalMax) ||
+            puerto == PuertoApiP2P || puerto is 80 or 443;
 
-        /// <summary>
-        /// Corta esquema, ruta y puerto de un destino escrito por el usuario.
-        /// </summary>
+        /// <summary>Parsea URL/host y aplica una única regla de destino al WebSocket del motor.</summary>
         public static bool ProbarDestino(string? entrada, out string host, out int puerto)
         {
-            host = "";
+            host = string.Empty;
             puerto = PuertoMotorWs;
             if (string.IsNullOrWhiteSpace(entrada)) return false;
 
-            string s = entrada.Trim().Trim('"', '\'');
-            if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s["https://".Length..];
-            else if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s["http://".Length..];
-            else if (s.StartsWith("wss://", StringComparison.OrdinalIgnoreCase)) s = s["wss://".Length..];
-            else if (s.StartsWith("ws://", StringComparison.OrdinalIgnoreCase)) s = s["ws://".Length..];
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s["woldvirtual://".Length..];
-
-            int barra = s.IndexOf('/');
-            if (barra >= 0) s = s[..barra];
-
-            int dosPuntos = s.LastIndexOf(':');
-            if (dosPuntos > 0 && dosPuntos < s.Length - 1
-                && int.TryParse(s[(dosPuntos + 1)..], out int leido))
+            string valor = entrada.Trim().Trim('"', '\'');
+            string[] esquemas = { "https://", "http://", "wss://", "ws://", "woldvirtual://" };
+            bool esquemaValido = false;
+            foreach (string esquema in esquemas)
             {
-                puerto = EsPuertoReescribibleAlMotor(leido) ? PuertoMotorWs : leido;
-                s = s[..dosPuntos];
+                if (!valor.StartsWith(esquema, StringComparison.OrdinalIgnoreCase)) continue;
+                valor = valor[esquema.Length..];
+                esquemaValido = true;
+                break;
+            }
+            if (valor.Contains("://", StringComparison.Ordinal) || (!esquemaValido && valor.Contains("://", StringComparison.Ordinal))) return false;
+
+            int sufijo = valor.IndexOfAny(new[] { '/', '?', '#', '&', ' ', '\t' });
+            if (sufijo >= 0) valor = valor[..sufijo];
+            if (string.IsNullOrWhiteSpace(valor)) return false;
+
+            string hostParseado = valor;
+            int separadorPuerto = -1;
+            if (valor.StartsWith("[", StringComparison.Ordinal))
+            {
+                int cierreIp = valor.IndexOf(']');
+                if (cierreIp < 0) return false;
+                hostParseado = valor[..(cierreIp + 1)];
+                if (cierreIp + 1 < valor.Length)
+                {
+                    if (valor[cierreIp + 1] != ':') return false;
+                    separadorPuerto = cierreIp + 1;
+                }
+            }
+            else
+            {
+                int primero = valor.IndexOf(':');
+                int ultimo = valor.LastIndexOf(':');
+                if (primero >= 0 && primero == ultimo) separadorPuerto = ultimo;
             }
 
-            host = s.Trim();
+            if (separadorPuerto >= 0)
+            {
+                string puertoTexto = valor[(separadorPuerto + 1)..];
+                if (!int.TryParse(puertoTexto, out int puertoLeido) || puertoLeido is < 1 or > 65535)
+                    return false;
+                puerto = EsPuertoReescribibleAlMotor(puertoLeido) ? PuertoMotorWs : puertoLeido;
+                hostParseado = valor[..separadorPuerto];
+            }
+
+            host = hostParseado.Trim();
             return host.Length > 0;
         }
     }
