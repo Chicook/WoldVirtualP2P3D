@@ -9,7 +9,7 @@ public sealed record PolicyDecision(
     IReadOnlyList<string> Blockers);
 
 /// <summary>Fail-closed validator for the shared provenance-evidence JSON contract.</summary>
-public static class ProvenancePolicy
+public static partial class ProvenancePolicy
 {
     private const int MaxEvidenceBytes = 4 * 1024 * 1024;
     public static PolicyDecision EvaluateFile(string path)
@@ -192,7 +192,7 @@ public static class ProvenancePolicy
         if (element.ValueKind == JsonValueKind.String)
         {
             string value = element.GetString() ?? string.Empty;
-            return SensitiveValue().IsMatch(value);
+            return SensitiveValueRegex.IsMatch(value);
         }
         if (element.ValueKind == JsonValueKind.Object)
             return element.EnumerateObject().Any(property => ContainsSensitiveValue(property.Value, depth + 1));
@@ -232,7 +232,8 @@ public static class ProvenancePolicy
     private static bool IsText(string value) => !string.IsNullOrWhiteSpace(value);
     private static bool IsSha(string value, int length) => value.Length == length
         && value.All(c => char.IsAsciiHexDigit(c) && !char.IsUpper(c));
-    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})\b|(?i)(?:api[_-]?key|token|password|secret)\s*[=:]\s*[^\s,;]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex SensitiveValue();
+    private static readonly System.Text.RegularExpressions.Regex SensitiveValueRegex = new(
+        @"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})\b|(?i)(?:api[_-]?key|token|password|secret)\s*[=:]\s*[^\s,;]+",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
     private static PolicyDecision Block(string code) => new(1, false, [], [code]);
 }
