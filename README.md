@@ -33,9 +33,7 @@ La release documenta también límites de autorización P2P y aspectos de empaqu
 
 El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio junto a un equipo especializado de agentes y entornos de ingeniería asistida por IA:
 
-<div align="center">
-  <img width="486" height="254" alt="Equipo de desarrollo y agentes IA de WoldVirtualP2P3D" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
-</div>
+<img width="605" height="264" alt="Desktop-screenshot-12-17-2026_10_58_PM" src="https://github.com/user-attachments/assets/6a879451-3807-4224-b8c8-9f226c984f71" />
 
 | Integrante / Agente | Rama asociada | Rol principal en el repositorio |
 | :--- | :--- | :--- |
