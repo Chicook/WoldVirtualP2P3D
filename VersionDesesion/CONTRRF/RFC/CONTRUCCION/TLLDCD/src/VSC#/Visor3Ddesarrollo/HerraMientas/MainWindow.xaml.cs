@@ -4326,6 +4326,27 @@ namespace Visor3D
             return "Desconocido";
         }
 
+        /// <summary>
+        /// Guarda el token y el estado del relay que necesita el portal auxiliar para
+        /// autorizar las conexiones WebSocket de mundo y chat.
+        /// </summary>
+        private string GuardarWebNodoRelay()
+        {
+            string directorio = Path.Combine(TestUserDataDir, "user");
+            Directory.CreateDirectory(directorio);
+            string ruta = Path.Combine(directorio, "webnodo_relay.json");
+            var datos = new
+            {
+                invitacion = TokenSesionP2P,
+                chat_enabled = _chatServer?.IsRunning == true,
+                chat_port = _chatServer?.Port ?? 0
+            };
+            string temporal = ruta + ".tmp";
+            File.WriteAllText(temporal, JsonSerializer.Serialize(datos));
+            File.Move(temporal, ruta, overwrite: true);
+            return ruta;
+        }
+
         private async Task<bool> IniciarWebNodoExternoAsync()
         {
             try
@@ -4461,6 +4482,7 @@ namespace Visor3D
         // ═══════════════════════════════════════════════════════════
         private async Task EstablecerTunelEfimeroAsync()
         {
+<<<<<<< HEAD
             long generacionSolicitada = Interlocked.Read(ref _generacionTunel);
             await _semaforoTunelWebNodo.WaitAsync();
             try
@@ -4484,6 +4506,11 @@ namespace Visor3D
             // Idempotente: si ya hay un túnel activo con URL y el portal responde localmente, reutilizarlo
             if (_tunnelProcess != null && !_tunnelProcess.HasExited &&
                 App.WebNodo.IsRunning && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
+=======
+            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+            // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
+            if (_tunnelProcess != null && !_tunnelProcess.HasExited && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
+>>>>>>> 100a856e (addev)
             {
                 string pubUrl = App.WebNodo.PublicTunnelUrl;
                 _urlPublica = pubUrl;
@@ -5192,6 +5219,15 @@ namespace Visor3D
             {
                 if (string.IsNullOrEmpty(_rutaDatosGodot))
                     return;
+
+                string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
+                    ? _urlPublica
+                    : (App.WebNodo.PublicTunnelUrl ?? string.Empty);
+                bool p2pActivo = _p2pServicio?.TunnelActivo ?? false;
+                string modoGlobal = tunnelOnly
+                    ? "tunnel_only"
+                    : p2pActivo ? "p2p" : !string.IsNullOrWhiteSpace(urlFinal) ? "cloudflare" : "local";
+                bool esDegradado = exito && !p2pActivo && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
                 string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
