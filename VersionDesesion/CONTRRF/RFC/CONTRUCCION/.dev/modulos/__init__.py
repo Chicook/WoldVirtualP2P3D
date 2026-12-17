@@ -8,6 +8,8 @@ Submódulos:
 - lucia_mgr: Servidor de LucIA 3D y conexión neuronal (puerto 8765).
 - visor_mgr: Reconstrucción, compilación y lanzamiento del visor 3D (Visor3D.csproj).
 - temporales: Espacios temporales _tmp_* y extracción single-file contenida en .dev.
+- conflictos: Diagnóstico aislado de conflictos, build/tests y procedencia.
+- respaldos: Inventario/hashes y verificación de paquetes de respaldo seguros.
 """
 from __future__ import annotations
 
@@ -119,6 +121,7 @@ from .visor_mgr import (
     reconstruir_visor,
     verificar_fijacion_escena,
 )
+from .respaldos import BackupError, crear_inventario, verificar_inventario
 from .temporales import (
     DIR_BUNDLE,
     PREFIJO_TEMPORAL,
@@ -229,4 +232,8 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
+    # Respaldos
+    "BackupError",
+    "crear_inventario",
+    "verificar_inventario",
 ]
