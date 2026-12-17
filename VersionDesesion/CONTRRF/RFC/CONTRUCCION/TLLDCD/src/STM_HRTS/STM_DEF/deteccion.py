@@ -50,13 +50,13 @@ def entradas_allowlist() -> Tuple[str, ...]:
     """Rutas declaradas en la allowlist, tal cual (sin resolver ni validar).
 
     Suma las de por defecto con las de ``rutas_ignoradas.txt`` (relativas a
-    ``src/``, ``#`` comenta).
+    ``src/``); solo las líneas cuyo primer carácter no blanco sea ``#`` son comentarios.
     """
     relativas = list(IGNORADOS_POR_DEFECTO)
     if ALLOWLIST_PATH.is_file():
         for linea in ALLOWLIST_PATH.read_text(encoding="utf-8", errors="replace").splitlines():
-            limpio = linea.split("#", 1)[0].strip()
-            if limpio:
+            limpio = linea.strip()
+            if limpio and not limpio.startswith("#"):
                 relativas.append(limpio)
     return tuple(relativas)
 
