@@ -50,8 +50,6 @@ $py = if ($devDir) { Join-Path $devDir ".python\pythonw.exe" } else { "" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir ".python\python.exe" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\pythonw.exe" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
-if (-not (Test-Path $py) -and $env:WVP_PYTHON -and (Test-Path $env:WVP_PYTHON)) { $py = $env:WVP_PYTHON }
-if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
 if (-not (Test-Path $py)) { throw "No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv." }
 
 if ($Python) { $py = $Python }
