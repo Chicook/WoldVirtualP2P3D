@@ -52,7 +52,7 @@ public static partial class ProvenancePolicy
 
         JsonElement credentials = Property(commit, "credential_audit");
         Check(Bool(credentials, "exposure_assessed")
-            && Bool(credentials, "material_in_report") == false
+            && IsFalse(credentials, "material_in_report")
             && Text(credentials, "rotation") is "completed" or "not_required",
             "credenciales_auditadas_sin_valores");
         JsonElement history = Property(commit, "related_history");
@@ -229,6 +229,8 @@ public static partial class ProvenancePolicy
         Property(element, name).TryGetInt32(out int value) ? value : 0;
     private static bool Bool(JsonElement element, string name) =>
         Property(element, name).ValueKind is JsonValueKind.True;
+    private static bool IsFalse(JsonElement element, string name) =>
+        Property(element, name).ValueKind is JsonValueKind.False;
     private static bool IsText(string value) => !string.IsNullOrWhiteSpace(value);
     private static bool IsSha(string value, int length) => value.Length == length
         && value.All(c => char.IsAsciiHexDigit(c) && !char.IsUpper(c));

@@ -66,7 +66,8 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
     def comprobar(condicion: bool, codigo: str) -> None:
         (aprobadas if condicion else errores).append(codigo)
 
-    comprobar(documento.get("schema_version") == VERSION_ESQUEMA, "schema_version")
+    comprobar(type(documento.get("schema_version")) is int
+              and documento.get("schema_version") == VERSION_ESQUEMA, "schema_version")
     comprobar(not _contiene_campo_sensible(documento), "sin_campos_de_credencial")
     result_sha = documento.get("result_sha")
     comprobar(_es_sha(result_sha, _SHA1), "result_sha")
@@ -165,7 +166,7 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
         and por_nombre[nombre].get("conclusion") == "success"
         for nombre in requeridos
     )
-    comprobar(isinstance(ci.get("run_id"), int) and ci.get("run_id", 0) > 0
+    comprobar(type(ci.get("run_id")) is int and ci.get("run_id", 0) > 0
               and ci.get("status") == "completed"
               and ci.get("event") in ("push", "pull_request", "workflow_dispatch")
               and _texto(ci.get("run_url")) and ci.get("head_sha") == result_sha
@@ -237,14 +238,25 @@ def leer_y_auditar_evidencia(ruta: Path) -> Dict[str, Any]:
         if ruta.stat().st_size > LIMITE_EVIDENCIA_BYTES:
             return {"aceptado": False, "bloqueos": ["evidencia_supera_limite"],
                     "comprobaciones_ok": [], "result_sha": None, "schema_version": VERSION_ESQUEMA}
-        documento = json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+        documento = json.loads(
+            ruta.read_text(encoding="utf-8"), object_pairs_hook=_rechazar_claves_duplicadas
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return {"aceptado": False, "bloqueos": ["evidencia_ilegible"],
                 "comprobaciones_ok": [], "result_sha": None, "schema_version": VERSION_ESQUEMA}
     if not isinstance(documento, dict):
         return {"aceptado": False, "bloqueos": ["raiz_json_no_objeto"],
                 "comprobaciones_ok": [], "result_sha": None, "schema_version": VERSION_ESQUEMA}
     return auditar_evidencia(documento)
+
+
+def _rechazar_claves_duplicadas(pares: List[tuple[str, Any]]) -> Dict[str, Any]:
+    resultado: Dict[str, Any] = {}
+    for clave, valor in pares:
+        if clave in resultado:
+            raise ValueError("evidencia con claves JSON duplicadas")
+        resultado[clave] = valor
+    return resultado
 
 
 def capturar_identidad_commit(repo: Path, revision: str) -> Dict[str, Any]:

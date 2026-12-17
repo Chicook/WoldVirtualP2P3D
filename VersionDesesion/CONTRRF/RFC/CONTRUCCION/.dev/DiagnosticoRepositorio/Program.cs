@@ -73,6 +73,16 @@ internal static class Program
 
     private static int SelfTest()
     {
+        using (JsonDocument incompleteEvidence = JsonDocument.Parse("{}"))
+        {
+            PolicyDecision decision = ProvenancePolicy.Evaluate(incompleteEvidence.RootElement);
+            if (decision.Accepted || decision.Blockers.Count == 0)
+            {
+                Console.Error.WriteLine("selftest_provenance_fail_closed_failed");
+                return 1;
+            }
+        }
+
         var parsed = VerificationLogParser.Parse(
             "D:\\a\\private\\Main.cs(8,3): error CS0103: token=ghp_abcdefghijklmnopqrstuvwxyz123456 missing\n" +
             "X.cs(4,2): warning CS8602: possible null", "synthetic");
