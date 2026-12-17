@@ -1,5 +1,20 @@
+<<<<<<< HEAD
 # Puerta de seguridad de STM_DEF, visible para GitHub Actions.
 # La plantilla del taller sigue en STM_HRTS/STM_DEF/.github/workflows.
+=======
+# Puerta de seguridad de STM_DEF — workflow reutilizable
+# =======================================================
+# Copia a la raíz (.github/workflows/stm_def.yml) para que GitHub Actions lo
+# encuentre. Se invoca desde ci.yml con una línea:
+#
+#   jobs:
+#     stm-def:
+#       uses: ./.github/workflows/stm_def.yml
+#
+# Ejecuta `python -m STM_HRTS.STM_DEF puerta`: en un solo punto verifica
+# escaneo estático, integridad del sello y cuarentena, y falla (exit 1) si hay
+# un hallazgo ALTA, un sello manipulado o una cuarentena alterada.
+>>>>>>> cc830d29 (addev)
 name: STM_DEF - Puerta de seguridad
 
 on:
@@ -9,6 +24,13 @@ jobs:
   puerta:
     name: Puerta (escaneo + integridad + cuarentena)
     runs-on: ubuntu-latest
+<<<<<<< HEAD
+=======
+    env:
+      DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pip-cache
+>>>>>>> cc830d29 (addev)
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -16,24 +38,43 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
+<<<<<<< HEAD
           python-version: "3.15"
           cache: "pip"
+=======
+          python-version: "3.15.2"
+
+      - name: Crear entorno aislado dentro de .dev
+        run: python -m venv "$DEV_DIR/venv"
+>>>>>>> cc830d29 (addev)
 
       - name: Instalar dependencias
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
         run: |
+<<<<<<< HEAD
           pip install --upgrade pip
           pip install -e ".[dev]" || pip install numpy pytest pytest-timeout
+=======
+          "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
+          "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
+>>>>>>> cc830d29 (addev)
 
       - name: Pruebas del subsistema STM_DEF
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
+<<<<<<< HEAD
           python -m pytest \
             tests/STM_test3/test_stm_def.py \
             tests/STM_test3/test_stm_def_puerta.py \
             tests/STM_test3/test_stm_def_arranque.py \
             -q --timeout=60 --tb=short -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
+=======
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
+            --timeout=60 \
+            --tb=short \
+            -c "$DEV_DIR/pytest.ini"
+>>>>>>> cc830d29 (addev)
 
       - name: Puerta de seguridad (bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src

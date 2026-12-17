@@ -1,7 +1,7 @@
 # 🛠️ `.dev` — Entorno de Desarrollo Aislado · WoldVirtualP2P3D
 
 > **Directorio de entorno canónico del taller WoldVirtualP2P3D.**  
-> Este `.dev` contiene el intérprete privado Python 3.15.2, sus módulos, cachés y configuración de desarrollo. **Nunca uses el Python del sistema.** Las fuentes editables de GitHub Actions viven en `.dev/.github/workflows` y el gestor las mantiene allí. GitHub solo descubre workflows en `/.github/workflows`; mientras esa carpeta no exista, la CI remota queda desactivada.
+> Este `.dev` contiene el intérprete privado Python 3.15.2, sus módulos, cachés y configuración de desarrollo. **Nunca uses el Python del sistema.** Las plantillas editables de GitHub Actions tienen su fuente única en `.dev/.github/workflows`. El gestor las sincroniza a `E:\WoldVirtualP2P3D/.github/workflows`, que es la ruta activa que GitHub descubre. No edites a mano la copia generada de la raíz; cambia la plantilla en `.dev` y vuelve a sincronizar.
 
 ---
 
@@ -105,7 +105,18 @@ cd "E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev"
 .\.python\python.exe gestor_entorno.py sincronizar
 ```
 
-Esto fija las rutas del intérprete, cachés y bytecode en `.dev`, registra allí los workflows y regenera la configuración de VS Code. GitHub no ejecutará esos workflows mientras no exista `/.github/workflows`. Para instalar las dependencias declaradas, ejecuta `\.python\python.exe -m pip install -r requirements.txt` desde `.dev`.
+Esto fija las rutas del intérprete, cachés y bytecode en `.dev`, sincroniza las plantillas a `/.github/workflows` y regenera la configuración de VS Code. Los archivos generados en la raíz deben incluirse en el commit para que GitHub Actions los reciba. Para instalar las dependencias declaradas, ejecuta `\.python\python.exe -m pip install -r requirements.txt` desde `.dev`.
+
+### Workflows de GitHub Actions
+
+La edición se hace en `.dev/.github/workflows/`; GitHub ejecuta la copia de la raíz. Desde la raíz del repo usa:
+
+```powershell
+\.dev\.python\python.exe .dev\gestor_entorno.py github sinc
+\.dev\.python\python.exe .dev\gestor_entorno.py github estado
+```
+
+`github sinc` crea o actualiza las copias raíz de forma atómica. `github estado` informa diferencias sin escribir. Los workflows adicionales de la raíz se conservan; el gestor no elimina archivos.
 
 ## Resolución central de rutas
 
