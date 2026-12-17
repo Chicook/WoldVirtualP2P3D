@@ -218,3 +218,57 @@ Se implementará como subsistema de auditoría de procedencia en STM_DEF, con ev
 - Ejecutado `.dev/modulos/detector_conflictos.py DevDAO DevChatGPTIA --repo .` contra refs actuales: base `70a8eacf27bc6478cb2ad5a342eb956e309182ba`, head `7db97dce5c7568e9b35e05e816860813d1a4717b`, merge-base `a8bbea1b8c57e3b793c5d1536ce2fbadfd196e07`; resultado **26 conflictos de contenido y 39 rutas solapadas**, cero marcadores en el checkout e inventario completo. Reemplaza el conteo previo de 22, que medía otra punta de DevChatGPTIA. La metadata vista anteriormente del PR #174 aún reportaba base `b1660904…` y head `86cebf27…`; esas revisiones son históricas frente a las refs actuales. Antes de abrir cualquier resolución por hunk, actualizar metadata/API y correr de nuevo sobre los SHAs exactos del PR.
 - Endurecimiento final del CLI: log ausente/ilegible ahora se rechaza con error de uso controlado, sin traceback de PowerShell/Python; la cabecera del módulo STM_DEF documenta `--json`.
 - Selección focalizada repetida después del ajuste: **36 passed** en 7 módulos. `git diff --check` limpio. No se ejecutó merge ni se movió de rama.
+
+### Plan extra: refactorización de los subsistemas de diagnóstico y procedencia (Python + C#)
+
+**Objetivo:** evolucionar los prototipos Python del detector de conflictos y del auditor de procedencia hacia contratos estables, módulos pequeños y adaptadores equivalentes en C#, manteniendo el trabajo exclusivamente en `DevChatGPTIA`. La implementación se hará por etapas revisables; cada etapa debe conservar el carácter de solo lectura y la regla de no hacer merge de PR.
+
+#### Arquitectura destino
+
+1. **Contratos compartidos e independientes del lenguaje**
+   - Definir JSON Schema versionado (`schema_version`) para `MergeDiagnostic`, `VerificationDiagnostic`, `ProvenanceEvidence` y `PromotionDecision`.
+   - Cada resultado llevará `base_sha`, `head_sha`, `merge_base_sha`, fuente, timestamp UTC, estado de completitud y códigos estables; las rutas se normalizarán como rutas relativas POSIX. No incluir tokens, valores de secretos, contenido completo de logs ni parches.
+   - Distinguir `text_conflict`, `overlap_semantic_review`, `checkout_marker`, `build_error`, `test_failure` y `evidence_missing`; no reducirlos a un booleano opaco.
+   - Acordar límites máximos, reglas de truncado, comportamiento ante SHA/ref cambiante y política fail-closed antes de integrar el contrato en CI.
+
+2. **Python: separar responsabilidades**
+   - Extraer de `.dev/modulos/detector_conflictos.py` los adaptadores Git (`git_runner`, aislamiento de config/drivers y lectura de merge-tree), el escáner de marcadores, parsers de logs y capa de orquestación/CLI. El runner solo ejecuta subcomandos permitidos, con timeout/output limits y sin shell; cualquier comando Git futuro deberá quedar en allowlist.
+   - Separar `auditoria_procedencia.py` en validación de esquema/política, verificación local de commits/imports/hashes, y adaptación de evidencia CI/release suministrada. La política no debe abrir red ni aceptar que un hash allowlisted pruebe procedencia.
+   - Eliminar la captura genérica de campos personales del reporte; ofrecer perfiles `resumen` y `detallado-redactado`, con redacción central, límites de paths/logs y secretos detectados solo como booleano/código. No volcar emails de autoría a logs de CI por defecto.
+   - Tipar DTOs internos, documentar errores recuperables frente a bloqueo, cubrir JSON malformado/duplicados/Unicode y comprobar que el CLI no tracea datos de entrada ante excepciones.
+
+3. **C#: subsistema homólogo en el visor/solución .NET**
+   - Crear un proyecto de biblioteca independiente (p. ej. `DiagnosticoRepositorio`) en la solución activa, sin dependencia de WPF, UI, blockchain ni servicios de red. Capas: `Contracts`, `Git`, `Parsing`, `Provenance`, `Policy` y `Application`.
+   - Invocar Git con `ProcessStartInfo.ArgumentList`, `UseShellExecute=false`, entorno controlado, timeout y cancelación; no construir comandos de shell ni hacer checkout/merge. Usar `git merge-tree` de forma aislada y tratar stdout/stderr como datos no confiables.
+   - Implementar los mismos códigos/JSON Schema, parser de errores de compilación C#/MSBuild/pytest/Git, escaneo acotado de marcadores y motor de evidencias fail-closed. La biblioteca debe funcionar como CLI/headless y exponer API async cancelable para integración futura en UI.
+   - Redactar secretos antes de persistir o mostrar; no guardar artefactos, secretos, credenciales ni logs originales salvo que una política explícita lo permita. La auditoría de identidad debe separar autor/committer de la evaluación de credenciales.
+
+4. **Paridad y compatibilidad cruzada**
+   - Mantener fixtures JSON sintéticos comunes bajo `tests/fixtures/diagnostics`; ejecutar cada fixture con Python y C# y comparar campos normalizados, códigos, bloqueo y redacción.
+   - Casos obligatorios: conflictos reales y auto-combinables, rename/delete, add/add, nombres Unicode/espacios/`#`, binarios y submódulos, refs inválidas, merge-base ausente, proceso Git colgado, logs truncados/secreto simulado, evidencia incompleta/incoherente, tags preexistentes y SHA de CI distinto.
+   - Paridad significa misma decisión y código, no mensajes localizados idénticos. Cualquier divergencia detiene el gate y publica solo el identificador de fixture/código discrepante.
+
+5. **Integración gradual y gate de promoción**
+   - Fase A: congelar el contrato y documentar amenazas/límites del prototipo; conservar la CLI actual como fachada compatible.
+   - Fase B: modularizar Python sin cambiar resultados esperados; pruebas unitarias y de repositorios temporales, sin red ni artefactos reales.
+   - Fase C: implementar la biblioteca y CLI C#; validar Windows/Linux, timeout/cancelación y ausencia de side effects.
+   - Fase D: ejecutar fixtures de paridad, análisis estático y builds/test reales en CI; hacer que el gate identifique el SHA exacto y los jobs requeridos.
+   - Fase E: integrar primero en modo informativo; después de medir falsos positivos/negativos y revisar reglas, habilitar bloqueo solo para condiciones explícitas (conflicto textual, marcador no resuelto, error requerido o evidencia de promoción insuficiente). Solapamientos semánticos deben exigir revisión humana, no auto-resolución.
+   - Asegurar que un fallo o timeout del diagnóstico nunca altere ramas, índice, archivos ni procesos ajenos. El subsistema no resolverá hunks automáticamente ni actualizará refs.
+
+#### Entregables y aceptación
+
+- ADR corto con límites de confianza, threat model, modelo de datos y razones de no auto-resolver conflictos; JSON Schemas versionados y ejemplos sin secretos.
+- Refactor Python cubierto por pruebas aisladas; biblioteca/CLI C# con contratos equivalentes; fixtures compartidos y tabla de paridad.
+- Tests que prueben que refs, índice y working tree no cambian; drivers externos no se ejecutan; logs/evidencia no filtran secretos; timeout y cancelación terminan procesos hijos.
+- Jobs CI separados para contrato/paridad, Python, C# build/tests y seguridad; resultado asociado al SHA de `DevChatGPTIA` y reportado en artefactos redactados.
+- Umbral de salida: cero divergencias de fixtures obligatorios, tests requeridos verdes, análisis de falsos positivos documentado y revisión de seguridad del runner de procesos. No se considera completado por tener solo build local.
+
+#### Orden de trabajo para hoy
+
+1. Inventariar el proyecto C# activo, frameworks y convenciones antes de elegir ubicación/nombre final de la biblioteca.
+2. Especificar y revisar el contrato JSON/schema y conjunto mínimo de fixtures; congelar el prototipo actual como baseline.
+3. Modularizar primero el runner Git y los parsers Python, manteniendo CLI, mensajes estables y ejecución segura.
+4. Implementar en C# los contratos y runner aislado; luego parsers y política, sin acoplar la UI.
+5. Ejecutar selección focalizada, paridad Python/C#, `git diff --check` y CI real; registrar límites que no puedan cerrarse hoy.
+6. Volver a simular #174 con los SHAs más recientes y usar el reporte como evidencia de diagnóstico solamente. Preparar decisiones de hunk dentro de esta rama, sin merge y sin editar ramas remotas.
