@@ -485,3 +485,17 @@ dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRe
 ```
 
 No se debe habilitar como gate obligatorio hasta reproducir los jobs remotos en el SHA propuesto y revisar falsos positivos, parsers adicionales y paridad en Windows/Linux.
+
+## Inventario y respaldo de limpieza local
+
+La limpieza del workspace de desarrollo se ejecuta por lotes, sin incluir automáticamente carpetas ignoradas en Git. Tamaño observado el 2026-12-17: `.dev/build` ≈ 64,36 GB y `.dev/rebuild287` ≈ 30,08 GB; en `rebuild287` hay al menos un archivo fuente rastreado (`crear_paquete_lucia.py`, SHA-256 `9843f950a28ea5a0decdcd3f31358ac97ae2d3d759967475e24e3bc120d45fff`). Los directorios de publicación contienen binarios de versiones anteriores y actuales; se deben preservar hasta validar cada manifiesto.
+
+Procedimiento obligatorio para cada lote:
+
+1. Producir un inventario con ruta relativa, tamaño, SHA-256, versión/commit de origen, categoría (`fuente`, `runtime necesario`, `artefacto reconstruible`, `dato local`) y decisión. Excluir credenciales, perfiles y estado de usuario de cualquier archivo público.
+2. Construir ZIP de fuentes mínimas más recibos/manifiestos; no meter outputs de compilación redundantes salvo que sean el único artefacto publicado de una versión. Incluir `MANIFEST.sha256` y `README_RESTORE.md` con procedimiento de recuperación.
+3. Reabrir el ZIP, verificar todas las entradas y hashes contra el inventario; extraer en una carpeta temporal vacía, ejecutar tests/smoke tests por versión y confirmar que el archivo cabe en los límites actuales de GitHub Releases. Guardar además una copia local independiente.
+4. No reemplazar assets ni reutilizar tags existentes. Antes de publicar, comprobar que el tag no cambió, adjuntar SHA-256 externo y validar descarga/rehash del asset publicado.
+5. Solo tras verificar copia local y asset remoto, retirar un lote explícitamente autorizado. Comparar hashes antes/después, conservar los sources rastreados y probar reconstrucción de las versiones publicadas afectadas. No borrar los `rebuild287/crear_paquete_lucia.py` ni los releases de 2.9.12.2/2.9.12.3 sin decisión separada.
+
+El inventario total de más de 169 GB no se ha completado: el hash recursivo excedió el tiempo de esta sesión. El conteo de tamaño es preliminar y algunos objetos ignorados son runtime necesarios. Hasta generar el manifiesto completo, ejecutar pruebas de restauración y publicar/rehash del respaldo, no existe respaldo verificable ni autorización de borrado por lote. El usuario indicó publicar un respaldo en el release `v2.9.12.2`; ese tag ya existe, por lo que cualquier publicación debe ser un asset adicional con nombre nuevo (sin sobrescribir los existentes) y confirmación de trazabilidad; para actualizaciones del proyecto, crear tag nuevo.
