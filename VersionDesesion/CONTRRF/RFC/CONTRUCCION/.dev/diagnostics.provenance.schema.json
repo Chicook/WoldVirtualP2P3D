@@ -7,20 +7,47 @@
   "properties": {
     "schema_version": {"const": 1},
     "result_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-    "commit": {"type": "object"},
-    "opencode_init": {"type": "object"},
-    "deletions": {"type": "object"},
-    "ci": {"type": "object"},
-    "pr_scope": {"type": "object"},
-    "release": {"type": "object"},
-    "chain_counters": {"type": "array", "minItems": 2, "maxItems": 2}
+    "commit": {
+      "type": "object", "required": ["sha", "author", "committer", "identity_reviewed", "credential_audit", "related_history", "session_module_absent", "session_import_absent"],
+      "properties": {
+        "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "author": {"type": "string", "minLength": 1},
+        "committer": {"type": "string", "minLength": 1}, "identity_reviewed": {"const": true},
+        "session_module_absent": {"const": true}, "session_import_absent": {"const": true},
+        "credential_audit": {"type": "object", "required": ["exposure_assessed", "material_in_report", "rotation"], "properties": {"exposure_assessed": {"const": true}, "material_in_report": {"const": false}, "rotation": {"enum": ["completed", "not_required"]}}, "additionalProperties": false},
+        "related_history": {"type": "object", "required": ["same_actor_reviewed", "opencode_paths_reviewed", "range"], "properties": {"same_actor_reviewed": {"const": true}, "opencode_paths_reviewed": {"const": true}, "range": {"type": "string", "minLength": 1}}, "additionalProperties": false}
+      }, "additionalProperties": false
+    },
+    "opencode_init": {
+      "type": "object", "required": ["decision"], "properties": {
+        "decision": {"enum": ["removed", "rebuilt"]}, "path_absent": {"type": "boolean"}, "entrypoint_clean": {"type": "boolean"},
+        "source_reviewed": {"type": "boolean"}, "source_ref": {"type": "string"}, "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "published_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }, "additionalProperties": false
+    },
+    "deletions": {
+      "type": "object", "required": ["baseline_commit", "reported_count", "verified_count", "count_reconciled", "paths"],
+      "properties": {"baseline_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "reported_count": {"type": "integer", "minimum": 0}, "verified_count": {"type": "integer", "minimum": 0}, "count_reconciled": {"const": true},
+        "paths": {"type": "array", "items": {"type": "object", "required": ["path", "deleted_sha256", "reference_sha256", "classification"], "properties": {"path": {"type": "string", "minLength": 1}, "deleted_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "reference_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "classification": {"enum": ["identical", "code_divergent", "unique_asset"]}, "review_disposition": {"enum": ["keep_reference", "keep_deleted_variant"]}}, "additionalProperties": false}}
+      }, "additionalProperties": false
+    },
+    "ci": {
+      "type": "object", "required": ["run_id", "status", "event", "run_url", "head_sha", "required_jobs", "jobs"],
+      "properties": {"run_id": {"type": "integer", "minimum": 1}, "status": {"const": "completed"}, "event": {"enum": ["push", "pull_request", "workflow_dispatch"]}, "run_url": {"type": "string", "format": "uri"}, "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "required_jobs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "jobs": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["name", "status", "conclusion"], "properties": {"name": {"type": "string"}, "status": {"type": "string"}, "conclusion": {"type": "string"}}, "additionalProperties": false}}
+      }, "additionalProperties": false
+    },
+    "pr_scope": {"type": "object", "required": ["files"], "properties": {"files": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["path", "scope"], "properties": {"path": {"type": "string"}, "scope": {"enum": ["calidad_seguridad", "limpieza_duplicados", "deuda_2026_12_16"]}}, "additionalProperties": false}}}, "additionalProperties": false},
+    "release": {"type": "object", "required": ["decision"], "properties": {"decision": {"enum": ["not_publishing", "publishing"]}, "tag": {"type": "string"}, "tag_previously_exists": {"type": "boolean"}, "tag_target_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "artifacts": {"type": "array", "items": {"type": "object", "required": ["name", "sha256", "published_sha256"], "properties": {"name": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "published_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}, "additionalProperties": false}}, "additionalProperties": false},
+    "chain_counters": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "object", "required": ["label", "source", "data_origin"], "properties": {"label": {"type": "string", "minLength": 1}, "source": {"enum": ["dao", "rpc_8545"]}, "data_origin": {"type": "string", "minLength": 1}}, "additionalProperties": false}}
   },
   "additionalProperties": false,
   "allOf": [
     {"not": {"anyOf": [
       {"required": ["token"]}, {"required": ["api_token"]}, {"required": ["access_token"]},
       {"required": ["password"]}, {"required": ["secret"]}, {"required": ["private_key"]},
-      {"required": ["authorization"]}
+      {"required": ["authorization"]},
+      {"required": ["credentialaudit"], "properties": {"credentialaudit": {"not": {"anyOf": [
+        {"required": ["exposure_assessed", "material_in_report", "rotation"]},
+        {"required": ["exposureassessed", "materialinreport", "rotation"]}
+      ]}}}}
     ]}}
   ]
 }
