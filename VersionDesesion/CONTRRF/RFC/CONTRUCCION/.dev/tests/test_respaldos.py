@@ -26,7 +26,7 @@ def test_crear_y_verificar_backup_sintetico(tmp_path) -> None:
 
     assert created["entry_count"] == 2
     assert created["archive_sha256"] == verified["archive_sha256"]
-    assert verified["total_size_bytes"] == len("hello\n") + len("print('hi')\n")
+    assert verified["total_size_bytes"] == (source / "README.md").stat().st_size + (source / "src.py").stat().st_size
 
 
 def test_no_sobrescribe_backup_existente(tmp_path) -> None:
