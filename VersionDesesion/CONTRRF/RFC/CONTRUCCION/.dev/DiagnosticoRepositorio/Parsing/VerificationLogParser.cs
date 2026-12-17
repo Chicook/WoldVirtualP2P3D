@@ -39,7 +39,7 @@ public static partial class VerificationLogParser
             {
                 string level = match.Groups["level"].Value.ToLowerInvariant();
                 string code = match.Groups["code"].Value.ToUpperInvariant();
-                string path = match.Groups["path"].Success ? Redact(match.Groups["path"].Value) : string.Empty;
+                string path = match.Groups["path"].Success ? NormalizePath(match.Groups["path"].Value) : string.Empty;
                 int reportedLine = int.TryParse(match.Groups["line"].Value, out int parsed) ? parsed : lineNumber;
                 if (seen.Add($"{code}\0{path}\0{reportedLine}"))
                     findings.Add(new(level, code, path, reportedLine,
@@ -81,6 +81,16 @@ public static partial class VerificationLogParser
         safe = WindowsPath().Replace(safe, "[PATH]");
         safe = UnixPath().Replace(safe, "[PATH]");
         return safe.Length <= 600 ? safe : safe[..600];
+    }
+
+    private static string NormalizePath(string value)
+    {
+        string normalized = value.Replace('\\', '/');
+        normalized = Regex.Replace(normalized, @"^[A-Za-z]:", string.Empty, RegexOptions.CultureInvariant);
+        normalized = Regex.Replace(normalized, @"^/(?:Users|home|runner|a|tmp)/[^/]+", "[ROOT]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (value.StartsWith('\\') || Regex.IsMatch(value, @"^[A-Za-z]:\\", RegexOptions.CultureInvariant))
+            normalized = "[ROOT]/" + normalized.TrimStart('/');
+        return Redact(normalized);
     }
 
     [GeneratedRegex(@"(?i)\b(token|password|secret|api[_-]?key|access[_-]?key)\b(\s*[=:]\s*)[^\s,;]+", RegexOptions.CultureInvariant)]
