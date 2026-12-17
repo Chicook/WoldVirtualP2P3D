@@ -8,7 +8,7 @@
       "expected_codes": ["CS0103"],
       "expected_errors": 1,
       "expected_warnings": 0,
-      "must_not_contain": ["ghp_abcdefghijklmnopqrstuvwxyz123456", "D:/a/repo"]
+      "must_not_contain": ["ghp_abcdefghijklmnopqrstuvwxyz123456", "[ROOT]/repo/MainWindow.xaml.cs"]
     },
     {
       "id": "warning_and_pytest_failure",

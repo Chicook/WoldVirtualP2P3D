@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+import json
+
+import pytest
 
 from modulos.detector_conflictos import (
     analizar_salida_verificacion,
@@ -10,6 +13,27 @@ from modulos.detector_conflictos import (
     diagnosticar,
     simular_merge,
 )
+from modulos.conflictos.log_parser import redactar
+
+
+DEV_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("fixture", json.loads(
+    (DEV_ROOT / "tests/fixtures/diagnostics/logs.json").read_text(encoding="utf-8")
+)["fixtures"], ids=lambda fixture: fixture["id"])
+def test_fixtures_logs_python_canonicos(fixture: dict) -> None:
+    result = analizar_salida_verificacion(fixture["log"], fuente=fixture["source"])
+    assert result["errores"] == fixture["expected_errors"]
+    assert result["advertencias"] == fixture["expected_warnings"]
+    assert sorted({item["codigo"] for item in result["hallazgos"]}) == sorted(fixture["expected_codes"])
+    serialized = json.dumps(result, ensure_ascii=False)
+    assert all(value not in serialized for value in fixture["must_not_contain"])
+
+
+def test_redaction_uses_stable_root_tokens_for_machine_specific_paths() -> None:
+    assert redactar(r"D:\a\private-user\workspace\file.cs") == "[PATH]"
+    assert redactar("/home/runner/private-user/workspace/file.cs") == "[PATH]"
 
 
 def _git(repo: Path, *args: str) -> str:
