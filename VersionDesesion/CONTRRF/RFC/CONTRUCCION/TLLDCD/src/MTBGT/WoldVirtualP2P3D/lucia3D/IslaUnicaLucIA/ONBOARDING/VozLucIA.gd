@@ -11,6 +11,8 @@ const DIR_CACHE := "user://voz_lucia"
 const RUTA_SCRIPT := "res://lucia3D/GLTF_lucIA/celebro_3D/puente_3D/voz_lucia.py"
 
 var _reproductor: AudioStreamPlayer
+var _bus_labios: StringName
+var _apertura := 0.0
 var _python := ""
 var _cola: Array[String] = []
 var _sintetizando := false
@@ -24,6 +26,11 @@ var _guion := ""
 func _ready() -> void:
 	_reproductor = AudioStreamPlayer.new()
 	_reproductor.name = "ReproductorVozLucIA"
+	# Medir solo la voz: la musica y los efectos no deben mover la boca.
+	_bus_labios = StringName("VozLucIA_%d" % get_instance_id())
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, _bus_labios)
+	_reproductor.bus = _bus_labios
 	add_child(_reproductor)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR_CACHE))
 	_python = _buscar_python()
@@ -36,7 +43,10 @@ func decir(texto: String) -> bool:
 		return false
 	callar()
 	var ruta := _ruta_wav(texto)
+	print("[VozLucIA] decir hash=%s wav=%s python=%s guion=%s" % [
+		texto.sha256_text().substr(0, 12), ruta.get_file(), _python.get_file(), _guion.get_file()])
 	if ruta.is_empty():
+		print("[VozLucIA] sin wav pregrabado; sintetizando en segundo plano")
 		if not _python.is_empty() and not _guion.is_empty():
 			_texto_pendiente = texto
 			_limite_voz = Time.get_ticks_msec() + 30_000
@@ -49,6 +59,24 @@ func decir(texto: String) -> bool:
 	_reproductor.stream = audio
 	_reproductor.play()
 	return true
+
+
+func apertura_labios(delta: float) -> float:
+	var objetivo := 0.0
+	var bus := AudioServer.get_bus_index(_bus_labios)
+	if bus >= 0 and _reproductor != null and _reproductor.playing:
+		var db := maxf(AudioServer.get_bus_peak_volume_left_db(bus, 0),
+				AudioServer.get_bus_peak_volume_right_db(bus, 0))
+		objetivo = 0.86 * smoothstep(-46.0, -8.0, db)
+	var rapidez := 30.0 if objetivo > _apertura else 17.0
+	_apertura = lerpf(_apertura, objetivo, 1.0 - exp(-rapidez * delta))
+	return _apertura if _apertura > 0.005 else 0.0
+
+
+func _exit_tree() -> void:
+	var bus := AudioServer.get_bus_index(_bus_labios)
+	if bus > 0:
+		AudioServer.remove_bus(bus)
 
 
 func _process(_delta: float) -> void:
@@ -132,6 +160,13 @@ func _buscar_guion() -> String:
 		if padre == cursor:
 			break
 		cursor = padre
+	# Respaldo: guion dentro del runtime LucIA embebido junto al motor Godot.
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for relativa in ["../LucIA/celebro_3D/puente_3D/voz_lucia.py",
+			"../../LucIA/celebro_3D/puente_3D/voz_lucia.py"]:
+		var guion_runtime := exe_dir.path_join(relativa).simplify_path()
+		if FileAccess.file_exists(guion_runtime):
+			return guion_runtime
 	return ""
 
 
@@ -150,12 +185,20 @@ func _buscar_python() -> String:
 			if padre == cursor:
 				break
 			cursor = padre
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for relativa in ["../LucIA/python/python.exe", "../../LucIA/python/python.exe",
+			"../LucIA/python/pythonw.exe", "../../LucIA/python/pythonw.exe"]:
+		var candidato_exe := exe_dir.path_join(relativa).simplify_path()
+		if FileAccess.file_exists(candidato_exe):
+			return candidato_exe
 	var raiz := ProjectSettings.globalize_path("res://")
 	for relativa in [
 		"../../../../.dev/.python/python.exe",
 		"../../../../.dev/venv/Scripts/python.exe",
 		"LC_STM/python/python.exe",
 		"LC_STM/python/pythonw.exe",
+		"../LucIA/python/python.exe",
+		"../../LucIA/python/python.exe",
 	]:
 		var ruta := raiz.path_join(relativa).simplify_path()
 		if FileAccess.file_exists(ruta):

@@ -4,9 +4,12 @@ Extraído de mainLCSTM.py para mantener el orquestador bajo 450 líneas.
 El orquestador hereda de SelectorModelos y solo necesita `cliente_iafree`.
 """
 from __future__ import annotations
+import logging
 import os
 import sys
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class SelectorModelos:

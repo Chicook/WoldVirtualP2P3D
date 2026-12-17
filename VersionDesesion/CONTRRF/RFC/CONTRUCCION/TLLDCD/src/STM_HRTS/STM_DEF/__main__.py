@@ -20,7 +20,6 @@ Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
 from __future__ import annotations
 
-import utils.session
 import argparse
 import json
 import sys
@@ -32,11 +31,11 @@ if __package__ in (None, ""):
         if _padre.joinpath("STM_HRTS", "utils", "add_utils").is_dir():
             sys.path.insert(0, str(_padre))
             break
-    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, iocs, servicio  # noqa: E402
+    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, historial, iocs, servicio  # noqa: E402
     from STM_HRTS.STM_DEF import SRC_DIR  # noqa: E402
     from STM_HRTS.STM_DEF.motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario  # noqa: E402
 else:
-    from . import arranque, blindaje, firma_release, iocs, servicio
+    from . import arranque, blindaje, firma_release, historial, iocs, servicio
     from . import SRC_DIR
     from .motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario
 
@@ -87,7 +86,12 @@ def _cmd_escanear(args: argparse.Namespace) -> int:
 
 
 def _cmd_historial(args: argparse.Namespace) -> int:
-    informe = MotorDefensa().escanear_historial(limite=args.limite)
+    try:
+        informe = MotorDefensa().escanear_historial(limite=args.limite)
+    except historial.ErrorGit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print("historial NO verificado", file=sys.stderr)
+        return 2
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:

@@ -12,8 +12,14 @@ namespace Visor3D.Linux
     /// </summary>
     public static class RutasLinux
     {
+        /// <summary>
+        /// Versión del visor Linux, derivada de <c>src/VERSION.json</c> mediante
+        /// <c>WoldInfoVersion</c>. Evita que la UI, el diagnóstico y el
+        /// actualizador anuncien una versión distinta a la del binario.
+        /// </summary>
         public static string Version => WoldInfoVersion.Version;
-        public static string NombreMotor => $"Godot_v{WoldInfoVersion.Motor}-stable_linux.x86_64";
+
+        public const string NombreMotor = "Godot_v" + WoldInfoVersion.Motor + "-stable_linux.x86_64";
         public const string NombrePck = "wvp3d.pck";
 
         public static string BaseDir => AppContext.BaseDirectory;

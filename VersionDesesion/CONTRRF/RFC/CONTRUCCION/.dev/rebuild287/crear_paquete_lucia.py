@@ -17,6 +17,11 @@ CEREBRO_BASE = (
     CONSTRUCCION / "TLLDCD" / "src" / "MTBGT" / "WoldVirtualP2P3D"
     / "lucia3D" / "GLTF_lucIA" / "celebro_3D"
 )
+SEGURIDAD_BASE = CONSTRUCCION / "TLLDCD" / "src" / "STM_HRTS"
+BLOCKCHAIN_SRC_BASE = CONSTRUCCION / "TLLDCD" / "src"
+# El exe descargado no debe heredar la cadena de pruebas del checkout. El
+# servidor creará su génesis y el registro DAO sus propios bloques.
+BLOCKCHAIN_LEDGER_INICIAL = Path(__file__).resolve().with_name("blockchain_ledger_inicial")
 SALIDA = Path(__file__).resolve().with_name("lucia_runtime.zip")
 VERSION = "2.9.2"
 ABI = "cp315-win_amd64"
@@ -53,6 +58,66 @@ CEREBRO_ARCHIVOS = (
     "sub_sistemas/memoria_sesion.py",
     "sub_sistemas/rubrica.py",
     "sub_sistemas/voice_helpers.py",
+)
+# Módulo compartido por los servidores Python; servidor_lucia.py lo busca
+# subiendo por sus ancestros. Debe quedar en la raíz del runtime extraído.
+SEGURIDAD_ARCHIVOS = ("__init__.py", "seguridad.py")
+
+# Cierre mínimo de imports que necesita `servidor_oficial.py` para arrancar la
+# blockchain local dentro del exe descargado. Incluye también el ledger oficial
+# inicial; el servidor lo porta a runtime y, a partir de ahí, lo persiste con
+# respaldo atómico. No se empaquetan pesos históricos de PSNRL ni modelos.
+BLOCKCHAIN_ARCHIVOS = (
+    "SBSTM/__init__.py",
+    "SBSTM/SistemasLC/__init__.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/__init__.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/accesores.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/autodiagnostico.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/comandos.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/emocion.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/escucha.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/gestor_errores.py",
+    "SBSTM/SistemasLC/STM_SBTM_1/IAFREE.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/__init__.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/IALOCAL.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/memoria_sesion.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/perfil.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/RPLC.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/rubrica.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/self_context.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/SNSBSTNPRB.py",
+    "SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/__init__.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/STYLOS.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/subsistema_evolutivo.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/subsistema_neural.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/voice_engine.py",
+    "SBSTM/SistemasLC/STM_SBTM_3/voice_helpers.py",
+    "STM_BKCH/__init__.py",
+    "STM_BKCH/stm_bkch1/__init__.py",
+    "STM_BKCH/stm_bkch1/BKSVCB.py",
+    "STM_BKCH/stm_bkch1/bksvcb_net.py",
+    "STM_BKCH/stm_bkch1/compat_local.py",
+    "STM_BKCH/stm_bkch1/robustez_local.py",
+    "STM_BKCH/stm_bkch1/servidor_oficial.py",
+    "STM_CH/__init__.py",
+    "STM_CH/STM_herramientas/__init__.py",
+    "STM_CH/STM_herramientas/rutas.py",
+    "STM_CH/STM_herramientas/rutas_json.py",
+    "STM_HRTS/__init__.py",
+    "STM_HRTS/seguridad.py",
+    "STM_HRTS/utils/__init__.py",
+    "STM_HRTS/utils/add_utils/__init__.py",
+    "STM_HRTS/utils/add_utils/registro_hrts.py",
+    "STM_HRTS/utils/add_utils/rutas.py",
+    "STM_IA/__init__.py",
+    "STM_IA/STM_Informacion/__init__.py",
+    "STM_IA/STM_Informacion/conocimiento.py",
+    "STM_IA/STM_Informacion/modelosIAlocal/IALOCAL/__init__.py",
+    "STM_IA/STM_Informacion/modelosIAlocal/IALOCAL/gestor.py",
+    "STMIPFS/__init__.py",
+    "STMIPFS/SBSTMPYIPFS/__init__.py",
+    "STMIPFS/SBSTMPYIPFS/ipfs_launcher.py",
 )
 
 OMITIR_DIRECTORIOS = {
@@ -203,6 +268,15 @@ def seleccionar() -> dict[str, Path]:
 
     for nombre in CEREBRO_ARCHIVOS:
         agregar(CEREBRO_BASE / nombre, CEREBRO_BASE, "celebro_3D")
+    for nombre in SEGURIDAD_ARCHIVOS:
+        agregar(SEGURIDAD_BASE / nombre, SEGURIDAD_BASE, "STM_HRTS")
+    for nombre in BLOCKCHAIN_ARCHIVOS:
+        agregar(BLOCKCHAIN_SRC_BASE / nombre, BLOCKCHAIN_SRC_BASE, "src")
+    agregar(
+        BLOCKCHAIN_LEDGER_INICIAL / "blockchain_ledger.json",
+        BLOCKCHAIN_LEDGER_INICIAL,
+        "src/STM_CH",
+    )
     # Fallar antes de escribir si faltan piezas básicas para arrancar el runtime.
     for nombre in (
         "python/Lib/os.py", "python/Lib/encodings/__init__.py",
@@ -210,6 +284,11 @@ def seleccionar() -> dict[str, Path]:
         "python/DLLs/_ctypes.pyd", "python/DLLs/libssl-3.dll",
         "python/DLLs/libcrypto-3.dll", "python/DLLs/libffi-8.dll",
         "python/Lib/site-packages/certifi/cacert.pem",
+        "STM_HRTS/__init__.py", "STM_HRTS/seguridad.py",
+        "src/STM_BKCH/stm_bkch1/servidor_oficial.py",
+        "src/STM_BKCH/stm_bkch1/BKSVCB.py",
+        "src/STM_BKCH/stm_bkch1/robustez_local.py",
+        "src/STM_CH/blockchain_ledger.json",
     ):
         if nombre not in archivos:
             raise FileNotFoundError(f"Runtime incompleto: {nombre}")

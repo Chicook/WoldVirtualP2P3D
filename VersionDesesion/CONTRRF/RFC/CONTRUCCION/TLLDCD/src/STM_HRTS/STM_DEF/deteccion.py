@@ -38,10 +38,8 @@ DIRS_IGNORADOS = frozenset({
 #: Fichero de allowlist de rutas (una por linea, ``#`` comenta).
 ALLOWLIST_PATH: Path = Path(__file__).resolve().parent / "rutas_ignoradas.txt"
 
-#: Rutas que contienen los IOC de forma documental o de prueba (falsos positivos).
-IGNORADOS_POR_DEFECTO: Tuple[str, ...] = (
-    "tests/STM_test3/test_stm_def.py",
-)
+#: Rutas fijas, ademas de rutas_ignoradas.txt. La suite esta en el txt.
+IGNORADOS_POR_DEFECTO: Tuple[str, ...] = ()
 
 #: Extensiones de codigo ejecutable: nunca deberian silenciarse por allowlist.
 EXTENSIONES_EJECUTABLES = frozenset({".py", ".pyw", ".js", ".mjs", ".cjs", ".ps1", ".bat", ".cmd", ".sh"})

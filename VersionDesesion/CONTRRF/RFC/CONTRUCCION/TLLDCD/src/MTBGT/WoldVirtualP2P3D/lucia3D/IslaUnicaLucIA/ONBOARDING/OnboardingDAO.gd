@@ -1,18 +1,29 @@
 extends Node3D
-## Alta de ciudadano dentro de la Isla Única LucIA.
+## ES: Alta de ciudadano dentro de la Isla Única LucIA.
+##     Recorre el alta completa con el espacio real de la DAO:
+##       1. Despacho de LucIA: el nuevo jugador aparece frente al escritorio.
+##       2. Plaza de registro: camina a las cuatro estaciones cardinales y las sella.
+##       3. Carrusel: la DAO muestra el carrusel de avatares y el jugador elige uno.
+##       4. Bienvenida: LucIA recibe al nuevo ciudadano en el metaverso.
+##       5. Espejo: cinemática del avatar elegido caminando al podio, donde el
+##          editor de aspecto lo personaliza dentro de la DAO, sin sala aparte.
+##       6. Portal: la cámara pasa a su espalda, el jugador toma el mando y cruza el
+##          portal; ahí nace su isla y `Boot` monta el mundo.
+##     Durante el alta sólo existen la DAO y su mar: las islas de jugador aparecen
+##     cuando el portal registra la isla, nunca antes.
 ##
-## Recorre el alta completa con el espacio real de la DAO:
-##   1. Despacho de LucIA: el nuevo jugador aparece frente al escritorio.
-##   2. Plaza de registro: camina a las cuatro estaciones cardinales y las sella.
-##   3. Carrusel: la DAO muestra el carrusel de avatares y el jugador elige uno.
-##   4. Bienvenida: LucIA recibe al nuevo ciudadano en el metaverso.
-##   5. Espejo: cinemática del avatar elegido caminando al podio, donde el
-##      editor de aspecto lo personaliza dentro de la DAO, sin sala aparte.
-##   6. Portal: la cámara pasa a su espalda, el jugador toma el mando y cruza el
-##      portal; ahí nace su isla y `Boot` monta el mundo.
-##
-## Durante el alta sólo existen la DAO y su mar: las islas de jugador aparecen
-## cuando el portal registra la isla, nunca antes.
+## EN: Citizen onboarding inside the Unique Island LucIA (DAO).
+##     Walks through the full registration inside the real DAO space:
+##       1. LucIA's office: the new player spawns in front of the desk.
+##       2. Registration plaza: walks to the four cardinal stations and seals them.
+##       3. Carousel: the DAO displays the avatar carousel and the player picks one.
+##       4. Welcome: LucIA greets the new citizen in the metaverse.
+##       5. Mirror: cinematic of the chosen avatar walking to the podium, where the
+##          appearance editor customizes it inside the DAO (no separate room).
+##       6. Portal: camera moves behind the player, who takes control and crosses
+##          the portal; their island is born there and `Boot` mounts the world.
+##     During onboarding only the DAO and its sea exist: player islands appear
+##     only when the portal registers the island, never before.
 
 signal fase_cambiada(fase: StringName)
 signal onboarding_completado(avatar_scene: String)
@@ -249,19 +260,18 @@ func _crear_jugador() -> void:
 	_jugador = nodo
 
 
+const CamaraOnboardingScript = preload("res://lucia3D/IslaUnicaLucIA/ONBOARDING/CamaraOnboarding.gd")
+
+var _cam_ctrl: Node3D = null
+
+
 func _crear_camara() -> void:
-	_cam_pos = Node3D.new()
-	_cam_pos.name = "CamPos"
-	add_child(_cam_pos)
-	_cam_meta = Node3D.new()
-	_cam_meta.name = "CamMeta"
-	add_child(_cam_meta)
-	_camara = Camera3D.new()
-	_camara.name = "CamaraDAO"
-	_camara.fov = 46.0
-	_camara.far = 3000.0
-	add_child(_camara)
-	_camara.current = true
+	_cam_ctrl = CamaraOnboardingScript.new()
+	_cam_ctrl.name = "CamaraOnboarding"
+	add_child(_cam_ctrl)
+	_cam_pos = _cam_ctrl.cam_pos
+	_cam_meta = _cam_ctrl.cam_meta
+	_camara = _cam_ctrl.camara
 
 
 # ---------------------------------------------------------------------------
@@ -432,6 +442,8 @@ func _esperar(seg: float) -> void:
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _voz_oficial != null and _lucia != null and _lucia.has_method("fijar_apertura_boca"):
+		_lucia.call("fijar_apertura_boca", _voz_oficial.call("apertura_labios", delta))
 	# La ancla de LucIA fija su altura; al acompañar al avatar debe pisar el
 	# atrio y la rampa igual que él, no quedarse flotando a la altura del dais.
 	if _lucia_sigue and _lucia != null and _lucia_anclaje != null:
@@ -448,42 +460,20 @@ func _process(delta: float) -> void:
 			if not golpe.is_empty():
 				_lucia_anclaje.global_position.y = float(golpe["position"].y)
 
-	if _camara == null or _cam_pos == null or _cam_meta == null:
-		return
-	if _seguir and _jugador != null:
-		var meta := _jugador.global_position + Vector3(0.0, 1.25, 0.0)
-		var destino := _jugador.global_position + _offset_seguir
-		_cam_meta.global_position = _cam_meta.global_position.lerp(meta, clampf(delta * 4.5, 0.0, 1.0))
-		_cam_pos.global_position = _cam_pos.global_position.lerp(destino, clampf(delta * 2.8, 0.0, 1.0))
-	_camara.global_position = _cam_pos.global_position
-	if _camara.global_position.distance_to(_cam_meta.global_position) > 0.05:
-		_camara.look_at(_cam_meta.global_position, Vector3.UP)
+	if _cam_ctrl != null:
+		_cam_ctrl.actualizar(delta, _seguir, _jugador, _offset_seguir)
 
 
 func _encuadrar(pos: Vector3, meta: Vector3, fov := 46.0) -> void:
 	_seguir = false
-	if _tween_camara != null and _tween_camara.is_valid():
-		_tween_camara.kill()
-	_cam_pos.global_position = pos
-	_cam_meta.global_position = meta
-	_camara.fov = fov
-	_camara.global_position = pos
-	_camara.look_at(meta, Vector3.UP)
-	# El carrusel y el editor devuelven su cámara al liberarse; el encuadre de la
-	# cinemática siempre vuelve a tomar el mando.
-	_camara.current = true
+	if _cam_ctrl != null:
+		_cam_ctrl.encuadrar(pos, meta, fov)
 
 
 func _tomar_camara(pos: Vector3, meta: Vector3, dur: float, fov := -1.0) -> void:
 	_seguir = false
-	if _tween_camara != null and _tween_camara.is_valid():
-		_tween_camara.kill()
-	_tween_camara = create_tween()
-	_tween_camara.set_parallel(true)
-	_tween_camara.tween_property(_cam_pos, "global_position", pos, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_tween_camara.tween_property(_cam_meta, "global_position", meta, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if fov > 0.0:
-		_tween_camara.tween_property(_camara, "fov", fov, dur)
+	if _cam_ctrl != null:
+		_cam_ctrl.tomar_camara(pos, meta, dur, fov)
 
 
 func _orientar(hacia: Vector3) -> void:
@@ -792,8 +782,8 @@ func _secuencia() -> void:
 		(_portal as Node3D).hide()
 	var saludo_lucia := "Bienvenido a la Sede de la DAO. Soy LucIA y te acompañaré durante el registro."
 	_lucia_dice(saludo_lucia, 5.5)
-	await _esperar(2.6)
-	_tomar_camara(Vector3(1.7, 43.35, 2.9), Vector3(0.0, 43.0, -0.6), 2.0, 34.0)
+	await _esperar(1.9)
+	_tomar_camara(Vector3(1.7, 43.35, 2.9), Vector3(0.0, 43.0, -0.6), 2.7, 34.0)
 	# Cada frase termina antes de empezar la siguiente: nada de cortes a medias.
 	await _esperar_voz()
 	await _solicitar_nick()

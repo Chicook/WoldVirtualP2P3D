@@ -1,18 +1,18 @@
-﻿'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
+'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
 
 from __future__ import annotations
-import ast
-import asyncio
 import atexit
-import importlib
 import json
 import logging
 import os
+import signal
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any, Dict, Final, List, Optional, Tuple
+from typing import Any, Callable, Dict, Final, List, Optional, Tuple, Union
 
 # -----------------------------------------------------------------------------
 # [ES] Confinamiento de Bytecode: Redirigir __pycache__ hacia .dev/pycache
@@ -43,153 +43,6 @@ def _limpiar_pycache_local() -> None:
 
 _limpiar_pycache_local()
 atexit.register(_limpiar_pycache_local)
-
-class LCsistema:
-    """Carga segura y asíncrona de módulos del sistema general.
-
-    [ES] La carga automática es una allowlist de módulos de biblioteca cuya
-    importación no arranca servidores ni modifica datos. El resto del árbol
-    Python se analiza estáticamente y se informa, pero no se ejecuta de forma
-    indiscriminada. Los tests se inventarían y quedan para pytest; importarlos
-    al iniciar la aplicación puede producir efectos laterales y no los ejecuta.
-
-    [EN] Automatic loading uses an explicit allowlist of library modules whose
-    imports do not start services or mutate data. The remaining Python tree is
-    statically inventoried and reported, not executed indiscriminately. Test
-    files are inventoried for pytest and are never imported by application
-    startup, because doing so may trigger side effects and does not run tests.
-    """
-
-    # [ES] Estos módulos no están cargados por _imports.py y ofrecen API de
-    # biblioteca. health_check es una comprobación local sin persistencia.
-    # [EN] These libraries are not loaded by _imports.py. health_check is a
-    # local validation that does not persist state.
-    MODULOS_INICIO: Final[Tuple[Tuple[str, Optional[str]], ...]] = (
-        ("LC_STM.seq2seq", "health_check"),
-        ("STMIPFS.nodo", None),
-        ("STM_HRTS.STM_DEF.motor", None),
-    )
-
-    # [ES] Carpetas de pruebas, build, herramientas y snapshots: inventariar
-    # sin importarlas ni ejecutarlas en el proceso principal.
-    # [EN] Test, build, tooling, and snapshot directories are inventoried but
-    # never imported or executed by the main application process.
-    DIRECTORIOS_EXCLUIDOS: Final[frozenset[str]] = frozenset({
-        "bin", "obj", "__pycache__", ".pytest_cache", ".ruff_cache",
-        "actualizaciones", "versionesderefuerzo", "_herramientas",
-    })
-
-    def __init__(self) -> None:
-        self.src_dir = Path(__file__).resolve().parents[2]
-        self.resultados: List[Dict[str, Any]] = []
-        self.inventario: Dict[str, Any] = {}
-
-    async def _cargar_modulo(
-        self, nombre: str, comprobacion: Optional[str]
-    ) -> Dict[str, Any]:
-        """[ES] Importa una biblioteca fuera del hilo de interfaz.
-
-        [EN] Imports one library outside the application's main thread.
-        """
-        modulo = sys.modules.get(nombre)
-        if modulo is not None:
-            estado = "already_loaded"
-        else:
-            try:
-                modulo = await asyncio.to_thread(importlib.import_module, nombre)
-                estado = "loaded"
-            except Exception as error:  # optional modules must not block core startup
-                logging.getLogger("LCsistema").warning(
-                    "Optional startup module %s could not be imported: %s", nombre, error
-                )
-                return {"modulo": nombre, "estado": "unavailable", "error": str(error)}
-
-        resultado: Dict[str, Any] = {"modulo": nombre, "estado": estado}
-        if comprobacion:
-            funcion = getattr(modulo, comprobacion, None)
-            if not callable(funcion):
-                resultado["comprobacion"] = "missing"
-            else:
-                try:
-                    salud = await asyncio.to_thread(funcion)
-                    resultado["comprobacion"] = salud
-                    if isinstance(salud, dict) and not salud.get("ok", True):
-                        resultado["estado"] = "degraded"
-                except Exception as error:
-                    resultado["estado"] = "degraded"
-                    resultado["error_comprobacion"] = str(error)
-        return resultado
-
-    def _auditar_archivos_python(self) -> Dict[str, Any]:
-        """[ES] Clasifica fuentes, tests y artefactos usando AST, sin ejecutarlos.
-
-        [EN] Classifies source, tests, and generated files with AST without
-        executing them.
-        """
-        todos = tuple(self.src_dir.rglob("*.py"))
-        tests: List[str] = []
-        excluidos: List[str] = []
-        fuentes: List[Path] = []
-        errores: List[Dict[str, str]] = []
-
-        for ruta in todos:
-            relativa = ruta.relative_to(self.src_dir)
-            partes = {parte.casefold() for parte in relativa.parts}
-            etiqueta = str(relativa)
-            if "tests" in partes or "test" in partes or ruta.name.casefold().startswith("test_"):
-                tests.append(etiqueta)
-                continue
-            if partes & self.DIRECTORIOS_EXCLUIDOS:
-                excluidos.append(etiqueta)
-                continue
-            fuentes.append(ruta)
-            try:
-                ast.parse(ruta.read_text(encoding="utf-8-sig"), filename=etiqueta)
-            except (OSError, SyntaxError, UnicodeError) as error:
-                errores.append({"archivo": etiqueta, "error": str(error)})
-
-        cargadas: set[Path] = set()
-        for modulo in tuple(sys.modules.values()):
-            archivo = getattr(modulo, "__file__", None)
-            if archivo:
-                try:
-                    cargadas.add(Path(archivo).resolve())
-                except (OSError, RuntimeError):
-                    continue
-
-        sin_importar = [
-            str(ruta.relative_to(self.src_dir))
-            for ruta in fuentes
-            if ruta.resolve() not in cargadas
-        ]
-        return {
-            "total_python": len(todos),
-            "fuentes_analizadas": len(fuentes),
-            "tests_no_importados": len(tests),
-            "artefactos_y_herramientas_excluidos": len(excluidos),
-            "fuentes_no_cargadas": sin_importar,
-            "errores_sintaxis": errores,
-        }
-
-    async def inicializar_async(self) -> Dict[str, Any]:
-        """[ES] Precarga bibliotecas autorizadas y audita el árbol en inicio.
-
-        [EN] Preloads approved libraries and audits the source tree at startup.
-        """
-        tareas = [
-            self._cargar_modulo(nombre, comprobacion)
-            for nombre, comprobacion in self.MODULOS_INICIO
-        ]
-        self.resultados = list(await asyncio.gather(*tareas))
-        self.inventario = await asyncio.to_thread(self._auditar_archivos_python)
-        logging.getLogger("LCsistema").info(
-            "Python inventory: %d files, %d source modules not loaded, %d tests excluded, %d syntax errors",
-            self.inventario["total_python"],
-            len(self.inventario["fuentes_no_cargadas"]),
-            self.inventario["tests_no_importados"],
-            len(self.inventario["errores_sintaxis"]),
-        )
-        return {"modulos": self.resultados, "inventario": self.inventario}
 
 class Comunidad:
     """[ES] Representa la comunidad de usuarios, avatares y agentes de LucIA en la red P2P.
@@ -246,6 +99,7 @@ class Comunidad:
     # [EN] Canonical path to the community proposals directory
     COMUNIDAD_DIR: Path = (
         Path(__file__).resolve().parents[7]
+        / "VersionDesesion"
         / "SistemaPrincipal"
         / "PRY"
         / "Archivo"
@@ -342,7 +196,7 @@ class Comunidad:
             str(int(ts)), nonce,
         ])
 
-    def _nonce_fresco(self, key: str, nonce: str) -> bool:
+    def _nonce_fresco(self, key: str, nonce: str, max_skew: float = 30.0) -> bool:
         """[ES] Valida que el nonce no se haya usado antes (mitigación de replay attacks).
         [EN] Validates that the nonce has not been seen before (replay attack mitigation).
         """
@@ -487,7 +341,6 @@ class Comunidad:
         if self._servidor_activo:
             return {"ok": True, "motivo": "ya estaba activo / already active", "puerto": self.puerto}
 
-        srv = None
         try:
             srv = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
             srv.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
@@ -496,11 +349,6 @@ class Comunidad:
             srv.settimeout(1.0)
             self._socket_srv = srv
         except OSError as err:
-            if srv is not None:
-                try:
-                    srv.close()
-                except OSError:
-                    pass
             return {"ok": False, "motivo": f"no se pudo abrir socket / failed to open socket: {err}"}
 
         self._servidor_activo = True
@@ -517,11 +365,8 @@ class Comunidad:
         [EN] Main connection accept loop for socket server (daemon).
         """
         while self._servidor_activo:
-            srv = self._socket_srv
-            if srv is None:
-                break
             try:
-                conn, addr = srv.accept()
+                conn, addr = self._socket_srv.accept()
             except OSError:
                 continue
             threading.Thread(
@@ -553,14 +398,7 @@ class Comunidad:
             except (ValueError, UnicodeDecodeError):
                 self._responder(conn, {"ok": False, "motivo": "JSON invalido / invalid JSON"})
                 return
-            if not isinstance(msg, dict):
-                self._responder(conn, {"ok": False, "motivo": "se esperaba un objeto JSON / expected a JSON object"})
-                return
-            try:
-                respuesta = self._despachar_mensaje(msg)
-            except Exception as error:  # a client payload must never kill the server thread
-                respuesta = {"ok": False, "motivo": f"error interno / internal error: {error}"}
-            self._responder(conn, respuesta)
+            self._responder(conn, self._despachar_mensaje(msg))
         except (OSError, _socket.timeout):
             pass
         finally:
@@ -626,15 +464,12 @@ class Comunidad:
         [EN] Stops the socket server and releases the port.
         """
         self._servidor_activo = False
-        srv, self._socket_srv = self._socket_srv, None
-        if srv is not None:
+        if self._socket_srv is not None:
             try:
-                srv.close()
+                self._socket_srv.close()
             except OSError:
                 pass
-        hilo, self._servidor_hilo = self._servidor_hilo, None
-        if hilo is not None and hilo.is_alive():
-            hilo.join(timeout=2.0)
+            self._socket_srv = None
 
 
 
@@ -779,6 +614,208 @@ class GestorEntornoSeguro:
             return k
         return cls.cargar_variables().get("OPENROUTER_API_KEY", os.getenv("OPENROUTER_API_KEY", "")).strip()
 
+class GestorCachePytestDQ7:
+    """Fachada del sistema de caché de pytest (DQ-7, #177).
+
+    Instancia el sistema de @md-abu-kayser que corrige el error
+    ``ValueError: 'cache/lastfailed' is not allowed to escape the cache
+    directory`` (pytest INTERNALERROR) para poder ejecutar la suite con el
+    cache provider por defecto, sin el workaround ``-p no:cacheprovider``.
+
+    Las garantías que centraliza aquí:
+      1. ``cache_dir`` SIEMPRE absoluto apuntando a ``.dev/.pytest_cache``
+         (las rutas relativas con ``..`` son las que disparaban el escape).
+      2. El provider por defecto queda habilitado: jamás se inyecta
+         ``-p no:cacheprovider`` en los comandos que construye.
+      3. Los ficheros de caché quedan confinados a ``.dev`` y cualquier
+         caché desperdigada en la raíz se devuelve a su sitio.
+      4. Delega en el sistema canónico (.dev/gestor_entorno.py y sus
+         módulos): esta clase es fachada, no duplica la lógica.
+    """
+
+    def __init__(self, dev_dir: Optional[Path] = None) -> None:
+        self.dev_dir: Path = Path(dev_dir) if dev_dir else _DEV_DIR_CANONICAL
+        self.pytest_ini: Path = self.dev_dir / "pytest.ini"
+        self.cache_dir: Path = self.dev_dir / ".pytest_cache"
+        self.tmp_dir: Path = self.dev_dir / "_tmp_tests"
+        self.repo_root: Path = self.dev_dir.parents[4]  # E:\WoldVirtualP2P3D
+        self._modulos = None
+
+    # --- resolución del sistema canónico (.dev) ----------------------------
+
+    def _cargar_modulos_dev(self) -> Any:
+        """Importa el paquete 'modulos' de .dev una sola vez (fachada real)."""
+        if self._modulos is not None:
+            return self._modulos
+        try:
+            if str(self.dev_dir) not in sys.path:
+                sys.path.insert(0, str(self.dev_dir))
+            import modulos as _m  # type: ignore
+            self._modulos = _m
+        except Exception as err:  # sin sistema canónico: fachada en seco
+            logging.getLogger("mainLCSTM").warning(
+                "GestorCachePytestDQ7: modulos de .dev no disponibles (%s)", err
+            )
+            self._modulos = False
+        return self._modulos
+
+    def configurar_entorno(self) -> Dict[str, str]:
+        """Fija PYTEST_CACHE_DIR, PYTHONPYCACHEPREFIX y amigos vía .dev."""
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.tmp_dir.mkdir(parents=True, exist_ok=True)
+        valores = {
+            "PYTEST_CACHE_DIR": str(self.cache_dir),
+            "PYTHONPYCACHEPREFIX": str(self.dev_dir / "pycache"),
+        }
+        mod = self._cargar_modulos_dev()
+        if mod:
+            mod.configurar_variables_entorno()
+            valores["PYTEST_CACHE_DIR"] = os.environ.get(
+                "PYTEST_CACHE_DIR", valores["PYTEST_CACHE_DIR"]
+            )
+        for clave, valor in valores.items():
+            os.environ[clave] = valor
+        return valores
+
+    def traer_config(self) -> bool:
+        """Consolida pytest.ini en .dev (delegado; sin él, exige que exista)."""
+        mod = self._cargar_modulos_dev()
+        if mod:
+            return bool(mod.traer_pytest_ini())
+        return self.pytest_ini.is_file()
+
+    def limpiar_desperdigados(self) -> bool:
+        """Devuelve a .dev las cachés que aparezcan sueltas en la raíz."""
+        mod = self._cargar_modulos_dev()
+        if mod:
+            return bool(mod.limpiar_cache_raiz())
+        return False
+
+    # --- construcción y ejecución de pytest (la corrección DQ-7) -----------
+
+    def python_activo(self) -> str:
+        mod = self._cargar_modulos_dev()
+        if mod:
+            try:
+                return str(mod.obtener_python_activo())
+            except Exception:
+                pass
+        return sys.executable
+
+    def comando_pytest(self, objetivos: Optional[List[str]] = None,
+                       extra: Optional[List[str]] = None) -> List[str]:
+        """Comando DQ-7: cache_dir ABSOLUTO + provider por defecto intacto.
+
+        No incluye nunca ``-p no:cacheprovider``: ese era el workaround que
+        esta clase sustituye.
+        """
+        comando = [
+            self.python_activo(), "-m", "pytest",
+            "-c", str(self.pytest_ini),
+            "-o", f"cache_dir={self.cache_dir}",
+        ]
+        comando.extend(extra or [])
+        comando.extend(objetivos or [])
+        return comando
+
+    def ejecutar(self, objetivos: Optional[List[str]] = None,
+                 extra: Optional[List[str]] = None,
+                 timeout: Optional[int] = None) -> int:
+        """Ejecuta pytest con entorno configurado; devuelve el returncode."""
+        import subprocess
+
+        self.configurar_entorno()
+        self.traer_config()
+        self.limpiar_desperdigados()
+        env = dict(os.environ)
+        env["TMP"] = str(self.tmp_dir)
+        env["TEMP"] = str(self.tmp_dir)
+        try:
+            resultado = subprocess.run(
+                self.comando_pytest(objetivos, extra),
+                cwd=str(self.repo_root), env=env, timeout=timeout,
+            )
+            codigo = resultado.returncode
+        except subprocess.TimeoutExpired:
+            logging.getLogger("mainLCSTM").error(
+                "GestorCachePytestDQ7: pytest agotó el timeout (%ss)", timeout
+            )
+            codigo = 124
+        self.limpiar_desperdigados()
+        return codigo
+
+    # --- verificación del arreglo (evidencia reproducible) ------------------
+
+    def verificar(self, objetivos: Optional[List[str]] = None,
+                  timeout: int = 300) -> Dict[str, Any]:
+        """Comprueba DQ-7: collect-only con provider por defecto y confinamiento.
+
+        El sondeo por defecto es el tier de seguridad (tests/STM_test3): un
+        collect estable y rápido; la DQ-7 es de resolución de caché, no de
+        cobertura. ``objetivos`` permite ampliar el sondeo cuando se quiera.
+
+        Returns:
+            Dict con dq7_ok, error_detectado, salida_tail, cache_dentro y
+            rutas. dq7_ok solo es True si no aparece el escape de caché y los
+            ficheros de caché generados quedaron dentro de .dev/.pytest_cache.
+        """
+        import subprocess
+
+        if objetivos is None:
+            sondeo = self.dev_dir.parents[0] / "TLLDCD" / "src" / "tests" / "STM_test3"
+            objetivos = [str(sondeo)] if sondeo.is_dir() else None
+        self.configurar_entorno()
+        self.traer_config()
+        self.limpiar_desperdigados()
+        env = dict(os.environ)
+        env["TMP"] = str(self.tmp_dir)
+        env["TEMP"] = str(self.tmp_dir)
+        comando = self.comando_pytest(objetivos, extra=["--collect-only", "-q"])
+        salida = ""
+        error_detectado = ""
+        try:
+            resultado = subprocess.run(
+                comando, cwd=str(self.repo_root), env=env, timeout=timeout,
+                capture_output=True, text=True,
+            )
+            salida = (resultado.stdout or "") + (resultado.stderr or "")
+            if resultado.returncode not in (0, 5):  # 5 = sin tests recolectados
+                error_detectado = f"pytest exit {resultado.returncode} (ver salida_tail)"
+        except subprocess.TimeoutExpired:
+            error_detectado = f"timeout {timeout}s"
+        if "is not allowed to escape the cache directory" in salida:
+            error_detectado = "DQ-7 PRESENTE: 'cache/lastfailed' escapa del cache_dir"
+        self.limpiar_desperdigados()
+        cache_dentro = self._cache_confinada()
+        return {
+            "dq7_ok": not error_detectado and cache_dentro,
+            "error_detectado": error_detectado,
+            "salida_tail": salida[-500:],
+            "cache_dentro": cache_dentro,
+            "workaround_inyectado": "no:cacheprovider" in " ".join(comando),
+            "comando": comando,
+        }
+
+    def _cache_confinada(self) -> bool:
+        """True si no quedan cachés de pytest fuera de .dev en la raíz."""
+        for nombre in (".pytest_cache", ".ruff_cache"):
+            if (self.repo_root / nombre).exists():
+                return False
+        return True
+
+    def estado(self) -> Dict[str, Any]:
+        """Inventario de rutas y disponibilidad del sistema DQ-7."""
+        return {
+            "dev_dir": str(self.dev_dir),
+            "pytest_ini": str(self.pytest_ini),
+            "pytest_ini_existe": self.pytest_ini.is_file(),
+            "cache_dir": str(self.cache_dir),
+            "cache_dir_existe": self.cache_dir.is_dir(),
+            "repo_root": str(self.repo_root),
+            "modulos_dev_disponibles": bool(self._cargar_modulos_dev()),
+            "python_activo": self.python_activo(),
+        }
+
 class OrquestadorSistemaLucIA(SelectorModelos):
     '\n    Orquestador maestro que integra BKSVCB, SNSBSTNPRB, IAFREE, STYLOS y las 50 neuronas.\n    '
     def __init__(self) -> None:
@@ -881,7 +918,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             print(f"  [3/4] Ledger -> Pesos      : \033[38;5;214mAVISO ({e_led})\033[0m")
         try:
             self.sesion_p2p = instanciar_sesion_p2p()
-            print("  [4/4] Sesion SNSBSTNPRB    : \033[38;5;48mACOPLADA\033[0m | Motor STYLOS: \033[38;5;51mACTIVO\033[0m\n")
+            print(f"  [4/4] Sesion SNSBSTNPRB    : \033[38;5;48mACOPLADA\033[0m | Motor STYLOS: \033[38;5;51mACTIVO\033[0m\n")
         except Exception as e_sbs:
             print(f"  [4/4] Sesion SNSBSTNPRB    : \033[38;5;214mAVISO ({e_sbs})\033[0m\n")
 
@@ -947,6 +984,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         estado_previo["sesion_id"] = self.sesion_id
         respuesta = ""
         modelo_usado = "Reflejo-Interno"
+        latencia_llm = 0.0
         if get_gestor_ialocal is not None:
             try:
                 _rep = reprocesar_con_metricas if _RPLC_DISPONIBLE else None
@@ -955,10 +993,11 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             except Exception as e_local:
                 print(f"  [IALocal] {e_local} -> probando OpenRouter")
         if not respuesta and self.cliente_iafree and self.cliente_iafree.esta_autenticado():
-            resp_txt, mod_id, _lat = self.cliente_iafree.generar_respuesta( prompt=prompt, contexto_neuronal=estado_previo, stream_en_vivo=False, )
+            resp_txt, mod_id, lat = self.cliente_iafree.generar_respuesta( prompt=prompt, contexto_neuronal=estado_previo, stream_en_vivo=False, )
             if resp_txt and not resp_txt.startswith("[IAFREE]"):
                 respuesta = resp_txt
                 modelo_usado = mod_id
+                latencia_llm = lat
         if not respuesta:
             respuesta = self._generar_reflejo_interno(prompt, estado_previo)
         elif _RPLC_DISPONIBLE and reprocesar_con_metricas is not None and not modelo_usado.startswith("IALocal"):
@@ -1802,7 +1841,9 @@ class LucIAPuenteComandos:
         self._error = ""
         self._constructor = LucIAConstructor()
         try:
-            clase = importar_agente() if importar_agente is not None else None
+            from ._imports import importar_agente
+
+            clase = importar_agente()
             # importar_agente() devuelve la CLASE, no una instancia.
             self._agente = clase() if clase is not None else None
             if self._agente is None:
@@ -1929,35 +1970,8 @@ def obtener_diagnostico_orquestador() -> Dict[str, Any]:
         "costo_acumulado": cf.obtener_metricas_consumo()["costo_acumulado_usd"] if cf else 0.0,
         "timestamp": time.time(),
     }
-async def main_async() -> int:
-    """[ES] Arranque asíncrono de bibliotecas e inicio del orquestador.
-
-    [EN] Asynchronously preload approved libraries, then start the orchestrator.
-    """
-    cargador = LCsistema()
-    resultado_carga = await cargador.inicializar_async()
-    inventario = resultado_carga["inventario"]
-    modulos_cargados = sum(
-        entrada["estado"] in {"loaded", "already_loaded"}
-        for entrada in resultado_carga["modulos"]
-    )
-    sys.stdout.write(
-        "[PY/EN] Carga asíncrona completada / Async preload complete: "
-        f"{modulos_cargados}/{len(resultado_carga['modulos'])} bibliotecas; "
-        f"{inventario['total_python']} archivos Python analizados; "
-        f"{inventario['tests_no_importados']} tests reservados para pytest.\n"
-    )
-    sys.stdout.flush()
-    for entrada in resultado_carga["modulos"]:
-        if entrada["estado"] in {"unavailable", "degraded"}:
-            sys.stderr.write(f"[LCsistema] Módulo opcional / Optional module: {entrada}\n")
-    if inventario["errores_sintaxis"]:
-        for error in inventario["errores_sintaxis"]:
-            sys.stderr.write(
-                f"[LCsistema] Error de sintaxis / Syntax error: "
-                f"{error['archivo']}: {error['error']}\n"
-            )
-
+def main() -> int:
+    """Punto de arranque del orquestador unificado mainLCSTM."""
     orquestador = OrquestadorSistemaLucIA()
     if not orquestador.inicializar_subsistemas():
         sys.stderr.write("[mainLCSTM] Fallo durante la inicializacion de subsistemas.\n")
@@ -1970,20 +1984,5 @@ async def main_async() -> int:
     except Exception as err:
         sys.stderr.write(f"[mainLCSTM] Error no controlado: {err}\n")
         return 1
-
-
-def main() -> int:
-    """[ES] Mantiene la entrada de consola compatible y delega en asyncio.
-
-    [EN] Keeps the console entry point synchronous while delegating startup to
-    the asynchronous initializer.
-    """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(main_async())
-    raise RuntimeError("main() cannot run inside an active event loop; await main_async() instead")
-
-
 if __name__ == "__main__":
     sys.exit(main())

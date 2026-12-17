@@ -1,0 +1,45 @@
+# ════════════════════════════════════════════════════════════════════════════
+# .editorconfig — Visor 3D (WoldVirtualP2P3D)
+#
+# Política de severidades de los analizadores Roslyn (IDE/CA) del árbol C#.
+#
+# IMPORTANTE: esto NO altera los diagnósticos de compilación (CS). El build ya
+# es limpio (0 errores / 0 avisos, EnforceCodeStyleInBuild = false). Aquí solo
+# se fija la severidad de las SUGERENCIAS del editor:
+#
+#   · Estilo/refactor (IDE..) puramente cosmético  -> none  (se silencia)
+#   · Rendimiento/fiabilidad (CA..)                -> se conserva por defecto
+#
+# Referencia:
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/code-style-rule-options
+# ════════════════════════════════════════════════════════════════════════════
+
+root = true
+
+[*.cs]
+
+# ── Sugerencias de estilo/refactor silenciadas (no aportan al proyecto) ──
+dotnet_diagnostic.IDE0017.severity = none   # Inicialización de objeto simplificable
+dotnet_diagnostic.IDE0018.severity = none   # Declaración de variable insertable
+dotnet_diagnostic.IDE0019.severity = none   # Usar coincidencia de patrones
+dotnet_diagnostic.IDE0028.severity = none   # Inicialización de colección simplificable
+dotnet_diagnostic.IDE0031.severity = none   # Comprobación de null simplificable
+dotnet_diagnostic.IDE0037.severity = none   # Nombre de miembro simplificable
+dotnet_diagnostic.IDE0042.severity = none   # Desconstrucción de variable
+dotnet_diagnostic.IDE0044.severity = none   # Campo de solo lectura
+dotnet_diagnostic.IDE0063.severity = none   # Instrucción using simplificable
+dotnet_diagnostic.IDE0090.severity = none   # Expresión 'new' simplificable
+dotnet_diagnostic.IDE0230.severity = none   # Literal de cadena UTF-8
+dotnet_diagnostic.IDE0270.severity = none   # Comprobación de null simplificable
+dotnet_diagnostic.IDE0290.severity = none   # Usar constructor principal
+dotnet_diagnostic.IDE0300.severity = none   # Inicialización de colección simplificable
+dotnet_diagnostic.IDE0301.severity = none   # Inicialización de colección simplificable
+dotnet_diagnostic.IDE0305.severity = none   # Inicialización de colección simplificable
+dotnet_diagnostic.IDE1006.severity = none   # Convención de nomenclatura (_prefijo)
+
+# ── Conservadas como sugerencia (rendimiento/correctitud), no se silencian ──
+#   IDE0051 / IDE0052  miembros privados sin uso (código muerto)
+#   IDE0057           fragmentos de cadena -> span
+#   IDE0059           asignación innecesaria de un valor
+#   IDE0220           conversión implícita en 'foreach'
+#   CA18xx / CA21xx   rendimiento y fiabilidad (se mantienen por defecto)

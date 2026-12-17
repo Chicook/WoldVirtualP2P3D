@@ -167,11 +167,11 @@ namespace Visor3D.Linux.Vistas
         private void CerrarTodo()
         {
             _reloj.Stop();
-            try { _chat?.Dispose(); } catch { }
-            try { _relay?.Dispose(); } catch { }
-            try { _red?.Dispose(); } catch { }
-            try { _motor.Dispose(); } catch { }
-            try { _portal.Dispose(); } catch { }
+            try { _chat?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _relay?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _red?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _motor.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _portal.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             VisorLog.Info("[visor] Visor Linux cerrado.");
         }
 
@@ -264,8 +264,7 @@ namespace Visor3D.Linux.Vistas
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Estado($"No se pudo abrir el navegador: {ex.Message}", error: true);
             }
         }

@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -70,9 +71,8 @@ namespace Visor3D.Chat
                 timeout.CancelAfter(TimeSpan.FromSeconds(6));
                 await ws.ConnectAsync(new Uri(uri), timeout.Token);
             }
-            catch
-            {
-                try { ws.Dispose(); } catch { }
+            catch{
+                try { ws.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 return false;
             }
 
@@ -144,20 +144,17 @@ namespace Visor3D.Chat
             if (ws == null || ws.State != WebSocketState.Open) return;
 
             try { await _envio.WaitAsync(ct); }
-            catch { return; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }
 
             try
             {
                 if (ws.State != WebSocketState.Open) return;
                 await ws.SendAsync(new ArraySegment<byte>(datos), tipo, true, ct);
             }
-            catch
-            {
-                // La caída se notifica desde el bucle de recepción.
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             finally
             {
-                try { _envio.Release(); } catch { }
+                try { _envio.Release(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
         }
 
@@ -176,8 +173,8 @@ namespace Visor3D.Chat
                     {
                         resultado = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
                     }
-                    catch (OperationCanceledException) { motivo = "Conexión cerrada"; break; }
-                    catch (Exception ex) { motivo = ex.Message; break; }
+                    catch(OperationCanceledException){ motivo = "Conexión cerrada"; break; }
+                    catch(Exception ex){ motivo = ex.Message; break; }
 
                     if (resultado.MessageType == WebSocketMessageType.Close)
                     {
@@ -332,7 +329,7 @@ namespace Visor3D.Chat
                         break;
                 }
             }
-            catch (JsonException) { }
+            catch(JsonException){ }
         }
 
         private void ProcesarBinario(byte[] datos)
@@ -354,7 +351,7 @@ namespace Visor3D.Chat
             _ws = null;
 
             if (silencioso) Interlocked.Exchange(ref _suprimirAviso, 1);
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (ws != null)
             {
@@ -366,8 +363,8 @@ namespace Visor3D.Chat
                         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", timeout.Token);
                     }
                 }
-                catch { }
-                try { ws.Dispose(); } catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { ws.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             cts?.Dispose();

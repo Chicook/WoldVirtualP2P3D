@@ -5,8 +5,23 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 SRC_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SRC_DIR))
+
+
+@pytest.fixture(autouse=True)
+def _estado_en_temporal(tmp_path, monkeypatch):
+    """PSNRL y ledger van a tmp: en el sandbox el arbol solo es de lectura."""
+    import STM_CH.STM_herramientas.rutas as rutas_ch
+    import STM_HRTS.utils.add_utils.rutas as rutas_base
+
+    destino = tmp_path / "PSNRL"
+    destino.mkdir()
+    for modulo in (rutas_ch, rutas_base):
+        monkeypatch.setattr(modulo, "PSNRL_DIR", destino)
+        monkeypatch.setattr(modulo, "LEDGER_PATH", tmp_path / "blockchain_ledger.json")
 
 
 def test_gestor_errores_singleton():

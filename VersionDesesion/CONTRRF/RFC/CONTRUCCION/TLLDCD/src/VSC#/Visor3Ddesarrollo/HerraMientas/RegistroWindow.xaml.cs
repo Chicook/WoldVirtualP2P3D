@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.IO.Compression;
 using System.Management;
@@ -81,8 +82,7 @@ namespace Visor3D
                     TxtHash.Text = _hardwareHash;
                 });
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Dispatcher.Invoke(() =>
                 {
                     TxtOS.Text = "No se pudo detectar";
@@ -104,7 +104,7 @@ namespace Visor3D
                     if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
                 }
             }
-            catch { /* Se maneja en DetectarHardware */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return "Desconocido";
         }
 
@@ -151,8 +151,7 @@ namespace Visor3D
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 MessageBox.Show($"Error al guardar el archivo:\n{ex.Message}",
                                 "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }

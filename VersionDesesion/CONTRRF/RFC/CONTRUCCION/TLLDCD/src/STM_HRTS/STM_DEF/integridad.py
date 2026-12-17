@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from . import ESTADO_DIR, SRC_DIR
+from . import ESTADO_DIR, SRC_DIR, STM_DEF_DIR
 from .deteccion import DIRS_IGNORADOS
 
 #: Version del formato de sello.
@@ -27,6 +27,8 @@ CLAVE_PATH: Path = ESTADO_DIR / "clave.bin"
 SELLO_PATH: Path = ESTADO_DIR / "sello.json"
 #: Tamano maximo de fichero que se sella individualmente.
 LIMITE_BYTES = 4 * 1024 * 1024
+#: Copias de cuarentena: nunca entran en el sello (derivan del paquete real).
+CUARENTENA_DIR: Path = STM_DEF_DIR / "cuarentena"
 
 
 def asegurar_estado() -> Path:
@@ -79,17 +81,45 @@ def _relativa(ruta: Path) -> str:
         return ruta.resolve().as_posix()
 
 
+def _primer_fichero(raiz: Path, nombre: str) -> Optional[Path]:
+    """Primer fichero ``nombre`` bajo ``raiz`` (rglob acotado) o ``None``.
+
+    Adaptativo: el visor no vive en una ruta fija; se resuelve desde el arbol
+    real. Devuelve ``None`` si no existe (el sello lo denuncia, no lo tapa).
+    """
+    if not raiz.is_dir():
+        return None
+    for ruta in raiz.rglob(nombre):
+        if ruta.is_file():
+            return ruta
+    return None
+
+
 def _objetivos_por_defecto() -> List[Path]:
-    """Ficheros y carpetas criticos que se sellan por defecto."""
-    return [
+    """Ficheros y carpetas criticos que se sellan por defecto.
+
+    Adaptativo al directorio donde esta el paquete: los objetivos fijos que
+    envejecen (``VSC#/Visor3D.csproj``, ``README_DESARROLLO.md``) se resuelven
+    contra el arbol real. Lo que no se encuentre queda en ``objetivos_ausentes``
+    del sello y bloquea la puerta (no se ignora en silencio).
+    """
+    objetivos: List[Path] = [
         SRC_DIR / "STM_HRTS" / "utils" / "add_utils" / "rutas.py",
         SRC_DIR / "STM_HRTS" / "utils" / "add_utils" / "__main__.py",
         SRC_DIR / "STM_HRTS" / "opencode" / "package.json",
         SRC_DIR / "STM_HRTS" / ".github" / "workflows" / "ci.yml",
-        SRC_DIR / "VSC#" / "Visor3D.csproj",
-        SRC_DIR / "README_DESARROLLO.md",
         SRC_DIR / "STM_HRTS" / "STM_DEF",
     ]
+    visor = _primer_fichero(SRC_DIR / "VSC#", "Visor3D.csproj")
+    if visor is not None:
+        objetivos.append(visor)
+    else:
+        objetivos.append(SRC_DIR / "VSC#" / "Visor3D.csproj")  # ausente: se denuncia
+    readme = SRC_DIR / "README_DESARROLLO.md"
+    if not readme.is_file():
+        readme = SRC_DIR / "STM_DOC" / "Desarrollo" / "README_DESARROLLO.md"
+    objetivos.append(readme)
+    return objetivos
 
 
 def _iter_ficheros(objetivos: Iterable[Path]) -> Iterable[Path]:
@@ -108,32 +138,50 @@ def _iter_ficheros(objetivos: Iterable[Path]) -> Iterable[Path]:
             resuelto = ruta.resolve()
             if ESTADO_DIR.resolve() in resuelto.parents:
                 continue  # la clave y el propio sello no se sellan a si mismos
+            if CUARENTENA_DIR.resolve() in resuelto.parents:
+                continue  # las copias de cuarentena no forman parte del sello
             yield ruta
 
 
 def construir_sello(objetivos: Optional[Iterable[Path]] = None) -> Dict[str, object]:
-    """Calcula el sello actual: SHA-256 de cada fichero critico."""
+    """Calcula el sello actual: SHA-256 de cada fichero critico.
+
+    Devuelve tambien ``objetivos_ausentes``: los objetivos pedidos que no
+    existen. Adaptativo al directorio real; nada se ignora en silencio.
+    """
     lista = list(objetivos) if objetivos is not None else _objetivos_por_defecto()
     ficheros: Dict[str, str] = {}
     omitidos: Dict[str, int] = {}
-    for ruta in _iter_ficheros(lista):
-        try:
-            tamano = ruta.stat().st_size
-        except OSError:
+    ausentes: List[str] = []
+    vistos = set()
+    for objetivo in lista:
+        objetivo = Path(objetivo)
+        if not objetivo.exists():
+            ausentes.append(_relativa(objetivo))
             continue
-        if tamano > LIMITE_BYTES:
-            omitidos[_relativa(ruta)] = tamano
-            continue
-        try:
-            ficheros[_relativa(ruta)] = sha256_fichero(ruta)
-        except OSError:
-            continue
+        for ruta in _iter_ficheros([objetivo]):
+            clave = _relativa(ruta)
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            try:
+                tamano = ruta.stat().st_size
+            except OSError:
+                continue
+            if tamano > LIMITE_BYTES:
+                omitidos[clave] = tamano
+                continue
+            try:
+                ficheros[clave] = sha256_fichero(ruta)
+            except OSError:
+                continue
     return {
         "version": SELLO_VERSION,
         "fecha": datetime.now().astimezone().isoformat(timespec="seconds"),
         "raiz": str(SRC_DIR),
         "ficheros": ficheros,
         "omitidos": omitidos,
+        "objetivos_ausentes": sorted(set(ausentes)),
     }
 
 
@@ -191,6 +239,7 @@ def verificar_sello(ruta: Path = SELLO_PATH, objetivos: Optional[Iterable[Path]]
         "añadidos": anadidos,
         "modificados": modificados,
         "borrados": borrados,
+        "objetivos_ausentes": sorted(set(guardado.get("objetivos_ausentes", []) or [])),
         "fecha_sello": guardado.get("fecha", ""),
         "total_sellados": len(ahora),
         "mensaje": "arbol intacto" if not (anadidos or borrados or modificados) else "cambios detectados",
@@ -211,6 +260,9 @@ def bloqueos_sello(ruta: Path = SELLO_PATH) -> Tuple[List[str], Dict[str, object
     estado = verificar_sello(ruta)
     if not estado.get("firma_ok"):
         return ["sello de integridad con firma manipulada"], estado
+    ausentes = estado.get("objetivos_ausentes") or []
+    if ausentes:
+        return ["sello con objetivos ausentes: " + ", ".join(ausentes)], estado
     if not estado.get("intacto"):
         return ["arbol modificado respecto al sello"], estado
     return [], estado
@@ -219,5 +271,5 @@ def bloqueos_sello(ruta: Path = SELLO_PATH) -> Tuple[List[str], Dict[str, object
 __all__ = [
     "asegurar_estado", "clave_local", "firmar", "verificar_firma", "sha256_fichero",
     "construir_sello", "guardar_sello", "leer_sello", "verificar_sello", "bloqueos_sello",
-    "CLAVE_PATH", "SELLO_PATH", "SELLO_VERSION",
+    "CLAVE_PATH", "SELLO_PATH", "SELLO_VERSION", "CUARENTENA_DIR",
 ]
