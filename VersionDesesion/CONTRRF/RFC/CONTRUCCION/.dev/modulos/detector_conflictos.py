@@ -21,8 +21,9 @@ _EXTENSIONES_TEXTO = frozenset({
     ".toml", ".ini", ".txt", ".md", ".bat", ".cmd", ".ps1", ".sh", ".xml",
 })
 _DIRECTORIOS_OMITIDOS = frozenset({
-    ".git", ".dev", "node_modules", "bin", "obj", "build", "dist", "target",
-    "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "CopiaDeReferencia",
+    ".git", "venv", ".python", "tmp", "node_modules", "bin", "obj", "build",
+    "dist", "target", "runtime", "__pycache__", ".pytest_cache", ".ruff_cache",
+    ".mypy_cache", "CopiaDeReferencia",
 })
 _MARCADORES = re.compile(r"^(?:<{7}(?:\s|$)|={7}(?:\s|$)|>{7}(?:\s|$))")
 _CS = re.compile(r"^(?P<path>.+?)\((?P<line>\d+),(?P<column>\d+)\):\s*(?P<level>error|warning)\s+(?P<code>CS\d+)\s*:\s*(?P<message>.*)$", re.IGNORECASE)
@@ -137,6 +138,7 @@ def simular_merge(repo: Path, base: str, head: str, *, timeout: float = 180.0) -
 
 def detectar_marcadores_conflicto(
     repo: Path, *, max_ficheros: int = 100_000, max_bytes_fichero: int = 2 * 1024 * 1024,
+    max_bytes_total: int = 256 * 1024 * 1024,
 ) -> Dict[str, Any]:
     """Busca marcadores de merge sin resolver en archivos de texto del checkout."""
     repo = Path(repo).resolve()
@@ -146,6 +148,7 @@ def detectar_marcadores_conflicto(
     archivos = [x for x in p.stdout.split("\x00") if x]
     hallazgos: List[Dict[str, Any]] = []
     incompleto = len(archivos) > max_ficheros
+    bytes_leidos = 0
     for relativa in archivos[:max_ficheros]:
         ruta = (repo / relativa).resolve()
         if repo not in ruta.parents or ruta.suffix.lower() not in _EXTENSIONES_TEXTO:
@@ -153,8 +156,15 @@ def detectar_marcadores_conflicto(
         if any(parte in _DIRECTORIOS_OMITIDOS for parte in Path(relativa).parts):
             continue
         try:
-            if ruta.is_symlink() or not ruta.is_file() or ruta.stat().st_size > max_bytes_fichero:
+            if ruta.is_symlink() or not ruta.is_file():
                 continue
+            tamano = ruta.stat().st_size
+            if tamano > max_bytes_fichero:
+                continue
+            if bytes_leidos + tamano > max_bytes_total:
+                incompleto = True
+                break
+            bytes_leidos += tamano
             with ruta.open("rb") as archivo:
                 for numero, raw in enumerate(archivo, start=1):
                     try:
