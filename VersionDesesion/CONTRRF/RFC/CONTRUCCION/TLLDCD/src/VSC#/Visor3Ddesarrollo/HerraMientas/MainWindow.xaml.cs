@@ -2151,40 +2151,7 @@ namespace Visor3D
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
-            host = "";
-            port = 8911; // WebSocket del motor Godot (TCP)
-            if (string.IsNullOrWhiteSpace(input)) return false;
-
-            string s = input.Trim().Trim('"', '\'');
-            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
-            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
-
-            int slashIdx = s.IndexOf('/');
-            if (slashIdx >= 0) s = s.Substring(0, slashIdx);
-
-            int colonIdx = s.LastIndexOf(':');
-            if (colonIdx >= 0 && colonIdx < s.Length - 1)
-            {
-                string portPart = s.Substring(colonIdx + 1);
-                if (int.TryParse(portPart, out int parsedPort))
-                {
-                    // Si el puerto recibido es el del WebNodo HTTP (3030-3040) o de la API P2P (7890),
-                    // el tráfico del motor Godot viaja por WebSocket (TCP 8911) del anfitrión.
-                    if ((parsedPort >= 3030 && parsedPort <= 3040) || parsedPort == 7890 || parsedPort == 80 || parsedPort == 443)
-                    {
-                        port = 8911;
-                    }
-                    else
-                    {
-                        port = parsedPort;
-                    }
-                }
-                s = s.Substring(0, colonIdx);
-            }
-
-            host = s.Trim();
-            return !string.IsNullOrEmpty(host);
+            return ConfigRed.ProbarDestino(input, out host, out port);
         }
 
         /// <summary>
@@ -2355,13 +2322,13 @@ namespace Visor3D
                     peerUrl,
                     invitacion = TokenSesionP2P,
                     remoteIp = hasTarget ? targetHost : "",
-                    remotePort = hasTarget ? targetPort : 8911,
+                    remotePort = hasTarget ? targetPort : ConfigRed.PuertoMotorWs,
                     esCliente = esClienteRemoto,
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
                     myTunnelUrl = App.WebNodo.PublicTunnelUrl ?? "",
-                    puertoLocal = 7890,
-                    puertoGodot = 8911,
+                    puertoLocal = ConfigRed.PuertoApiP2P,
+                    puertoGodot = ConfigRed.PuertoMotorWs,
                     esPrimerUsuario = !hasTarget,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
@@ -2579,7 +2546,7 @@ namespace Visor3D
             {
                 _chatServer = new ChatRelayServer();
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
-                if (_chatServer.Start(8920, 10))
+                if (_chatServer.Start(ConfigRed.PuertoChat, 10))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
                 else
                     Log("[Chat] No se pudo abrir el relay local; este visor solo podrá unirse como cliente.");
@@ -2689,7 +2656,7 @@ namespace Visor3D
         /// </summary>
         private string ResolverEndpointChat()
         {
-            int puertoLocal = _chatServer?.Port ?? 8920;
+            int puertoLocal = _chatServer?.Port ?? ConfigRed.PuertoChat;
             if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat";
 
             string anfitrion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
@@ -4378,11 +4345,7 @@ namespace Visor3D
                 _webNodoHelper = Process.Start(new ProcessStartInfo
                 {
                     FileName = python,
-<<<<<<< HEAD
-                    Arguments = $"\"{script}\" --puerto 3030 --exe \"{exe}\" --release \"{releasePortal}\" --sesion \"{sesion}\" --relay \"{relay}\"",
-=======
                     ArgumentList = { script, "--puerto", "3030", "--exe", exe, "--release", releasePortal, "--sesion", sesion, "--relay", relay },
->>>>>>> 32d6b70e (addev)
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 });
@@ -4393,10 +4356,10 @@ namespace Visor3D
                     try
                     {
                         using var cliente = new TcpClient();
-                        var tarea = cliente.ConnectAsync("127.0.0.1", 3030);
+                        var tarea = cliente.ConnectAsync("127.0.0.1", ConfigRed.PuertoPortal);
                         if (tarea.Wait(300) && cliente.Connected)
                         {
-                            App.WebNodo.MarcarExterno(3030);
+                            App.WebNodo.MarcarExterno(ConfigRed.PuertoPortal);
                             VisorLog.Info("[WebNodo] Portal auxiliar listo en http://localhost:3030/");
                             return true;
                         }
@@ -4486,7 +4449,6 @@ namespace Visor3D
         // ═══════════════════════════════════════════════════════════
         private async Task EstablecerTunelEfimeroAsync()
         {
-<<<<<<< HEAD
             long generacionSolicitada = Interlocked.Read(ref _generacionTunel);
             await _semaforoTunelWebNodo.WaitAsync();
             try
@@ -4510,11 +4472,6 @@ namespace Visor3D
             // Idempotente: si ya hay un túnel activo con URL y el portal responde localmente, reutilizarlo
             if (_tunnelProcess != null && !_tunnelProcess.HasExited &&
                 App.WebNodo.IsRunning && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
-=======
-            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
-            // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
-            if (_tunnelProcess != null && !_tunnelProcess.HasExited && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
->>>>>>> 100a856e (addev)
             {
                 string pubUrl = App.WebNodo.PublicTunnelUrl;
                 _urlPublica = pubUrl;
@@ -5191,8 +5148,53 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Valida y activa el túnel del portal WebNodo sin exponer el puerto 7890
-        /// interno por fuera de la barrera de invitación /p2p.
+        /// Comprueba el transporte del mundo anfitrión existente para la recepción.
+        /// No inicia otro túnel, otra Lucía ni otra DAO.
+        /// </summary>
+        private async Task ValidarSesionInternaAsync()
+        {
+            try
+            {
+                var limite = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+                bool mundoDisponible = false;
+                while (DateTime.UtcNow < limite)
+                {
+                    if (_cerrandoVentana) break;
+                    if (ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorWs))
+                    {
+                        mundoDisponible = true;
+                        break;
+                    }
+                    await Task.Delay(250);
+                }
+
+                if (!mundoDisponible)
+                {
+                    EscribirResultadoValidacion(false,
+                        "Lucía y la DAO siguen abiertas, pero el mundo P2P anfitrión aún no escucha en 8911.");
+                    Dispatcher.Invoke(() => TxtEstadoP2P.Text = "DAO lista; mundo P2P aún iniciando");
+                    return;
+                }
+
+                string url = !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl)
+                    ? App.WebNodo.PublicTunnelUrl
+                    : (_urlPublica ?? "");
+                _urlPublica = url;
+                EscribirResultadoValidacion(true, "Sesión interna de la DAO anfitriona disponible.");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "Lucía y DAO únicas listas; mundo P2P activo");
+            }
+            catch (Exception ex)
+            {
+                EscribirResultadoValidacion(false, $"No se pudo validar la sesión interna: {ex.Message}");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "No se pudo validar el mundo P2P");
+            }
+            finally
+            {
+                _validacionTunelEnCurso = false;
+            }
+        }
+        /// <summary>
+        /// Valida e inicia el túnel del portal WebNodo respetando la invitación P2P.
         /// </summary>
         private async Task IniciarTunelSSHManual()
         {
@@ -5200,7 +5202,7 @@ namespace Visor3D
             {
                 if (_p2pServicio == null)
                 {
-                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", 7890, iniciarTunelPropio: false);
+                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P, iniciarTunelPropio: false);
                     _p2pServicio.TokenInvitacion = TokenSesionP2P;
                     await _p2pServicio.IniciarAsync();
                 }
@@ -5217,7 +5219,7 @@ namespace Visor3D
         /// <summary>
         /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
         /// </summary>
-        private void EscribirResultadoValidacion(bool exito, string mensaje)
+        private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {
             try
             {
@@ -5234,19 +5236,26 @@ namespace Visor3D
                 bool esDegradado = exito && !p2pActivo && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
-                string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
-                    ? _urlPublica
-                    : (App.WebNodo.PublicTunnelUrl ?? (_p2pServicio != null ? _p2pServicio.UrlPublicaPropia : null) ?? "");
-                string enlaceFinal = !string.IsNullOrWhiteSpace(_enlaceCompartible)
-                    ? _enlaceCompartible
-                    : (!string.IsNullOrWhiteSpace(urlFinal) ? EnlaceInvitacion(urlFinal) : "");
-
                 var datos = new
                 {
                     exito = exito,
                     mensaje = mensaje,
                     url = urlFinal,
-                    enlace = enlaceFinal,
+                    // El enlace no se muestra ni se copia; peerUrl y token viajan
+                    // al proceso Godot local por este IPC para su recepción.
+                    enlace = "",
+                    tunnel_only = tunnelOnly,
+                    transporte = new
+                    {
+                        webNodoOnline = !string.IsNullOrWhiteSpace(urlFinal),
+                        invitacionInterna = true,
+                        peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl) ? _hostSesionUrl : urlFinal,
+                        invitacion = TokenSesionP2P,
+                        p2pTunnelOnline = _p2pServicio?.TunnelActivo ?? false,
+                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorWs)
+                    },
+                    modo = modoGlobal,
+                    degradado = esDegradado,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
 
@@ -5255,7 +5264,14 @@ namespace Visor3D
                     WriteIndented = true
                 });
 
-                File.WriteAllText(rutaResultado, json);
+                string temporalResultado = rutaResultado + ".tmp";
+                File.WriteAllText(temporalResultado, json);
+                try { File.Move(temporalResultado, rutaResultado, overwrite: true); }
+                catch
+                {
+                    File.Copy(temporalResultado, rutaResultado, overwrite: true);
+                    try { File.Delete(temporalResultado); } catch { }
+                }
 
                 // Compatibilidad v2.9.3: escribir también user://tunel_lucia_url.json
                 // para que LuciaRecepcion.gd reciba la URL del túnel en vivo
@@ -5287,6 +5303,20 @@ namespace Visor3D
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[EscribirResultado] Error: {ex.Message}");
+            }
+        }
+
+        private static bool ComprobarPuertoLocalActivo(int puerto)
+        {
+            try
+            {
+                using var cliente = new System.Net.Sockets.TcpClient();
+                var conexion = cliente.ConnectAsync("127.0.0.1", puerto);
+                return conexion.Wait(TimeSpan.FromMilliseconds(350)) && cliente.Connected;
+            }
+            catch
+            {
+                return false;
             }
         }
     }
