@@ -4,6 +4,7 @@ namespace WoldVirtualP2P3D.Diagnostics.Policy;
 
 public sealed record PolicyDecision(
     int SchemaVersion,
+    string? ResultSha,
     bool Accepted,
     IReadOnlyList<string> ChecksPassed,
     IReadOnlyList<string> Blockers);
@@ -43,10 +44,10 @@ public static partial class ProvenancePolicy
         Check(noSecrets, "sin_campos_de_credencial");
         Check(Int(root, "schema_version") == 1, "schema_version");
         string resultSha = Text(root, "result_sha");
+        Check(IsSha(resultSha, 40), "result_sha");
 
         JsonElement commit = Property(root, "commit");
-        Check(IsSha(resultSha, 40) && Text(commit, "sha") == resultSha,
-            "commit_sha_coincide");
+        Check(Text(commit, "sha") == resultSha, "commit_sha_coincide");
         Check(IsText(Text(commit, "author")) && IsText(Text(commit, "committer"))
             && Bool(commit, "identity_reviewed"), "identidad_revisada");
 
@@ -69,24 +70,33 @@ public static partial class ProvenancePolicy
             && Text(init, "artifact_sha256") == Text(init, "published_sha256");
         Check(removed || rebuilt, "opencode_init_con_procedencia");
 
-        Check(ValidateDeletions(Property(root, "deletions")), "hashes_borrados_y_unicidad");
+        JsonElement deletions = Property(root, "deletions");
+        Check(ValidateDeletionCounts(deletions), "conteo_borrados_reconciliado");
+        Check(ValidateDeletionHashes(deletions), "hashes_borrados_y_unicidad");
         Check(ValidateCi(Property(root, "ci"), resultSha), "ci_remoto_real_en_sha_resultante");
         Check(ValidateScope(Property(root, "pr_scope")), "alcance_pr_separado");
         Check(ValidateRelease(Property(root, "release"), resultSha), "tag_y_hashes_trazables");
         Check(ValidateChains(Property(root, "chain_counters")), "contadores_blockchain_distinguidos");
-        return new(1, blockers.Count == 0, passed, blockers);
+        return new(1, IsSha(resultSha, 40) ? resultSha : null, blockers.Count == 0, passed, blockers);
 
         void Check(bool condition, string code) => (condition ? passed : blockers).Add(code);
     }
 
-    private static bool ValidateDeletions(JsonElement deletions)
+    private static bool ValidateDeletionCounts(JsonElement deletions)
     {
         JsonElement paths = Property(deletions, "paths");
-        if (paths.ValueKind != JsonValueKind.Array || paths.GetArrayLength() == 0) return false;
+        if (paths.ValueKind != JsonValueKind.Array) return false;
         int reported = Int(deletions, "reported_count");
         if (reported != Int(deletions, "verified_count") || reported != paths.GetArrayLength()
             || !Bool(deletions, "count_reconciled")
             || !IsSha(Text(deletions, "baseline_commit"), 40)) return false;
+        return true;
+    }
+
+    private static bool ValidateDeletionHashes(JsonElement deletions)
+    {
+        JsonElement paths = Property(deletions, "paths");
+        if (paths.ValueKind != JsonValueKind.Array || paths.GetArrayLength() == 0) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement row in paths.EnumerateArray())
         {
@@ -237,5 +247,5 @@ public static partial class ProvenancePolicy
     private static readonly System.Text.RegularExpressions.Regex SensitiveValueRegex = new(
         @"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})\b|(?i)(?:api[_-]?key|token|password|secret)\s*[=:]\s*[^\s,;]+",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
-    private static PolicyDecision Block(string code) => new(1, false, [], [code]);
+    private static PolicyDecision Block(string code) => new(1, null, false, [], [code]);
 }
