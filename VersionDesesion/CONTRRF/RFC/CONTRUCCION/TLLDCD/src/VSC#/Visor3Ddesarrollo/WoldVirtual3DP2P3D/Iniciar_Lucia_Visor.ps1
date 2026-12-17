@@ -51,8 +51,8 @@ if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir ".python\python
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\pythonw.exe" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
 if (-not (Test-Path $py) -and $env:WVP_PYTHON -and (Test-Path $env:WVP_PYTHON)) { $py = $env:WVP_PYTHON }
-if (-not (Test-Path $py) -and $src) { $py = Join-Path $src "LC_STM\python\pythonw.exe" }
-if (-not (Test-Path $py) -and $src) { $py = Join-Path $src "LC_STM\python\python.exe" }
+if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
+if (-not (Test-Path $py)) { throw "No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv." }
 
 if ($Python) { $py = $Python }
 $srv = if ($Servidor) { $Servidor } elseif ($src) { Join-Path $src "MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py" } else { "" }
