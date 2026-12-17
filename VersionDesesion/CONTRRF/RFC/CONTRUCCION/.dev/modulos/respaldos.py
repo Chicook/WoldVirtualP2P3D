@@ -44,14 +44,18 @@ def _sha256(path: Path) -> tuple[str, int]:
 
 
 def _ruta_relativa_segura(root: Path, candidate: Path) -> str:
-    raw_text = str(candidate).replace("\\", "/")
     raw_relative = candidate if not candidate.is_absolute() else None
+    raw_text = (raw_relative.as_posix() if raw_relative is not None else str(candidate)).replace("\\", "/")
     if raw_relative is not None:
         parts = raw_text.split("/")
         if any(part in {"", ".", ".."} for part in parts):
             raise BackupError("ruta relativa inválida")
-    if any(p.search(raw_text) for p in PATRONES_SENSIBLES):
+    if raw_relative is not None and any(p.search(raw_text) for p in PATRONES_SENSIBLES):
         raise BackupError("la allowlist contiene una ruta de credenciales/datos locales")
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise BackupError("archivo debe permanecer dentro del origen") from exc
     actual = candidate
     while actual != root:
         if actual.is_symlink():
@@ -67,7 +71,7 @@ def _ruta_relativa_segura(root: Path, candidate: Path) -> str:
     ruta = PurePosixPath(relativa)
     if ruta.is_absolute() or any(parte in {"", ".", ".."} for parte in ruta.parts):
         raise BackupError("ruta relativa inválida")
-    if any(p.search(relativa) for p in PATRONES_SENSIBLES):
+    if any(p.search('/' + relativa) for p in PATRONES_SENSIBLES):
         raise BackupError("la allowlist contiene una ruta de credenciales/datos locales")
     return relativa
 
@@ -175,8 +179,17 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
                or any(part in {"", "."} for part in name.split("/"))
                or "\\" in name or "\x00" in name for name in names):
             raise BackupError("ZIP contiene una ruta de extracción insegura")
+        expanded_total = 0
+        for entry in entries:
+            if entry.file_size > MAX_BYTES_ARCHIVO:
+                raise BackupError("entrada ZIP supera el límite configurado")
+            expanded_total += entry.file_size
+            if expanded_total > MAX_BYTES_TOTAL + 4 * 1024 * 1024:
+                raise BackupError("tamaño expandido ZIP supera el límite configurado")
         if "BACKUP-MANIFEST.json" not in names:
             raise BackupError("falta BACKUP-MANIFEST.json")
+        if archive.getinfo("BACKUP-MANIFEST.json").file_size > 4 * 1024 * 1024:
+            raise BackupError("manifiesto supera el límite configurado")
         if archive.testzip() is not None:
             raise BackupError("falló la comprobación CRC del ZIP")
         try:
@@ -204,7 +217,7 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
                 raise BackupError("ruta duplicada o reservada en el manifiesto")
             if (PurePosixPath(name).is_absolute() or "\\" in name or "\x00" in name
                     or any(part in {"", ".", ".."} for part in name.split("/"))
-                    or any(p.search(name) for p in PATRONES_SENSIBLES)):
+                    or any(p.search('/' + name) for p in PATRONES_SENSIBLES)):
                 raise BackupError("ruta insegura o sensible en el manifiesto")
             if not re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256", ""))):
                 raise BackupError("SHA-256 inválido en el manifiesto")
