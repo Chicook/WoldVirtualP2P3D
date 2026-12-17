@@ -36,6 +36,13 @@ def test_redaction_uses_stable_root_tokens_for_machine_specific_paths() -> None:
     assert redactar("/home/runner/private-user/workspace/file.cs") == "[PATH]"
 
 
+def test_legacy_module_remains_compatible_facade() -> None:
+    from modulos import detector_conflictos as legacy
+
+    assert legacy.simular_merge is simular_merge
+    assert legacy.analizar_salida_verificacion is analizar_salida_verificacion
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
