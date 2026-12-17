@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using WoldVirtualP2P3D.Diagnostics.Git;
 using WoldVirtualP2P3D.Diagnostics.Parsing;
 using WoldVirtualP2P3D.Diagnostics.Policy;
@@ -61,7 +64,13 @@ internal static class Program
                 }, JsonOptions));
                 return result.Accepted ? 0 : 1;
             }
-            Console.Error.WriteLine("Uso: diagnostico --selftest | merge <repo> <base> <head> | verify-log <path> | audit-provenance <json>");
+            if (args.Length is 2 or 3 && args[0] == "verify-backup")
+            {
+                var result = BackupArchiveVerifier.Verify(args[1], args.Length == 3 ? args[2] : null);
+                Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
+                return 0;
+            }
+            Console.Error.WriteLine("Uso: diagnostico --selftest | merge <repo> <base> <head> | verify-log <path> | audit-provenance <json> | verify-backup <zip> [commit]");
             return 2;
         }
         catch (OperationCanceledException)
@@ -79,6 +88,42 @@ internal static class Program
 
     private static int SelfTest()
     {
+        string temporaryArchive = Path.Combine(Path.GetTempPath(), "wvp-backup-selftest-" + Guid.NewGuid().ToString("N") + ".zip");
+        try
+        {
+            byte[] payload = Encoding.UTF8.GetBytes("synthetic backup fixture\n");
+            string payloadHash = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+            string commit = new('a', 40);
+            var manifest = new {
+                schemaVersion = 1,
+                createdAtUtc = DateTimeOffset.UtcNow.ToString("O"),
+                sourceCommit = commit,
+                releaseTagReference = "v-test",
+                classification = "source",
+                entryCount = 1,
+                totalSizeBytes = payload.Length,
+                files = new[] { new { path = "src/fixture.txt", size = payload.Length, sha256 = payloadHash } },
+            };
+            using (var stream = new FileStream(temporaryArchive, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false))
+            {
+                using (Stream entry = zip.CreateEntry("src/fixture.txt").Open()) entry.Write(payload);
+                using Stream manifestEntry = zip.CreateEntry("BACKUP-MANIFEST.json").Open();
+                JsonSerializer.Serialize(manifest, manifestEntry, JsonOptions);
+            }
+            var verification = BackupArchiveVerifier.Verify(temporaryArchive, commit);
+            if (!verification.Valid || verification.EntryCount != 1 || verification.TotalSizeBytes != payload.Length)
+            {
+                Console.Error.WriteLine("selftest_backup_verifier_failed");
+                return 1;
+            }
+        }
+        finally
+        {
+            try { File.Delete(temporaryArchive); }
+            catch (IOException) { }
+        }
+
         using (JsonDocument incompleteEvidence = JsonDocument.Parse("{}"))
         {
             PolicyDecision decision = ProvenancePolicy.Evaluate(incompleteEvidence.RootElement);
