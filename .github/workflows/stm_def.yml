@@ -41,7 +41,7 @@ jobs:
           "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
           "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 
-      - name: Pruebas del subsistema STM_DEF
+      - name: Contratos de seguridad Python disponibles
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest \
