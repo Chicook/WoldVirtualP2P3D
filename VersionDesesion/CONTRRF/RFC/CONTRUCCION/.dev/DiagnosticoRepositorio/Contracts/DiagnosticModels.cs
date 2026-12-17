@@ -11,11 +11,6 @@ public sealed record MergeDiagnostic(
 
 public sealed record MarkerFinding(string Ruta, int Linea, string Marcador);
 
-public sealed record MarkerScanResult(
-    IReadOnlyList<MarkerFinding> Hallazgos,
-    bool Incompleto,
-    string? Error = null);
-
 public sealed record VerificationFinding(
     string Severidad,
     string Codigo,
@@ -35,3 +30,8 @@ public sealed record RepositoryDiagnostic(
     MergeDiagnostic Merge,
     MarkerScanResult MarcadoresCheckout,
     IReadOnlyDictionary<string, VerificationDiagnostic> Checks);
+
+public sealed record MarkerScanResult(
+    IReadOnlyList<MarkerFinding> Hallazgos,
+    bool Incompleto,
+    string? Error = null);
