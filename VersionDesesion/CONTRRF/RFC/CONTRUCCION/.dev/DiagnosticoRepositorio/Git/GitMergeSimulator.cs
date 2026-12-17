@@ -17,8 +17,8 @@ public sealed class GitMergeSimulator(string repositoryRoot, TimeSpan? timeout =
     {
         if (string.IsNullOrWhiteSpace(baseRef) || string.IsNullOrWhiteSpace(headRef)
             || baseRef.Length > 256 || headRef.Length > 256
-            || baseRef.StartsWith('-', StringComparison.Ordinal)
-            || headRef.StartsWith('-', StringComparison.Ordinal)
+            || baseRef.StartsWith("-", StringComparison.Ordinal)
+            || headRef.StartsWith("-", StringComparison.Ordinal)
             || baseRef.Contains('\0') || headRef.Contains('\0'))
             throw new ArgumentException("Las referencias Git no son válidas.");
 
