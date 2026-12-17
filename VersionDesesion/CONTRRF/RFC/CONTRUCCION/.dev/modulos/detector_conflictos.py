@@ -27,6 +27,7 @@ _DIRECTORIOS_OMITIDOS = frozenset({
 })
 _MARCADORES = re.compile(r"^(?:<{7}(?:\s|$)|={7}(?:\s|$)|>{7}(?:\s|$))")
 _CS = re.compile(r"^(?P<path>.+?)\((?P<line>\d+),(?P<column>\d+)\):\s*(?P<level>error|warning)\s+(?P<code>CS\d+)\s*:\s*(?P<message>.*)$", re.IGNORECASE)
+_CS_BARE = re.compile(r"^(?P<level>error|warning)\s+(?P<code>CS\d+)\s*:\s*(?P<message>.*)$", re.IGNORECASE)
 _MSBUILD = re.compile(r"^(?P<level>error|warning)\s+(?P<code>MSB\d+)\s*:\s*(?P<message>.*)$", re.IGNORECASE)
 _PYTEST_FAILED = re.compile(r"^FAILED\s+(?P<test>\S+)", re.IGNORECASE)
 _PYTEST_ERROR = re.compile(r"^ERROR\s+(?P<test>\S+)", re.IGNORECASE)
@@ -208,7 +209,7 @@ def analizar_salida_verificacion(salida: str, *, fuente: str = "") -> Dict[str, 
     vistos: set[Tuple[str, str, str]] = set()
     for numero, linea in enumerate(salida.splitlines(), start=1):
         stripped = linea.strip()
-        match = _CS.match(stripped) or _MSBUILD.match(stripped)
+        match = _CS.match(stripped) or _CS_BARE.match(stripped) or _MSBUILD.match(stripped)
         if match:
             nivel = match.group("level").lower()
             codigo = match.group("code").upper()
