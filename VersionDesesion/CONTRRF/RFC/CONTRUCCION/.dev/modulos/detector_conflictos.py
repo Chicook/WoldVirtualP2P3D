@@ -117,8 +117,8 @@ def simular_merge(repo: Path, base: str, head: str, *, timeout: float = 180.0) -
         atributos = ["-c", f"core.attributesFile={empty_attributes}"]
         for clave in driver_overrides:
             atributos.extend(["-c", f"{clave}="])
-        p = _git(repo, [*atributos, "merge-tree", "--write-tree", "--name-only",
-                        "--messages", "-z", base_sha, head_sha], timeout=timeout, env=env)
+        p = _git(repo, [*atributos, "merge-tree", "--write-tree", "--messages", "-z",
+                        base_sha, head_sha], timeout=timeout, env=env)
         if p.returncode not in (0, 1):
             raise RuntimeError("git merge-tree no pudo completar la simulación")
         # Con -z, las entradas de índice no fusionadas preceden al separador
