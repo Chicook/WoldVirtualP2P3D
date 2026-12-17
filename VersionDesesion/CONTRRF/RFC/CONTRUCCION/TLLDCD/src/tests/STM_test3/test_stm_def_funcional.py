@@ -32,6 +32,14 @@ def test_command_analyzer_detects_without_executing_fixture() -> None:
     assert all(hallazgo.linea == 0 for hallazgo in hallazgos)
 
 
+def test_eval_detector_distinguishes_declarations_from_calls() -> None:
+    declaration = analizar_texto("func eval(expression: String):\n    pass")
+    invocation = analizar_texto("eval(expression)")
+
+    assert all(hallazgo.id != "js.eval" for hallazgo in declaration)
+    assert [hallazgo.id for hallazgo in invocation] == ["js.eval"]
+
+
 def test_entropy_helpers_and_long_text_heuristic() -> None:
     assert entropia_shannon("") == 0.0
     assert entropia_shannon("aaaa") == 0.0
