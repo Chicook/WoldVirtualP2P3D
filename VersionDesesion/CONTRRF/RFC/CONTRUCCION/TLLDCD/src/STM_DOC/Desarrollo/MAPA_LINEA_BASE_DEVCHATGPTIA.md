@@ -27,7 +27,7 @@ Revisión de solo lectura de la rama `DevChatGPTIA` en `7c19644e` (30-11-2026).
 | Código/pruebas Python | `TLLDCD/src/`; las dependencias declaradas por el paquete están en `STM_HRTS/utils/add_utils/pyproject.toml` |
 | Config pytest duplicada encontrada | `TLLDCD/src/STM_HRTS/utils/add_utils/pytest.ini`; debe consolidarse con `.dev/pytest.ini` y dejar de ser usada |
 
-La carpeta `.dev/.github/workflows/` conserva las fuentes editables de CI. Por petición del usuario se elimina `/.github` de la raíz y el módulo `.dev/modulos/github_actions.py` fija la ubicación y la consulta desde `gestor_entorno.py`. GitHub Actions solo descubre workflows bajo `/.github/workflows`, por lo que la automatización remota permanece inactiva mientras no se habilite esa ubicación.
+**Nota de actualización (2026-12-17):** la decisión histórica de dejar la CI solo en `.dev` fue reemplazada por petición del usuario. `.dev/.github/workflows/` sigue siendo la única fuente editable; `gestor_entorno.py github sinc` genera o actualiza la copia activa en `<raíz>/.github/workflows/`, que GitHub Actions descubre. `github estado` diagnostica diferencias sin escribir.
 
 La clase `GestorRutas` de `.dev/modulos/rutas.py` es la fuente canónica para resolver las rutas del runtime, herramientas y proyectos; `RUTAS` es su instancia compartida. Los aliases de módulo conservan compatibilidad temporal con los componentes existentes.
 
