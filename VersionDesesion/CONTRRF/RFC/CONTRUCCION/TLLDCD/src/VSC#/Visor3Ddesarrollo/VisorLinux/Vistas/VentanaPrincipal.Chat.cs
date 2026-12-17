@@ -109,7 +109,7 @@ namespace Visor3D.Linux.Vistas
             {
                 _relay = new ChatRelayServer();
                 _relay.Log += mensaje => VisorLog.Info($"[chat] {mensaje}");
-                bool ok = _relay.Start(8920, 10);
+                bool ok = _relay.Start(ConfigRed.PuertoChat, 10);
                 VisorLog.Info(ok
                     ? $"[chat] Relay local escuchando en el puerto {_relay.Port}."
                     : "[chat] Sin relay local: este visor sólo podrá unirse como invitado.");
@@ -178,7 +178,7 @@ namespace Visor3D.Linux.Vistas
 
         private string ResolverEndpointChat()
         {
-            int puertoLocal = _relay?.Port ?? 8920;
+            int puertoLocal = _relay?.Port ?? ConfigRed.PuertoChat;
             string destino = (_destino ?? "").Trim();
             if (destino.Length == 0) return $"ws://127.0.0.1:{puertoLocal}/chat";
 

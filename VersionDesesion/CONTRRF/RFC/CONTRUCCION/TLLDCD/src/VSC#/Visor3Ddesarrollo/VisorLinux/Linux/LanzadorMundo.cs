@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using Visor3D.RedP2P;
 using Visor3D.Services;
 
 namespace Visor3D.Linux
@@ -159,13 +160,13 @@ namespace Visor3D.Linux
                     peerUrl = esCliente ? peerUrl : "",
                     invitacion = token,
                     remoteIp = esCliente ? host : "",
-                    remotePort = esCliente ? puerto : 8911,
+                    remotePort = esCliente ? puerto : ConfigRed.PuertoMotorWs,
                     esCliente,
                     rolEfectivo = esCliente ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esCliente ? host : "127.0.0.1",
                     myTunnelUrl = miTunel ?? "",
-                    puertoLocal = 7890,
-                    puertoGodot = 8911,
+                    puertoLocal = ConfigRed.PuertoApiP2P,
+                    puertoGodot = ConfigRed.PuertoMotorWs,
                     esPrimerUsuario = !esCliente,
                     plataforma = "linux",
                     timestamp = DateTime.UtcNow.ToString("o"),
@@ -217,33 +218,7 @@ namespace Visor3D.Linux
 
         public static bool TryParsearDestino(string? entrada, out string host, out int puerto)
         {
-            host = "";
-            puerto = 8911;
-            if (string.IsNullOrWhiteSpace(entrada)) return false;
-
-            string s = entrada.Trim().Trim('"', '\'');
-            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s[7..];
-            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s[8..];
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s[15..];
-
-            int barra = s.IndexOf('/');
-            if (barra >= 0) s = s[..barra];
-
-            int dosPuntos = s.LastIndexOf(':');
-            if (dosPuntos > 0 && dosPuntos < s.Length - 1)
-            {
-                if (int.TryParse(s[(dosPuntos + 1)..], out int puertoLeido))
-                {
-                    // 3030-3040 y 7890 son puertos del portal/nodo: el motor viaja por 8911.
-                    puerto = (puertoLeido is >= 3030 and <= 3040) || puertoLeido is 7890 or 80 or 443
-                        ? 8911
-                        : puertoLeido;
-                }
-                s = s[..dosPuntos];
-            }
-
-            host = s.Trim();
-            return host.Length > 0;
+            return ConfigRed.ProbarDestino(entrada, out host, out puerto);
         }
 
         private static void AsegurarEjecutable(string ruta)

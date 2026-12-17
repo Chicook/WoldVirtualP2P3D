@@ -86,7 +86,7 @@ namespace Visor3D.RedP2P
             }
         }
 
-        public P2PTunnelManager(int puertoLocal = 7890)
+        public P2PTunnelManager(int puertoLocal = ConfigRed.PuertoApiP2P)
         {
             PuertoLocal = puertoLocal;
         }

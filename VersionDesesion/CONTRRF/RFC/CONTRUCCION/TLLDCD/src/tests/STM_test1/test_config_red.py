@@ -170,12 +170,14 @@ def test_la_regla_de_reescritura_es_la_misma_en_los_dos_lenguajes():
 
 def test_los_dos_visores_delegan_el_parser_de_destino():
     """H2: WPF y Avalonia ya no mantienen cada uno su corte de esquema y puerto."""
-    main_wpf = _leer(SRC_DIR / "VSC#" / "MainWindow.xaml.cs")
+    main_wpf = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.xaml.cs")
     segmento = main_wpf.split("public static bool TryParseConnectionTarget", 1)[1]
     segmento = segmento.split("/// <summary>", 1)[0]
     assert "ConfigRed.ProbarDestino(input, out host, out port)" in segmento
 
-    lanzador = _leer(SRC_DIR / "VSC#" / "VisorLinux" / "Linux" / "LanzadorMundo.cs")
+    lanzador = _leer(
+        SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "LanzadorMundo.cs"
+    )
     assert "ConfigRed.ProbarDestino(entrada, out host, out puerto)" in lanzador
 
     # Y el parser compartido entiende los cinco esquemas, incluidos ws:// y wss://.

@@ -37,7 +37,7 @@ namespace Visor3D.Chat
 
         public event Action<string>? Log;
 
-        public bool Start(int puertoPreferido = 8920, int intentos = 10)
+        public bool Start(int puertoPreferido = ConfigRed.PuertoChat, int intentos = 10)
         {
             lock (_gate)
             {

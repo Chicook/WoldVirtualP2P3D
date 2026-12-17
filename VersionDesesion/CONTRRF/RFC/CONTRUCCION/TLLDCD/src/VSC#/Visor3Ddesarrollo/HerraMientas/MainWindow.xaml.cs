@@ -1905,40 +1905,7 @@ namespace Visor3D
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
-            host = "";
-            port = 8911; // WebSocket del motor Godot (TCP)
-            if (string.IsNullOrWhiteSpace(input)) return false;
-
-            string s = input.Trim().Trim('"', '\'');
-            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
-            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
-
-            int slashIdx = s.IndexOf('/');
-            if (slashIdx >= 0) s = s.Substring(0, slashIdx);
-
-            int colonIdx = s.LastIndexOf(':');
-            if (colonIdx >= 0 && colonIdx < s.Length - 1)
-            {
-                string portPart = s.Substring(colonIdx + 1);
-                if (int.TryParse(portPart, out int parsedPort))
-                {
-                    // Si el puerto recibido es el del WebNodo HTTP (3030-3040) o de la API P2P (7890),
-                    // el tráfico del motor Godot viaja por WebSocket (TCP 8911) del anfitrión.
-                    if ((parsedPort >= 3030 && parsedPort <= 3040) || parsedPort == 7890 || parsedPort == 80 || parsedPort == 443)
-                    {
-                        port = 8911;
-                    }
-                    else
-                    {
-                        port = parsedPort;
-                    }
-                }
-                s = s.Substring(0, colonIdx);
-            }
-
-            host = s.Trim();
-            return !string.IsNullOrEmpty(host);
+            return ConfigRed.ProbarDestino(input, out host, out port);
         }
 
         /// <summary>
@@ -2069,13 +2036,13 @@ namespace Visor3D
                     peerUrl,
                     invitacion = TokenSesionP2P,
                     remoteIp = hasTarget ? targetHost : "",
-                    remotePort = hasTarget ? targetPort : 8911,
+                    remotePort = hasTarget ? targetPort : ConfigRed.PuertoMotorWs,
                     esCliente = esClienteRemoto,
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
                     myTunnelUrl = App.WebNodo.PublicTunnelUrl ?? "",
-                    puertoLocal = 7890,
-                    puertoGodot = 8911,
+                    puertoLocal = ConfigRed.PuertoApiP2P,
+                    puertoGodot = ConfigRed.PuertoMotorWs,
                     esPrimerUsuario = !hasTarget,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
@@ -2281,7 +2248,7 @@ namespace Visor3D
             {
                 _chatServer = new ChatRelayServer();
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
-                if (_chatServer.Start(8920, 10))
+                if (_chatServer.Start(ConfigRed.PuertoChat, 10))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
                 else
                     Log("[Chat] No se pudo abrir el relay local; este visor solo podrá unirse como cliente.");
@@ -2389,7 +2356,7 @@ namespace Visor3D
         /// </summary>
         private string ResolverEndpointChat()
         {
-            int puertoLocal = _chatServer?.Port ?? 8920;
+            int puertoLocal = _chatServer?.Port ?? ConfigRed.PuertoChat;
             if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat";
 
             string anfitrion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
@@ -4126,10 +4093,10 @@ namespace Visor3D
                     try
                     {
                         using var cliente = new TcpClient();
-                        var tarea = cliente.ConnectAsync("127.0.0.1", 3030);
+                        var tarea = cliente.ConnectAsync("127.0.0.1", ConfigRed.PuertoPortal);
                         if (tarea.Wait(300) && cliente.Connected)
                         {
-                            App.WebNodo.MarcarExterno(3030);
+                            App.WebNodo.MarcarExterno(ConfigRed.PuertoPortal);
                             VisorLog.Info("[WebNodo] Portal auxiliar listo en http://localhost:3030/");
                             return true;
                         }
@@ -4910,7 +4877,7 @@ namespace Visor3D
                 while (DateTime.UtcNow < limite)
                 {
                     if (_cerrandoVentana) break;
-                    if (ComprobarPuertoLocalActivo(8911))
+                    if (ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorWs))
                     {
                         mundoDisponible = true;
                         break;
@@ -4953,7 +4920,7 @@ namespace Visor3D
                 // Iniciar el servicio P2P si no está activo
                 if (_p2pServicio == null)
                 {
-                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", 7890);
+                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P);
                     await _p2pServicio.IniciarAsync();
                 }
 
@@ -5026,7 +4993,7 @@ namespace Visor3D
                         peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl) ? _hostSesionUrl : urlFinal,
                         invitacion = TokenSesionP2P,
                         p2pTunnelOnline = _p2pServicio?.TunnelActivo ?? false,
-                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(8911)
+                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(ConfigRed.PuertoMotorWs)
                     },
                     modo = modoGlobal,
                     degradado = esDegradado,

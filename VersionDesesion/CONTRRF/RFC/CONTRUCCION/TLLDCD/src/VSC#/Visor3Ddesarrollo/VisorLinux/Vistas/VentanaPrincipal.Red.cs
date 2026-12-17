@@ -73,7 +73,7 @@ namespace Visor3D.Linux.Vistas
                 return;
             }
 
-            var red = new RedP2PServicio(_nick, 7890);
+            var red = new RedP2PServicio(_nick, ConfigRed.PuertoApiP2P);
             red.UrlTunnelLista += url => EnUi(() =>
             {
                 _portal.PublicTunnelUrl = url;
