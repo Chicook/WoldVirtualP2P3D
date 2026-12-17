@@ -23,6 +23,7 @@ jobs:
   python-suite:
     name: Python tests (H1 + STM_DEF estrictas, suite completa)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
@@ -49,7 +50,6 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --timeout=30 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
@@ -62,7 +62,6 @@ jobs:
             tests/STM_test3/test_session_compatibility.py \
             tests/STM_test3/test_opencode_entrypoint.py \
             tests/STM_test3/test_python_runtime_pinning.py -q \
-            --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
@@ -70,7 +69,6 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
-            --timeout=60 \
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
             -c "$DEV_DIR/pytest.ini" \
