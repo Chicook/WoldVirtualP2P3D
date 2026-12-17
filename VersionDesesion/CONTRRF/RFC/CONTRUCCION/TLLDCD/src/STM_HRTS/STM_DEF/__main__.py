@@ -15,6 +15,7 @@
     python -m STM_HRTS.STM_DEF arranque             (hook fail-closed de arranque)
     python -m STM_HRTS.STM_DEF servicio --ciclos 0   (vigilancia continua de salida)
     python -m STM_HRTS.STM_DEF firma --help          (firma Ed25519 de release)
+    python -m STM_HRTS.STM_DEF auditar-procedencia --evidencia <json> (gate de promoción)
 
 Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
@@ -31,11 +32,11 @@ if __package__ in (None, ""):
         if _padre.joinpath("STM_HRTS", "utils", "add_utils").is_dir():
             sys.path.insert(0, str(_padre))
             break
-    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, iocs, servicio  # noqa: E402
+    from STM_HRTS.STM_DEF import arranque, auditoria_procedencia, blindaje, firma_release, iocs, servicio  # noqa: E402
     from STM_HRTS.STM_DEF import SRC_DIR  # noqa: E402
     from STM_HRTS.STM_DEF.motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario  # noqa: E402
 else:
-    from . import arranque, blindaje, firma_release, iocs, servicio
+    from . import arranque, auditoria_procedencia, blindaje, firma_release, iocs, servicio
     from . import SRC_DIR
     from .motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario
 
@@ -149,6 +150,17 @@ def _cmd_integridad(args: argparse.Namespace) -> int:
             for ruta in resultado.get(etiqueta, []):
                 print(f"  {etiqueta[:-1]}: {ruta}")
     return 0 if resultado.get("intacto") else 1
+
+
+def _cmd_auditar_procedencia(args: argparse.Namespace) -> int:
+    resultado = auditoria_procedencia.leer_y_auditar_evidencia(Path(args.evidencia))
+    if args.json:
+        _imprimir(resultado, True)
+    else:
+        print("Procedencia: ACEPTADA" if resultado["aceptado"] else "Procedencia: BLOQUEADA")
+        for codigo in resultado["bloqueos"]:
+            print(f"  - {codigo}")
+    return 0 if resultado["aceptado"] else 1
 
 
 def _cmd_cuarentena(args: argparse.Namespace) -> int:
@@ -337,6 +349,14 @@ def construir_parser() -> argparse.ArgumentParser:
     p_int = sub.add_parser("integridad", help="verifica el sello de integridad")
     p_int.add_argument("--json", action="store_true")
     p_int.set_defaults(func=_cmd_integridad)
+
+    p_aud = sub.add_parser(
+        "auditar-procedencia",
+        help="valida evidencias de autoría, seguridad, hashes, CI, tags y alcance de PR",
+    )
+    p_aud.add_argument("--evidencia", required=True, help="manifiesto JSON de evidencias")
+    p_aud.add_argument("--json", action="store_true")
+    p_aud.set_defaults(func=_cmd_auditar_procedencia)
 
     p_cua = sub.add_parser("cuarentena", help="copia muestras a la cuarentena firmada (nunca borra)")
     p_cua.add_argument("--ruta", action="append", default=[], help="fichero a poner en cuarentena (repetible)")

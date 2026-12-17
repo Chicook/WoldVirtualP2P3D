@@ -185,3 +185,19 @@ Esta sección prevalece sobre cualquier estado anterior de este documento que co
 - El job focalizado de CI ahora incluye este módulo. Los workflows raíz y fuente `.dev` se compararon byte a byte; SHA-256 común `6a683a87f97634bee1745c4f53b8b12458ba251ad725199204845e18ca43d9c6`.
 - Resultado local de los cinco módulos seguros STM_DEF/contratos: **19 passed**. Aún no se ha observado un run remoto de GitHub Actions; el cambio corrige el job, no acredita CI remoto.
 - Siguiente paso: inspección final del diff, `git diff --check` y estado de la cuarentena real; después continuar con los límites de tamaño/lectura del escáner y no abordar acciones de sistema sin pruebas aisladas.
+
+### Requisito de auditoría incorporado (observación IA externa)
+
+Se incorpora al plan la recomendación de **AI Observer: clauder** compartida por el usuario. La observación declara explícitamente que su autor no inspeccionó el repositorio ni reprodujo comandos; por tanto, funciona como lista de controles a verificar y no como evidencia independiente. Esta lista es compatible con los hallazgos que ya se comprobaron en este checkout, pero sus afirmaciones remotas deben validarse contra refs y ejecuciones actuales.
+
+Condiciones que debe cubrir el plan y el nuevo subsistema:
+
+1. Auditar el commit `b43a9f03` por identidad de autor/committer, archivos y cambios; verificar la ausencia de `utils/session.py` activo y de imports a `utils.session`; revisar commits del mismo actor y bajo `opencode/`. No publicar valores de credenciales; registrar solo si se detectó exposición y si la rotación quedó resuelta.
+2. No aceptar `opencode/init` por una allowlist de hash solamente. Debe estar retirado o reconstruido desde fuente revisable, con identidad del artefacto publicada y verificable.
+3. Reconciliar el conteo del informe (284 borrados) contra el baseline exacto. Comparar SHA-256 de cada ruta borrada con referencia; diferenciar byte-identidad, código divergente y asset único antes de autorizar limpieza.
+4. Exigir una ejecución real de GitHub Actions en el SHA de la rama resultante, con al menos un job ejecutado y todos los jobs requeridos concluidos satisfactoriamente; una build local no cuenta.
+5. Hacer cumplir la separación de PR: calidad/seguridad en un alcance, limpieza de duplicados en otro y trabajo de §9 del 2026-12-16 en un tercero.
+6. Prohibir sobrescribir tags existentes: cualquier release necesita tag nuevo, target commit inequívoco y hashes de artefactos asociados.
+7. Separar métricas DAO/local y RPC 8545; renombrar la etiqueta ambigua “Blockchain local” solo tras mapear cada contador a su cadena y origen de datos.
+
+Se implementará como subsistema de auditoría de procedencia en STM_DEF, con evaluador determinista de evidencias, salida JSON y CLI de solo lectura. El control será fail-closed ante evidencia ausente, incompleta o contradictoria; no manejará tokens, no conectará a servicios al importarse y no publicará/limpiará artefactos. El recolector local podrá verificar identidad Git, imports/entrypoints y hashes; GitHub Actions, tags remotos y resultados de revisión se aportarán como evidencia externa verificable. Pruebas exclusivamente sintéticas cubrirán estas políticas.
