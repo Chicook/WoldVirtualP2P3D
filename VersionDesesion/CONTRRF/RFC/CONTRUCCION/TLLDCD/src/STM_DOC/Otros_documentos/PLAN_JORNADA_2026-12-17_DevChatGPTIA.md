@@ -141,6 +141,14 @@ Esta sección prevalece sobre cualquier estado anterior de este documento que co
 5. **Límites de dominio:** resolver por separado la cadena DAO local, el servicio blockchain 8545 y los datos de sesión; usar nombres que reflejen su origen. En conflictos P2P, preservar invariantes de protocolo y servicio antes de resolver la UI; registrar decisiones por archivo.
 6. **Higiene de repositorio:** tratar runtimes, cuentas, logs, respaldos y snapshots como datos con retención explícita. El inventario/hashes precede a cualquier limpieza; separar housekeeping en un cambio independiente de seguridad y calidad.
 
+### Criterios de resolución por conflicto de #203
+
+- `blocks.json` es estado mutable de una cadena local, no una definición de esquema. No escoger `ours`/`theirs`: documentar qué cadena/DAO representa cada archivo y sacar el estado vivo del flujo de fuentes; conservar solo fixtures pequeñas, deterministas y sin claves/identidades locales.
+- `MainWindow.xaml.cs` concentra demasiadas responsabilidades. La resolución manual deberá mantener una sola suscripción por evento y una sola autoridad para sesión, túnel y ruta `user://`; conservar por separado los handlers de invitación, carga de UI, IPC DAO y cierre limpio. Después extraer el ciclo de vida de túneles, la coordinación de sesión y el IPC a servicios inyectables en cambios separados.
+- `P2PNodo.cs` debe seguir siendo el plano de control: registro de pares, presencia y réplica. Revisar sincronización de colecciones, expiración, límites de tamaño/frecuencia, deduplicación, normalización de URL y protección de tokens; las réplicas nunca deben sobrescribir estado local más nuevo sin versión/huella comprobable.
+- `RedP2PServicio.cs` debe coordinar nodos, túneles y cancelación, no ser dueño de implementación HTTP adicional. Asegurar `IniciarAsync` idempotente, `Dispose` que cancela y espera bucles, y que un túnel WebNodo compartido no levante un segundo proveedor por accidente.
+- La simulación actual solo demuestra conflictos de contenido respecto de refs locales; antes de preparar cualquier resolución hay que volver a confirmar head/base y producir un diff por hunk con decisiones de comportamiento. La propuesta se documenta aquí; no se aplica a `DevCursorIA`, `DevTraeIA` ni a una rama de PR mientras la directiva sea permanecer en `DevChatGPTIA`.
+
 ### Próximos pasos en orden
 
 1. Validar `package.json`/ausencia de `init` y conservar evidencia del hash retirado, sin ejecutar el artefacto; revisar `git diff --check` y mantener el cambio de seguridad separado.
