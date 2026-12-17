@@ -105,7 +105,10 @@ internal static class Program
         {
             var result = VerificationLogParser.Parse(item.GetProperty("log").GetString()!, item.GetProperty("source").GetString()!);
             if (result.Errores != item.GetProperty("expected_errors").GetInt32()
-                || result.Advertencias != item.GetProperty("expected_warnings").GetInt32())
+                || result.Advertencias != item.GetProperty("expected_warnings").GetInt32()
+                || !result.Hallazgos.Select(h => h.Codigo).Order(StringComparer.Ordinal)
+                    .SequenceEqual(item.GetProperty("expected_codes").EnumerateArray()
+                        .Select(code => code.GetString()!).Order(StringComparer.Ordinal), StringComparer.Ordinal))
             {
                 Console.Error.WriteLine("selftest_fixture_mismatch:" + item.GetProperty("id").GetString());
                 return 1;

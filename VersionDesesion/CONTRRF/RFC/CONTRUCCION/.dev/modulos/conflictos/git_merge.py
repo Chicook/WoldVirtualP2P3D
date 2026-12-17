@@ -11,9 +11,17 @@ from typing import Any, Dict, List, Mapping, Sequence
 
 def _git(repo: Path, args: Sequence[str], *, timeout: float = 20.0,
          env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    origen = os.environ if env is None else env
+    entorno = {clave: valor for clave, valor in origen.items() if not clave.upper().startswith("GIT_")}
+    for clave in ("GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                  "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+        if env is not None and clave in env:
+            entorno[clave] = env[clave]
+    entorno["GIT_CONFIG_NOSYSTEM"] = "1"
+    entorno["GIT_CONFIG_GLOBAL"] = os.devnull
     return subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True,
-        encoding="utf-8", errors="replace", check=False, timeout=timeout, env=env,
+        encoding="utf-8", errors="replace", check=False, timeout=timeout, env=entorno,
     )
 
 

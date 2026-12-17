@@ -12,6 +12,7 @@ from STM_HRTS.STM_DEF.auditoria_procedencia import (
     capturar_identidad_commit,
     leer_y_auditar_evidencia,
 )
+from modulos.conflictos import provenance as implementacion_dev
 
 
 SHA_RESULTADO = "a" * 40
@@ -93,6 +94,7 @@ def _evidencia_valida() -> dict:
 
 
 def test_evidencia_completa_y_coherente_supera_politica() -> None:
+    assert auditar_evidencia is implementacion_dev.auditar_evidencia
     resultado = auditar_evidencia(_evidencia_valida())
 
     assert resultado["aceptado"] is True

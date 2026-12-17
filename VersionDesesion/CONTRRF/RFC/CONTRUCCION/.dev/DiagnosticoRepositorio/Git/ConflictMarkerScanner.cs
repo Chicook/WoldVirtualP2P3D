@@ -114,8 +114,10 @@ public sealed partial class ConflictMarkerScanner(string repositoryRoot)
         };
         foreach (string arg in new[] { "ls-files", "-z", "--cached", "--others", "--exclude-standard" })
             start.ArgumentList.Add(arg);
+        foreach (string key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        start.Environment["GIT_CONFIG_GLOBAL"] = "NUL";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
         using var process = new System.Diagnostics.Process { StartInfo = start };
         if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Git.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);

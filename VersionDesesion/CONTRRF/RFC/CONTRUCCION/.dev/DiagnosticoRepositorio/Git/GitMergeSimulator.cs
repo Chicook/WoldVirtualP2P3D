@@ -141,8 +141,10 @@ public sealed class GitMergeSimulator(string repositoryRoot, TimeSpan? timeout =
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
+        foreach (string key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        start.Environment["GIT_CONFIG_GLOBAL"] = "NUL";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
         if (overrides is not null)
             foreach ((string key, string? value) in overrides) start.Environment[key] = value;
 
