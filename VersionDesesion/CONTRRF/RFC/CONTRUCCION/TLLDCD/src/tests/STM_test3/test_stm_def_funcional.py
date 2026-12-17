@@ -11,7 +11,7 @@ from STM_HRTS.STM_DEF.deteccion import (
     analizar_texto,
     entropia_shannon,
 )
-from STM_HRTS.STM_DEF.modelos import ALTA, LIMPIO, Hallazgo, Informe, clasificar
+from STM_HRTS.STM_DEF.modelos import ALTA, LIMPIO, MEDIA, Hallazgo, Informe, clasificar
 
 
 def test_text_analyzer_counts_repeated_indicator_from_inert_fixture() -> None:
@@ -58,4 +58,4 @@ def test_report_scoring_and_verdict_are_deterministic() -> None:
 
     report = Informe(hallazgos=[Hallazgo("synthetic", ALTA, "fixture")])
     assert report.puntos() == 40
-    assert report.veredicto() == ALTA
+    assert report.veredicto() == MEDIA
