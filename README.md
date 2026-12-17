@@ -95,16 +95,16 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | **Lunes** | `DevAntigravityIDEIA` | `DevDevinIA` |
 | **Martes** | `DevChatGPTIA` | `DevCursorIA` |
 | **Miércoles** | `DevCursorIA` | `DevQoderIA` |
-| **Jueves** | `DevDeepSeekHarnessIA` | `DevDAO` |
+| **Jueves** | `DevDeepSeekHarnessIA` | `DevFreebuff` |
 | **Viernes** | `DevOpenCodeIA` | `DevTraeIA` |
 
 ## Semana 2
 
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
-| **Lunes** | `DevCursorIA` | `DevOpenCodeIA` |
+| **Lunes** | `DevCursorIA` | `DevGithubCopilot` |
 | **Martes** | `DevDevinIA` | `DevDeepSeekHarnessIA` |
-| **Miércoles** | `DevTraeIA` | `DevChatGPTIA` |
+| **Miércoles** | `DevTraeIA` | `DevFreebuff` |
 | **Jueves** | `DevQoderIA` | `DevAntigravityIDEIA` |
 | **Viernes** | `DevAntigravityIDEIA` | `DevDAO` |
 
@@ -113,9 +113,9 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
 | **Lunes** | `DevDAO` | `DevCursorIA` |
-| **Martes** | `DevOpenCodeIA` | `DevQoderIA` |
+| **Martes** | `DevFreebuff` | `DevQoderIA` |
 | **Miércoles** | `DevDeepSeekHarnessIA` | `DevAntigravityIDEIA` |
-| **Jueves** | `DevChatGPTIA` | `DevDevinIA` |
+| **Jueves** | `DevGithubCopilot` | `DevDevinIA` |
 | **Viernes** | `DevTraeIA` | `DevOpenCodeIA` |
 
 ## Semana 4
@@ -124,7 +124,7 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | :--- | :--- | :--- |
 | **Lunes** | `DevQoderIA` | `DevDeepSeekHarnessIA` |
 | **Martes** | `DevAntigravityIDEIA` | `DevChatGPTIA` |
-| **Miércoles** | `DevDevinIA` | `DevTraeIA` |
+| **Miércoles** | `DevDevinIA` | `DevGithubCopilot` |
 | **Jueves** | `DevDAO` | `DevOpenCodeIA` |
 | **Viernes** | `DevCursorIA` | `DevFreebuff` |
 
