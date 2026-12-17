@@ -43,6 +43,29 @@ def test_legacy_module_remains_compatible_facade() -> None:
     assert legacy.analizar_salida_verificacion is analizar_salida_verificacion
 
 
+def test_fixtures_compartidos_tienen_paridad_python_csharp() -> None:
+    proyecto = DEV_ROOT / "DiagnosticoRepositorio" / "DiagnosticoRepositorio.csproj"
+    fixtures = json.loads(
+        (DEV_ROOT / "tests/fixtures/diagnostics/logs.json").read_text(encoding="utf-8")
+    )["fixtures"]
+    for fixture in fixtures:
+        python_resultado = analizar_salida_verificacion(fixture["log"], fuente=fixture["source"])
+        proceso = subprocess.run(
+            ["dotnet", "run", "--project", str(proyecto), "--configuration", "Release",
+             "--no-build", "--", "verify-log-fixture", fixture["id"]],
+            capture_output=True, text=True, timeout=90, check=False,
+        )
+        assert proceso.returncode == 0, proceso.stderr
+        csharp_resultado = json.loads(proceso.stdout)
+        assert csharp_resultado["errores"] == python_resultado["errores"]
+        assert csharp_resultado["advertencias"] == python_resultado["advertencias"]
+        assert sorted(item["codigo"] for item in csharp_resultado["hallazgos"]) == sorted(
+            item["codigo"] for item in python_resultado["hallazgos"]
+        )
+        for secreto in fixture["must_not_contain"]:
+            assert secreto not in proceso.stdout
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True

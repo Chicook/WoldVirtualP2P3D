@@ -150,12 +150,16 @@ public sealed class GitMergeSimulator(string repositoryRoot, TimeSpan? timeout =
         if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Git.");
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(_timeout);
-        Task<string> stdoutTask = ReadBoundedAsync(process.StandardOutput, 8 * 1024 * 1024, timeoutCts.Token);
-        Task<string> stderrTask = ReadBoundedAsync(process.StandardError, 1024 * 1024, timeoutCts.Token);
+        Task<(string Text, bool Exceeded)> stdoutTask = ReadBoundedAsync(process.StandardOutput, 8 * 1024 * 1024, timeoutCts.Token);
+        Task<(string Text, bool Exceeded)> stderrTask = ReadBoundedAsync(process.StandardError, 1024 * 1024, timeoutCts.Token);
         try
         {
             await process.WaitForExitAsync(timeoutCts.Token);
-            return new(await stdoutTask, await stderrTask, process.ExitCode);
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+            if (stdout.Exceeded || stderr.Exceeded)
+                throw new InvalidDataException("La salida de Git superó el límite permitido.");
+            return new(stdout.Text, stderr.Text, process.ExitCode);
         }
         catch (OperationCanceledException)
         {
@@ -166,19 +170,21 @@ public sealed class GitMergeSimulator(string repositoryRoot, TimeSpan? timeout =
         }
     }
 
-    private static async Task<string> ReadBoundedAsync(StreamReader reader, int maxChars, CancellationToken token)
+    private static async Task<(string Text, bool Exceeded)> ReadBoundedAsync(
+        StreamReader reader, int maxChars, CancellationToken token)
     {
         var builder = new StringBuilder(Math.Min(maxChars, 16 * 1024));
         char[] buffer = new char[8192];
+        bool exceeded = false;
         while (true)
         {
             int count = await reader.ReadAsync(buffer.AsMemory(), token);
             if (count == 0) break;
-            if (builder.Length + count > maxChars)
-                throw new InvalidDataException("La salida de Git superó el límite permitido.");
-            builder.Append(buffer, 0, count);
+            int allowed = Math.Min(count, Math.Max(0, maxChars - builder.Length));
+            if (allowed > 0) builder.Append(buffer, 0, allowed);
+            if (allowed < count) exceeded = true;
         }
-        return builder.ToString();
+        return (builder.ToString(), exceeded);
     }
 
     private sealed record ProcessResult(string StdOut, string StdErr, int ExitCode);

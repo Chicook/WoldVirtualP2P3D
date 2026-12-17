@@ -134,6 +134,24 @@ def test_documento_malformado_con_tipos_no_hashables_bloquea_sin_excepcion() -> 
     assert "credenciales_auditadas_sin_valores" in resultado["bloqueos"]
 
 
+def test_boolean_no_se_acepta_como_version_entera_del_esquema() -> None:
+    evidencia = _evidencia_valida()
+    evidencia["schema_version"] = True
+
+    resultado = auditar_evidencia(evidencia)
+
+    assert "schema_version" in resultado["bloqueos"]
+
+
+def test_lector_rechaza_claves_json_duplicadas(tmp_path) -> None:
+    archivo = tmp_path / "duplicate.json"
+    archivo.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+
+    resultado = leer_y_auditar_evidencia(archivo)
+
+    assert resultado["aceptado"] is False
+
+
 def test_init_reconstruido_requiere_fuente_y_hash_publicado_coincidente() -> None:
     evidencia = _evidencia_valida()
     evidencia["opencode_init"] = {

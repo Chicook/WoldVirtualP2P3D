@@ -120,16 +120,16 @@ public sealed partial class ConflictMarkerScanner(string repositoryRoot)
         if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Git.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
         linked.CancelAfter(TimeSpan.FromSeconds(30));
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync(linked.Token);
-        Task<string> stderr = process.StandardError.ReadToEndAsync(linked.Token);
+        Task<(string Text, bool Exceeded)> stdout = ReadBoundedAsync(process.StandardOutput, 8 * 1024 * 1024, linked.Token);
+        Task<(string Text, bool Exceeded)> stderr = ReadBoundedAsync(process.StandardError, 1024 * 1024, linked.Token);
         try
         {
             await process.WaitForExitAsync(linked.Token);
-            _ = await stderr;
-            string output = await stdout;
-            if (output.Length > 8 * 1024 * 1024)
+            var errorOutput = await stderr;
+            var output = await stdout;
+            if (errorOutput.Exceeded || output.Exceeded)
                 return (string.Empty, -1);
-            return (output, process.ExitCode);
+            return (output.Text, process.ExitCode);
         }
         catch (OperationCanceledException)
         {
@@ -138,6 +138,23 @@ public sealed partial class ConflictMarkerScanner(string repositoryRoot)
             if (token.IsCancellationRequested) throw;
             return (string.Empty, -1);
         }
+    }
+
+    private static async Task<(string Text, bool Exceeded)> ReadBoundedAsync(
+        StreamReader reader, int maxChars, CancellationToken token)
+    {
+        var builder = new StringBuilder(Math.Min(maxChars, 16 * 1024));
+        char[] buffer = new char[8192];
+        bool exceeded = false;
+        while (true)
+        {
+            int count = await reader.ReadAsync(buffer.AsMemory(), token);
+            if (count == 0) break;
+            int allowed = Math.Min(count, Math.Max(0, maxChars - builder.Length));
+            if (allowed > 0) builder.Append(buffer, 0, allowed);
+            if (allowed < count) exceeded = true;
+        }
+        return (builder.ToString(), exceeded);
     }
 
     [GeneratedRegex("^(?:<{7}(?:\\s|$)|={7}(?:\\s|$)|>{7}(?:\\s|$))", RegexOptions.CultureInvariant)]
