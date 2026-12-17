@@ -22,6 +22,11 @@ _CAMPOS_SENSIBLES = frozenset({
     "token", "apitoken", "accesstoken", "refreshtoken", "password", "passwd",
     "secret", "secretkey", "privatekey", "apikey", "accesskey", "authorization",
 })
+_VALOR_SENSIBLE = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})\b"
+    r"|(?:api[_-]?key|token|password|secret)\s*[=:]\s*[^\s,;]+",
+    re.IGNORECASE,
+)
 
 
 def _es_sha(valor: Any, patron: re.Pattern[str]) -> bool:
@@ -51,6 +56,8 @@ def _contiene_campo_sensible(valor: Any, profundidad: int = 0) -> bool:
                 return True
     elif isinstance(valor, list):
         return any(_contiene_campo_sensible(item, profundidad + 1) for item in valor)
+    elif isinstance(valor, str):
+        return _VALOR_SENSIBLE.search(valor) is not None
     return False
 
 
