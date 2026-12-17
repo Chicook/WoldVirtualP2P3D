@@ -110,7 +110,7 @@ namespace Visor3D.Linux.Vistas
             {
                 _relay = new ChatRelayServer();
                 _relay.Log += mensaje => VisorLog.Info($"[chat] {mensaje}");
-                bool ok = _relay.Start(ConfigRed.PuertoChat, 10);
+                bool ok = _relay.Start(ConfigRed.PuertoChat, ConfigRed.RangoChat);
                 VisorLog.Info(ok
                     ? $"[chat] Relay local escuchando en el puerto {_relay.Port}."
                     : "[chat] Sin relay local: este visor sólo podrá unirse como invitado.");

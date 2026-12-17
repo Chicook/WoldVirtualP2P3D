@@ -2248,7 +2248,7 @@ namespace Visor3D
             {
                 _chatServer = new ChatRelayServer();
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
-                if (_chatServer.Start(ConfigRed.PuertoChat, 10))
+                if (_chatServer.Start(ConfigRed.PuertoChat, ConfigRed.RangoChat))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
                 else
                     Log("[Chat] No se pudo abrir el relay local; este visor solo podrá unirse como cliente.");
