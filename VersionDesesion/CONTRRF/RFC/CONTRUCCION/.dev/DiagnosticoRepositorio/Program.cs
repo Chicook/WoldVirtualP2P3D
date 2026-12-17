@@ -52,7 +52,13 @@ internal static class Program
             if (args.Length == 2 && args[0] == "audit-provenance")
             {
                 var result = ProvenancePolicy.EvaluateFile(args[1]);
-                Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
+                Console.WriteLine(JsonSerializer.Serialize(new {
+                    schema_version = result.SchemaVersion,
+                    result_sha = result.ResultSha,
+                    aceptado = result.Accepted,
+                    comprobaciones_ok = result.ChecksPassed,
+                    bloqueos = result.Blockers,
+                }, JsonOptions));
                 return result.Accepted ? 0 : 1;
             }
             Console.Error.WriteLine("Uso: diagnostico --selftest | merge <repo> <base> <head> | verify-log <path> | audit-provenance <json>");
