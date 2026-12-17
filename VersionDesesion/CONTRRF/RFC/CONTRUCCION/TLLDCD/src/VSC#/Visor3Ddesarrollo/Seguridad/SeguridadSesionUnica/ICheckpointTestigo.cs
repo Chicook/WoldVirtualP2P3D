@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
@@ -83,10 +84,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 byte[] sig = Convert.FromBase64String(FirmaEcdsa);
                 return ProveedorClaves.VerificarFirma(payload, sig, clavePublicaSpkiBase64);
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         public string Serializar() =>

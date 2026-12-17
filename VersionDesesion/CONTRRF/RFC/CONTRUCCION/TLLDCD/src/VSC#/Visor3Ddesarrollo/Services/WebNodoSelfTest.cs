@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -39,13 +40,13 @@ namespace Visor3D.Services
                 ComprobarFallbackSinRelease(Check, raiz);
                 ComprobarPortalSirveBinarioLocal(Check);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Autoprueba WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch { }
+                try { Directory.Delete(raiz, recursive: true); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             Cerrar(salida, fallos);
@@ -126,8 +127,8 @@ namespace Visor3D.Services
                 if (!nodo.IsRunning) return;
 
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
-                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-                    { Timeout = TimeSpan.FromSeconds(15) };
+                // Sin redirecciones: la comprobación debe ver el 403 en crudo.
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(15));
 
                 int sinToken = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", sinToken == 403, $"HTTP {sinToken}");
@@ -145,9 +146,16 @@ namespace Visor3D.Services
                 check("/api/info distingue la versión instalada",
                       raiz.GetProperty("version_instalada").GetString() == WebNodoService.VersionInstalada,
                       raiz.GetProperty("version_instalada").GetString() ?? "");
+                // El endpoint mide el binario en ejecución, no la release sembrada:
+                // una build completa (PCK + LucIA embebidos) pesa cientos de MB.
+                string exeActual = Environment.ProcessPath ?? "";
+                string tamanoEsperado = File.Exists(exeActual)
+                    ? (new FileInfo(exeActual).Length / 1048576.0)
+                        .ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                    : "";
                 check("/api/info anuncia el tamaño",
-                      raiz.GetProperty("tamano_mb").GetString() == "11.8",
-                      raiz.GetProperty("tamano_mb").GetString() ?? "");
+                      raiz.GetProperty("tamano_mb").GetString() == tamanoEsperado,
+                      $"{raiz.GetProperty("tamano_mb").GetString()} vs {tamanoEsperado}");
 
                 // /descargar debe entregar el binario local (200) bajo el nombre
                 // anunciado, no redirigir a GitHub (301/302).
@@ -176,13 +184,13 @@ namespace Visor3D.Services
                 check("redirect no etiqueta bytes antiguos como nuevos",
                     nueva.Content.Headers.ContentDisposition == null, "sin attachment local");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Portal sirve el binario local", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { nodo.Dispose(); } catch { }
+                try { nodo.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] liberacion del nodo fallo: {ex.Message}"); }
             }
         }
 
@@ -199,7 +207,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] no se pudo escribir el log: {ex.Message}"); }
         }
     }
 }

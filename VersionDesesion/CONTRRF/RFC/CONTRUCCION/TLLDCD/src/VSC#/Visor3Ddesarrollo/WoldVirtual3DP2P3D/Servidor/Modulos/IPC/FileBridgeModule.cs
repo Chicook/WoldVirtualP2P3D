@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.Dao;
+using WoldVirtual.Servidor.Modulos.Sesiones;
 using WoldVirtual.Servidor.Modulos.Tuneles;
 
 namespace WoldVirtual.Servidor.Modulos.Ipc;
@@ -10,7 +11,8 @@ namespace WoldVirtual.Servidor.Modulos.Ipc;
 /// Canal local por archivos para que Godot y el servidor se comuniquen sin
 /// abrir un socket de loopback. La API HTTP sigue disponible para invitados.
 /// </summary>
-public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel)
+public sealed class FileBridgeModule(
+    BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel, SesionModule sesiones)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -18,7 +20,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
     };
     private readonly string _root = Environment.GetEnvironmentVariable("WVP_IPC_DIR") is { Length: > 0 } configured
         ? Path.GetFullPath(configured)
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", "2.9.3", "ipc");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", WoldVirtual.Servidor.VersionInfo.DataDirVersion, "ipc");
     private CancellationTokenSource? _stop;
     private Task? _worker;
 
@@ -38,7 +40,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
     {
         if (_stop is null) return;
         _stop.Cancel();
-        if (_worker is not null) { try { await _worker.WaitAsync(TimeSpan.FromSeconds(2)); } catch { } }
+        if (_worker is not null) { try { await _worker.WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception ex) { Console.WriteLine($"[ipc] catch StopAsync: {ex.GetType().Name}: {ex.Message}"); } }
         _stop.Dispose();
         _stop = null;
     }
@@ -80,10 +82,11 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
             {
                 File.Move(tempPath, responsePath, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"[ipc] catch mover respuesta: {ex.GetType().Name}: {ex.Message}");
                 File.Copy(tempPath, responsePath, overwrite: true);
-                try { File.Delete(tempPath); } catch { }
+                try { File.Delete(tempPath); } catch (Exception borrado) { Console.WriteLine($"[ipc] catch respuesta: {borrado.GetType().Name}: {borrado.Message}"); }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -95,7 +98,7 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
             }
             Console.Error.WriteLine($"[ipc] Solicitud fallida: {ex.Message}");
         }
-        finally { try { File.Delete(path); } catch { } }
+        finally { try { File.Delete(path); } catch (Exception ex) { Console.WriteLine($"[ipc] catch peticion: {ex.GetType().Name}: {ex.Message}"); } }
     }
 
     private async Task<(int Status, object Body)> DispatchAsync(BridgeRequest request, CancellationToken ct)
@@ -105,10 +108,40 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
         var payload = request.Body.ValueKind == System.Text.Json.JsonValueKind.Object
             ? request.Body.Deserialize<JsonElement>(JsonOptions) : default;
         string? Get(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) ? value.GetString() : null;
+        int GetInt(string key) => payload.ValueKind == System.Text.Json.JsonValueKind.Object && payload.TryGetProperty(key, out var value) && value.TryGetInt32(out var numero) ? numero : 0;
 
         if (method == "GET" && path == "/api/health")
-            return (200, new { ok = true, version = "2.9.3-preview", blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado });
+            return (200, new { ok = true, version = WoldVirtual.Servidor.VersionInfo.ProductVersion, blockchain = blockchain.Estado, dao = new { miembros = dao.TotalMiembrosEnLinea }, tunel = tunnel.Estado, sesiones = new { vivas = sesiones.Vivas } });
         if (method == "GET" && path == "/api/tunnel/status") return (200, tunnel.Estado);
+        if (method == "GET" && path == "/api/sesiones") return (200, sesiones.Listar());
+        if (method == "POST" && path == "/api/sesiones")
+        {
+            var epoch = GetInt("epoch");
+            var alta = new AltaSesion(
+                Get("peer_id"), Get("alias"), GetInt("isla"), Get("region"),
+                Get("url"), Get("invitacion"), GetInt("max_peers"), GetInt("conexiones"),
+                epoch > 0 ? epoch : 1, Get("nonce"));
+            var resultado = sesiones.Alta(alta);
+            return resultado.Estado switch
+            {
+                EstadoAlta.Ok => (201, (object)resultado.Sesion!),
+                EstadoAlta.Conflicto => (409, (object)new { error = resultado.Mensaje }),
+                _ => (400, (object)new { error = resultado.Mensaje })
+            };
+        }
+        const string sesionPrefix = "/api/sesiones/";
+        if (method == "POST" && path.StartsWith(sesionPrefix, StringComparison.Ordinal) &&
+            path.EndsWith("/latido", StringComparison.Ordinal))
+        {
+            var id = Uri.UnescapeDataString(path[sesionPrefix.Length..^"/latido".Length]);
+            return sesiones.Latido(id) ? (200, new { activo = true }) : (404, new { activo = false });
+        }
+        if (method == "DELETE" && path.StartsWith(sesionPrefix, StringComparison.Ordinal))
+        {
+            var id = Uri.UnescapeDataString(path[sesionPrefix.Length..]);
+            var secreto = Get("secreto");
+            return sesiones.Baja(id, secreto) ? (200, new { eliminado = true }) : (403, new { eliminado = false });
+        }
         if (method == "POST" && path == "/api/session/connect")
         {
             var nick = (Get("nick") ?? "").Trim();

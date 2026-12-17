@@ -7,6 +7,7 @@ estos migran gradualmente a consumir la instancia.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -42,6 +43,10 @@ class GestorRutas:
         self.IPFS_DIR = self.DEV_DIR / ".ipfs"
         self.VSCODE_DIR = self.DEV_DIR / ".vscode"
         self.DEV_PYTEST_INI = self.DEV_DIR / "pytest.ini"
+        # Artefactos de compilación .NET: todo queda confinado en .dev/build.
+        self.BUILD_DIR = self.DEV_DIR / "build"
+        self.BUILD_ARTIFACTS_DIR = self.BUILD_DIR / "artifacts"
+        self.BUILD_RUNTIME_DIR = self.BUILD_DIR / "runtime"
         self.DEV_GITHUB_DIR = self.DEV_DIR / ".github"
         self.DEV_GITHUB_WORKFLOWS_DIR = self.DEV_GITHUB_DIR / "workflows"
         self.REPO_GITHUB_DIR = self.REPO_ROOT / ".github"
@@ -71,11 +76,14 @@ class GestorRutas:
         self.VISOR_BASE_DIR = self.TLLDCD_SRC / "VSC#" / "Visor3Ddesarrollo"
         self.VISOR_HERRAMIENTAS_DIR = self.VISOR_BASE_DIR / "HerraMientas"
         self.VISOR_CSPROJ = self.VISOR_HERRAMIENTAS_DIR / "Visor3D.csproj"
+        version_visor = json.loads(
+            (self.TLLDCD_SRC / "VERSION.json").read_text(encoding="utf-8")
+        )["version"]
         self.VISOR_OUTPUT_DIR = (
             self.VISOR_HERRAMIENTAS_DIR / "bin" / "Debug" / "net8.0-windows" / "win-x64"
         )
-        self.VISOR_OUTPUT_DLL = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.dll"
-        self.VISOR_OUTPUT_EXE = self.VISOR_OUTPUT_DIR / "DAOLCDMWoldVirtualP2P3Dv*.exe"
+        self.VISOR_OUTPUT_DLL = self.VISOR_OUTPUT_DIR / f"DAOLCDMWoldVirtualP2P3Dv{version_visor}.dll"
+        self.VISOR_OUTPUT_EXE = self.VISOR_OUTPUT_DIR / f"DAOLCDMWoldVirtualP2P3Dv{version_visor}.exe"
         self.SEGURIDAD_DIR = self.VISOR_BASE_DIR / "Seguridad"
         self.SEGURIDAD_SESION_UNICA_DIR = self.SEGURIDAD_DIR / "SeguridadSesionUnica"
         self.SMTPLC_DIR = self.VISOR_BASE_DIR / "Seguridad" / "SMTPLC"
@@ -174,6 +182,9 @@ PIP_CACHE_DIR = RUTAS.PIP_CACHE_DIR
 IPFS_DIR = RUTAS.IPFS_DIR
 VSCODE_DIR = RUTAS.VSCODE_DIR
 DEV_PYTEST_INI = RUTAS.DEV_PYTEST_INI
+BUILD_DIR = RUTAS.BUILD_DIR
+BUILD_ARTIFACTS_DIR = RUTAS.BUILD_ARTIFACTS_DIR
+BUILD_RUNTIME_DIR = RUTAS.BUILD_RUNTIME_DIR
 DEV_GITHUB_DIR = RUTAS.DEV_GITHUB_DIR
 DEV_GITHUB_WORKFLOWS_DIR = RUTAS.DEV_GITHUB_WORKFLOWS_DIR
 REPO_GITHUB_DIR = RUTAS.REPO_GITHUB_DIR

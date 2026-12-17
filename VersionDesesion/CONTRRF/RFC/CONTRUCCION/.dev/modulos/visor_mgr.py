@@ -37,8 +37,8 @@ def comprobar_dotnet() -> Tuple[bool, str]:
     if exe is None:
         return False, "dotnet no encontrado en PATH ni en ubicaciones habituales"
     try:
-        # Se consulta fuera de .dev: su global.json fija SDK 8.0.400 y bloquea
-        # cualquier lectura de versión si esa revisión no está instalada.
+        # El pin de SDK vive en src/global.json (minimo 8.0, latestMajor).
+        # Se consulta desde la raiz para no heredar pins de subdirectorios.
         res = subprocess.run(
             [str(exe), "--version"],
             cwd=str(REPO_ROOT),

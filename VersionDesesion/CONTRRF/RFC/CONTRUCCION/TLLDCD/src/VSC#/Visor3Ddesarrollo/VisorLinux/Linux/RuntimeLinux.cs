@@ -52,10 +52,7 @@ namespace Visor3D.Linux
                         && File.Exists(MotorPath)
                         && File.Exists(PckPath);
                 }
-                catch
-                {
-                    return false;
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
             }
         }
 
@@ -80,7 +77,7 @@ namespace Visor3D.Linux
                 // apunta a una carpeta con otras cosas, se escribe encima y ya está.
                 if (Directory.Exists(Dir) && EsNuestra(Dir))
                 {
-                    try { Directory.Delete(Dir, recursive: true); } catch { /* se reutiliza lo que haya */ }
+                    try { Directory.Delete(Dir, recursive: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
                 Directory.CreateDirectory(Dir);
 
@@ -111,8 +108,7 @@ namespace Visor3D.Linux
                 LimpiarAntiguos();
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Error("[runtime] No se pudo extraer el motor y el mundo", ex);
                 error = $"{ex.GetType().Name}: {ex.Message}";
                 return false;
@@ -130,8 +126,7 @@ namespace Visor3D.Linux
                 File.WriteAllText(Path.Combine(raiz, MarcadorArranque),
                     Version + Environment.NewLine + DateTime.UtcNow.ToString("o"));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[runtime] No se pudo marcar el arranque: {ex.Message}");
             }
         }
@@ -163,14 +158,12 @@ namespace Visor3D.Linux
                         Directory.Delete(dir, recursive: true);
                         VisorLog.Info($"[runtime] Borrado runtime antiguo {nombre}");
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         VisorLog.Warn($"[runtime] No se pudo borrar {nombre}: {ex.Message}");
                     }
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[runtime] Limpieza omitida: {ex.Message}");
             }
         }
@@ -211,8 +204,7 @@ namespace Visor3D.Linux
                     UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                     UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[runtime] No se pudo dar permiso de ejecución a {ruta}: {ex.Message}");
             }
         }
@@ -228,10 +220,7 @@ namespace Visor3D.Linux
                 if (File.Exists(Path.Combine(dir, Marcador))) return true;
                 return Directory.GetFileSystemEntries(dir).Length == 0;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         private static string ObtenerVersion()

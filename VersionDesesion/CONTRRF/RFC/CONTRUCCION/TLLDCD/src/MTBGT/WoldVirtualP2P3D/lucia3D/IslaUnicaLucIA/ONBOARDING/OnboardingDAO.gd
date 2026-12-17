@@ -442,6 +442,8 @@ func _esperar(seg: float) -> void:
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _voz_oficial != null and _lucia != null and _lucia.has_method("fijar_apertura_boca"):
+		_lucia.call("fijar_apertura_boca", _voz_oficial.call("apertura_labios", delta))
 	# La ancla de LucIA fija su altura; al acompañar al avatar debe pisar el
 	# atrio y la rampa igual que él, no quedarse flotando a la altura del dais.
 	if _lucia_sigue and _lucia != null and _lucia_anclaje != null:
@@ -780,8 +782,8 @@ func _secuencia() -> void:
 		(_portal as Node3D).hide()
 	var saludo_lucia := "Bienvenido a la Sede de la DAO. Soy LucIA y te acompañaré durante el registro."
 	_lucia_dice(saludo_lucia, 5.5)
-	await _esperar(2.6)
-	_tomar_camara(Vector3(1.7, 43.35, 2.9), Vector3(0.0, 43.0, -0.6), 2.0, 34.0)
+	await _esperar(1.9)
+	_tomar_camara(Vector3(1.7, 43.35, 2.9), Vector3(0.0, 43.0, -0.6), 2.7, 34.0)
 	# Cada frase termina antes de empezar la siguiente: nada de cortes a medias.
 	await _esperar_voz()
 	await _solicitar_nick()

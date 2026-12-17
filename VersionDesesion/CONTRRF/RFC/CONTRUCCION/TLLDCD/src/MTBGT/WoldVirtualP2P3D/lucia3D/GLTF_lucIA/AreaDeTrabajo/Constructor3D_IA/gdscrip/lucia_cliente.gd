@@ -40,6 +40,7 @@ var _hubo_token := false
 var _prefijo_lucia := false
 var _hablando := false
 var _audio_sonando := false
+var _saludo_automatico := false
 var _voz_preparando := false
 var _voz_restante := 0.0
 var _ms_ultimo := 0
@@ -291,7 +292,11 @@ func _procesar_linea(linea: String) -> void:
 			_voz_preparando = false
 			_volcar_pendiente()
 			var audio := _crear_audio(evento)
+			print("[VozLucIA] evento voz pcm=%d rate=%d canales=%d" % [
+				str(evento.get("pcm", "")).length(), int(evento.get("rate", 0)),
+				int(evento.get("canales", 0))])
 			if audio != null:
+				print("[VozLucIA] reproduciendo %.2f s" % audio.get_length())
 				reproductor.stop()
 				reproductor.stream = audio
 				reproductor.play()
@@ -361,6 +366,11 @@ func _al_desconectar() -> void:
 	if _enviando:
 		_color("Se perdió la conexión con el cerebro de LucIA.\n", COLOR_ERROR)
 		_terminar_turno()
+
+func _saludo_inicial() -> void:
+	# Primer turno automatico para verificar y oir la voz de LucIA al entrar.
+	_al_enviar_texto("Hola LucIA, preséntate en una frase.")
+
 
 func _al_enviar_texto(texto: String) -> void:
 	texto = texto.strip_edges()

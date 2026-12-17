@@ -48,6 +48,12 @@ def obtener_python_activo(estricto: bool = False) -> Path:
             f"Se requiere Python 3.15.2 dentro de .dev; {candidato} informa {version or res.returncode}."
         )
 
+    if estricto:
+        raise RuntimeError(
+            "VIOLACIÓN DE AISLAMIENTO ZERO TRUST: no hay Python 3.15.2 dentro de .dev "
+            f"({PYTHON_EXE} ni {VENV_PYTHON}); no se usará Python global."
+        )
+
     raise RuntimeError(
         f"No se encontró Python 3.15.2 en {PYTHON_EXE} ni en {VENV_PYTHON}; "
         "no se usará Python global."

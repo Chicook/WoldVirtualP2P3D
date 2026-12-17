@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -85,8 +86,7 @@ namespace Visor3D.Linux
                 VisorLog.Info($"[cuenta] Cuenta Linux creada para «{nombre}» ({uuid[..8]}…).");
                 return Resultado.Bien("Cuenta creada. Ya puedes entrar al mundo.", uuid);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Error("[cuenta] No se pudo crear la cuenta", ex);
                 return Resultado.Mal($"No se pudo guardar la cuenta: {ex.Message}");
             }
@@ -137,7 +137,7 @@ namespace Visor3D.Linux
                     return linea[(igual + 1)..].Trim().Trim('"');
                 }
             }
-            catch { /* registro ilegible: no se propone nick */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return "";
         }
 
@@ -177,10 +177,7 @@ namespace Visor3D.Linux
                 if (migrar) MigrarHash(ruta, password);
                 return true;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         private static void MigrarHash(string ruta, string password)
@@ -192,7 +189,7 @@ namespace Visor3D.Linux
                 obj["hashVersion"] = 2;
                 Escribir(ruta, obj.ToJsonString(Opciones));
             }
-            catch { /* si no se puede migrar, el acceso ya se concedió */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private static string UuidDe(string nombre)
@@ -217,7 +214,7 @@ namespace Visor3D.Linux
                             return v.GetString()!;
                     }
                 }
-                catch { }
+                catch (Exception ex) { Debug.WriteLine($"[cuenta-linux] no se pudo leer {campo} de {ruta}: {ex.Message}"); }
             }
             return "";
         }

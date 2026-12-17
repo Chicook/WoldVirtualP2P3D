@@ -1,14 +1,3 @@
-"""
-ENRN - Entrada de Neuronas para Red Neuronal LucIA
-==================================================
-
-Paquete de neuronas de entrada especializadas para LucIA.
-Inicializacion He/Xavier/LeCun, normalizacion y utilidades eficientes.
-
-Autor: LucIA Development Team
-Version: 1.1.0
-"""
-
 import logging
 import time
 import json
@@ -39,6 +28,10 @@ class LucIANeuronBase:
     def backward(self, g: np.ndarray, e: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         raise NotImplementedError
 
+# Nombre historico usado en anotaciones; la base real de esta copia es LucIANeuronBase.
+NeuronaEntradaBase = LucIANeuronBase
+
+
 class LucIAInitializers:
     """Inicializadores locales (sustituyen a lucIA.CORE.initializers)."""
 
@@ -46,24 +39,17 @@ class LucIAInitializers:
     def he(shape: Tuple[int, ...], fan_in: int, rng=None) -> np.ndarray:
         r = rng or np.random.default_rng(LUCIA_CONFIG.get('random_seed', 42))
         return (r.normal(0.0, float(np.sqrt(2.0 / max(1, fan_in))), shape)).astype(_dtype())
+
     @staticmethod
     def xavier(shape: Tuple[int, ...], fan_in: int, fan_out: int, rng=None) -> np.ndarray:
         r = rng or np.random.default_rng(LUCIA_CONFIG.get('random_seed', 42))
         lim = float(np.sqrt(6.0 / max(1, fan_in + fan_out)))
         return (r.uniform(-lim, lim, shape)).astype(_dtype())
+
     @staticmethod
     def lecun(shape: Tuple[int, ...], fan_in: int, rng=None) -> np.ndarray:
         r = rng or np.random.default_rng(LUCIA_CONFIG.get('random_seed', 42))
         return (r.normal(0.0, float(np.sqrt(1.0 / max(1, fan_in))), shape)).astype(_dtype())
-
-def core_he(*a, **k):
-    return LucIAInitializers.he(a[0] if a else (1, 1), k.get('fan_in', 1))
-
-def core_xavier(*a, **k):
-    return LucIAInitializers.xavier(a[0] if a else (1, 1), k.get('fan_in', 1), k.get('fan_out', 1))
-
-def core_lecun(*a, **k):
-    return LucIAInitializers.lecun(a[0] if a else (1, 1), k.get('fan_in', 1))
 
 LUCIA_CONFIG = {
     'precision': 'float32',
@@ -75,118 +61,60 @@ LUCIA_CONFIG = {
     'batch_norm_epsilon': 1e-5
 }
 
-np.random.seed(LUCIA_CONFIG['random_seed'])
-_RNG = np.random.default_rng(LUCIA_CONFIG['random_seed'])
-_DTYPE_MAP = {'float32': np.float32, 'float64': np.float64, 'float16': np.float16}
-_REGISTRO: Dict[str, str] = {}
+_DTYPE = np.float32
 
-def _dtype() -> np.dtype:
-    return np.dtype(_DTYPE_MAP.get(LUCIA_CONFIG.get('precision', 'float32'), np.float32))
+def _dtype():
+    return _DTYPE
 
-def configurar_precision(nombre: str) -> None:
-    if nombre not in _DTYPE_MAP:
-        raise ValueError(f"precision {nombre} no valida")
-    LUCIA_CONFIG['precision'] = nombre
+def _rng(seed: Optional[int] = None) -> np.random.Generator:
+    return np.random.default_rng(seed or LUCIA_CONFIG.get('random_seed', 42))
 
-def fijar_semilla(semilla: int) -> None:
-    LUCIA_CONFIG['random_seed'] = int(semilla)
-    np.random.seed(int(semilla))
-    global _RNG
-    _RNG = np.random.default_rng(int(semilla))
+def _uniform(shape: Tuple[int, ...], fan_in: int, fan_out: int) -> np.ndarray:
+    lim = np.sqrt(6.0 / max(1, fan_in + fan_out))
+    return _rng().uniform(-lim, lim, shape).astype(_dtype())
 
-class NeuronaEntradaBase(LucIANeuronBase):
-    """Clase base para todas las neuronas de entrada."""
+def _normal(shape: Tuple[int, ...], fan_in: int) -> np.ndarray:
+    return _rng().normal(0.0, np.sqrt(1.0 / max(1, fan_in)), shape).astype(_dtype())
 
-    def __init__(self, input_size: int, output_size: int, nombre: str = "NeuronaEntrada"):
-        # CORRECCION 1: no llamar super().__init__ con args si el fallback es object
-        try:
-            super().__init__(input_size, output_size, nombre)  # type: ignore
-        except TypeError:
-            pass
-        self.input_size = int(input_size)
-        self.output_size = int(output_size)
-        self.nombre = str(nombre)
-        self.pesos: Optional[np.ndarray] = None
-        self.sesgo: Optional[np.ndarray] = None
+def core_he(shape: Tuple[int, ...], fan_in: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    return _normal(shape, fan_in)
+
+def core_xavier(shape: Tuple[int, ...], fan_in: int, fan_out: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    return _uniform(shape, fan_in, fan_out)
+
+def core_lecun(shape: Tuple[int, ...], fan_in: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    return _normal(shape, fan_in)
+
+class Neuron:
+    def __init__(self, input_size: int, output_size: int, rng: Optional[np.random.Generator] = None):
+        self.input_size = input_size
+        self.output_size = output_size
+        self.pesos = None
+        self.sesgo = None
         self.historial_activaciones: List[np.ndarray] = []
-        self.historial_gradientes: List[Dict[str, Any]] = []
+        self.historial_gradientes: List[np.ndarray] = []
         self.llm_connector = None
-        self.ultima_respuesta_llm: Optional[str] = None
         self._system_ref = None
+        self.rng = rng or _rng()
 
-    def inicializar_pesos(self) -> None:
-        raise NotImplementedError
-
-    def forward(self, entrada: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
-
-    def backward(self, gradiente_salida: np.ndarray, entrada: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        raise NotImplementedError
-
-    def obtener_estadisticas_basicas(self) -> Dict[str, Any]:
-        return {'nombre': self.nombre, 'clase': type(self).__name__}
-
-    def obtener_estadisticas(self) -> Dict[str, Any]:
-        # CORRECCION 2: usar metodo basico existente en vez de llamada rota
-        stats = self.obtener_estadisticas_basicas()
-        stats.update({
-            'input_size': self.input_size,
-            'output_size': self.output_size,
-            'total_activaciones': len(self.historial_activaciones),
-            'total_gradientes': len(self.historial_gradientes)
-        })
-        return stats
-
-    def obtener_estadisticas_completas(self) -> Dict[str, Any]:
-        return self.obtener_estadisticas()
-
-    def verificar_estabilidad(self) -> Dict[str, bool]:
-        return {
-            'pesos_inicializados': self.pesos is not None,
-            'sesgo_inicializado': self.sesgo is not None
-        }
-
-    def resetear_historial(self, limite: Optional[int] = None) -> None:
-        if limite is None:
-            self.historial_activaciones = []
-            self.historial_gradientes = []
-        else:
-            self.historial_activaciones = self.historial_activaciones[-limite:]
-            self.historial_gradientes = self.historial_gradientes[-limite:]
+    def initialize_weights(self, initializer: str = 'xavier', fan_in: Optional[int] = None):
+        if initializer == 'xavier':
+            self.pesos = core_xavier((self.output_size, self.input_size), fan_in or self.input_size, rng=self.rng)
+        elif initializer == 'he':
+            self.pesos = core_he((self.output_size, self.input_size), fan_in or self.input_size, rng=self.rng)
+        elif initializer == 'lecun':
+            self.pesos = core_lecun((self.output_size, self.input_size), fan_in or self.input_size, rng=self.rng)
+        self.sesgo = np.zeros((self.output_size,), dtype=_dtype())
 
     def recibir_respuesta_llm(self, respuesta: str) -> None:
-        logger.info(f"[Neurona {self.nombre}] Respuesta LLM recibida. Procesando...")
+        nombre = getattr(self, 'nombre', type(self).__name__)
+        logger.info(f"[Neurona {nombre}] Respuesta LLM recibida. Procesando...")
         self.ultima_respuesta_llm = respuesta
-        prompt_propio = (
-            f"Soy la neurona de entrada {self.nombre}. He recibido este analisis global: {respuesta}. "
+        self.ultimo_prompt_llm = (
+            f"Soy la neurona de entrada {nombre}. He recibido este analisis global: {respuesta}. "
             f"Basandote en tu fortaleza especifica (logica, codigo o eficiencia), "
             f"genera una directiva tecnica ultra-especifica para el resto de la red neuronal."
         )
-        if hasattr(self, 'llm_connector') and self.llm_connector:
-            logger.info(f"[Neurona {self.nombre}] Enviando prompt maestro propio a pool de modelos...")
-            model_to_use = "nemotron_nano_9b"
-            if "ReLU" in self.nombre or "Tanh" in self.nombre:
-                model_to_use = "lyria_pro"
-            elif "Dropout" in self.nombre:
-                model_to_use = "gemma4"
-            respuesta_propia = self.llm_connector.generate_response(prompt_propio, model_key=model_to_use, use_internet=True)
-            self.distribuir_a_toda_la_red(respuesta_propia)
-        else:
-            logger.info(f"[Neurona {self.nombre}] No tengo conector LLM para enviar mi prompt.")
-
-    def distribuir_a_toda_la_red(self, directiva: str) -> None:
-        logger.info(f"[Neurona {self.nombre}] Distribuyendo directiva: {directiva[:50]}...")
-        if hasattr(self, '_system_ref') and self._system_ref is not None:
-            self._system_ref.distribuir_directiva_a_todas_las_neuronas(directiva)
-        else:
-            logger.info("No se puede distribuir la directiva: falta referencia al sistema principal.")
-
-    def __str__(self) -> str:
-        return f"{self.nombre}(entrada={self.input_size}, salida={self.output_size})"
-
-    def __repr__(self) -> str:
-        return self.__str__()
-
 def he_initialization(fan_in: int, fan_out: int) -> float:
     """Legacy wrapper for CORE He initialization."""
     try:
@@ -222,31 +150,37 @@ def normalizar_datos(datos: np.ndarray, metodo: str = 'z_score') -> np.ndarray:
     return x
 
 def crear_neurona(tipo: str, input_size: int, output_size: int, **kw) -> "NeuronaEntradaBase":
-    mapa = {'basica': 'NeuronaEntradaBasica', 'xavier': 'NeuronaEntradaXavier',
-            'lecun': 'NeuronaEntradaLeCun', 'normalizada': 'NeuronaEntradaNormalizada',
-            'regularizada': 'NeuronaEntradaRegularizada', 'dropout': 'NeuronaEntradaDropout',
-            'batchnorm': 'NeuronaEntradaBatchNorm', 'relu': 'NeuronaEntradaReLU',
-            'tanh': 'NeuronaEntradaTanh', 'sigmoid': 'NeuronaEntradaSigmoid'}
-    clases = {'NeuronaEntradaBasica': 'EN1_RN', 'NeuronaEntradaXavier': 'EN2_RN',
-              'NeuronaEntradaLeCun': 'EN3_RN', 'NeuronaEntradaNormalizada': 'EN4_RN',
-              'NeuronaEntradaRegularizada': 'EN5_RN', 'NeuronaEntradaDropout': 'EN6_RN',
-              'NeuronaEntradaBatchNorm': 'EN7_RN', 'NeuronaEntradaReLU': 'EN8_RN',
-              'NeuronaEntradaTanh': 'EN9_RN', 'NeuronaEntradaSigmoid': 'EN10_RN'}
-    nombre = mapa.get(str(tipo).lower(), 'NeuronaEntradaBasica')
-    mod = __import__(f"{__name__}.{clases[nombre]}", fromlist=[nombre])
-    return getattr(mod, nombre)(input_size, output_size, **kw)
+    clave = str(tipo).lower()
+    clase = _REGISTRO.get(clave)
+    if clase is None:
+        mapa = {'basica': 'NeuronaEntradaBasica', 'xavier': 'NeuronaEntradaXavier',
+                'lecun': 'NeuronaEntradaLeCun', 'normalizada': 'NeuronaEntradaNormalizada',
+                'regularizada': 'NeuronaEntradaRegularizada', 'dropout': 'NeuronaEntradaDropout',
+                'batchnorm': 'NeuronaEntradaBatchNorm', 'relu': 'NeuronaEntradaReLU',
+                'tanh': 'NeuronaEntradaTanh', 'sigmoid': 'NeuronaEntradaSigmoid'}
+        clase = globals().get(mapa.get(clave, ''))
+    if clase is None:
+        raise ValueError(f"Tipo de neurona no registrado: {tipo}")
+    return clase(input_size, output_size, **kw)
 
 def benchmark_neurona(neurona: "NeuronaEntradaBase", dim_in: int = 32, dim_out: int = 16,
                       iters: int = 50) -> Dict[str, float]:
     x = np.random.default_rng(0).normal(0, 1, (16, dim_in)).astype(_dtype())
-    t0 = time.perf_counter()
-    for _ in range(iters):
+    repeticiones = max(1, int(iters))
+    inicio = time.perf_counter()
+    for _ in range(repeticiones):
         neurona.forward(x)
-    tf = (time.perf_counter() - t0) / max(1, iters) * 1000.0
-    return {'t_medio_forward_ms': tf, 'iters': float(iters)}
+    segundos = time.perf_counter() - inicio
+    return {'iters': float(repeticiones), 'segundos': float(segundos),
+            'ms_por_iter': float(segundos * 1000.0 / repeticiones)}
 
-def validar_lote(x: np.ndarray, dim: int) -> np.ndarray:
-    a = np.asarray(x, dtype=_dtype())
+_REGISTRO = {}
+
+def _as_array(x: np.ndarray) -> np.ndarray:
+    return np.asarray(x, dtype=_dtype())
+
+def _validate_lote(x: np.ndarray, dim: int) -> np.ndarray:
+    a = _as_array(x)
     if a.ndim == 1:
         a = a.reshape(1, -1)
     if a.shape[1] != dim:
@@ -254,16 +188,18 @@ def validar_lote(x: np.ndarray, dim: int) -> np.ndarray:
     return np.ascontiguousarray(a, dtype=_dtype())
 
 def forward_en_cascada(neuronas: List["NeuronaEntradaBase"], x: np.ndarray) -> np.ndarray:
-    a = np.asarray(x, dtype=_dtype())
+    if not neuronas:
+        raise ValueError("la cascada necesita al menos una neurona")
+    a = _validate_lote(x, neuronas[0].input_size)
     for n in neuronas:
         a = n.forward(a)
     return a
 
 def backward_en_cascada(neuronas: List["NeuronaEntradaBase"], g: np.ndarray) -> np.ndarray:
-    a = np.asarray(g, dtype=_dtype())
+    if not neuronas:
+        raise ValueError("la cascada necesita al menos una neurona")
+    a = _validate_lote(g, neuronas[-1].output_size)
     for n in reversed(neuronas):
-        if not hasattr(n, 'grad_entrada'):
-            break
         a = n.grad_entrada(a)
     return a
 
@@ -281,12 +217,14 @@ def resumen_red(neuronas: List["NeuronaEntradaBase"]) -> Dict[str, Any]:
             'tipos': [type(n).__name__ for n in neuronas]}
 
 def registrar_tipo(clave: str, clase: Callable[..., "NeuronaEntradaBase"]) -> None:
-    _REGISTRO[str(clave).lower()] = clase.__name__
+    if not callable(clase):
+        raise TypeError("clase debe ser invocable")
+    _REGISTRO[str(clave).lower()] = clase
 
 def listar_tipos() -> List[str]:
-    return sorted(_REGISTRO.keys()) or ['basica', 'xavier', 'lecun', 'normalizada',
-                                        'regularizada', 'dropout', 'batchnorm',
-                                        'relu', 'tanh', 'sigmoid']
+    integrados = ['basica', 'xavier', 'lecun', 'normalizada', 'regularizada',
+                  'dropout', 'batchnorm', 'relu', 'tanh', 'sigmoid']
+    return sorted(set(integrados) | set(_REGISTRO))
 
 def norma_global(neuronas: List["NeuronaEntradaBase"]) -> float:
     acc = 0.0
@@ -302,27 +240,16 @@ def clip_global(neuronas: List["NeuronaEntradaBase"], max_norma: float = 5.0) ->
         for n in neuronas:
             if getattr(n, 'pesos', None) is not None:
                 n.pesos = (n.pesos.astype(np.float64) * f).astype(_dtype())
-    return norma_global(neuronas)
+    return ng
 
-def decaimiento_lr_lineal(paso: int, lr_base: float = 0.001,
-                          cada: int = 100, factor: float = 0.9,
-                          lr_min: float = 1e-6) -> float:
-    return max(lr_min, float(lr_base) * (float(factor) ** (paso // max(1, cada))))
-
-def aplicar_lr(neuronas: List["NeuronaEntradaBase"], lr: float) -> None:
-    for n in neuronas:
-        if hasattr(n, 'lr_actual'):
-            n.lr_actual = float(lr)
-        if hasattr(n, 'lr_base'):
-            n.lr_base = float(lr)
-
+def validar_lote(x: np.ndarray, dim: int) -> np.ndarray:
+    return _validate_lote(x, dim)
 def semilla_global() -> int:
     return int(LUCIA_CONFIG.get('random_seed', 42))
 
 def info_paquete() -> Dict[str, Any]:
     return {'nombre': 'ENRN', 'version': '1.1.0', 'precision': LUCIA_CONFIG.get('precision'),
             'tipos': listar_tipos(), 'n_tipos': len(listar_tipos())}
-
 
 __version__ = '1.1.0'
 __autor__ = 'LucIA Development Team'
@@ -355,7 +282,6 @@ def _cargar_submodulos() -> None:
         _spec.loader.exec_module(_m)
         globals()[_cls] = getattr(_m, _cls)
 
-
 _cargar_submodulos()
 
 __all__ = [
@@ -378,13 +304,58 @@ __all__ = [
     'decaimiento_lr_lineal', 'aplicar_lr', 'semilla_global', 'info_paquete',
     'salud', '__version__',
 ]
-
 logger = logging.getLogger('ENRN')
 if not logger.handlers:
-    _h = logging.StreamHandler()
-    _h.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
-    logger.addHandler(_h)
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    logger.addHandler(handler)
 logger.setLevel(logging.INFO)
 logger.info("Paquete ENRN inicializado correctamente para LucIA")
-# Fin del modulo ENRN v1.1.0 — base corregida y utilidades eficientes listas.
-# Historial: v1.1.0 corrige init fallback y estadisticas basicas.
+
+MAX_LINE_LENGTH = 100
+
+def setup_logger():
+    """Configura el logger."""
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+def log_init():
+    """Registra el inicio del paquete."""
+    logger.info("Paquete ENRN inicializado correctamente para LucIA")
+
+def configurar_precision(precision):
+    """Fija la precision de calculo ('float32' o 'float64')."""
+    global _DTYPE
+    clave = str(precision).lower()
+    if clave not in ('float32', 'float64'):
+        raise ValueError(f"precision no soportada: {precision}")
+    LUCIA_CONFIG['precision'] = clave
+    _DTYPE = np.float64 if clave == 'float64' else np.float32
+    return _DTYPE
+
+def fijar_semilla(semilla):
+    """Fija la semilla global de generacion aleatoria."""
+    LUCIA_CONFIG['random_seed'] = int(semilla)
+    return LUCIA_CONFIG['random_seed']
+
+def decaimiento_lr_lineal(lr, it, max_it):
+    """Decaimiento lineal del learning rate hasta 0 en max_it."""
+    if max_it <= 0:
+        return float(lr)
+    return float(lr) * max(0.0, 1.0 - (float(it) / float(max_it)))
+
+def aplicar_lr(optimizer, lr):
+    """Aplica el learning rate a un optimizador (atributo, dict o set_lr)."""
+    valor = float(lr)
+    if optimizer is None:
+        return valor
+    if isinstance(optimizer, dict):
+        optimizer['lr'] = valor
+    elif hasattr(optimizer, 'lr'):
+        optimizer.lr = valor
+    elif hasattr(optimizer, 'set_lr'):
+        optimizer.set_lr(valor)
+    return valor

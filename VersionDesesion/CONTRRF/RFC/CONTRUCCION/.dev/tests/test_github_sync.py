@@ -1,4 +1,4 @@
-"""Tests unitarios de sincronizar_github_workflows() en .dev/modulos/entorno.py."""
+"""Tests unitarios de la centralización de workflows en .dev/modulos/github_actions.py."""
 from __future__ import annotations
 
 import sys
@@ -8,7 +8,7 @@ DEV_DIR = Path(__file__).resolve().parent.parent
 if str(DEV_DIR) not in sys.path:
     sys.path.insert(0, str(DEV_DIR))
 
-from modulos.entorno import sincronizar_github_workflows  # noqa: E402
+from modulos.github_actions import sincronizar_github_workflows  # noqa: E402
 from modulos.rutas import DEV_GITHUB_WORKFLOWS_DIR, REPO_GITHUB_DIR  # noqa: E402
 
 

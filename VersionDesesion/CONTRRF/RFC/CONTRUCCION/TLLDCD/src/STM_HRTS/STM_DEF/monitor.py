@@ -138,8 +138,16 @@ def revisar(conexiones: Optional[Sequence[Conexion]] = None, resolver: bool = Fa
     return alertas
 
 
-def procesos_con_c2() -> List[Alerta]:
-    """Procesos vivos cuyo nombre o linea de comandos cite al C2."""
+def procesos_con_c2(incluir_cmdline: bool = False) -> List[Alerta]:
+    """Procesos vivos cuyo nombre o linea de comandos cite al C2.
+
+    Leer la linea de comandos de *todos* los procesos del equipo es una
+    heuristica que Microsoft Defender confunde con recoleccion de
+    credenciales. Por defecto esta pasividad esta **apagada**: solo se
+    enciende con ``incluir_cmdline=True`` o con el flag ``--procesos``.
+    """
+    if not incluir_cmdline:
+        return []
     try:
         import psutil  # type: ignore
     except Exception:
@@ -186,13 +194,19 @@ def vigilar(
     ciclos: int = 1,
     intervalo: float = 60.0,
     resolver: bool = False,
+    procesos: bool = False,
     callback: Optional[Callable[[Alerta], None]] = None,
 ) -> List[Alerta]:
-    """Ejecuta una o varias pasadas de vigilancia y devuelve las alertas."""
+    """Ejecuta una o varias pasadas de vigilancia y devuelve las alertas.
+
+    ``procesos=True`` enciende el barrido de lineas de comando (off por
+    defecto: ver ``procesos_con_c2``).
+    """
     alertas: List[Alerta] = []
     for indice in range(max(1, ciclos)):
         nuevas = revisar(resolver=resolver)
-        nuevas.extend(procesos_con_c2())
+        if procesos:
+            nuevas.extend(procesos_con_c2(incluir_cmdline=True))
         for alerta in nuevas:
             if callback is not None:
                 callback(alerta)
