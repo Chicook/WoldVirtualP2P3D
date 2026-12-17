@@ -53,7 +53,7 @@
         {"required": ["token"]}, {"required": ["api_token"]}, {"required": ["access_token"]},
         {"required": ["password"]}, {"required": ["secret"]}, {"required": ["private_key"]},
         {"required": ["authorization"]}
-      ]}}}}}
+      ]}}}},
     ]}}
   ]
 }
