@@ -29,6 +29,18 @@ def test_crear_y_verificar_backup_sintetico(tmp_path) -> None:
     assert verified["total_size_bytes"] == len("hello\n") + len("print('hi')\n")
 
 
+def test_no_sobrescribe_backup_existente(tmp_path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "file.txt").write_text("hello", encoding="utf-8")
+    output = tmp_path / "backup.zip"
+    output.write_bytes(b"preserve")
+    with pytest.raises(BackupError):
+        crear_inventario(source, ["file.txt"], output, source_commit=COMMIT,
+                         release_tag="v-test", classification="source")
+    assert output.read_bytes() == b"preserve"
+
+
 @pytest.mark.parametrize("name", ["../escape.txt", "C:/outside.txt", "credentials/token.txt", ".env"])
 def test_rechaza_rutas_no_seguras_y_sensibles(tmp_path, name: str) -> None:
     source = tmp_path / "source"

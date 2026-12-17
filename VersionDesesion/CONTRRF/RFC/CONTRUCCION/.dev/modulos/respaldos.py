@@ -15,7 +15,7 @@ import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, Iterable, List, Mapping, Sequence
+from typing import Any, BinaryIO, Dict, Iterable, List, Sequence
 
 VERSION_MANIFIESTO = 1
 MAX_ENTRADAS = 100_000
@@ -44,12 +44,12 @@ def _sha256(path: Path) -> tuple[str, int]:
 
 
 def _ruta_relativa_segura(root: Path, candidate: Path) -> str:
+    raw_text = str(candidate).replace("\\", "/")
     raw_relative = candidate if not candidate.is_absolute() else None
-    if raw_relative is not None and any(
-        parte in {"", ".", ".."} for parte in PurePosixPath(raw_relative.as_posix().replace("\\", "/")).parts
-    ):
-        raise BackupError("ruta relativa inválida")
-    raw_text = raw_relative.as_posix().replace("\\", "/") if raw_relative is not None else str(candidate)
+    if raw_relative is not None:
+        parts = raw_text.split("/")
+        if any(part in {"", ".", ".."} for part in parts):
+            raise BackupError("ruta relativa inválida")
     if any(p.search(raw_text) for p in PATRONES_SENSIBLES):
         raise BackupError("la allowlist contiene una ruta de credenciales/datos locales")
     actual = candidate
@@ -72,7 +72,7 @@ def _ruta_relativa_segura(root: Path, candidate: Path) -> str:
     return relativa
 
 
-def _hash_zip_entry(entry: zipfile.ZipInfo) -> tuple[str, int]:
+def _hash_zip_entry(entry: BinaryIO) -> tuple[str, int]:
     digest = hashlib.sha256()
     size = 0
     with entry as stream:
@@ -140,6 +140,8 @@ def crear_inventario(
         "total_size_bytes": total,
         "files": rows,
     }
+    if output_zip.exists():
+        raise BackupError("el ZIP de salida ya existe; no se sobrescriben respaldos")
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     temporary = output_zip.with_name(output_zip.name + ".tmp")
     try:
@@ -170,6 +172,7 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
         if len(names) != len(set(names)):
             raise BackupError("ZIP contiene rutas duplicadas")
         if any(PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts
+               or any(part in {"", "."} for part in name.split("/"))
                or "\\" in name or "\x00" in name for name in names):
             raise BackupError("ZIP contiene una ruta de extracción insegura")
         if "BACKUP-MANIFEST.json" not in names:
@@ -182,6 +185,10 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
             raise BackupError("manifiesto JSON inválido") from exc
         if not isinstance(manifest, dict) or manifest.get("schema_version") != VERSION_MANIFIESTO:
             raise BackupError("versión de manifiesto no soportada")
+        if not re.fullmatch(r"[0-9a-f]{40,64}", str(manifest.get("source_commit", ""))):
+            raise BackupError("source_commit inválido en el manifiesto")
+        if manifest.get("classification") not in {"source", "runtime", "published_artifact", "documentation"}:
+            raise BackupError("classification inválida en el manifiesto")
         if expected_commit is not None and manifest.get("source_commit") != expected_commit:
             raise BackupError("source_commit no coincide con lo esperado")
         rows = manifest.get("files")
@@ -195,6 +202,10 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
             name = row["path"]
             if name == "BACKUP-MANIFEST.json" or name in indexed:
                 raise BackupError("ruta duplicada o reservada en el manifiesto")
+            if (PurePosixPath(name).is_absolute() or "\\" in name or "\x00" in name
+                    or any(part in {"", ".", ".."} for part in name.split("/"))
+                    or any(p.search(name) for p in PATRONES_SENSIBLES)):
+                raise BackupError("ruta insegura o sensible en el manifiesto")
             if not re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256", ""))):
                 raise BackupError("SHA-256 inválido en el manifiesto")
             info = archive.getinfo(name)
