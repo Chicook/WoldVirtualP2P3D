@@ -88,6 +88,15 @@ def _hash_zip_entry(entry: BinaryIO) -> tuple[str, int]:
     return digest.hexdigest(), size
 
 
+def _objeto_sin_claves_duplicadas(pairs: list[tuple[str, Any]]) -> Dict[str, Any]:
+    result: Dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise BackupError("el manifiesto contiene claves JSON duplicadas")
+        result[key] = value
+    return result
+
+
 def crear_inventario(
     root: Path,
     files: Iterable[Path],
@@ -193,7 +202,7 @@ def verificar_inventario(zip_path: Path, *, expected_commit: str | None = None) 
         if archive.testzip() is not None:
             raise BackupError("falló la comprobación CRC del ZIP")
         try:
-            manifest = json.loads(archive.read("BACKUP-MANIFEST.json"))
+            manifest = json.loads(archive.read("BACKUP-MANIFEST.json"), object_pairs_hook=_objeto_sin_claves_duplicadas)
         except (json.JSONDecodeError, KeyError) as exc:
             raise BackupError("manifiesto JSON inválido") from exc
         if not isinstance(manifest, dict) or manifest.get("schema_version") != VERSION_MANIFIESTO:
