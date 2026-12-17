@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Mapping
 
 VERSION_ESQUEMA = 1
 LIMITE_EVIDENCIA_BYTES = 4 * 1024 * 1024
-_SHA1 = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
-_SHA256 = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
+_SHA1 = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _ALCANCES = frozenset({"calidad_seguridad", "limpieza_duplicados", "deuda_2026_12_16"})
 _CAMPOS_SENSIBLES = frozenset({
     "token", "apitoken", "accesstoken", "refreshtoken", "password", "passwd",
