@@ -2,7 +2,8 @@
 #
 # Contienen los indicadores de compromiso de forma DOCUMENTAL o de PRUEBA:
 # no son un implante, pero harian saltar el barrido del arbol de construccion
-# (falsos positivos). Las rutas son relativas a la raiz `src/`; `#` comenta.
+# (falsos positivos). Las rutas son relativas a la raiz `src/`; una linea que
+# empieza por `#` es comentario. El caracter `#` puede formar parte de la ruta.
 #
 # Nota de seguridad: esta allowlist reduce la deteccion en esas rutas concretas.
 # Mantenerla corta y revisada. Solo se permite excluir .py dentro de tests/;
