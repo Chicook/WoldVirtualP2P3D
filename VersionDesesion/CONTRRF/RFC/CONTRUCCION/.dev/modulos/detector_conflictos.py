@@ -54,6 +54,45 @@ __all__ = [
     "simular_merge", "detectar_marcadores_conflicto", "analizar_salida_verificacion",
     "diagnosticar", "main",
 ]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Simula conflictos Git y analiza logs de build/tests.")
+    parser.add_argument("base", help="rama/commit que recibirá los cambios")
+    parser.add_argument("head", help="rama/commit propuesto")
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--log", action="append", default=[], metavar="NOMBRE=RUTA",
+                        help="log de CI/build/test para analizar (repetible)")
+    args = parser.parse_args(argv)
+    salidas: Dict[str, str] = {}
+    for especificacion in args.log:
+        if "=" not in especificacion:
+            parser.error("--log debe tener formato NOMBRE=RUTA")
+        nombre, nombre_ruta = especificacion.split("=", 1)
+        ruta = Path(nombre_ruta).resolve()
+        try:
+            if not nombre.strip() or ruta.stat().st_size > 4 * 1024 * 1024:
+                parser.error("nombre de log vacío o archivo mayor de 4 MiB")
+            salidas[nombre.strip()] = ruta.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            parser.error("no se pudo leer uno de los logs indicados")
+    try:
+        resultado = diagnosticar(args.repo, args.base, args.head, salidas)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print(json.dumps({"bloquea": True, "error": str(exc)}, ensure_ascii=False))
+        return 2
+    print(json.dumps(resultado, indent=2, ensure_ascii=False))
+    return 1 if resultado["bloquea"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = [
+    "simular_merge", "detectar_marcadores_conflicto", "analizar_salida_verificacion",
+    "diagnosticar", "main",
+]
 import argparse
 import json
 import os

@@ -272,3 +272,24 @@ Se implementará como subsistema de auditoría de procedencia en STM_DEF, con ev
 4. Implementar en C# los contratos y runner aislado; luego parsers y política, sin acoplar la UI.
 5. Ejecutar selección focalizada, paridad Python/C#, `git diff --check` y CI real; registrar límites que no puedan cerrarse hoy.
 6. Volver a simular #174 con los SHAs más recientes y usar el reporte como evidencia de diagnóstico solamente. Preparar decisiones de hunk dentro de esta rama, sin merge y sin editar ramas remotas.
+
+### Nueva iniciativa: limpieza segura y respaldos del workspace de desarrollo
+
+El usuario propone reducir el directorio de trabajo medido en 169 GB (182.344.212.480 bytes), preservando fuentes importantes en ZIPs de respaldo publicados en Releases y retirándolas del directorio solo después de asegurar recuperación. Se añade esta iniciativa al plan, con guardas de procedencia, integridad y restauración.
+
+**Inventario preliminar local (17-12-2026):** `.dev/build` ≈ 64,36 GB y `.dev/rebuild287` ≈ 30,08 GB. `build` contiene muchas publicaciones y salidas de prueba de 2.9.12.2/2.9.12.3, EXE/PCK, perfiles, logs y bundles; no tratarlas como una sola clase ni borrar en bloque. `rebuild287` mezcla snapshots, modelos exportados, perfiles y scripts. Al menos `rebuild287/crear_paquete_lucia.py` es código rastreado (11.727 bytes; SHA-256 `9843f950a28ea5a0decdcd3f31358ac97ae2d3d759967475e24e3bc120d45fff`) y debe mantenerse dentro del repo o migrarse con revisión explícita.
+
+**Estado y alcance del inventario:** se midieron directorios por tamaño con PowerShell; el hash recursivo de todo `.dev`/artefactos no terminó dentro de la sesión. No existe aún inventario SHA completo ni ZIP de respaldo validado. Los datos pueden incluir estado de usuario/credenciales; cualquier bundle de publicación requiere allowlist de fuentes y escaneo de secretos antes de comprimir. El número total de 169 GB se registra como medida aportada por el usuario, no se recalculó de forma integral.
+
+**Protocolo por lote antes de borrar:**
+
+1. Clasificar archivos como fuente, runtime indispensable para reconstrucción/ejecución, artefacto reconstruible, prueba reproducible, estado local o secreto. Capturar path relativo, tamaño, SHA-256, commit/tag de origen y disposición propuesta en manifiesto determinista.
+2. Crear ZIP solo desde una allowlist revisada; incluir `MANIFEST.sha256`, relación ruta→hash, commit/tag, receta de restauración y versión de herramienta de compresión. Excluir perfiles, credenciales, logs privados y datos de usuario. Para assets de release no sustituibles, crear copia de archivo separada de ZIP de fuentes.
+3. Verificar CRC/rehash de cada entrada, lista completa de archivos, extracción en carpeta vacía, build/tests/smoke tests por versión y comparación contra Release publicado. Mantener al menos una copia local separada del workspace a limpiar.
+4. Release `v2.9.12.2` ya es un tag existente. No reutilizar ni reemplazar assets actuales: publicar, si la política del repositorio lo permite, un asset adicional con nombre nuevo y sidecar de SHA-256, o preferir un release/tag nuevo para una revisión de código. Descargarlo y volver a calcular hash tras publicación. Si hay artefactos de más de 2 GB o la cuota/API no permite el asset, fragmentar con manifiesto y verificar cada fragmento.
+5. Una vez el respaldo local y remoto hayan sido verificados y restaurados de prueba, proponer un lote exacto de eliminación con paths/hashes y espacio recuperable. Ejecutar retiro solamente con aprobación final del usuario por ser una operación destructiva y fuera del alcance de la rama; nunca borrar fuentes rastreadas del checkout para “limpiar” historial Git.
+6. Después de cada lote, verificar el estado Git, volver a medir bytes, restaurar una muestra desde el ZIP y mantener índice de backups/versiones. Separar fases: primero duplicados byte-idénticos y temporales expirados; después outputs reconstruibles; finalmente runtimes/versiones, solo tras probar reemplazo/restauración.
+
+**Criterios de parada:** hash faltante, procedencia ambigua, asset único, datos personales/secretos, ZIP por encima de límite validado, divergencia contra release, test de restauración fallido o tag/artifact distinto al esperado bloquean la eliminación. Borrados no se agrupan con cambios funcionales ni se realizan desde las ramas de PR; todo desarrollo del sistema de backup/manifest se implementa en `DevChatGPTIA`.
+
+**Siguiente tarea de implementación en `.dev`:** diseñar CLI `inventario-respaldo` en Python con allowlist, límites por tamaño, hashes por streaming y exclusión fail-closed; producir manifiesto reproducible y comandos `verify`/`restore` de solo lectura y extracción acotada. Añadir paridad C# para verificar manifiestos/hashes después. No publicar desde el subsistema automáticamente: el usuario decide el Release y la retirada del lote una vez que el paquete concreto, su tamaño, hashes y pruebas de restauración estén revisados.
