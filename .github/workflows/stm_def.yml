@@ -59,7 +59,7 @@ jobs:
           "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 >>>>>>> cc830d29 (addev)
 
-      - name: Pruebas del subsistema STM_DEF
+      - name: Contratos de seguridad Python disponibles
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
 <<<<<<< HEAD
