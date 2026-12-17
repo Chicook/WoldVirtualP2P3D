@@ -13,5 +13,6 @@
     <None Include="..\diagnostics.provenance.schema.json" Link="Schemas\diagnostics.provenance.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\diagnostics.schema.json" Link="Schemas\diagnostics.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\tests\fixtures\diagnostics\logs.json" Link="Fixtures\logs.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\tests\fixtures\diagnostics\logs.json" Link="Fixtures\logs.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

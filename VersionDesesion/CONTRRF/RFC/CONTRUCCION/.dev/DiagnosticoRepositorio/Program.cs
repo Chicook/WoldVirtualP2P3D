@@ -36,6 +36,19 @@ internal static class Program
                 Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
                 return result.Errores > 0 ? 1 : 0;
             }
+            if (args.Length == 2 && args[0] == "verify-log-fixture")
+            {
+                string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "logs.json");
+                using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(fixture));
+                JsonElement selected = document.RootElement.GetProperty("fixtures").EnumerateArray()
+                    .FirstOrDefault(item => item.GetProperty("id").GetString() == args[1]);
+                if (selected.ValueKind == JsonValueKind.Undefined)
+                    throw new ArgumentException("Fixture no encontrada.");
+                var result = VerificationLogParser.Parse(selected.GetProperty("log").GetString()!,
+                    selected.GetProperty("source").GetString()!);
+                Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
+                return 0;
+            }
             if (args.Length == 2 && args[0] == "audit-provenance")
             {
                 var result = ProvenancePolicy.EvaluateFile(args[1]);
@@ -99,5 +112,9 @@ internal static class Program
         return 0;
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 }
