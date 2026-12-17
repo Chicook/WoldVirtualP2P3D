@@ -283,10 +283,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if "=" not in especificacion:
             parser.error("--log debe tener formato NOMBRE=RUTA")
         nombre, nombre_ruta = especificacion.split("=", 1)
-        ruta = Path(nombre_ruta)
-        if not nombre.strip() or ruta.stat().st_size > 4 * 1024 * 1024:
-            parser.error("nombre de log vacío o archivo mayor de 4 MiB")
-        salidas[nombre.strip()] = ruta.read_text(encoding="utf-8", errors="replace")
+        ruta = Path(nombre_ruta).resolve()
+        try:
+            if not nombre.strip() or ruta.stat().st_size > 4 * 1024 * 1024:
+                parser.error("nombre de log vacío o archivo mayor de 4 MiB")
+            salidas[nombre.strip()] = ruta.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            parser.error("no se pudo leer uno de los logs indicados")
     try:
         resultado = diagnosticar(args.repo, args.base, args.head, salidas)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:

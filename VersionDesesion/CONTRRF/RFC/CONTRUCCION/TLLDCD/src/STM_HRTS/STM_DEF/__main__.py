@@ -15,7 +15,7 @@
     python -m STM_HRTS.STM_DEF arranque             (hook fail-closed de arranque)
     python -m STM_HRTS.STM_DEF servicio --ciclos 0   (vigilancia continua de salida)
     python -m STM_HRTS.STM_DEF firma --help          (firma Ed25519 de release)
-    python -m STM_HRTS.STM_DEF auditar-procedencia --evidencia <json> (gate de promoción)
+    python -m STM_HRTS.STM_DEF auditar-procedencia --evidencia <json> --json (gate de promoción)
 
 Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
