@@ -63,6 +63,7 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
           python -m pytest \
             tests/STM_test3/test_stm_def.py \
             tests/STM_test3/test_stm_def_puerta.py \
@@ -71,6 +72,12 @@ jobs:
             -c STM_HRTS/utils/add_utils/pytest.ini
 =======
           "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
+=======
+          "$DEV_DIR/venv/bin/python" -m pytest \
+            tests/STM_test3/test_session_compatibility.py \
+            tests/STM_test3/test_opencode_entrypoint.py \
+            tests/STM_test3/test_python_runtime_pinning.py -q \
+>>>>>>> 28def5ba (addev)
             --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
@@ -78,4 +85,4 @@ jobs:
 
       - name: Puerta de seguridad (bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: python -m STM_HRTS.STM_DEF puerta
+        run: "$DEV_DIR/venv/bin/python" -m STM_HRTS.STM_DEF puerta
