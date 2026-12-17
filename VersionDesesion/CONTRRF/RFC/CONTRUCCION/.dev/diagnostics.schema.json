@@ -12,8 +12,8 @@
       "required": ["estado", "base_sha", "head_sha", "merge_base", "conflictos", "solapamientos", "revision_semantica"],
       "properties": {
         "estado": {"enum": ["sin_cambios", "limpio", "conflictos", "resultado_ambiguo", "historias_sin_ancestro_comun"]},
-        "base_sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
-        "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
+        "base_sha": {"type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"},
+        "head_sha": {"type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"},
         "merge_base": {"type": ["string", "null"]},
         "conflictos": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "solapamientos": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},

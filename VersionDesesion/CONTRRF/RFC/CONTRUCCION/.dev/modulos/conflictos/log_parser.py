@@ -17,6 +17,8 @@ _TOKEN_VALUE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s:]+:[^/@\s]+@")
 _WINDOWS_PATH = re.compile(r"(?i)(?:[A-Z]:\\|\\\\)[^\s:]+(?:\\[^\s:]+)*")
 _UNIX_PATH = re.compile(r"(?<!\S)/(?:[^\s/:]+/)*[^\s:]+")
+_WINDOWS_PREFIX = re.compile(r"(?i)^[A-Z]:\\")
+_UNC_PREFIX = re.compile(r"^\\\\")
 
 
 def redactar(linea: str, max_chars: int = 600) -> str:
@@ -32,6 +34,8 @@ def _normalizar_ruta(linea: str) -> str:
     ruta = linea.replace("\\", "/")
     ruta = re.sub(r"^[A-Za-z]:", "", ruta)
     ruta = re.sub(r"^/(?:Users|home|runner|a|tmp)/[^/]+", "[ROOT]", ruta, flags=re.IGNORECASE)
+    if _WINDOWS_PREFIX.match(linea) or _UNC_PREFIX.match(linea):
+        ruta = "[ROOT]/" + ruta.lstrip("/")
     return ruta
 
 
