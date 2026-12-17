@@ -28,6 +28,13 @@ def redactar(linea: str, max_chars: int = 600) -> str:
     return texto[:max_chars]
 
 
+def _normalizar_ruta(linea: str) -> str:
+    ruta = linea.replace("\\", "/")
+    ruta = re.sub(r"^[A-Za-z]:", "", ruta)
+    ruta = re.sub(r"^/(?:Users|home|runner|a|tmp)/[^/]+", "[ROOT]", ruta, flags=re.IGNORECASE)
+    return ruta
+
+
 def analizar_salida_verificacion(salida: str, *, fuente: str = "") -> Dict[str, Any]:
     hallazgos: List[Dict[str, Any]] = []
     vistos: set[Tuple[str, str, str]] = set()
@@ -36,14 +43,14 @@ def analizar_salida_verificacion(salida: str, *, fuente: str = "") -> Dict[str, 
         match = _CS.match(stripped) or _CS_BARE.match(stripped) or _MSBUILD.match(stripped)
         if match:
             nivel, codigo = match.group("level").lower(), match.group("code").upper()
-            ruta = match.groupdict().get("path") or ""
+            ruta = _normalizar_ruta(match.groupdict().get("path") or "")
             clave = (codigo, ruta, str(match.groupdict().get("line") or numero))
             if clave not in vistos:
                 vistos.add(clave)
                 hallazgos.append({"severidad": nivel, "codigo": codigo, "ruta": ruta,
                                   "linea": int(match.groupdict().get("line") or numero),
                                   "detalle": redactar(match.groupdict().get("message", "")),
-                                  "fuente": fuente})
+                                  "fuente": redactar(fuente, 120)})
             continue
         match_test = _PYTEST_FAILED.match(stripped) or _PYTEST_ERROR.match(stripped)
         if match_test:
@@ -54,16 +61,16 @@ def analizar_salida_verificacion(salida: str, *, fuente: str = "") -> Dict[str, 
                 vistos.add(clave)
                 hallazgos.append({"severidad": "error", "codigo": codigo,
                                   "ruta": test, "linea": numero,
-                                  "detalle": redactar(stripped), "fuente": fuente})
+                                  "detalle": redactar(stripped), "fuente": redactar(fuente, 120)})
             continue
         if re.search(r"\bfatal:\s", stripped, re.IGNORECASE):
             hallazgos.append({"severidad": "error", "codigo": "GIT_FATAL", "ruta": "",
-                              "linea": numero, "detalle": redactar(stripped), "fuente": fuente})
+                              "linea": numero, "detalle": redactar(stripped), "fuente": redactar(fuente, 120)})
     resumen = sum(int(match.group("count")) for match in _PYTEST_SUMMARY.finditer(salida))
     if resumen and not any(h["codigo"] in {"PYTEST_FAILED", "PYTEST_ERROR"} for h in hallazgos):
         hallazgos.append({"severidad": "error", "codigo": "PYTEST_SUMMARY_FAILED",
                           "ruta": "", "linea": 0,
-                          "detalle": f"pytest reporta {resumen} fallo(s)", "fuente": fuente})
+                          "detalle": f"pytest reporta {resumen} fallo(s)", "fuente": redactar(fuente, 120)})
     return {"errores": sum(h["severidad"] == "error" for h in hallazgos),
             "advertencias": sum(h["severidad"] == "warning" for h in hallazgos),
             "hallazgos": hallazgos}
