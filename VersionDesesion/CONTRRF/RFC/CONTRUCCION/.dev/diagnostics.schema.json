@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://woldvirtualp2p3d.local/schemas/diagnostics-v1.json",
+  "title": "Repository diagnostics contract v1",
+  "type": "object",
+  "required": ["schema_version", "bloquea", "merge", "marcadores_checkout", "checks"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "bloquea": {"type": "boolean"},
+    "merge": {
+      "type": "object",
+      "required": ["estado", "base_sha", "head_sha", "merge_base", "conflictos", "solapamientos", "revision_semantica"],
+      "properties": {
+        "estado": {"enum": ["sin_cambios", "limpio", "conflictos", "resultado_ambiguo", "historias_sin_ancestro_comun"]},
+        "base_sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
+        "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
+        "merge_base": {"type": ["string", "null"]},
+        "conflictos": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "solapamientos": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "revision_semantica": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      },
+      "additionalProperties": true
+    },
+    "marcadores_checkout": {
+      "type": "object",
+      "required": ["hallazgos", "incompleto"],
+      "properties": {
+        "incompleto": {"type": "boolean"},
+        "hallazgos": {"type": "array", "items": {"type": "object", "required": ["ruta", "linea", "marcador"], "properties": {"ruta": {"type": "string"}, "linea": {"type": "integer", "minimum": 1}, "marcador": {"enum": ["<<<<<<<", "=======", ">>>>>>>"]}}, "additionalProperties": false}}
+      },
+      "additionalProperties": true
+    },
+    "checks": {"type": "object", "additionalProperties": {"type": "object", "required": ["errores", "advertencias", "hallazgos"], "properties": {"errores": {"type": "integer", "minimum": 0}, "advertencias": {"type": "integer", "minimum": 0}, "hallazgos": {"type": "array", "items": {"type": "object", "required": ["severidad", "codigo", "ruta", "linea", "detalle", "fuente"], "properties": {"severidad": {"enum": ["error", "warning"]}, "codigo": {"type": "string"}, "ruta": {"type": "string"}, "linea": {"type": "integer", "minimum": 0}, "detalle": {"type": "string", "maxLength": 600}, "fuente": {"type": "string"}}, "additionalProperties": false}}, "additionalProperties": false}}}
+  },
+  "additionalProperties": false
+}
