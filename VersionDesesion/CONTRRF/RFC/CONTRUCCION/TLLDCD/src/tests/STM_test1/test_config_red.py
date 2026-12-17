@@ -22,7 +22,7 @@ from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 
-CONFIG_CS = SRC_DIR / "VSC#" / "Nucleo" / "RedP2P" / "ConfigRed.cs"
+CONFIG_CS = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "RedP2P" / "ConfigRed.cs"
 RED_GD = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "Red.gd"
 
 # Los números que viajan entre los dos lenguajes.
@@ -46,16 +46,15 @@ ESPEJO = [
 
 # Ficheros que usan puertos sin declararlos: no deben llevar literales sueltos.
 CONSUMIDORES_CS = [
-    "VSC#/MainWindow.xaml.cs",
-    "VSC#/Nucleo/Services/WebNodoService.cs",
-    "VSC#/Nucleo/Services/WebNodoService.PortalHttp.cs",
-    "VSC#/Nucleo/Services/DescubrimientoP2P.cs",
-    "VSC#/Nucleo/Chat/ChatRelayServer.cs",
-    "VSC#/Nucleo/RedP2P/P2PTunnelManager.cs",
-    "VSC#/Nucleo/RedP2P/RedP2PServicio.cs",
-    "VSC#/VisorLinux/Linux/LanzadorMundo.cs",
-    "VSC#/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
-    "VSC#/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
+    "VSC#/Visor3Ddesarrollo/HerraMientas/MainWindow.xaml.cs",
+    "VSC#/Visor3Ddesarrollo/Services/WebNodoService.cs",
+    "VSC#/Visor3Ddesarrollo/Services/DescubrimientoP2P.cs",
+    "VSC#/Visor3Ddesarrollo/Chat/ChatRelayServer.cs",
+    "VSC#/Visor3Ddesarrollo/RedP2P/P2PTunnelManager.cs",
+    "VSC#/Visor3Ddesarrollo/RedP2P/RedP2PServicio.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Linux/LanzadorMundo.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
     "MTBGT/WoldVirtualP2P3D/gdscrip/ChunkManager.gd",
     "MTBGT/WoldVirtualP2P3D/gdscrip/Sonda.gd",
 ]
