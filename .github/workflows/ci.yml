@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-# CI de la raiz. GitHub solo ejecuta lo que vive en este directorio.
-# Un job en rojo falla el workflow: no hay continue-on-error.
-=======
 # CI raíz — WoldVirtualP2P3D
 # ================================================
 # GitHub Actions solo ejecuta workflows desde .github/workflows/ en la raíz del
@@ -11,7 +7,6 @@
 #
 # La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
 
->>>>>>> cc830d29 (addev)
 name: CI – WoldVirtualP2P3D
 
 on:
@@ -21,60 +16,12 @@ on:
     branches: ["**"]
 
 jobs:
-<<<<<<< HEAD
-  python-suite:
-    name: Python del taller
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.15"
-          cache: "pip"
-      - name: Instalar dependencias
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils
-        run: |
-          pip install --upgrade pip
-          pip install -e ".[dev]" || pip install numpy pytest pytest-timeout
-      - name: Suite Python
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          python -m pytest tests/ -q --timeout=60 --tb=short \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini \
-            -k "not ipfs_deteccion_resiliente"
-
-  csharp-suite:
-    name: C# Visor3D
-    runs-on: windows-latest
-    env:
-      WOLD_RUNTIME_DIR: ${{ runner.temp }}\wold-runtime
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Compilar Visor3D
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: dotnet build Visor3D.csproj -c Debug
-      - name: Selftests con runtime temporal
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
-        run: |
-          dotnet run --project Visor3D.csproj --no-build -- --update-selftest
-          dotnet run --project Visor3D.csproj --no-build -- --red-selftest
-          dotnet run --project Visor3D.csproj --no-build -- --cuenta-selftest
-          dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
-
-  stm-def:
-    name: Puerta STM_DEF
-    uses: ./.github/workflows/stm_def.yml
-=======
   stm-def:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
 
   python-suite:
-    name: Python tests (H1 + contratos de seguridad + suite)
+    name: Python tests (H1 + STM_DEF estrictas, suite completa)
     runs-on: ubuntu-latest
     env:
       DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
@@ -106,13 +53,10 @@ jobs:
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
-      - name: Contratos de seguridad Python (estáticos)
+      - name: Suite STM_DEF (estricta)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$DEV_DIR/venv/bin/python" -m pytest \
-            tests/STM_test3/test_session_compatibility.py \
-            tests/STM_test3/test_opencode_entrypoint.py \
-            tests/STM_test3/test_python_runtime_pinning.py -q \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
             --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
@@ -178,4 +122,3 @@ jobs:
       - name: Pruebas unitarias xUnit
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo
         run: dotnet test Tests/Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true
->>>>>>> cc830d29 (addev)

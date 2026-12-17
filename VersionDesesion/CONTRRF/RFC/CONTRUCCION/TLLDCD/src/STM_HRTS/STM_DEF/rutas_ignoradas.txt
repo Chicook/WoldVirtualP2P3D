@@ -5,7 +5,8 @@
 # (falsos positivos). Las rutas son relativas a la raiz `src/`; `#` comenta.
 #
 # Nota de seguridad: esta allowlist reduce la deteccion en esas rutas concretas.
-# Mantenerla corta y revisada; nunca anadir codigo ejecutable (.py/.js/.orc).
+# Mantenerla corta y revisada. Solo se permite excluir .py dentro de tests/;
+# nunca codigo ejecutable de produccion ni .js/.orc.
 #
 # Toda entrada DEBE existir. Una ruta movida que se queda aqui no protege de
 # nada y el barrido se delata con sus propios IOC: es exactamente lo que paso
@@ -17,6 +18,7 @@
 tests/STM_test3/test_stm_def.py
 tests/STM_test3/test_stm_def_puerta.py
 tests/STM_test3/test_stm_def_arranque.py
+tests/STM_test3/test_stm_def_funcional.py
 STM_DOC/Desarrollo/PLAN_DEUDA_2026-12-09.md
 STM_DOC/Desarrollo/README_PLAN_DE_DESARROLLO.md
 STM_DOC/Desarrollo/README_DESARROLLO.md

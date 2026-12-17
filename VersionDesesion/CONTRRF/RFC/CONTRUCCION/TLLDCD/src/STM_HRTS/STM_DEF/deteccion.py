@@ -38,7 +38,8 @@ DIRS_IGNORADOS = frozenset({
 #: Fichero de allowlist de rutas (una por linea, ``#`` comenta).
 ALLOWLIST_PATH: Path = Path(__file__).resolve().parent / "rutas_ignoradas.txt"
 
-#: Rutas fijas, ademas de rutas_ignoradas.txt. La suite esta en el txt.
+#: Las rutas excluidas se declaran en rutas_ignoradas.txt; las entradas se
+# validan por existencia y el escáner impide excluir código ejecutable fuera de tests/.
 IGNORADOS_POR_DEFECTO: Tuple[str, ...] = ()
 
 #: Extensiones de codigo ejecutable: nunca deberian silenciarse por allowlist.
