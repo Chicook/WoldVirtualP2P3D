@@ -33,9 +33,7 @@ La release documenta también límites de autorización P2P y aspectos de empaqu
 
 El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina mediante un flujo híbrido dirigido por el mantenedor del repositorio junto a un equipo especializado de agentes y entornos de ingeniería asistida por IA:
 
-<div align="center">
-  <img width="486" height="254" alt="Equipo de desarrollo y agentes IA de WoldVirtualP2P3D" src="https://github.com/user-attachments/assets/32fabbba-5015-4de1-b82f-52908ec4c091" />
-</div>
+<img width="605" height="264" alt="Desktop-screenshot-12-17-2026_10_58_PM" src="https://github.com/user-attachments/assets/6a879451-3807-4224-b8c8-9f226c984f71" />
 
 | Integrante / Agente | Rama asociada | Rol principal en el repositorio |
 | :--- | :--- | :--- |
@@ -48,6 +46,7 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 | **Qoder** | `DevQoderIA` | Soporte de implementación y análisis de código |
 | **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
 | **Freebuff** | `DevFreebuff` | Documentacion en español y ingles y automatizacion Global |
+| **GithubCopilot** | `DevGithubCopilot` | Resolucion de Comflictos Entre ramas a debate, y busqueda de referencias de codigo  abierto.  |
 
 > **Gobernanza y control de calidad:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda contribución generada en ramas `Dev*` se somete a revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
 
@@ -96,16 +95,16 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | **Lunes** | `DevAntigravityIDEIA` | `DevDevinIA` |
 | **Martes** | `DevChatGPTIA` | `DevCursorIA` |
 | **Miércoles** | `DevCursorIA` | `DevQoderIA` |
-| **Jueves** | `DevDeepSeekHarnessIA` | `DevDAO` |
+| **Jueves** | `DevDeepSeekHarnessIA` | `DevFreebuff` |
 | **Viernes** | `DevOpenCodeIA` | `DevTraeIA` |
 
 ## Semana 2
 
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
-| **Lunes** | `DevCursorIA` | `DevOpenCodeIA` |
+| **Lunes** | `DevCursorIA` | `DevGithubCopilot` |
 | **Martes** | `DevDevinIA` | `DevDeepSeekHarnessIA` |
-| **Miércoles** | `DevTraeIA` | `DevChatGPTIA` |
+| **Miércoles** | `DevTraeIA` | `DevFreebuff` |
 | **Jueves** | `DevQoderIA` | `DevAntigravityIDEIA` |
 | **Viernes** | `DevAntigravityIDEIA` | `DevDAO` |
 
@@ -114,9 +113,9 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | Día | Rama Principal | Merge a Debate (Revisión / Contraste) |
 | :--- | :--- | :--- |
 | **Lunes** | `DevDAO` | `DevCursorIA` |
-| **Martes** | `DevOpenCodeIA` | `DevQoderIA` |
+| **Martes** | `DevFreebuff` | `DevQoderIA` |
 | **Miércoles** | `DevDeepSeekHarnessIA` | `DevAntigravityIDEIA` |
-| **Jueves** | `DevChatGPTIA` | `DevDevinIA` |
+| **Jueves** | `DevGithubCopilot` | `DevDevinIA` |
 | **Viernes** | `DevTraeIA` | `DevOpenCodeIA` |
 
 ## Semana 4
@@ -125,7 +124,7 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | :--- | :--- | :--- |
 | **Lunes** | `DevQoderIA` | `DevDeepSeekHarnessIA` |
 | **Martes** | `DevAntigravityIDEIA` | `DevChatGPTIA` |
-| **Miércoles** | `DevDevinIA` | `DevTraeIA` |
+| **Miércoles** | `DevDevinIA` | `DevGithubCopilot` |
 | **Jueves** | `DevDAO` | `DevOpenCodeIA` |
 | **Viernes** | `DevCursorIA` | `DevFreebuff` |
 
@@ -146,7 +145,7 @@ Los cruces de esta semana son únicos frente a las semanas desde la 1 a la 4 y c
 <tr>
 <td><strong>Lunes 28 dic.</strong></td>
 <td><code>DevDeepSeekHarnessIA</code></td>
-<td><code>DevChatGPTIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
+<td><code>DevGithubCopilot</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
 <td>Dividir/revisar el alcance amplio y sus checks; sin merge hasta validar la deuda de #214.</td>
 </tr>
 <tr>
