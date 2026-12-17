@@ -4378,7 +4378,11 @@ namespace Visor3D
                 _webNodoHelper = Process.Start(new ProcessStartInfo
                 {
                     FileName = python,
+<<<<<<< HEAD
                     Arguments = $"\"{script}\" --puerto 3030 --exe \"{exe}\" --release \"{releasePortal}\" --sesion \"{sesion}\" --relay \"{relay}\"",
+=======
+                    ArgumentList = { script, "--puerto", "3030", "--exe", exe, "--release", releasePortal, "--sesion", sesion, "--relay", relay },
+>>>>>>> 32d6b70e (addev)
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 });
