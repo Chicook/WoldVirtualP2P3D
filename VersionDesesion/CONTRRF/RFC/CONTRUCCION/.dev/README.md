@@ -448,3 +448,40 @@ Si eres nuevo en el proyecto:
 
 *Generado por el sistema de agentes WoldVirtualP2P3D · `.dev` README v2.0*  
 *Última actualización: 2026-11-16*
+
+## Diagnóstico de conflictos y procedencia (Python + .NET)
+
+La implementación canónica de estas herramientas se mantiene aquí, en `.dev`:
+
+- Python: `modulos/conflictos/` separa simulación Git (`git_merge.py`), escaneo de marcadores (`markers.py`), análisis/redacción de logs (`log_parser.py`), orquestación (`orchestrator.py`) y auditoría de procedencia (`provenance.py`). `modulos/detector_conflictos.py` conserva la CLI/imports existentes como fachada de compatibilidad.
+- .NET: `DiagnosticoRepositorio/` es una aplicación headless .NET 8, sin dependencia de WPF. Sus contratos, runner Git, escáner, parser y política de procedencia son módulos independientes.
+- Contratos versionados: `diagnostics.schema.json` y `diagnostics.provenance.schema.json`; fixtures de logs sintéticos compartidos: `tests/fixtures/diagnostics/logs.json`.
+
+Ejemplos desde la raíz del repositorio:
+
+```powershell
+& 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe' `
+  'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/detector_conflictos.py' `
+  DevDAO DevChatGPTIA --repo .
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- merge . DevDAO DevChatGPTIA
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- audit-provenance ruta/a/evidencia.json
+```
+
+La simulación no hace checkout, merge ni actualización de refs. El resultado `bloquea` indica que hace falta resolución o revisión; no produce una resolución automática. El gate de procedencia bloquea evidencias faltantes, incoherentes, con secretos identificables, sin CI requerido ligado al SHA o con un alcance/tag no trazable. Los logs se analizan como entrada no confiable, con límites y redacción antes de imprimir hallazgos.
+
+Validación local de desarrollo:
+
+```powershell
+& 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe' -m pytest `
+  -c 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pytest.ini' `
+  'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tests/test_detector_conflictos.py'
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- --selftest
+```
+
+No se debe habilitar como gate obligatorio hasta reproducir los jobs remotos en el SHA propuesto y revisar falsos positivos, parsers adicionales y paridad en Windows/Linux.
