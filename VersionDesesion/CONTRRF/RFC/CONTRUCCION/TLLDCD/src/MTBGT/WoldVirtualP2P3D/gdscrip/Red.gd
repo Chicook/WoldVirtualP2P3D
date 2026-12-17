@@ -10,6 +10,7 @@ const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
 const PUERTO_CHAT := 8920
+<<<<<<< HEAD
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}
@@ -22,6 +23,8 @@ static func sesion_validada() -> bool:
 
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
+=======
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}

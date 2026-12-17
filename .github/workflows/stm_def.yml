@@ -42,11 +42,18 @@ jobs:
           "$DEV_DIR/venv/bin/python" -m pip install --upgrade pip
           "$DEV_DIR/venv/bin/python" -m pip install -e ".[dev]"
 
+<<<<<<< HEAD
       - name: Pruebas del subsistema STM_DEF
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest \
             tests/STM_test3/test_stm_def.py \
+=======
+      - name: Contratos de seguridad Python disponibles
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          "$DEV_DIR/venv/bin/python" -m pytest \
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
             tests/STM_test3/test_stm_def_funcional.py \
             tests/STM_test3/test_session_compatibility.py \
             tests/STM_test3/test_opencode_entrypoint.py \
@@ -56,4 +63,8 @@ jobs:
 
       - name: Puerta de seguridad (bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+<<<<<<< HEAD
         run: python -m STM_HRTS.STM_DEF puerta
+=======
+        run: "$DEV_DIR/venv/bin/python" -m STM_HRTS.STM_DEF puerta
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756

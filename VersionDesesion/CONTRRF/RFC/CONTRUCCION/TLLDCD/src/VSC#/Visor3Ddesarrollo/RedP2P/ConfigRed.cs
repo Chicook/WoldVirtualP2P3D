@@ -2,12 +2,16 @@ using System;
 
 namespace Visor3D.RedP2P
 {
+<<<<<<< HEAD
     /// <summary>
     /// Tabla canónica de puertos y parser de destinos compartido por los visores.
     /// Godot declara los mismos números en <c>Red.gd</c>; las pruebas verifican
     /// que ambas tablas coincidan. Los puertos de portal, API y HTTP se
     /// reescriben al WebSocket del motor.
     /// </summary>
+=======
+    /// <summary>Tabla canónica de puertos y parser de destinos compartido por los visores.</summary>
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
     public static class ConfigRed
     {
         public const int PuertoMotorWs = 8911;
@@ -31,6 +35,7 @@ namespace Visor3D.RedP2P
             if (string.IsNullOrWhiteSpace(entrada)) return false;
 
             string valor = entrada.Trim().Trim('"', '\'');
+<<<<<<< HEAD
             string[] esquemas = { "https://", "http://", "wss://", "ws://", "woldvirtual://" };
             bool esquemaValido = false;
             foreach (string esquema in esquemas)
@@ -41,6 +46,20 @@ namespace Visor3D.RedP2P
                 break;
             }
             if (valor.Contains("://", StringComparison.Ordinal) || (!esquemaValido && valor.Contains("://", StringComparison.Ordinal))) return false;
+=======
+            int separadorEsquema = valor.IndexOf("://", StringComparison.Ordinal);
+            if (separadorEsquema >= 0)
+            {
+                string esquema = valor[..separadorEsquema];
+                if (!esquema.Equals("http", StringComparison.OrdinalIgnoreCase) &&
+                    !esquema.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                    !esquema.Equals("woldvirtual", StringComparison.OrdinalIgnoreCase) &&
+                    !esquema.Equals("ws", StringComparison.OrdinalIgnoreCase) &&
+                    !esquema.Equals("wss", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                valor = valor[(separadorEsquema + 3)..];
+            }
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
 
             int sufijo = valor.IndexOfAny(new[] { '/', '?', '#', '&', ' ', '\t' });
             if (sufijo >= 0) valor = valor[..sufijo];

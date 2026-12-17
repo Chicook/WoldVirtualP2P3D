@@ -47,6 +47,7 @@ ESPEJO = [
 # Ficheros que usan puertos sin declararlos: no deben llevar literales sueltos.
 _VISOR = "VSC#/Visor3Ddesarrollo"
 CONSUMIDORES_CS = [
+<<<<<<< HEAD
     f"{_VISOR}/HerraMientas/MainWindow.xaml.cs",
     f"{_VISOR}/Services/WebNodoService.cs",
     f"{_VISOR}/Services/DescubrimientoP2P.cs",
@@ -56,6 +57,17 @@ CONSUMIDORES_CS = [
     f"{_VISOR}/VisorLinux/Linux/LanzadorMundo.cs",
     f"{_VISOR}/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
     f"{_VISOR}/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
+=======
+    "VSC#/Visor3Ddesarrollo/HerraMientas/MainWindow.xaml.cs",
+    "VSC#/Visor3Ddesarrollo/Services/WebNodoService.cs",
+    "VSC#/Visor3Ddesarrollo/Services/DescubrimientoP2P.cs",
+    "VSC#/Visor3Ddesarrollo/Chat/ChatRelayServer.cs",
+    "VSC#/Visor3Ddesarrollo/RedP2P/P2PTunnelManager.cs",
+    "VSC#/Visor3Ddesarrollo/RedP2P/RedP2PServicio.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Linux/LanzadorMundo.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Vistas/VentanaPrincipal.Chat.cs",
+    "VSC#/Visor3Ddesarrollo/VisorLinux/Vistas/VentanaPrincipal.Red.cs",
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
     "MTBGT/WoldVirtualP2P3D/gdscrip/ChunkManager.gd",
     "MTBGT/WoldVirtualP2P3D/gdscrip/Sonda.gd",
 ]
@@ -176,7 +188,13 @@ def test_los_dos_visores_delegan_el_parser_de_destino():
     segmento = segmento.split("/// <summary>", 1)[0]
     assert "ConfigRed.ProbarDestino(input, out host, out port)" in segmento
 
+<<<<<<< HEAD
     lanzador = _leer(SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "LanzadorMundo.cs")
+=======
+    lanzador = _leer(
+        SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "VisorLinux" / "Linux" / "LanzadorMundo.cs"
+    )
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
     assert "ConfigRed.ProbarDestino(entrada, out host, out puerto)" in lanzador
 
     # Y el parser compartido entiende los cinco esquemas, incluidos ws:// y wss://.

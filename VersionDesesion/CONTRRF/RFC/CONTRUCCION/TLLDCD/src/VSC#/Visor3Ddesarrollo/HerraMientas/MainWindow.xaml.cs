@@ -4449,6 +4449,7 @@ namespace Visor3D
         // ═══════════════════════════════════════════════════════════
         private async Task EstablecerTunelEfimeroAsync()
         {
+<<<<<<< HEAD
             long generacionSolicitada = Interlocked.Read(ref _generacionTunel);
             await _semaforoTunelWebNodo.WaitAsync();
             try
@@ -4472,6 +4473,11 @@ namespace Visor3D
             // Idempotente: si ya hay un túnel activo con URL y el portal responde localmente, reutilizarlo
             if (_tunnelProcess != null && !_tunnelProcess.HasExited &&
                 App.WebNodo.IsRunning && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
+=======
+            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+            // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
+            if (_tunnelProcess != null && !_tunnelProcess.HasExited && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
             {
                 string pubUrl = App.WebNodo.PublicTunnelUrl;
                 _urlPublica = pubUrl;
@@ -5202,8 +5208,12 @@ namespace Visor3D
             {
                 if (_p2pServicio == null)
                 {
+<<<<<<< HEAD
                     _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P, iniciarTunelPropio: false);
                     _p2pServicio.TokenInvitacion = TokenSesionP2P;
+=======
+                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P);
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
                     await _p2pServicio.IniciarAsync();
                 }
 
