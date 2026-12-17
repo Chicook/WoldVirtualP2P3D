@@ -59,7 +59,7 @@ jobs:
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
-      - name: Contratos de seguridad Python (estáticos)
+      - name: Contratos seguros y fixtures sintéticos
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest \
