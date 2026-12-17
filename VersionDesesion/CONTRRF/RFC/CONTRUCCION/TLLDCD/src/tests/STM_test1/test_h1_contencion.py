@@ -217,7 +217,7 @@ def test_h1_recuperar_pesos_falla_visible():
 
 def test_h1_ota_fail_closed_en_codigo_csharp():
     """UpdateDownloader.cs debe rechazar la descarga si no hay digest SHA-256 (H1 / P0-3)."""
-    downloader_cs = SRC_DIR / "VSC#" / "STM_actualizar" / "UpdateDownloader.cs"
+    downloader_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "STM_actualizar" / "UpdateDownloader.cs"
     assert downloader_cs.is_file(), "UpdateDownloader.cs no encontrado"
     contenido = downloader_cs.read_text(encoding="utf-8")
 
@@ -226,7 +226,7 @@ def test_h1_ota_fail_closed_en_codigo_csharp():
     assert "Descarga rechazada por seguridad" in contenido or "fail-closed" in contenido.lower()
 
     # App.xaml.cs debe soportar --update-selftest
-    app_cs = SRC_DIR / "VSC#" / "App.xaml.cs"
+    app_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "App.xaml.cs"
     assert "--update-selftest" in app_cs.read_text(encoding="utf-8")
 
 

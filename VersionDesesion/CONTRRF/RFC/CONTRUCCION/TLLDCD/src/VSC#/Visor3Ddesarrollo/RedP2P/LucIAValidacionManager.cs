@@ -1,3 +1,9 @@
+using System;
+using Visor3D.Services;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using System;                      // Tipos base / Base types (Action, Console, IDisposable)
 using System.IO;                   // Archivos y rutas / Files and paths
 using System.Text.Json;            // Serialización JSON / JSON serialization
@@ -198,6 +204,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_lucia_url.json → exito={exito}, url={url}");
             }
+            catch(Exception ex){
             catch (Exception ex)
             {
                 // ES: Un fallo de escritura no debe tumbar la app; solo se registra.
@@ -234,8 +241,7 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_dao_url.json → exito={exito}, url={url}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Error escribiendo tunel_dao_url.json: {ex.Message}");
             }
         }
@@ -262,8 +268,7 @@ namespace Visor3D.RedP2P
                 _watcherLegado.Changed += _OnValidacionLegadaSolicitada;
                 _watcherLegado.EnableRaisingEvents = true;   // ES: empezar a escuchar / EN: start listening
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Console.WriteLine($"[LucIAValidacion] Watcher legado no disponible: {ex.Message}");
             }
         }
@@ -286,6 +291,7 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 catch { /* ES: ignorar errores / EN: ignore errors */ }
             });
         }
@@ -307,7 +313,7 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>
@@ -343,6 +349,12 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
+            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tm?.Detener(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tm?.Dispose(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tmDao?.Detener(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { tmDao?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Dispose(); }   catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             // ES: Cancelar, detener y liberar cada recurso; cada paso ignora errores
             //     para que uno que falle no impida los demás.
             // EN: Cancel, stop and dispose each resource; each step swallows errors so
@@ -365,7 +377,7 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             // ES: Avisar a Godot de que ambos túneles están inactivos.

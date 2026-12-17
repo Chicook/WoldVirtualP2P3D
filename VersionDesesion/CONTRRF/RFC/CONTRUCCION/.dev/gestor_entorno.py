@@ -214,7 +214,7 @@ def mostrar_informe() -> None:
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
     print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
-    print("    python gestor_entorno.py github [sinc|estado] (Gestiona y centraliza .github en .dev)")
+    print("    python gestor_entorno.py github [sinc|estado] (Sincroniza .dev/.github/workflows -> /.github/workflows)")
     print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
     print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
@@ -292,7 +292,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         res_gh = centralizar_workflows_github()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print(f"[OK] Workflows centralizados ({len(res_gh['workflows'])} en .dev/.github).")
+        print(
+            "[OK] GitHub Actions sincronizado desde .dev a la raíz: "
+            f"{len(res_gh['copiados'])} copiados, {len(res_gh['sin_cambios'])} sin cambios."
+        )
         mostrar_informe()
         return 0
 
@@ -419,16 +422,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "centralizar"
+        accion = argv[1].lower() if len(argv) > 1 else "sinc"
         print("=" * 76)
-        print("  GESTIÓN Y CENTRALIZACIÓN DE WORKFLOWS GITHUB ACTIONS (.dev/.github)")
+        print("  GESTIÓN DE GITHUB ACTIONS DESDE .dev")
         print("=" * 76)
-        if accion not in ("centralizar", "estado", "status"):
-            print("Uso: gestor_entorno.py github [centralizar|estado]")
+        if accion not in ("centralizar", "sinc", "sync", "sincronizar", "estado", "status"):
+            print("Uso: gestor_entorno.py github [sinc|estado]")
             return 1
-        res = centralizar_workflows_github()
-        print(f"Directorio canónico: {res['directorio_canonico']}")
-        print(f"Workflows en .dev  : {', '.join(res['workflows']) if res['workflows'] else 'Ninguno'}")
+        sincronizar = accion not in ("estado", "status")
+        res = centralizar_workflows_github(sincronizar=sincronizar)
+        print(f"Fuente canónica : {res['directorio_canonico']}")
+        print(f"Destino GitHub  : {res['directorio_destino']}")
+        print(f"Plantillas .dev : {', '.join(res['workflows']) if res['workflows'] else 'Ninguna'}")
+        print(f"Copiados        : {', '.join(res['copiados']) if res['copiados'] else 'Ninguno'}")
+        print(f"Sin cambios     : {', '.join(res['sin_cambios']) if res['sin_cambios'] else 'Ninguno'}")
+        print(f"Divergentes     : {', '.join(res['divergentes']) if res['divergentes'] else 'Ninguno'}")
+        print(f"Adicionales     : {', '.join(res['sobrantes']) if res['sobrantes'] else 'Ninguno (no se borró nada)'}")
         print(f"Carpeta raíz existe: {'Sí' if res['raiz_github_presente'] else 'No'}")
         print(f"CI activa          : {'Sí' if res['ci_activa'] else 'No'}")
         print(f"[AVISO] {res['aviso']}")

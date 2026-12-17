@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -49,10 +50,7 @@ namespace Visor3D.Seguridad
 
                     return CryptographicOperations.FixedTimeEquals(real, esperado);
                 }
-                catch
-                {
-                    return false;
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
             }
 
             // Formato antiguo: SHA-256 hexadecimal sin sal.

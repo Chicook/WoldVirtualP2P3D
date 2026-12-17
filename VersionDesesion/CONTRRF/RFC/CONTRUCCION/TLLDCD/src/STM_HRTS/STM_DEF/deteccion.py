@@ -38,10 +38,9 @@ DIRS_IGNORADOS = frozenset({
 #: Fichero de allowlist de rutas (una por linea, ``#`` comenta).
 ALLOWLIST_PATH: Path = Path(__file__).resolve().parent / "rutas_ignoradas.txt"
 
-#: Rutas que contienen los IOC de forma documental o de prueba (falsos positivos).
-IGNORADOS_POR_DEFECTO: Tuple[str, ...] = (
-    "tests/STM_test3/test_stm_def.py",
-)
+#: Las rutas excluidas se declaran en rutas_ignoradas.txt; las entradas se
+# validan por existencia y el escáner impide excluir código ejecutable fuera de tests/.
+IGNORADOS_POR_DEFECTO: Tuple[str, ...] = ()
 
 #: Extensiones de codigo ejecutable: nunca deberian silenciarse por allowlist.
 EXTENSIONES_EJECUTABLES = frozenset({".py", ".pyw", ".js", ".mjs", ".cjs", ".ps1", ".bat", ".cmd", ".sh"})
@@ -51,13 +50,13 @@ def entradas_allowlist() -> Tuple[str, ...]:
     """Rutas declaradas en la allowlist, tal cual (sin resolver ni validar).
 
     Suma las de por defecto con las de ``rutas_ignoradas.txt`` (relativas a
-    ``src/``, ``#`` comenta).
+    ``src/``); solo las líneas cuyo primer carácter no blanco sea ``#`` son comentarios.
     """
     relativas = list(IGNORADOS_POR_DEFECTO)
     if ALLOWLIST_PATH.is_file():
         for linea in ALLOWLIST_PATH.read_text(encoding="utf-8", errors="replace").splitlines():
-            limpio = linea.split("#", 1)[0].strip()
-            if limpio:
+            limpio = linea.strip()
+            if limpio and not limpio.startswith("#"):
                 relativas.append(limpio)
     return tuple(relativas)
 

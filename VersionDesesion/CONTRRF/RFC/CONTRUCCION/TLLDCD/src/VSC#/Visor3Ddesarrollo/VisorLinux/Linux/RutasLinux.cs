@@ -12,6 +12,8 @@ namespace Visor3D.Linux
     /// </summary>
     public static class RutasLinux
     {
+        public const string Version = WoldInfoVersion.Version;
+        public const string NombreMotor = "Godot_v" + WoldInfoVersion.Motor + "-stable_linux.x86_64";
         public static string Version => WoldInfoVersion.Version;
         public static string NombreMotor => $"Godot_v{WoldInfoVersion.Motor}-stable_linux.x86_64";
         public const string NombrePck = "wvp3d.pck";

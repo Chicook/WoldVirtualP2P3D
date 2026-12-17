@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.Text.Json;
 using Visor3D.Seguridad.SesionUnica;
@@ -88,10 +89,7 @@ namespace Visor3D.Seguridad
                     string nick = root.TryGetProperty("nick", out var n) ? n.GetString() ?? "" : "";
                     return !string.IsNullOrWhiteSpace(hash) && hash.Length == 64 && !string.IsNullOrWhiteSpace(nick);
                 }
-                catch
-                {
-                    return false;
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
             }
         }
 
@@ -116,7 +114,7 @@ namespace Visor3D.Seguridad
                     return (nick, hash, fecha);
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return ("", "", "");
         }
 
@@ -150,7 +148,7 @@ namespace Visor3D.Seguridad
                         if (!string.IsNullOrWhiteSpace(nombre)) return nombre;
                     }
                 }
-                catch { /* perfil ilegible: se prueba el siguiente */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return "";
         }
@@ -217,7 +215,7 @@ namespace Visor3D.Seguridad
                 string hash = raiz.TryGetProperty("passwordHash", out var h) ? h.GetString() ?? "" : "";
                 return !string.IsNullOrWhiteSpace(usuario) && !string.IsNullOrWhiteSpace(hash);
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
@@ -260,7 +258,7 @@ namespace Visor3D.Seguridad
                 File.Copy(origen, destino);
                 return true;
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
     }
 }

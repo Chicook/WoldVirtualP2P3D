@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
@@ -93,7 +94,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (Debugger.IsAttached)
                     return true;
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return false;
         }
 
@@ -109,7 +110,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return false;
         }
 
@@ -126,7 +127,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return false;
         }
 
@@ -143,7 +144,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return false;
         }
 
@@ -165,7 +166,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return false;
         }
 
@@ -177,7 +178,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (key != null)
                     return (true, "2.0");
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return (false, string.Empty);
         }
 
@@ -193,7 +194,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return string.Empty;
         }
     }

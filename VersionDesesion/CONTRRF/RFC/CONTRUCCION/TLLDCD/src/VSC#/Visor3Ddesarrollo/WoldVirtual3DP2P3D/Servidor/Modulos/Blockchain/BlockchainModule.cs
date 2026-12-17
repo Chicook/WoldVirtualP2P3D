@@ -125,8 +125,9 @@ public sealed class BlockchainModule
             {
                 await Task.Delay(50 * (intento + 1), cancellationToken);
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"[blockchain] catch persistir: {ex.GetType().Name}: {ex.Message}");
                 try
                 {
                     await File.WriteAllTextAsync(_filePath, json, cancellationToken);

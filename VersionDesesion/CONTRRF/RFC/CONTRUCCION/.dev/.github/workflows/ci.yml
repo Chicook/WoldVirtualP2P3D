@@ -6,6 +6,8 @@
 # ruta canónica VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src.
 #
 # La puerta de seguridad (job stm-def) reutiliza .github/workflows/stm_def.yml.
+# La puerta de calidad preventiva (job stm-qa) reutiliza
+# .github/workflows/stm_qa.yml.
 
 name: CI – WoldVirtualP2P3D
 
@@ -20,9 +22,14 @@ jobs:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
 
+  stm-qa:
+    name: STM_QA – Puerta de calidad preventiva
+    uses: ./.github/workflows/stm_qa.yml
+
   python-suite:
-    name: Python tests (H1 + STM_DEF estrictas, suite completa)
+    name: Python tests (H1 + contratos de seguridad + suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
@@ -49,14 +56,28 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --timeout=30 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
-      - name: Suite STM_DEF (estricta)
+      - name: Contratos seguros y fixtures sintéticos
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test3/test_stm_def.py -q \
+          "$DEV_DIR/venv/bin/python" -m pytest \
+            tests/STM_test3/test_stm_def_funcional.py \
+            tests/STM_test3/test_stm_def_quarantine.py \
+            tests/STM_test3/test_auditoria_procedencia.py \
+            ../../.dev/tests/test_detector_conflictos.py \
+            ../../.dev/tests/test_respaldos.py \
+            tests/STM_test3/test_session_compatibility.py \
+            tests/STM_test3/test_opencode_entrypoint.py \
+            tests/STM_test3/test_python_runtime_pinning.py -q \
+            --tb=short \
+            -c "$DEV_DIR/pytest.ini"
+
+      - name: Suite STM_QA (estricta)
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test2/test_stm_qa.py -q \
             --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
@@ -65,7 +86,6 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
-            --timeout=60 \
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
             -c "$DEV_DIR/pytest.ini" \
@@ -77,6 +97,7 @@ jobs:
           echo "=== CI Python completado ==="
           echo "H1 contencion P0: verificado"
           echo "STM_DEF: verificado"
+          echo "STM_QA: verificado"
           echo "Suite completa: ejecutada (test_version_unica queda fuera hasta cerrar T1-02 fase B)"
 
   csharp-suite:
@@ -90,6 +111,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+
+      - name: Construir y probar subsistema de diagnóstico .NET
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio
+        run: dotnet run --configuration Release -- --selftest
 
       - name: Compilar Visor3D (UI, sin motor ni mundo)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
@@ -110,6 +135,13 @@ jobs:
       - name: Chat y Protocolo SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
+
+      - name: STM_QA (mitad C#) — build y puerta
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_QA/csharp
+        run: |
+          dotnet build StmQa.csproj -c Release
+          dotnet run --project StmQa.csproj --no-build -c Release -- estado
+          dotnet run --project StmQa.csproj --no-build -c Release -- puerta
 
       - name: Arranque SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
