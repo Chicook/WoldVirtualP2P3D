@@ -145,7 +145,7 @@ Los cruces de esta semana son únicos frente a las semanas desde la 1 a la 4 y c
 <tr>
 <td><strong>Lunes 28 dic.</strong></td>
 <td><code>DevDeepSeekHarnessIA</code></td>
-<td><code>DevChatGPTIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
+<td><code>DevGithubCopilot</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
 <td>Dividir/revisar el alcance amplio y sus checks; sin merge hasta validar la deuda de #214.</td>
 </tr>
 <tr>
