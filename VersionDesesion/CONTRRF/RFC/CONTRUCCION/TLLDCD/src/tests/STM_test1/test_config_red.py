@@ -182,5 +182,5 @@ def test_los_dos_visores_delegan_el_parser_de_destino():
     # Y el parser compartido entiende los cinco esquemas, incluidos ws:// y wss://.
     cs = _leer(CONFIG_CS)
     cuerpo = cs.split("public static bool ProbarDestino", 1)[1]
-    for esquema in ("https://", "http://", "woldvirtual://", "wss://", "ws://"):
-        assert f'"{esquema}"' in cuerpo, f"ProbarDestino dejó de recortar {esquema}"
+    for esquema in ("https", "http", "woldvirtual", "wss", "ws"):
+        assert f'"{esquema}"' in cuerpo, f"ProbarDestino dejó de aceptar {esquema}"
