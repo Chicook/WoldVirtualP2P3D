@@ -48,6 +48,7 @@ El desarrollo, prototipado y validación de **WoldVirtualP2P3D** se coordina med
 | **Qoder** | `DevQoderIA` | Soporte de implementación y análisis de código |
 | **TRAE** | `DevTraeIA` | Desarrollo asistido en entorno integrado |
 | **Freebuff** | `DevFreebuff` | Documentacion en español y ingles y automatizacion Global |
+| **GithubCopilot** | `DevGithubCopilot` | Resolucion de Comflictos Entre ramas a debate, y busqueda de referencias de codigo  abierto.  |
 
 > **Gobernanza y control de calidad:** Ningún agente tiene permisos de fusión directa sobre la rama principal. Toda contribución generada en ramas `Dev*` se somete a revisión humana, auditoría de seguridad y validación técnica antes de integrarse.
 
