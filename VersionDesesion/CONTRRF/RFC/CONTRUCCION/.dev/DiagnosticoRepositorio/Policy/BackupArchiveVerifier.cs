@@ -25,7 +25,7 @@ public static class BackupArchiveVerifier
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (ZipArchiveEntry entry in archive.Entries)
         {
-            if (!IsSafeEntryPath(entry.FullName) || !names.Add(entry.FullName))
+            if (!IsSafeEntryPath(entry.FullName) || IsSensitivePath(entry.FullName) || !names.Add(entry.FullName))
                 throw new InvalidDataException("backup_unsafe_or_duplicate_entry");
         }
         ZipArchiveEntry manifestEntry = archive.GetEntry(ManifestName)
@@ -39,7 +39,11 @@ public static class BackupArchiveVerifier
             throw new InvalidDataException("backup_manifest_duplicate_keys");
         BackupManifest manifest = document.RootElement.Deserialize<BackupManifest>(JsonOptions)
             ?? throw new InvalidDataException("backup_manifest_invalid");
-        if (manifest.SchemaVersion != 1 || !Regex.IsMatch(manifest.SourceCommit,
+        if (manifest.SchemaVersion != 1 || string.IsNullOrWhiteSpace(manifest.SourceCommit)
+            || manifest.Files is null || string.IsNullOrWhiteSpace(manifest.ReleaseTagReference)
+            || manifest.ReleaseTagReference.Length > 128
+            || manifest.Classification is not ("source" or "runtime" or "published_artifact" or "documentation")
+            || !Regex.IsMatch(manifest.SourceCommit,
                 @"^(?:[0-9a-f]{40}|[0-9a-f]{64})$", RegexOptions.CultureInvariant))
             throw new InvalidDataException("backup_manifest_version_or_commit_invalid");
         if (expectedCommit is not null && !string.Equals(expectedCommit, manifest.SourceCommit, StringComparison.Ordinal))
@@ -51,7 +55,7 @@ public static class BackupArchiveVerifier
         long total = 0;
         foreach (BackupFileEntry row in manifest.Files)
         {
-            if (!IsSafeEntryPath(row.Path) || row.Path == ManifestName || !listed.Add(row.Path)
+            if (!IsSafeEntryPath(row.Path) || IsSensitivePath(row.Path) || row.Path == ManifestName || !listed.Add(row.Path)
                 || !Regex.IsMatch(row.Sha256, "^[0-9a-f]{64}$", RegexOptions.CultureInvariant))
                 throw new InvalidDataException("backup_manifest_file_entry_invalid");
             ZipArchiveEntry entry = archive.GetEntry(row.Path)
@@ -77,6 +81,10 @@ public static class BackupArchiveVerifier
         string[] pieces = path.Split('/');
         return pieces.All(piece => piece.Length > 0 && piece is not ("." or ".."));
     }
+
+    private static bool IsSensitivePath(string path) => Regex.IsMatch(path,
+        @"(?i)(?:^|/)(?:credentials?|secrets?|tokens?|private[_-]?keys?|wallet|seed)(?:/|\.|$)|(?:^|/)(?:test_user_data|datos_usuario|appdata|profiles?|perfil_real)(?:/|$)|(?:\.pem|\.pfx|\.p12|\.key|\.token|\.env(?:\.|$)|\.cid)$",
+        RegexOptions.CultureInvariant);
 
     private static string HashEntry(ZipArchiveEntry entry, long maxBytes)
     {
