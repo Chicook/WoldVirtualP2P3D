@@ -24,14 +24,14 @@ def _repo_con_dos_ramas(tmp_path: Path, *, conflicto: bool) -> tuple[Path, str, 
     _git(repo, "init", "-q")
     _git(repo, "config", "user.name", "Synthetic Test")
     _git(repo, "config", "user.email", "synthetic@example.invalid")
-    (repo / "source.py").write_text("primero\nsegundo\n", encoding="utf-8")
+    (repo / "source.py").write_text("primero\ncentro\ntercero\n", encoding="utf-8")
     _git(repo, "add", "source.py")
     _git(repo, "commit", "-qm", "base")
     base = _git(repo, "rev-parse", "HEAD")
 
     _git(repo, "checkout", "-qb", "base-side")
     (repo / "source.py").write_text(
-        "lado base\nsegundo\n" if conflicto else "primero modificado\nsegundo\n",
+        "lado base\ncentro\ntercero\n" if conflicto else "primero modificado\ncentro\ntercero\n",
         encoding="utf-8",
     )
     _git(repo, "commit", "-qam", "change base side")
@@ -40,7 +40,7 @@ def _repo_con_dos_ramas(tmp_path: Path, *, conflicto: bool) -> tuple[Path, str, 
     _git(repo, "checkout", "-q", base)
     _git(repo, "checkout", "-qb", "head-side")
     (repo / "source.py").write_text(
-        "lado head\nsegundo\n" if conflicto else "primero\nsegundo modificado\n",
+        "lado head\ncentro\ntercero\n" if conflicto else "primero\ncentro\ntercero modificado\n",
         encoding="utf-8",
     )
     _git(repo, "commit", "-qam", "change head side")
