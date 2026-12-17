@@ -235,8 +235,12 @@ public static partial class ProvenancePolicy
             ? value : default;
     private static string Text(JsonElement element, string name) =>
         Property(element, name).ValueKind == JsonValueKind.String ? Property(element, name).GetString() ?? string.Empty : string.Empty;
-    private static int Int(JsonElement element, string name) =>
-        Property(element, name).TryGetInt32(out int value) ? value : 0;
+    private static int Int(JsonElement element, string name)
+    {
+        JsonElement valueElement = Property(element, name);
+        return valueElement.ValueKind == JsonValueKind.Number && valueElement.TryGetInt32(out int value)
+            ? value : 0;
+    }
     private static bool Bool(JsonElement element, string name) =>
         Property(element, name).ValueKind is JsonValueKind.True;
     private static bool IsFalse(JsonElement element, string name) =>

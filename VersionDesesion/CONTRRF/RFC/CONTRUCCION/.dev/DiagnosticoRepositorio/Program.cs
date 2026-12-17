@@ -78,7 +78,7 @@ internal static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
                                    or InvalidOperationException or TimeoutException or InvalidDataException)
         {
-            Console.Error.WriteLine($"Diagnóstico bloqueado: {ex}");
+            Console.Error.WriteLine($"Diagnóstico bloqueado: {ex.Message}");
             return 2;
         }
     }
