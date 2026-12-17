@@ -104,3 +104,48 @@ Los bloques son una secuencia sugerida; no se considera resuelta una tarea porqu
 - Historial y diffs Git disponibles localmente en el momento del análisis. La cifra de 8.841 rutas procede de `DevChatGPTIA...DevDeepSeekHarnessIA`; el commit de punta de DeepSeek es del 17-12.
 - PR #203 se pudo leer públicamente: la página lo presenta como abierto, con `DevCursorIA` como base y `DevTraeIA` como head, y su descripción afirma que es propuesta de debate sin merge. Las páginas de #242, #196, #190 y #182 no fueron legibles mediante la herramienta de navegación disponible en esta sesión; sus metadatos actuales y conflictos quedan por verificar al comenzar cada bloque.
 - No se repitieron builds, pruebas, smoke tests, publicación, ni resolución material de conflictos al crear este plan. Los resultados del informe del 16 se tratan como declaraciones que requieren reproducción antes de aprobar cambios.
+
+## 7. Seguimiento del 17-12 y correcciones a la evidencia inicial
+
+Esta sección prevalece sobre cualquier estado anterior de este documento que contradiga los SHAs o resultados consignados aquí. El trabajo continúa exclusivamente en `DevChatGPTIA`; no se ha cambiado de rama ni se ha creado un merge.
+
+### Estado observado
+
+- La rama quedó en `3f6e4b1642f476ce978ba1d245e7ffc2d52c47c1`, igual que `origin/DevChatGPTIA`. El usuario confirmó que creó `c7a8286df43b2101a329a7d2e4ab7cc2259f5688`, que añadió el runtime local 2.9.12.3 bajo `.dev/WoldVirtualP2P3D/runtime` (1.998 archivos; ~954.761 líneas). Se deja intacto; no se limpiará sin inventario y retención acordada.
+- En `32d6b70e` se corrigieron los errores de compilación C# indicados: se implementó el guardado del estado del relay, se declaró la colección de errores del túnel y se derivaron explícitamente los campos del resultado de validación. La compilación local de `Visor3D.csproj` terminó con 0 errores y 0 advertencias. Los commits posteriores `c7a8286d` y `3f6e4b16` no cambian esos fuentes C#. No se verificó un run de Actions para la punta actual.
+- Defender bloqueó el acceso directo a `tests/STM_test3/test_stm_def.py`. La punta `3f6e4b16` registra su eliminación (648 líneas); no se debe restaurar el blob a ciegas ni ejecutar esa suite hasta revisar el caso de cuarentena. Esto deja deuda de cobertura y procedencia: reconstruir sus pruebas en módulos pequeños con fixtures sintéticos inertes, sin código de carga útil real ni llamadas de red/procesos al importar.
+- El árbol de trabajo contiene una corrección de seguridad pendiente: se quitó localmente `STM_HRTS/opencode/init`, `npm start` ya apunta directamente a `./opencode.bat`, y se añadió `test_opencode_entrypoint.py`. La prueba puntual de ese contrato pasó (1/1). Estos cambios siguen sin commit al actualizar esta sección.
+
+### Hallazgo de seguridad revisado
+
+- Se corrige el diagnóstico anterior sobre `b43a9f03`: aunque el asunto del commit es documental, el diff también introduce `STM_DEF/utils/session.py` (61 líneas) y una importación a ese módulo en `__main__.py`. La remediación posterior `010d1ee0` retira el loader; en las puntas actuales consultadas, `DevChatGPTIA` conserva el módulo de compatibilidad inerte y `DevDeepSeekHarnessIA` no tiene `utils/session.py`. La punta DeepSeek tampoco muestra la importación antigua en `__main__.py`; esa nota previa quedó obsoleta.
+- El `opencode/init` actual de ambas puntas tiene SHA-256 `c4bb2c5b493ab8f46bdeff62d5d11ace0cadb6a18a9a97f1f36fa737f2ba0528`, 32.646 bytes y una línea de más de 31.000 caracteres ofuscados. `package.json` ejecuta `node init` al hacer `npm start`. La prueba `test_session_loader_retirado.py` permite precisamente ese hash: la allowlist verifica identidad, pero no procedencia ni benignidad. El archivo fue restaurado por `e8f1414a` al blob anterior a `b43a9f03`; no hay fuente limpia publicada verificada. La copia local en `DevChatGPTIA` se excluyó del entrypoint y se retiró del árbol de trabajo; la rama DeepSeek permanece sin esa corrección.
+- Arquitectura a adoptar: entrypoints sin módulos ejecutables implícitos; generación desde fuente revisable para artefactos distribuidos; hash firmado como comprobación de integridad posterior a la revisión, nunca como sustituto de la revisión. Para HTTP, usar un cliente explícito con configuración y permisos definidos; no descargar bytecode/código desde una transacción ni ejecutarlo al importar.
+
+### Borrados de `LcshLucIA`: resultado reproducible y límite
+
+- En el diff de tres puntos desde el ancestro común local `a8bbea1b8c57e3b793c5d1536ce2fbadfd196e07` hacia `DevDeepSeekHarnessIA` (`fd812001c1e13f4de7d9d69affe76a1c835b03f2`), con detección de renombres desactivada, aparecen 292 rutas borradas en total y 241 bajo `lucia3D/LcshLucIA`.
+- Se compararon los bytes de las 241 rutas contra la copia `CONTRUCCION/.dev/CopiaDeReferencia/F5_20261202/lucia3D_LcshLucIA`: 234 son idénticas; las otras 7 tienen contraparte, pero contenido fuente diferente; no faltó contraparte. Las siete son archivos Python, no assets binarios. Esto indica que no se detecta pérdida de assets binarios en ese conjunto, pero no autoriza a eliminar la copia: las siete variantes de código requieren una decisión semántica y la cifra de “284 borrados” del informe no coincide con este baseline local. Reconciliar primero el commit/ref exacto que originó 284.
+
+### Conflictos: simulación local de #203 sin integración
+
+- Refs disponibles al revisar: `DevCursorIA=81e99374df8cb63d38c6719fc9b0a6ab92949950`, `DevTraeIA=5135b5645ff02eec95e7990aaf81e5f2b1ddb110`; divergen 9/19 commits desde `e0699bc374e807ba682dd48cd6fc314044b0bb70`. La simulación `git merge-tree --write-tree` en un almacén temporal detectó conflictos en `.dev/CS/runtime/datos/blockchain/blocks.json` (add/add), `HerraMientas/MainWindow.xaml.cs`, `RedP2P/P2PNodo.cs` y `RedP2P/RedP2PServicio.cs`; `GodotHwndHost.cs` y `Services/WebNodoService.cs` se auto-combinan en esa simulación. No se cambió ninguna rama ni se hizo merge.
+- La página pública de #203 está atrasada respecto de esas refs locales y afirma una relación anterior de ancestro directo. `gh auth status` sigue marcando token inválido y la API falla por conexión/DNS. Por tanto, esto es diagnóstico local, no estado remoto actual ni permiso para actualizar la cabeza del PR. #242/#196/#190/#182 tampoco tienen refs `refs/pull/*` locales disponibles. Reanudar con metadatos frescos cuando haya conectividad; mantener todo el trabajo en este branch y adjuntar propuestas de resolución al plan, sin actualizar las ramas fuente de los PR.
+
+### Refactorización arquitectónica incorporada al trabajo pendiente
+
+1. **Frontera de ejecución y cadena de suministro:** separar código fuente, artefactos versionados de runtime y estado local de usuario. Mantener el runtime 2.9.12.3 en cuarentena de cambios de limpieza hasta verificar propietario, hashes, manifiesto y necesidad de distribución. Los scripts de inicio deben invocar solo un launcher conocido; artefactos generados necesitan receta reproducible, origen verificable y hash en el manifiesto.
+2. **STM_DEF y sesiones:** dividir detección/IO/red en módulos explícitos; quitar efectos al importar; permitir red solo en clientes explícitos y revisados. Definir un único contrato seguro para `utils.session`/`http_session` y probar imports, sin reintroducir la lógica retirada.
+3. **Pruebas de seguridad mantenibles:** recuperar la cobertura perdida del test bloqueado como pruebas unitarias pequeñas; fixtures de detección sintéticos y mínimos, sin cargas útiles completas, ejecución de Node ni consultas Ethereum. Aislar análisis estático de pruebas que ejecutan procesos y aplicar límites de red por suite.
+4. **CI y empaquetado:** la fuente editable de workflows continúa en `.dev`; el espejo raíz debe comprobarse byte a byte. Jobs deben validar la ruta canónica, compilar el visor y probar artefactos extraídos; no aceptar como “verde” una compilación local ni un workflow que no haya ejecutado GitHub.
+5. **Límites de dominio:** resolver por separado la cadena DAO local, el servicio blockchain 8545 y los datos de sesión; usar nombres que reflejen su origen. En conflictos P2P, preservar invariantes de protocolo y servicio antes de resolver la UI; registrar decisiones por archivo.
+6. **Higiene de repositorio:** tratar runtimes, cuentas, logs, respaldos y snapshots como datos con retención explícita. El inventario/hashes precede a cualquier limpieza; separar housekeeping en un cambio independiente de seguridad y calidad.
+
+### Próximos pasos en orden
+
+1. Validar `package.json`/ausencia de `init` y conservar evidencia del hash retirado, sin ejecutar el artefacto; revisar `git diff --check` y mantener el cambio de seguridad separado.
+2. Diseñar y reconstruir la suite que sustituyó a `test_stm_def.py` con fixtures inertes; explicar en el plan la pérdida de cobertura y la prueba de recuperación.
+3. Triage de los tres jobs fallidos observados en `cc830d29`; para C# usar la compilación ya aprobada, para Python/STM_DEF diagnosticar en entorno aislado y para jobs Actions confirmar SHA/resultado cuando vuelva la conectividad.
+4. Confirmar refs remotas actuales y mergeability de #242/#203/#196/#190/#182; actualizar solo este plan mientras el usuario mantenga la instrucción de permanecer en `DevChatGPTIA`.
+5. Reconciliar las 284 rutas reportadas con el baseline y los 241 borrados verificados de `LcshLucIA`; revisar las siete variantes de código y completar manifest/hashes.
+6. Mantener sin merge cualquier rama o PR y cerrar el día con SHAs, pruebas ejecutadas, evidencia remota real y deuda restante.
