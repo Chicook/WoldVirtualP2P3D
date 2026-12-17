@@ -8,6 +8,8 @@
     "schema_version": {"const": 1},
     "generated_at_utc": {"type": "string", "format": "date-time"},
     "completo": {"type": "boolean"},
+    "generated_at_utc": {"type": "string", "format": "date-time"},
+    "completo": {"type": "boolean"},
     "bloquea": {"type": "boolean"},
     "merge": {
       "type": "object",

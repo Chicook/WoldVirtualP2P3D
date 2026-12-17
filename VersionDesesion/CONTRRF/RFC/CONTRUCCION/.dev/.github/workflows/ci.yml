@@ -96,6 +96,10 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Construir y probar subsistema de diagnóstico .NET
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio
+        run: dotnet run --configuration Release -- --selftest
+
       - name: Compilar Visor3D (UI, sin motor ni mundo)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true
