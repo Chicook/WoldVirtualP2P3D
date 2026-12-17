@@ -18,6 +18,10 @@ LIMITE_EVIDENCIA_BYTES = 4 * 1024 * 1024
 _SHA1 = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
 _ALCANCES = frozenset({"calidad_seguridad", "limpieza_duplicados", "deuda_2026_12_16"})
+_CAMPOS_SENSIBLES = frozenset({
+    "token", "apitoken", "accesstoken", "refreshtoken", "password", "passwd",
+    "secret", "secretkey", "privatekey", "apikey", "accesskey", "authorization",
+})
 
 
 def _es_sha(valor: Any, patron: re.Pattern[str]) -> bool:
@@ -26,6 +30,28 @@ def _es_sha(valor: Any, patron: re.Pattern[str]) -> bool:
 
 def _texto(valor: Any) -> bool:
     return isinstance(valor, str) and bool(valor.strip())
+
+
+def _contiene_campo_sensible(valor: Any, profundidad: int = 0) -> bool:
+    """Rechaza campos típicos de secretos sin inspeccionar/mostrar sus valores."""
+    if profundidad > 32:
+        return True
+    if isinstance(valor, Mapping):
+        for clave, contenido in valor.items():
+            if not isinstance(clave, str):
+                return True
+            normalizada = re.sub(r"[^a-z0-9]", "", clave.lower())
+            if normalizada in _CAMPOS_SENSIBLES:
+                return True
+            if normalizada == "credentialaudit":
+                if _contiene_campo_sensible(contenido, profundidad + 1):
+                    return True
+                continue
+            if _contiene_campo_sensible(contenido, profundidad + 1):
+                return True
+    elif isinstance(valor, list):
+        return any(_contiene_campo_sensible(item, profundidad + 1) for item in valor)
+    return False
 
 
 def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
@@ -41,6 +67,7 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
         (aprobadas if condicion else errores).append(codigo)
 
     comprobar(documento.get("schema_version") == VERSION_ESQUEMA, "schema_version")
+    comprobar(not _contiene_campo_sensible(documento), "sin_campos_de_credencial")
     result_sha = documento.get("result_sha")
     comprobar(_es_sha(result_sha, _SHA1), "result_sha")
 
@@ -56,7 +83,7 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
         credenciales = {}
     comprobar(credenciales.get("exposure_assessed") is True
               and credenciales.get("material_in_report") is False
-              and credenciales.get("rotation") in {"completed", "not_required"},
+              and credenciales.get("rotation") in ("completed", "not_required"),
               "credenciales_auditadas_sin_valores")
     historial = commit.get("related_history")
     if not isinstance(historial, Mapping):
@@ -117,7 +144,7 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
         elif clase == "code_divergent":
             hashes_ok = hashes_ok and antes != referencia and fila.get("review_disposition") in {
                 "keep_reference", "keep_deleted_variant"
-            }
+            } if isinstance(fila.get("review_disposition"), str) else False
         else:
             hashes_ok = False
     comprobar(hashes_ok and len(rutas_vistas) == len(rutas), "hashes_borrados_y_unicidad")
@@ -140,7 +167,7 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
     )
     comprobar(isinstance(ci.get("run_id"), int) and ci.get("run_id", 0) > 0
               and ci.get("status") == "completed"
-              and ci.get("event") in {"push", "pull_request", "workflow_dispatch"}
+              and ci.get("event") in ("push", "pull_request", "workflow_dispatch")
               and _texto(ci.get("run_url")) and ci.get("head_sha") == result_sha
               and jobs_ok, "ci_remoto_real_en_sha_resultante")
 
@@ -150,12 +177,14 @@ def auditar_evidencia(documento: Mapping[str, Any]) -> Dict[str, Any]:
     archivos = alcance.get("files")
     if not isinstance(archivos, list):
         archivos = []
-    grupos = {fila.get("scope") for fila in archivos if isinstance(fila, Mapping)}
+    alcances = [fila.get("scope") for fila in archivos if isinstance(fila, Mapping)]
+    grupos = {alcance for alcance in alcances if isinstance(alcance, str)}
     archivos_ok = bool(archivos) and all(
         isinstance(fila, Mapping) and _texto(fila.get("path"))
-        and fila.get("scope") in _ALCANCES for fila in archivos
+        and _texto(fila.get("scope")) and fila.get("scope") in _ALCANCES for fila in archivos
     )
-    comprobar(archivos_ok and len(grupos) == 1, "alcance_pr_separado")
+    comprobar(archivos_ok and len(grupos) == 1 and len(alcances) == len(archivos),
+              "alcance_pr_separado")
 
     release = documento.get("release")
     if not isinstance(release, Mapping):
