@@ -97,15 +97,41 @@ def test_evidencia_completa_y_coherente_supera_politica() -> None:
 
     assert resultado["aceptado"] is True
     assert resultado["bloqueos"] == []
-    assert len(resultado["comprobaciones_ok"]) == 14
+    assert len(resultado["comprobaciones_ok"]) == 15
 
 
 def test_evidencia_ausente_falla_cerrado_sin_reflejar_datos() -> None:
     resultado = auditar_evidencia({"api_token": "no-debe-aparecer-en-salida"})
 
     assert resultado["aceptado"] is False
+    assert "sin_campos_de_credencial" in resultado["bloqueos"]
     assert "ci_remoto_real_en_sha_resultante" in resultado["bloqueos"]
     assert "no-debe-aparecer-en-salida" not in repr(resultado)
+
+
+def test_rechaza_campo_de_token_sin_reflejar_el_valor() -> None:
+    evidencia = _evidencia_valida()
+    evidencia["api_token"] = "ghp-valor-ficticio-que-no-debe-reflejarse"
+
+    resultado = auditar_evidencia(evidencia)
+
+    assert resultado["aceptado"] is False
+    assert "sin_campos_de_credencial" in resultado["bloqueos"]
+    assert "ghp-valor-ficticio-que-no-debe-reflejarse" not in repr(resultado)
+
+
+def test_documento_malformado_con_tipos_no_hashables_bloquea_sin_excepcion() -> None:
+    evidencia = _evidencia_valida()
+    evidencia["ci"]["event"] = ["push"]
+    evidencia["pr_scope"]["files"][0]["scope"] = ["calidad_seguridad"]
+    evidencia["commit"]["credential_audit"]["rotation"] = ["completed"]
+
+    resultado = auditar_evidencia(evidencia)
+
+    assert resultado["aceptado"] is False
+    assert "ci_remoto_real_en_sha_resultante" in resultado["bloqueos"]
+    assert "alcance_pr_separado" in resultado["bloqueos"]
+    assert "credenciales_auditadas_sin_valores" in resultado["bloqueos"]
 
 
 def test_init_reconstruido_requiere_fuente_y_hash_publicado_coincidente() -> None:
