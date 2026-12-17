@@ -158,8 +158,7 @@ Esta sección prevalece sobre cualquier estado anterior de este documento que co
 1. Validar `package.json`/ausencia de `init` y conservar evidencia del hash retirado, sin ejecutar el artefacto; revisar `git diff --check` y mantener el cambio de seguridad separado.
 2. Mantener `.dev/.python` como runtime canónico 3.15.2 y `.dev/venv` como respaldo con la misma versión; volver a validar el pin si cambian los lanzadores o el gestor.
 3. Reconstruir cobertura funcional STM_DEF perdida con casos pequeños y fixtures inertes; los tres contratos estáticos de CI no sustituyen esa suite.
-3. Con requisitos de consumidores en mano, definir el contrato de transporte HTTP y decidir si los stubs vacíos se implementan, se eliminan o se documentan; mantener red opt-in, timeout explícito y ausencia de efectos al importar.
-4. Diseñar y reconstruir la suite que sustituyó a `test_stm_def.py` con fixtures inertes; explicar en el plan la pérdida de cobertura y la prueba de recuperación.
+4. Con requisitos de consumidores en mano, definir el contrato de transporte HTTP y decidir si los stubs vacíos se implementan, se eliminan o se documentan; mantener red opt-in, timeout explícito y ausencia de efectos al importar.
 5. Triage de los tres jobs fallidos observados en `cc830d29`; para C# usar la compilación ya aprobada, para Python/STM_DEF diagnosticar en entorno aislado y para jobs Actions confirmar SHA/resultado cuando vuelva la conectividad.
 6. Confirmar refs remotas actuales y mergeability de #242/#203/#196/#190/#182; actualizar solo este plan mientras el usuario mantenga la instrucción de permanecer en `DevChatGPTIA`.
 7. Reconciliar las 284 rutas reportadas con el baseline y los 241 borrados verificados de `LcshLucIA`; revisar las siete variantes de código y completar manifest/hashes.
