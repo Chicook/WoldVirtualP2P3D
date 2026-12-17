@@ -102,10 +102,22 @@ def simular_merge(repo: Path, base: str, head: str, *, timeout: float = 180.0) -
     with tempfile.TemporaryDirectory(prefix=".merge-audit-", dir=repo) as temporal:
         temp_objects = Path(temporal) / "objects"
         temp_objects.mkdir()
+        empty_config = Path(temporal) / "empty.gitconfig"
+        empty_config.write_text("", encoding="utf-8")
+        empty_attributes = Path(temporal) / "empty.attributes"
+        empty_attributes.write_text("", encoding="utf-8")
         env["GIT_OBJECT_DIRECTORY"] = str(temp_objects)
         env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = str(original_objects)
-        p = _git(repo, ["merge-tree", "--write-tree", "--name-only", "--messages", "-z",
-                        base_sha, head_sha], timeout=timeout, env=env)
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["GIT_CONFIG_GLOBAL"] = str(empty_config)
+        drivers = _git(repo, ["config", "--local", "--name-only", "--get-regexp",
+                              r"^merge\..*\.driver$"])
+        driver_overrides = [item.strip() for item in drivers.stdout.splitlines() if item.strip()]
+        atributos = ["-c", f"core.attributesFile={empty_attributes}"]
+        for clave in driver_overrides:
+            atributos.extend(["-c", f"{clave}="])
+        p = _git(repo, [*atributos, "merge-tree", "--write-tree", "--name-only",
+                        "--messages", "-z", base_sha, head_sha], timeout=timeout, env=env)
         if p.returncode not in (0, 1):
             raise RuntimeError("git merge-tree no pudo completar la simulación")
         # Con -z, las entradas de índice no fusionadas preceden al separador
