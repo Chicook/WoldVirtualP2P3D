@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
 using Visor3D.Linux;
+using Visor3D.RedP2P;
 using Visor3D.Services;
 
 namespace Visor3D.Linux.Vistas
