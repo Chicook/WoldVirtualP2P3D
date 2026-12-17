@@ -126,7 +126,7 @@ Este calendario organiza revisiones y contrastes entre ramas. Las semanas del  1
 | **Martes** | `DevAntigravityIDEIA` | `DevChatGPTIA` |
 | **Miércoles** | `DevDevinIA` | `DevTraeIA` |
 | **Jueves** | `DevDAO` | `DevOpenCodeIA` |
-| **Viernes** | `DevCursorIA` | `DevDeepSeekHarnessIA` |
+| **Viernes** | `DevCursorIA` | `DevFreebuff` |
 
 ## Semana 5 · del 28 de diciembre de 2026 al 1 de enero de 2027
 
@@ -163,7 +163,7 @@ Los cruces de esta semana son únicos frente a las semanas desde la 1 a la 4 y c
 <tr>
 <td><strong>Jueves 31 dic.</strong></td>
 <td><code>DevOpenCodeIA</code></td>
-<td><code>DevDevinIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/188">PR #188</a>)</td>
+<td><code>DevFreebuff</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/188">PR #188</a>)</td>
 <td>Resolver observaciones pendientes y dejar decisión/evidencia; no forzar merge por cierre de año.</td>
 </tr>
 <tr>
