@@ -9,7 +9,7 @@ import argparse
 import json
 import subprocess
 from pathlib import Path
-from typing import Dict, Mapping, Sequence
+from typing import Dict, Sequence
 
 from modulos.conflictos.git_merge import simular_merge
 from modulos.conflictos.markers import detectar_marcadores_conflicto
