@@ -9,6 +9,7 @@ from STM_HRTS.STM_DEF.deteccion import (
     analizar_entropia,
     analizar_fichero,
     analizar_texto,
+    allowlist_obsoleta,
     entropia_shannon,
 )
 from STM_HRTS.STM_DEF.modelos import ALTA, LIMPIO, MEDIA, Hallazgo, Informe, clasificar
@@ -59,3 +60,7 @@ def test_report_scoring_and_verdict_are_deterministic() -> None:
     report = Informe(hallazgos=[Hallazgo("synthetic", ALTA, "fixture")])
     assert report.puntos() == 40
     assert report.veredicto() == MEDIA
+
+
+def test_detection_allowlist_contains_no_stale_paths() -> None:
+    assert allowlist_obsoleta() == ()
