@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from STM_HRTS.STM_DEF import cuarentena, integridad
+from STM_HRTS.STM_DEF import cuarentena, integridad, motor
 
 
 def _aislar_cuarentena(monkeypatch, tmp_path):
@@ -72,6 +72,21 @@ def test_manifiesto_corrupto_o_con_firma_invalida_falla_cerrado(
     assert estado["manifiesto_valido"] is False
     assert estado["intacto"] is False
     assert cuarentena.MANIFIESTO_PATH.name in estado["alteradas"]
+
+
+def test_puerta_seguridad_bloquea_manifiesto_de_cuarentena_invalido(
+    monkeypatch, tmp_path
+) -> None:
+    _aislar_cuarentena(monkeypatch, tmp_path)
+    cuarentena.MANIFIESTO_PATH.parent.mkdir(parents=True, exist_ok=True)
+    cuarentena.MANIFIESTO_PATH.write_text("{ truncado", encoding="utf-8")
+    monkeypatch.setattr(motor.deteccion, "escanear_arbol", lambda _raices: [])
+    monkeypatch.setattr(integridad, "bloqueos_sello", lambda _ruta: ([], {"intacto": None}))
+
+    resultado = motor.MotorDefensa([tmp_path]).puerta_seguridad()
+
+    assert resultado["bloquea"] is True
+    assert "cuarentena alterada o con copias ausentes" in resultado["bloqueos"]
 
 
 def test_cuarentena_rechaza_muestra_mayor_al_limite_sin_crear_estado(monkeypatch, tmp_path) -> None:
