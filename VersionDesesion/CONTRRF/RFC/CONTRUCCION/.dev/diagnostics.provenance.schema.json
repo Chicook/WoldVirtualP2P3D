@@ -48,7 +48,7 @@
         {"required": ["token"]}, {"required": ["apitoken"]}, {"required": ["accesstoken"]},
         {"required": ["password"]}, {"required": ["secret"]}, {"required": ["privatekey"]},
         {"required": ["authorization"]}
-      ]}}},
+      ]}}}},
       {"required": ["credential_audit"], "properties": {"credential_audit": {"not": {"anyOf": [
         {"required": ["token"]}, {"required": ["api_token"]}, {"required": ["access_token"]},
         {"required": ["password"]}, {"required": ["secret"]}, {"required": ["private_key"]},
