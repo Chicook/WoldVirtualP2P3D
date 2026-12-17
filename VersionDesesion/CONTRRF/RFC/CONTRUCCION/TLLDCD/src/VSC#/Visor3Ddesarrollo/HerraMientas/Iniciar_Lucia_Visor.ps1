@@ -10,8 +10,8 @@ if (-not $env:WVP_LEGACY_SRC) {
 $devDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\..\..\..\.dev"))
 $py = Join-Path $devDir ".python\pythonw.exe"
 if (-not (Test-Path $py)) { $py = Join-Path $devDir "venv\Scripts\pythonw.exe" }
-if (-not (Test-Path $py)) { $py = Join-Path $src "LC_STM\python\pythonw.exe" }
-if (-not (Test-Path $py)) { $py = Join-Path $env:WVP_LEGACY_SRC "LC_STM\python\pythonw.exe" }
+if (-not (Test-Path $py)) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
+if (-not (Test-Path $py)) { throw "No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv." }
 $srv = Join-Path $src "MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 if (-not (Test-Path $srv)) { $srv = Join-Path $env:WVP_LEGACY_SRC "MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py" }
 $log = Join-Path $env:LOCALAPPDATA "WoldVirtualP2P3D\logs\lucia_ps.log"
