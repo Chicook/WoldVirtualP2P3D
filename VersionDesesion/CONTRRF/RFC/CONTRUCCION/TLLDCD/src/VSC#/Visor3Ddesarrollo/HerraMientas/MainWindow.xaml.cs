@@ -4097,7 +4097,7 @@ namespace Visor3D
                 var inicio = new ProcessStartInfo
                 {
                     FileName = python,
-                    Arguments = $"\"{script}\" --puerto 3030 --exe \"{exe}\"",
+                    ArgumentList = { script, "--puerto", "3030", "--exe", exe, "--release", releasePortal, "--sesion", sesion, "--relay", relay },
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,

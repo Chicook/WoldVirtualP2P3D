@@ -244,8 +244,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 var estadoProc = EndurecimientoProceso.Diagnosticar();
                 bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
 
-                Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                string detalleProc = estadoProc == null
+                    ? "Diagnóstico no disponible"
+                    : $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}";
+                Check("EndurecimientoProceso_Mitigaciones", procOk, detalleProc);
             }
             catch (Exception ex)
             {
