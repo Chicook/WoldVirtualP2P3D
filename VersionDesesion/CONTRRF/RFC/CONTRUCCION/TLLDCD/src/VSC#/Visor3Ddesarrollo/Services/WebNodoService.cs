@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services
 {
@@ -535,7 +536,9 @@ namespace Visor3D.Services
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
-                int[] candidatePorts = new int[] { ConfigRed.PuertoPortal, 3031, 3032, 3033, 3034, 3035, 3036, 3037, 3038, 3039, ConfigRed.PuertoPortalMax };
+                int[] candidatePorts = Enumerable.Range(
+                    ConfigRed.PuertoPortal,
+                    ConfigRed.PuertoPortalMax - ConfigRed.PuertoPortal + 1).ToArray();
                 Exception? lastEx = null;
 
                 // Opción principal: Proxy TCP en candidatePort + HttpListener en internalPort
@@ -545,7 +548,7 @@ namespace Visor3D.Services
                 {
                     try
                     {
-                        int intPort = port + 100;
+                        int intPort = port + ConfigRed.DesplazamientoProxyInterno;
                         var candidateHttp = new HttpListener();
                         candidateHttp.Prefixes.Add($"http://localhost:{intPort}/");
                         candidateHttp.Prefixes.Add($"http://127.0.0.1:{intPort}/");
