@@ -26,6 +26,8 @@ public sealed record VerificationDiagnostic(
 
 public sealed record RepositoryDiagnostic(
     int SchemaVersion,
+    DateTimeOffset GeneratedAtUtc,
+    bool Completo,
     bool Bloquea,
     MergeDiagnostic Merge,
     MarkerScanResult MarcadoresCheckout,

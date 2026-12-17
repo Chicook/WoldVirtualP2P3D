@@ -1,6 +1,7 @@
 """Orquestación del reporte; sin resolución automática ni efectos de escritura."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Mapping
 
@@ -21,7 +22,8 @@ def diagnosticar(repo: Path, base: str, head: str,
         or merge["estado"] in {"resultado_ambiguo", "historias_sin_ancestro_comun"}
         or marcadores["hallazgos"] or marcadores["incompleto"] or total_errores
     )
-    return {"schema_version": 1, "bloquea": bloquea, "merge": merge,
+    return {"schema_version": 1, "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "completo": not marcadores["incompleto"], "bloquea": bloquea, "merge": merge,
             "marcadores_checkout": marcadores, "checks": checks}
 
 

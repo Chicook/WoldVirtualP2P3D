@@ -3,9 +3,11 @@
   "$id": "https://woldvirtualp2p3d.local/schemas/diagnostics-v1.json",
   "title": "Repository diagnostics contract v1",
   "type": "object",
-  "required": ["schema_version", "bloquea", "merge", "marcadores_checkout", "checks"],
+  "required": ["schema_version", "generated_at_utc", "completo", "bloquea", "merge", "marcadores_checkout", "checks"],
   "properties": {
     "schema_version": {"const": 1},
+    "generated_at_utc": {"type": "string", "format": "date-time"},
+    "completo": {"type": "boolean"},
     "bloquea": {"type": "boolean"},
     "merge": {
       "type": "object",
