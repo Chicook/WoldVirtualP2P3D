@@ -19,6 +19,7 @@ jobs:
   puerta:
     name: Puerta (escaneo + integridad + cuarentena)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
       PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
@@ -49,7 +50,6 @@ jobs:
             tests/STM_test3/test_session_compatibility.py \
             tests/STM_test3/test_opencode_entrypoint.py \
             tests/STM_test3/test_python_runtime_pinning.py -q \
-            --timeout=60 \
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
