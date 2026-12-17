@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Chat
 {
