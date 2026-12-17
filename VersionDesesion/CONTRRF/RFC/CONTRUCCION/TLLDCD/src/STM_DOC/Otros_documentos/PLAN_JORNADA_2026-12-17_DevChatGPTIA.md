@@ -111,10 +111,12 @@ Esta sección prevalece sobre cualquier estado anterior de este documento que co
 
 ### Estado observado
 
-- La rama quedó en `3f6e4b1642f476ce978ba1d245e7ffc2d52c47c1`, igual que `origin/DevChatGPTIA`. El usuario confirmó que creó `c7a8286df43b2101a329a7d2e4ab7cc2259f5688`, que añadió el runtime local 2.9.12.3 bajo `.dev/WoldVirtualP2P3D/runtime` (1.998 archivos; ~954.761 líneas). Se deja intacto; no se limpiará sin inventario y retención acordada.
+- En esta continuación, `DevChatGPTIA` y `origin/DevChatGPTIA` están en `0f1dc50d6bff0528fa1a6e4471efc6bef8fcaed5`, con árbol limpio al comenzar. El usuario confirmó que creó `c7a8286df43b2101a329a7d2e4ab7cc2259f5688`, que añadió el runtime local 2.9.12.3 bajo `.dev/WoldVirtualP2P3D/runtime` (1.998 archivos; ~954.761 líneas). Se deja intacto; no se limpiará sin inventario y retención acordada.
 - En `32d6b70e` se corrigieron los errores de compilación C# indicados: se implementó el guardado del estado del relay, se declaró la colección de errores del túnel y se derivaron explícitamente los campos del resultado de validación. La compilación local de `Visor3D.csproj` terminó con 0 errores y 0 advertencias. Los commits posteriores `c7a8286d` y `3f6e4b16` no cambian esos fuentes C#. No se verificó un run de Actions para la punta actual.
 - Defender bloqueó el acceso directo a `tests/STM_test3/test_stm_def.py`. La punta `3f6e4b16` registra su eliminación (648 líneas); no se debe restaurar el blob a ciegas ni ejecutar esa suite hasta revisar el caso de cuarentena. Esto deja deuda de cobertura y procedencia: reconstruir sus pruebas en módulos pequeños con fixtures sintéticos inertes, sin código de carga útil real ni llamadas de red/procesos al importar.
-- El árbol de trabajo contiene una corrección de seguridad pendiente: se quitó localmente `STM_HRTS/opencode/init`, `npm start` ya apunta directamente a `./opencode.bat`, y se añadió `test_opencode_entrypoint.py`. La prueba puntual de ese contrato pasó (1/1). Estos cambios siguen sin commit al actualizar esta sección.
+- La corrección de seguridad se incorporó en `f93d3a22`: `STM_HRTS/opencode/init` se retiró, `npm start` apunta directamente a `./opencode.bat` y `test_opencode_entrypoint.py` comprueba ese contrato. `0f1dc50d` añadió el seguimiento y las decisiones arquitectónicas. No hay cambios locales previos a esta continuación.
+- La búsqueda del código Python bajo `TLLDCD/src` confirma que `utils/session.py` solo declara `DEFAULT_TIMEOUT = 20` y `__all__`; no se hallaron imports de `session`, `http_session`, `clients` ni `transport`. Los tres módulos vecinos (`http_session.py`, `clients.py`, `transport.py`) y `net.py` están vacíos. Es deuda de diseño/API: antes de llenarlos, definir el consumidor y contrato de cliente HTTP; no recrear interfaces por especulación. Se añadió `tests/STM_test3/test_session_compatibility.py`, una guardia AST que permite solo documentación, `__future__.annotations`, la constante y `__all__`, para bloquear loaders/IO ejecutables en el módulo heredado.
+- La ejecución de las dos pruebas focalizadas no se pudo iniciar: no se encontró el intérprete Python del entorno del repositorio y el alias de Windows Store `python.exe` no tiene acceso. La prueba añadida queda sin resultado; localizar el entorno Python soportado y repetirla. No se ejecutó el módulo ofuscado ni se accedió al test retirado.
 
 ### Hallazgo de seguridad revisado
 
@@ -152,8 +154,10 @@ Esta sección prevalece sobre cualquier estado anterior de este documento que co
 ### Próximos pasos en orden
 
 1. Validar `package.json`/ausencia de `init` y conservar evidencia del hash retirado, sin ejecutar el artefacto; revisar `git diff --check` y mantener el cambio de seguridad separado.
-2. Diseñar y reconstruir la suite que sustituyó a `test_stm_def.py` con fixtures inertes; explicar en el plan la pérdida de cobertura y la prueba de recuperación.
-3. Triage de los tres jobs fallidos observados en `cc830d29`; para C# usar la compilación ya aprobada, para Python/STM_DEF diagnosticar en entorno aislado y para jobs Actions confirmar SHA/resultado cuando vuelva la conectividad.
-4. Confirmar refs remotas actuales y mergeability de #242/#203/#196/#190/#182; actualizar solo este plan mientras el usuario mantenga la instrucción de permanecer en `DevChatGPTIA`.
-5. Reconciliar las 284 rutas reportadas con el baseline y los 241 borrados verificados de `LcshLucIA`; revisar las siete variantes de código y completar manifest/hashes.
-6. Mantener sin merge cualquier rama o PR y cerrar el día con SHAs, pruebas ejecutadas, evidencia remota real y deuda restante.
+2. Localizar/instalar dentro del entorno ya configurado del repositorio un intérprete Python ejecutable; correr las dos pruebas focalizadas nuevas y corregir cualquier fallo.
+3. Con requisitos de consumidores en mano, definir el contrato de transporte HTTP y decidir si los stubs vacíos se implementan, se eliminan o se documentan; mantener red opt-in, timeout explícito y ausencia de efectos al importar.
+4. Diseñar y reconstruir la suite que sustituyó a `test_stm_def.py` con fixtures inertes; explicar en el plan la pérdida de cobertura y la prueba de recuperación.
+5. Triage de los tres jobs fallidos observados en `cc830d29`; para C# usar la compilación ya aprobada, para Python/STM_DEF diagnosticar en entorno aislado y para jobs Actions confirmar SHA/resultado cuando vuelva la conectividad.
+6. Confirmar refs remotas actuales y mergeability de #242/#203/#196/#190/#182; actualizar solo este plan mientras el usuario mantenga la instrucción de permanecer en `DevChatGPTIA`.
+7. Reconciliar las 284 rutas reportadas con el baseline y los 241 borrados verificados de `LcshLucIA`; revisar las siete variantes de código y completar manifest/hashes.
+8. Mantener sin merge cualquier rama o PR y cerrar el día con SHAs, pruebas ejecutadas, evidencia remota real y deuda restante.
