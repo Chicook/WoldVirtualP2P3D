@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "id": "cs_error_secret_redacted",
+      "source": "ci-python",
+      "log": "D:\\a\\repo\\MainWindow.xaml.cs(2057,17): error CS0103: Name 'token=ghp_abcdefghijklmnopqrstuvwxyz123456' missing",
+      "expected_codes": ["CS0103"],
+      "expected_errors": 1,
+      "expected_warnings": 0,
+      "must_not_contain": ["ghp_abcdefghijklmnopqrstuvwxyz123456", "D:/a/repo"]
+    },
+    {
+      "id": "warning_and_pytest_failure",
+      "source": "tests",
+      "log": "Services.cs(10,3): warning CS8602: possible null dereference\nFAILED tests/test_sample.py::test_case - AssertionError\n1 failed, 4 passed in 0.2s",
+      "expected_codes": ["CS8602", "PYTEST_FAILED"],
+      "expected_errors": 1,
+      "expected_warnings": 1,
+      "must_not_contain": []
+    }
+  ]
+}
