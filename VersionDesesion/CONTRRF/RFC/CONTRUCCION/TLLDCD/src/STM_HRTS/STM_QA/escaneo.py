@@ -19,10 +19,13 @@ from pathlib import Path
 from typing import Iterator, List, Optional, Sequence, Tuple
 
 from .catalogo import Catalogo, get_catalogo
-from .modelos import HallazgoCalidad
+from .modelos import HallazgoCalidad, ResultadoEscaneo
 
 #: Tamano maximo de fichero que se inspecciona.
 LIMITE_BYTES = 1024 * 1024
+#: Maximo de ficheros que un barrido recorre; por encima, el resultado es
+#: incompleto y el gate no puede presentarlo como "sin conflictos".
+LIMITE_FICHEROS = 20000
 #: Longitud maxima del fragmento guardado como evidencia.
 LARGO_FRAGMENTO = 160
 
@@ -213,22 +216,23 @@ def _ruta_excluida(ruta: Path) -> bool:
 def escanear_arbol(
     raices: Sequence[Path],
     catalogo: Optional[Catalogo] = None,
-    limite_ficheros: int = 20000,
-) -> List[HallazgoCalidad]:
+    limite_ficheros: int = LIMITE_FICHEROS,
+) -> ResultadoEscaneo:
     """Recorre uno o varios arboles y aplica las reglas de convencion.
 
     El barrido cubre todas las extensiones declaradas por las reglas del
     catalogo (no solo ``.cs``); cada regla se aplica despues a los ficheros de
-    su extension.
+    su extension. Devuelve un ``ResultadoEscaneo``: ademas de los hallazgos,
+    expone el inventario recorrido y la marca ``incompleto`` cuando el arbol
+    supera ``limite_ficheros`` y el barrido queda truncado.
     """
     cat = catalogo or get_catalogo()
     extensiones = _extensiones_declaradas(cat)
-    hallazgos: List[HallazgoCalidad] = []
-    vistos = 0
+    resultado = ResultadoEscaneo(limite=limite_ficheros)
     for raiz in raices:
         raiz = Path(raiz)
         if raiz.is_file():
-            hallazgos.extend(analizar_fichero(raiz, cat))
+            resultado.hallazgos.extend(analizar_fichero(raiz, cat))
             continue
         if not raiz.is_dir():
             continue
@@ -237,11 +241,16 @@ def escanear_arbol(
                 continue
             if any(parte in DIRS_IGNORADOS for parte in ruta.parts):
                 continue
-            vistos += 1
-            if vistos > limite_ficheros:
-                return hallazgos
-            hallazgos.extend(analizar_fichero(ruta, cat))
-    return hallazgos
+            if resultado.inventario >= limite_ficheros:
+                resultado.incompleto = True
+                resultado.motivos.append(
+                    f"inventario supera el limite de {limite_ficheros} ficheros; "
+                    "el barrido queda truncado y no puede declararse 'sin conflictos'"
+                )
+                return resultado
+            resultado.inventario += 1
+            resultado.hallazgos.extend(analizar_fichero(ruta, cat))
+    return resultado
 
 
 def _extensiones_declaradas(catalogo: Catalogo) -> frozenset:
@@ -277,5 +286,5 @@ def resumen(hallazgos: List[HallazgoCalidad]) -> dict:
 __all__ = [
     "analizar_fichero", "escanear_arbol", "resumen",
     "escanear_patron", "escanear_catch_vacio", "escanear_async_void",
-    "DIRS_IGNORADOS", "LIMITE_BYTES",
+    "DIRS_IGNORADOS", "LIMITE_BYTES", "LIMITE_FICHEROS",
 ]

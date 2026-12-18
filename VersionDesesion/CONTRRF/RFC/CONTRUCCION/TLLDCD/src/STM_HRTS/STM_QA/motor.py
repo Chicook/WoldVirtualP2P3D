@@ -35,9 +35,14 @@ class MotorCalidad:
     def escanear(self, raices: Optional[Iterable[Path]] = None) -> InformeCalidad:
         """Aplica las reglas de convencion sobre el arbol indicado."""
         objetivo = [Path(r) for r in raices] if raices is not None else self.raices
-        hallazgos = escaneo.escanear_arbol(objetivo, self.catalogo)
-        informe = InformeCalidad(hallazgos=hallazgos)
-        informe.resumen = {"escaneo": escaneo.resumen(hallazgos)}
+        resultado = escaneo.escanear_arbol(objetivo, self.catalogo)
+        informe = InformeCalidad(hallazgos=resultado.hallazgos)
+        informe.incompleto = resultado.incompleto
+        informe.motivos = list(resultado.motivos)
+        informe.resumen = {
+            "escaneo": escaneo.resumen(resultado.hallazgos),
+            "cobertura": resultado.como_diccionario(),
+        }
         return informe
 
     def diagnosticos(self, fuentes: Iterable[Path]) -> InformeCalidad:
@@ -81,7 +86,7 @@ class MotorCalidad:
         umbral = 60 if severidad_minima == ALTA else 25
         puntos = informe.puntos()
         bloquea = puntos >= umbral
-        motivos: List[str] = []
+        motivos: List[str] = list(informe.motivos)
         if bloquea:
             motivos.append(
                 f"puntuacion {puntos} >= {umbral} ({severidad_minima})"
@@ -92,6 +97,7 @@ class MotorCalidad:
             "veredicto": gravedad,
             "puntos": puntos,
             "severidad_minima": severidad_minima,
+            "incompleto": informe.incompleto,
             "hallazgos": len(informe.hallazgos),
             "diagnosticos": len(informe.diagnosticos),
             "motivos": motivos,
@@ -132,6 +138,7 @@ def informe_a_diccionario(informe: InformeCalidad) -> Dict[str, object]:
         "resumen": informe.resumen,
         "puntos": informe.puntos(),
         "veredicto": informe.veredicto(),
+        "incompleto": informe.incompleto,
     }
 
 

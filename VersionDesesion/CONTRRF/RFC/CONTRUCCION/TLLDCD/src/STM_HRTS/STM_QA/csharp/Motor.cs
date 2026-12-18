@@ -32,10 +32,13 @@ public sealed class MotorCalidad
     public InformeCalidad Escanear(IEnumerable<string>? raices = null)
     {
         var objetivo = (raices ?? Raices).ToList();
-        var hallazgos = Escaneo.EscanearArbol(objetivo, Catalogo);
+        var resultado = Escaneo.EscanearArbol(objetivo, Catalogo);
         var informe = new InformeCalidad();
-        informe.Hallazgos.AddRange(hallazgos);
-        informe.Resumen["escaneo"] = Escaneo.Resumen(hallazgos);
+        informe.Hallazgos.AddRange(resultado.Hallazgos);
+        informe.Incompleto = resultado.Incompleto;
+        informe.Motivos.AddRange(resultado.Motivos);
+        informe.Resumen["escaneo"] = Escaneo.Resumen(resultado.Hallazgos);
+        informe.Resumen["cobertura"] = resultado.ComoDiccionario();
         return informe;
     }
 
@@ -86,7 +89,7 @@ public sealed class MotorCalidad
         var umbral = string.Equals(severidadMinima, Nivel.Alta, StringComparison.Ordinal) ? UmbralAlta : UmbralMedia;
         var puntos = informe.Puntos();
         var bloquea = puntos >= umbral;
-        var motivos = new List<string>();
+        var motivos = new List<string>(informe.Motivos);
         if (bloquea)
         {
             motivos.Add($"puntuacion {puntos} >= {umbral} ({severidadMinima})");
@@ -98,6 +101,7 @@ public sealed class MotorCalidad
             ["veredicto"] = gravedad,
             ["puntos"] = puntos,
             ["severidad_minima"] = severidadMinima,
+            ["incompleto"] = informe.Incompleto,
             ["hallazgos"] = informe.Hallazgos.Count,
             ["diagnosticos"] = informe.Diagnosticos.Count,
             ["motivos"] = motivos,
@@ -155,5 +159,6 @@ public sealed class MotorCalidad
         ["resumen"] = informe.Resumen,
         ["puntos"] = informe.Puntos(),
         ["veredicto"] = informe.Veredicto(),
+        ["incompleto"] = informe.Incompleto,
     };
 }

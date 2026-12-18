@@ -154,18 +154,28 @@ static int CmdPuerta(Opciones op)
     Console.WriteLine($"Escaneo      : {escaneoResumen["total"]} hallazgos");
     Console.WriteLine($"Diagnosticos : {diagResumen["total"]} entradas");
     Console.WriteLine($"Puntuacion   : {resultado["puntos"]} | veredicto {resultado["veredicto"]}");
+    var incompleto = (bool)resultado["incompleto"]!;
     var bloquea = (bool)resultado["bloquea"]!;
+    if (incompleto)
+    {
+        // Un barrido truncado nunca se presenta como "sin conflictos" (plan §9.3).
+        Console.WriteLine("Cobertura    : INCOMPLETA (inventario por encima del limite)");
+    }
     if (bloquea)
     {
         Console.WriteLine("\nPUERTA: BLOQUEADA");
-        foreach (var motivo in (List<string>)resultado["motivos"]!)
-        {
-            Console.WriteLine($"  - {motivo}");
-        }
+    }
+    else if (incompleto)
+    {
+        Console.WriteLine("\nPUERTA: ABIERTA (cobertura incompleta, revise los motivos)");
     }
     else
     {
         Console.WriteLine("\nPUERTA: ABIERTA (sin regresiones)");
+    }
+    foreach (var motivo in (List<string>)resultado["motivos"]!)
+    {
+        Console.WriteLine($"  - {motivo}");
     }
     return bloquea ? 1 : 0;
 }
