@@ -55,7 +55,7 @@ def test_paridad_cli_python_csharp():
 # ------------------------------------------------------------------- escaneo
 def test_escaneo_detecta_httpclient_directo(tmp_path):
     (tmp_path / "Mal.cs").write_text("var cliente = new HttpClient();\n", encoding="utf-8")
-    hallazgos = escaneo.escanear_arbol([tmp_path])
+    hallazgos = escaneo.escanear_arbol([tmp_path]).hallazgos
     assert [h.id for h in hallazgos] == ["QA-HTTPCLIENTE-DIRECTO"]
     assert hallazgos[0].severidad == "ALTA"
     assert hallazgos[0].preventivo
@@ -65,7 +65,7 @@ def test_escaneo_no_delata_la_fabrica_de_httpclient(tmp_path):
     (tmp_path / "HttpClientFactory.cs").write_text(
         "var cliente = new HttpClient();\n", encoding="utf-8"
     )
-    assert escaneo.escanear_arbol([tmp_path]) == []
+    assert escaneo.escanear_arbol([tmp_path]).hallazgos == []
 
 
 def test_catch_vacio_solo_sin_comentario(tmp_path):
@@ -144,7 +144,7 @@ def test_marcador_de_conflicto_delata_en_codigo(tmp_path):
 def test_marcador_de_conflicto_cubre_formatos_no_cs(tmp_path):
     (tmp_path / "red.gd").write_text("<<<<<<< HEAD\nvar x = 1\n", encoding="utf-8")
     (tmp_path / "ci.yml").write_text(">>>>>>> otra-rama\n", encoding="utf-8")
-    hallazgos = escaneo.escanear_arbol([tmp_path])
+    hallazgos = escaneo.escanear_arbol([tmp_path]).hallazgos
     assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO"}
     assert {Path(h.origen).suffix for h in hallazgos} == {".gd", ".yml"}
 
@@ -186,6 +186,40 @@ def test_puerta_bloquea_con_marcador_en_codigo(tmp_path):
     resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
     assert resultado["bloquea"] is True
     assert resultado["puntos"] >= 40
+
+
+# ------------------------------------------- cobertura del inventario (PR-B)
+def test_barrido_truncado_marca_incompleto(tmp_path):
+    (tmp_path / "a.gd").write_text("var a = 1\n", encoding="utf-8")
+    (tmp_path / "b.gd").write_text("var b = 1\n", encoding="utf-8")
+    resultado = escaneo.escanear_arbol([tmp_path], limite_ficheros=1)
+    assert resultado.incompleto is True
+    assert resultado.inventario == 1
+    assert resultado.motivos
+
+
+def test_barrido_completo_no_marca_incompleto(tmp_path):
+    (tmp_path / "a.gd").write_text("var a = 1\n", encoding="utf-8")
+    resultado = escaneo.escanear_arbol([tmp_path])
+    assert resultado.incompleto is False
+    assert resultado.motivos == []
+
+
+def test_puerta_reporta_cobertura_incompleta(tmp_path, monkeypatch):
+    # Un barrido truncado NUNCA se presenta como "sin conflictos" (plan §9.3).
+    (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
+    original = escaneo.escanear_arbol
+
+    def truncado(raices, catalogo=None, limite_ficheros=escaneo.LIMITE_FICHEROS):
+        resultado = original(raices, catalogo, limite_ficheros)
+        resultado.incompleto = True
+        resultado.motivos = ["inventario truncado (simulado)"]
+        return resultado
+
+    monkeypatch.setattr(escaneo, "escanear_arbol", truncado)
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["incompleto"] is True
+    assert resultado["motivos"]
 
 
 # ------------------------------------------------------------------- ingesta
