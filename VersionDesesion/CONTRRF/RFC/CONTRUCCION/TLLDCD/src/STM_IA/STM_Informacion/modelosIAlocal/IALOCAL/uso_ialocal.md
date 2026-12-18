@@ -238,3 +238,18 @@ Pregunta: ¿teniendo  en cuenta como esta tu codigo  fuente  interno  cual es  l
 
 ## qwen2.5:7b — OK
 Pregunta: hola
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia  como estas
+
+## qwen2.5:7b — OK
+Pregunta: ¿que tal tu calculos de gradientes ?
+
+## qwen2.5:7b — OK
+Pregunta: si
+
+## qwen2.5:7b — OK
+Pregunta: puedes  analizarte  a ti  misma  y darme  una opinion  objetiva?
+
+## qwen2.5:7b — OK
+Pregunta: ¿que necesitarias  para  optimizar  la ram?

@@ -2274,6 +2274,10 @@ namespace Visor3D
             return resultado;
         }
 
+        /// <summary>
+        /// ES: Devuelve la URL pública activa del relay WebNodo (o cadena vacía si no hay túnel).
+        /// EN: Returns the active public WebNodo relay URL (or empty string if no tunnel is active).
+        /// </summary>
         private string GuardarWebNodoRelay()
         {
             string dir = Path.Combine(TestUserDataDir, "user");
@@ -4449,7 +4453,6 @@ namespace Visor3D
         // ═══════════════════════════════════════════════════════════
         private async Task EstablecerTunelEfimeroAsync()
         {
-<<<<<<< HEAD
             long generacionSolicitada = Interlocked.Read(ref _generacionTunel);
             await _semaforoTunelWebNodo.WaitAsync();
             try
@@ -4473,11 +4476,6 @@ namespace Visor3D
             // Idempotente: si ya hay un túnel activo con URL y el portal responde localmente, reutilizarlo
             if (_tunnelProcess != null && !_tunnelProcess.HasExited &&
                 App.WebNodo.IsRunning && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
-=======
-            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
-            // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
-            if (_tunnelProcess != null && !_tunnelProcess.HasExited && !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
             {
                 string pubUrl = App.WebNodo.PublicTunnelUrl;
                 _urlPublica = pubUrl;
@@ -4499,6 +4497,7 @@ namespace Visor3D
                 return;
             }
 
+            var fallosProveedor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             try
             {
                 // Barrido defensivo: si una ejecución anterior murió sin limpiar (p. ej. el
@@ -5208,12 +5207,8 @@ namespace Visor3D
             {
                 if (_p2pServicio == null)
                 {
-<<<<<<< HEAD
                     _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P, iniciarTunelPropio: false);
                     _p2pServicio.TokenInvitacion = TokenSesionP2P;
-=======
-                    _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", ConfigRed.PuertoApiP2P);
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
                     await _p2pServicio.IniciarAsync();
                 }
 
@@ -5227,7 +5222,8 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// ES: Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
+        /// EN: Writes the validation result to validacion_resultado.json for Godot to read.
         /// </summary>
         private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {
