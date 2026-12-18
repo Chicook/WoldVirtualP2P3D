@@ -1,24 +1,5 @@
 <Project>
   <!--
-    Materializa WoldInfoVersion en $(IntermediateOutputPath), fuera del
-    arbol fuente. Version y Motor salen de VERSION.json.
-  -->
-  <PropertyGroup>
-    <WoldInfoCs>$(IntermediateOutputPath)WoldInfoVersion.g.cs</WoldInfoCs>
-  </PropertyGroup>
-
-  <Target Name="GenerarWoldInfoVersion" BeforeTargets="CoreCompile">
-    <ItemGroup>
-      <_WoldLinea Include="// Generado desde src/VERSION.json. No editar." />
-      <_WoldLinea Include="internal static class WoldInfoVersion" />
-      <_WoldLinea Include="{" />
-      <_WoldLinea Include="    public const string Version = &quot;$(WoldVersion)&quot;%3B" />
-      <_WoldLinea Include="    public const string Motor = &quot;$(WoldMotor)&quot;%3B" />
-      <_WoldLinea Include="}" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(WoldInfoCs)" Lines="@(_WoldLinea)" Overwrite="true" Encoding="UTF-8" />
-    <ItemGroup>
-      <Compile Include="$(WoldInfoCs)" />
     Materializa la tabla en una clase C# (U5.1): de WoldInfoVersion salen
     RutasLinux.Version y el nombre del motor Godot. El fichero se genera en
     obj/ ($(IntermediateOutputPath)) para no ensuciar el árbol fuente. Ningún
@@ -53,13 +34,10 @@
     </Task>
   </UsingTask>
 
-  <Target Name="WoldGenerarInfoVersion" BeforeTargets="BeforeCompile;CoreCompile"
+  <Target Name="WoldGenerarInfoVersion" BeforeTargets="CoreCompile"
           Inputs="$(MSBuildThisFileDirectory)..\VERSION.json"
           Outputs="$(IntermediateOutputPath)WoldInfoVersion.g.cs">
     <WoldEscribirInfoVersion Version="$(WoldVersion)" Motor="$(WoldMotor)"
                              Salida="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
-    <ItemGroup>
-      <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
-    </ItemGroup>
   </Target>
 </Project>

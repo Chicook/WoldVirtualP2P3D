@@ -1,0 +1,42 @@
+# Referencia de arranque R0 - WoldVirtual3DP2P.tscn
+# Fecha:       2026-12-18
+# Etapa:       R0 (red de seguridad de la hoja de ruta 3D, PLAN_DESARROLLO_DEVTRAEIA_2026-12-18.md §10)
+# Motor:       Godot 4.7.2.stable.official.ed1daf0bf (Forward+ / Jolt Physics / d3d12)
+# Proyecto:    res://  (TLLDCD/src/MTBGT/WoldVirtualP2P3D)
+# Escena:      res://WoldVirtual3DP2P.tscn (uid://5bh8su08n101)
+# Comando:     Godot_v4.7.2-stable_win64.exe --headless --path <proyecto> --quit-after 400
+# Exit code:   0
+#
+# Criterio de aceptacion (PLAN §10.6 R0 / §10.8.1):
+#   el arranque debe reproducir los marcadores de STDOUT y los avisos conocidos de STDERR.
+#   Los 2 WARNING de UID son el defecto D1 (pendiente en R1); los ERROR de WebSocket son
+#   el handshake esperado sin servidor.
+#
+# ---- STDOUT ----
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[OptimizadorAvatares] Sistema de optimización iniciado.
+[OptimizadorAvatares] Escala texturas: 0.5 | VRAM compress: true | Max px: 1024
+[OptimizadorAvatares] mesh_lod_threshold global -> 4.0
+================================================================
+[Boot.gd] Arranque WoldVirtualP2P3D iniciado (Godot 4.7.2)
+[Boot.gd] Argumentos motor (get_cmdline_args): []
+[Boot.gd] Argumentos usuario (get_cmdline_user_args): []
+[Boot.gd] Argumentos totales vistos por el motor: []
+[Boot.gd] El rol de red (Servidor/Cliente) y la IP objetivo los resuelve ChunkManager.gd.
+================================================================
+[Boot] Recepción de LucIA en la DAO: alta en su despacho
+[Red/WS] Args evaluados para resolver rol/host: []
+
+# ---- STDERR ----
+WARNING: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/userbaseh1.tscn:3 - ext_resource, invalid UID: uid://wtu4b26xpfqi - using text path instead: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend
+   at: load (scene/resources/resource_format_text.cpp:501)
+WARNING: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/LucIAbsIA.tscn:4 - ext_resource, invalid UID: uid://mrindbvrqm7u - using text path instead: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_personaje.gd
+   at: load (scene/resources/resource_format_text.cpp:501)
+   GDScript backtrace (most recent call first):
+       [0] _cargar_lucia (res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gd:491)
+       [1] _ready (res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gd:38)
+ERROR: Not enough response headers. Got: 3, expected >= 4.
+   at: _verify_server_response (modules/websocket/wsl_peer.cpp:427)
+ERROR: Invalid response headers.
+   at: _do_client_handshake (modules/websocket/wsl_peer.cpp:410)

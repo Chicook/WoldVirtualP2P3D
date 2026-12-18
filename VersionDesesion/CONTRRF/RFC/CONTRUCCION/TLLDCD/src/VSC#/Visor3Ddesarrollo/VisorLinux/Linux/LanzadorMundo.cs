@@ -1,10 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using Visor3D.RedP2P;
 using Visor3D.Services;
 
 namespace Visor3D.Linux
@@ -98,7 +97,7 @@ namespace Visor3D.Linux
                 proceso.Exited += (_, _) =>
                 {
                     int codigo = -1;
-                    try { codigo = proceso.ExitCode; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { codigo = proceso.ExitCode; } catch { /* intencional: leer código de salida; cae a -1 */ }
                     Salida?.Invoke($"[motor] proceso terminado (código {codigo}).");
                     Terminado?.Invoke(codigo);
                 };
@@ -117,7 +116,8 @@ namespace Visor3D.Linux
                     : "[visor] Anfitrión local (sin destino remoto).");
                 return true;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Error("[mundo] No se pudo lanzar el motor", ex);
                 Salida?.Invoke($"[visor] No se pudo lanzar el motor: {ex.Message}");
                 return false;
@@ -132,7 +132,8 @@ namespace Visor3D.Linux
             {
                 if (!proceso.HasExited) proceso.Kill(entireProcessTree: true);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Warn($"[mundo] No se pudo detener el motor: {ex.Message}");
             }
         }
@@ -158,13 +159,13 @@ namespace Visor3D.Linux
                     peerUrl = esCliente ? peerUrl : "",
                     invitacion = token,
                     remoteIp = esCliente ? host : "",
-                    remotePort = esCliente ? puerto : ConfigRed.PuertoMotorWs,
+                    remotePort = esCliente ? puerto : 8911,
                     esCliente,
                     rolEfectivo = esCliente ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esCliente ? host : "127.0.0.1",
                     myTunnelUrl = miTunel ?? "",
-                    puertoLocal = ConfigRed.PuertoApiP2P,
-                    puertoGodot = ConfigRed.PuertoMotorWs,
+                    puertoLocal = 7890,
+                    puertoGodot = 8911,
                     esPrimerUsuario = !esCliente,
                     plataforma = "linux",
                     timestamp = DateTime.UtcNow.ToString("o"),
@@ -176,7 +177,8 @@ namespace Visor3D.Linux
                     JsonSerializer.Serialize(sesion, new JsonSerializerOptions { WriteIndented = true }),
                     new UTF8Encoding(false));
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Warn($"[mundo] No se pudo escribir p2p_session.json: {ex.Message}");
             }
         }
@@ -215,7 +217,33 @@ namespace Visor3D.Linux
 
         public static bool TryParsearDestino(string? entrada, out string host, out int puerto)
         {
-            return ConfigRed.ProbarDestino(entrada, out host, out puerto);
+            host = "";
+            puerto = 8911;
+            if (string.IsNullOrWhiteSpace(entrada)) return false;
+
+            string s = entrada.Trim().Trim('"', '\'');
+            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s[7..];
+            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s[8..];
+            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s[15..];
+
+            int barra = s.IndexOf('/');
+            if (barra >= 0) s = s[..barra];
+
+            int dosPuntos = s.LastIndexOf(':');
+            if (dosPuntos > 0 && dosPuntos < s.Length - 1)
+            {
+                if (int.TryParse(s[(dosPuntos + 1)..], out int puertoLeido))
+                {
+                    // 3030-3040 y 7890 son puertos del portal/nodo: el motor viaja por 8911.
+                    puerto = (puertoLeido is >= 3030 and <= 3040) || puertoLeido is 7890 or 80 or 443
+                        ? 8911
+                        : puertoLeido;
+                }
+                s = s[..dosPuntos];
+            }
+
+            host = s.Trim();
+            return host.Length > 0;
         }
 
         private static void AsegurarEjecutable(string ruta)
@@ -227,7 +255,8 @@ namespace Visor3D.Linux
                 if ((modo & UnixFileMode.UserExecute) == 0)
                     File.SetUnixFileMode(ruta, modo | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Warn($"[mundo] No se pudo marcar como ejecutable {ruta}: {ex.Message}");
             }
         }

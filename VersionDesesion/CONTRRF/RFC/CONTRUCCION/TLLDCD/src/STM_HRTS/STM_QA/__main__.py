@@ -5,6 +5,7 @@
     python -m STM_HRTS.STM_QA escanear --rutas <dir>
     python -m STM_HRTS.STM_QA ingesta <volcado.json>   (normaliza diagnosticos)
     python -m STM_HRTS.STM_QA puerta                   (paso bloqueante de CI)
+    python -m STM_HRTS.STM_QA puerta --reglas QA-MARCADOR-CONFLICTO
     python -m STM_HRTS.STM_QA puerta --dump <volcado.json>
     python -m STM_HRTS.STM_QA informe                  (escaneo + diagnosticos)
     python -m STM_HRTS.STM_QA estado
@@ -44,6 +45,26 @@ def _rutas_argumento(args: argparse.Namespace) -> list[Path] | None:
     return [Path(r) for r in args.rutas] if getattr(args, "rutas", None) else None
 
 
+def _reglas_argumento(args: argparse.Namespace) -> tuple[frozenset | None, str | None]:
+    """Lee ``--reglas`` (ids separados por comas) y valida contra el catalogo.
+
+    Un id desconocido NUNCA debe pasar en silencio: dejaria el gate de CI
+    vacio (exito por ausencia) en vez de bloqueado. Devuelve ``(ids, error)``.
+    """
+    crudo = getattr(args, "reglas", None)
+    if not crudo:
+        return None, None
+    ids = {r.strip() for r in crudo.split(",") if r.strip()}
+    conocidas = {r.id for r in get_catalogo().reglas}
+    desconocidas = sorted(ids - conocidas)
+    if desconocidas:
+        return None, (
+            f"regla(s) desconocida(s): {', '.join(desconocidas)}; "
+            f"disponibles: {', '.join(sorted(conocidas))}"
+        )
+    return frozenset(ids), None
+
+
 # ------------------------------------------------------------------ ordenes
 def _cmd_catalogo(args: argparse.Namespace) -> int:
     datos = get_catalogo().como_diccionario()
@@ -61,7 +82,11 @@ def _cmd_catalogo(args: argparse.Namespace) -> int:
 
 
 def _cmd_escanear(args: argparse.Namespace) -> int:
-    informe = MotorCalidad(_rutas_argumento(args)).escanear(_rutas_argumento(args))
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    informe = MotorCalidad(_rutas_argumento(args)).escanear(_rutas_argumento(args), reglas)
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -89,9 +114,14 @@ def _cmd_ingesta(args: argparse.Namespace) -> int:
 
 
 def _cmd_puerta(args: argparse.Namespace) -> int:
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     fuentes = [Path(f) for f in args.dump] if args.dump else None
     resultado = MotorCalidad(_rutas_argumento(args)).puerta(
         _rutas_argumento(args), fuentes, severidad_minima=args.severidad_minima,
+        solo_reglas=reglas,
     )
     if args.json:
         _imprimir(resultado, True)
@@ -99,19 +129,30 @@ def _cmd_puerta(args: argparse.Namespace) -> int:
     detalle = resultado["detalle"]
     print(f"Escaneo      : {detalle['escaneo']['total']} hallazgos")
     print(f"Diagnosticos : {detalle['diagnosticos']['total']} entradas")
+    if resultado["reglas"] is not None:
+        print(f"Alcance      : {', '.join(resultado['reglas'])}")
     print(f"Puntuacion   : {resultado['puntos']} | veredicto {resultado['veredicto']}")
+    if resultado["incompleto"]:
+        # Un barrido truncado nunca se presenta como "sin conflictos" (plan §9.3).
+        print("Cobertura    : INCOMPLETA (inventario por encima del limite)")
     if resultado["bloquea"]:
         print("\nPUERTA: BLOQUEADA")
-        for motivo in resultado["motivos"]:
-            print(f"  - {motivo}")
+    elif resultado["incompleto"]:
+        print("\nPUERTA: ABIERTA (cobertura incompleta, revise los motivos)")
     else:
         print("\nPUERTA: ABIERTA (sin regresiones)")
+    for motivo in resultado["motivos"]:
+        print(f"  - {motivo}")
     return 1 if resultado["bloquea"] else 0
 
 
 def _cmd_informe(args: argparse.Namespace) -> int:
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     fuentes = [Path(f) for f in args.dump] if args.dump else None
-    informe = MotorCalidad(_rutas_argumento(args)).informe(_rutas_argumento(args), fuentes)
+    informe = MotorCalidad(_rutas_argumento(args)).informe(_rutas_argumento(args), fuentes, reglas)
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -151,6 +192,8 @@ def construir_parser() -> argparse.ArgumentParser:
 
     p_esc = sub.add_parser("escanear", help="aplica las reglas de convencion al codigo C#")
     p_esc.add_argument("--rutas", nargs="*", default=[], help="raices a escanear (por defecto el visor)")
+    p_esc.add_argument("--reglas", default=None,
+                       help="acota a estos ids del catalogo (separados por comas)")
     p_esc.add_argument("--json", action="store_true")
     p_esc.set_defaults(func=_cmd_escanear)
 
@@ -162,6 +205,9 @@ def construir_parser() -> argparse.ArgumentParser:
     p_pue = sub.add_parser("puerta", help="paso bloqueante para CI: escaneo + diagnosticos")
     p_pue.add_argument("--rutas", nargs="*", default=[])
     p_pue.add_argument("--dump", action="append", default=[], help="volcado de diagnosticos (repetible)")
+    p_pue.add_argument("--reglas", default=None,
+                       help="alcance del gate: ids del catalogo separados por comas "
+                            "(p. ej. QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC)")
     p_pue.add_argument("--severidad-minima", dest="severidad_minima", default="MEDIA",
                        choices=["MEDIA", "ALTA"], help="gravedad que bloquea (por defecto MEDIA)")
     p_pue.add_argument("--json", action="store_true")
@@ -170,6 +216,8 @@ def construir_parser() -> argparse.ArgumentParser:
     p_inf = sub.add_parser("informe", help="pasada completa: escaneo + diagnosticos")
     p_inf.add_argument("--rutas", nargs="*", default=[])
     p_inf.add_argument("--dump", action="append", default=[])
+    p_inf.add_argument("--reglas", default=None,
+                       help="acota a estos ids del catalogo (separados por comas)")
     p_inf.add_argument("--json", action="store_true")
     p_inf.set_defaults(func=_cmd_informe)
 
