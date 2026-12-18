@@ -164,6 +164,7 @@ _IMPLEMENTACIONES = {
     "QA-HTTPCLIENTE-DIRECTO": "patron",
     "QA-CATCH-VACIO": "catch",
     "QA-ASYNC-VOID": "asyncvoid",
+    "QA-TUNEL-MOTOR-UNICO": "patron",
     "QA-MARCADOR-CONFLICTO": "patron",
     "QA-MARCADOR-CONFLICTO-DOC": "patron",
 }

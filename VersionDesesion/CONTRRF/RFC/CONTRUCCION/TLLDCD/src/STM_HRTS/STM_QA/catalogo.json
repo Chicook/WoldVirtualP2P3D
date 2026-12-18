@@ -212,6 +212,16 @@
       "patron": "^(<{7}|={7}|>{7})(\\s|$)",
       "extensiones": [".py", ".md", ".txt", ".rst"],
       "excluir": []
+    },
+    {
+      "id": "QA-TUNEL-MOTOR-UNICO",
+      "categoria": "arquitectura",
+      "severidad": "ALTA",
+      "descripcion": "Comando de tunel efimero (SSH '-R' o Cloudflare Quick Tunnel) construido fuera del motor unico de tuneles",
+      "preventivo": "Los argumentos de tunel viven en un solo lugar (CatalogoProveedoresTunel.cs). Reutiliza sus plantillas en vez de repetir '-R ... nokey@localhost.run' o 'tunnel --no-autoupdate' en otro motor: duplicarlos vuelve a crear parametros divergentes (hallazgo H-08).",
+      "patron": "(-R\\s+\\d+:\\S+\\s+(\\S+@)?(localhost\\.run|serveo\\.net))|(tunnel\\s+.*--no-autoupdate)",
+      "extensiones": [".cs"],
+      "excluir": ["CatalogoProveedoresTunel.cs"]
     }
   ]
 }
