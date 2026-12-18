@@ -666,6 +666,148 @@ Evidencia medida hoy sobre `DevTraeIA` (HEAD `534317ab`):
 
 ---
 
+## 10. Hoja de ruta — Refactorización de la parte 3D (Godot), centrada en `WoldVirtual3DP2P.tscn`
+
+### 10.0 Objetivo y regla de oro
+
+Refactorizar la parte 3D del metaverso (proyecto Godot en `TLLDCD/src/MTBGT/WoldVirtualP2P3D`)
+tomando **`res://WoldVirtual3DP2P.tscn` como referencia central**. Regla de oro:
+**no romper el flujo actual de la escena principal — mejorarlo, no romperlo.** Ninguna etapa
+cambia el contrato observable del arranque (escenas, señales, nombres de nodo que otros scripts
+buscan) sin sustituto equivalente y verificado.
+
+Cada etapa se corresponde con **un PR propio** dentro de `DevTraeIA`; se mantienen las fronteras
+de §9.4/§9.6 (sin merge, sin mutar tags ni assets de releases publicadas).
+
+### 10.1 Versión oficial de la parte 3D (confirmada)
+
+| Elemento | Valor |
+|---|---|
+| Proyecto Godot activo | `TLLDCD/src/MTBGT/WoldVirtualP2P3D` |
+| Motor | Godot **4.7.2** (`4.7.2.stable.official.ed1daf0bf`), Forward+ |
+| Escena principal | `res://WoldVirtual3DP2P.tscn` (`uid://5bh8su08n101`) |
+| Física / driver | Jolt Physics · `d3d12` (Windows) |
+| Autoloads | `OptimizadorAvatares`, `Avatares` |
+| Productor de versión | **No** en el proyecto Godot: `src/VERSION.json` → `Directory.Build.props/targets` → `WoldInfoVersion` (C#) |
+
+La escena principal **fue ejecutada** en la jornada con el motor oficial
+(`Godot_v4.7.2-stable_win64.exe --headless`), con arranque limpio: `[Boot.gd] Arranque
+WoldVirtualP2P3D iniciado`, `OptimizadorAvatares`, recepción de LucIA en la DAO y `[Red/WS]`.
+Los únicos avisos fueron 2 UIDs inválidos (D1) y el handshake WS (esperado sin servidor).
+
+### 10.2 PCK oficial de referencia (fijado hoy)
+
+Decisión del responsable: el PCK oficial es
+
+`src/VSC#/Visor3Ddesarrollo/Actualizaciones/WoldVirtual3DP2P_pckof.pck`
+
+| Campo | Valor (medido hoy) |
+|---|---|
+| Bytes | **517.088.196** (493,13 MiB) |
+| SHA-256 | `B1EEDACCBCA78A4BFBD0E654E244C055901A0C58CA371A054B1148359E096C6E` |
+
+> **Pendiente de reconciliar (ver R2):** el pipeline hoy **embebe y verifica** `wvp3d.pck`
+> (`CE040262…`, 517.091.524 B), y `GodotConfig.GetMainPackPath()` lo prioriza. El PCK canonizado
+> hoy difiere de aquel en 3.328 B. Hay que unificar cuál es el binario de referencia y de dónde
+> sale (`wvp3d.pck` renombrado ↔ `pckof` exportado), sin tocar releases publicadas.
+
+### 10.3 Flujo actual de la escena principal (línea base intocable)
+
+`Boot.gd` (755 líneas) es el único controlador del flujo. Cadena observada:
+
+```
+WoldVirtual3DP2P.tscn
+  └─ Boot.gd (_ready)
+       flags: --sin-recepcion | --dao-lobby | --dao-preview | reset_flag.txt | abrir_recepcion.flag
+       └─ Sonda            (consulta plazas ocupadas)
+       └─ OnboardingDAO.tscn     ──(onboarding_completado)──►
+       └─ CarruselAvatares.tscn  ──(avatar_confirmed)──────►
+       └─ EditorAspecto.tscn     ──(aspecto_confirmado)────►
+       └─ registro.tscn / entornodeprueba.tscn (portal)
+       └─ ISLA3Dblock.tscn (MUNDO_SCENE) ──(mi_isla_lista)─►
+             └─ _on_mi_isla_lista → coloca al jugador en la DAO + bienvenida
+```
+
+**Contrato que ninguna etapa puede romper:** estos nombres de escena, de señal y el orden del
+`preload` de `Boot.gd` (líneas 14-24) son la interfaz hacia el resto del sistema.
+
+### 10.4 Módulos grandes (líneas reales medidas hoy)
+
+| Script | Líneas | Responsabilidad |
+|---|---:|---|
+| `gdscrip/Construccion.gd` | 2.220 | Edición de terreno + prims + sincronización P2P + historial + inventario |
+| `lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gd` | 1.645 | Recepción/alta completa en la DAO |
+| `gdscrip/ChunkManager.gd` | 1.398 | Red P2P (WebSocket) + reparto de islas + turnos + migración |
+| `gdscrip/LuciaRecepcion.gd` | 1.076 | Cuenta + UI de alta + HTTP/blockchain + túnel DAO |
+| `gdscrip/Personalizacion.gd` | 1.054 | Tintes, proporciones, expresiones |
+| `gdscrip/SLAV.gd` | 774 | Carrusel 3D + UI + turnos |
+| `gdscrip/Boot.gd` | 755 | Flujo de arranque de la escena principal |
+| `gdscrip/ConstructorPanel.gd` | 697 | UI de construcción |
+| `lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gd` | 674 | Atrio de la DAO construido por código |
+| `lucia3D/IslaUnicaLucIA/INTERIOR/CarruselDAO.gd` | 672 | Carrusel de la DAO |
+
+### 10.5 Defectos verificados (con evidencia)
+
+| # | Defecto | Evidencia | ¿Afecta al flujo actual? |
+|---|---|---|---|
+| D1 | **UIDs inválidos** (Godot cae a ruta de texto, `WARNING`) | `userbaseh1.tscn:3` (`uid://wtu4b26xpfqi` → `hm1.blend` existe) · `LucIAbsIA.tscn:4` (`uid://mrindbvrqm7u` → `lucia_personaje.gd` existe) | No fatal; ensucia el arranque |
+| D2 | **Referencias rotas legado** | `avtrnCRS/SCNCNSTR/av3DT1.tscn:3-10` y `av3DT2.tscn` → `.glb` en `res://AreaDeTrabajo/GTLF_GODOT/GltfIMP/AVATARES/` (**`res://AreaDeTrabajo/` no existe**); `SLTRTN.tscn:3-4` los instancia; `tools/probar_avatares_recuperados.gd:24` usa la misma base | No: cluster autoreferenciado, fuera del flujo |
+| D3 | **Árbol duplicado LucIA** | `lucia3D/LcshLucIA/**` es copia de `lucia3D/GLTF_lucIA/**` (p. ej. `LucIAbsIA.tscn`; `lucia_cliente.gd` 548 vs 615; `lucia_personaje.gd` 546 vs 601) | No: protegido por `lucia3D/LcshLucIA/.gdignore` |
+| D4 | **Materiales sin reutilizar** (`_mat()` crea material nuevo por llamada) y cientos de nodos en `_ready()` | `InteriorDAO.gd:60-70`, `152-654` | Sí (rendimiento de la DAO) |
+| D5 | **Versión desfasada** | `src/VERSION.json` = `2.9.5` / pck `9c943921…` (509.257.972 B), no la release publicada | No (build); sí a la trazabilidad |
+| D6 | **Script muerto** | `gdscrip/ApplyMaterial.gd`: todo comentado, `_apply_to_all` es `pass` | No |
+| D7 | **División frágil escena/código** | Colisiones de rampas en `.tscn`, geometría en `InteriorDAO.gd`; `configurar_asamblea()` busca `CarruselDAO`/`PortalDAO`/`ZonaPersonalizacion` no declarados | Latente |
+
+> Verificado como **NO defecto** (descartado): `LuciaTexturas.gd:8` apunta a
+> `res://lucia3D/textures/Image_0.png`, que **sí existe**. No se toca.
+
+### 10.6 Hoja de ruta por etapas (R0–R6)
+
+| Etapa | Alcance | Cambios | Por qué **no** rompe el flujo | Criterio de aceptación |
+|---|---|---|---|---|
+| **R0** | Red de seguridad | Capturar el arranque actual de `WoldVirtual3DP2P.tscn` (headless) y fijarlo como referencia; script de humo reproducible | Es solo observación | El arranque reproduce el log de §10.1 |
+| **R1** | Saneo de bajo riesgo (D1, D2, D6) | Regenerar/limpiar los 2 UIDs inválidos; retirar o reubicar el cluster `avtrnCRS` roto y la ref muerta de `tools/`; retirar `ApplyMaterial.gd` | No toca escenas del flujo; el cluster no se instancia al arrancar | 0 warnings de UID en el arranque; 0 refs `res://AreaDeTrabajo` |
+| **R2** | Versión y PCK (D5, §10.2) | Alinear `VERSION.json` con la release publicada; reconciliar `wvp3d.pck` (CE040262) ↔ `pckof` canonizado (B1EEDACC) | Solo metadatos/build | `WoldVersion` correcto; pipeline y PCK canonizado coinciden |
+| **R3** | Rendimiento sin cambio visual (D4) | `InteriorDAO.gd`: paleta de materiales creada una vez + caché en `_mat()`; `MultiMeshInstance3D` para pilares/petril/tambor | La geometría y posiciones no cambian; solo se comparten materiales y se agrupan repetidos | Mismo aspecto; menos materiales/nodos creados |
+| **R4** | Coherencia escena/código (D7) | Declarar en `.tscn` los nodos que `InteriorDAO.gd` busca (`CarruselDAO`/`PortalDAO`/`ZonaPersonalizacion`) de forma coherente | Se conservan rutas y nombres existentes | `configurar_asamblea()` encuentra los nodos; sin `get_node_or_null` fallando |
+| **R5** | Modularización de gigantes | Extraer responsabilidades de `Construccion.gd`, `ChunkManager.gd`, `OnboardingDAO.gd`, `LuciaRecepcion.gd` **preservando API pública y señales** | Se conservan nombres de clase/método/señal; solo se reparte el código | Tests/scene-run sin cambios; señales intactas |
+| **R6** | (opcional) UI prehecha | Convertir en `.tscn` la UI creada en runtime (`Boot`, `ConstructorPanel`, `TeleportPanel`) | Sustitución 1:1 de la construcción runtime | Misma UI; menos código |
+
+Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y la verificación de
+§10.8 superada.
+
+### 10.7 Fronteras y no-objetivos
+
+- **No** se mueven carpetas ni se reorganiza la raíz del proyecto Godot.
+- **No** se cambia la escena principal (`main_scene`), su `uid` ni el nombre `WoldVirtual3DP2P`.
+- **No** se rompen los nombres de escena/señal del flujo de §10.3.
+- **No** se hace merge ni se mutan tags/releases.
+- **No** se toca el pipeline/PCK oficial más allá de R2, y R2 se confirma antes de aplicarlo.
+
+### 10.8 Verificación (no-regresión del flujo)
+
+1. **Arranque headless reproducible** de la escena principal con el motor oficial, comparado con
+   el log de referencia de R0.
+2. **Cero warnings de UID** tras R1.
+3. Tras **R3**: mismo aspecto (revisión visual de la DAO) y métricas de nodos/materiales menores.
+4. Tras **R4/R5**: las señales `onboarding_completado`, `avatar_confirmed`, `aspecto_confirmado`
+   y `mi_isla_lista` siguen emitiéndose y conectándose.
+5. **Compilación de humo C#** (`dotnet build … -p:SkipGodotAssets=true`) → 0 errores (§5.3).
+
+### 10.9 Checklist de la hoja de ruta 3D
+
+- [ ] R0 · Capturar y fijar el arranque de referencia de `WoldVirtual3DP2P.tscn`
+- [ ] R1 · Saneo de UIDs inválidos, cluster `avtrnCRS` y `ApplyMaterial.gd`
+- [ ] R2 · Alinear `VERSION.json` y reconciliar el PCK con el canonizado (`pckof` B1EEDACC)
+- [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
+- [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
+- [ ] R5 · Modularizar los gigantes preservando API/señales
+- [ ] R6 · (opcional) UI prehecha
+- [ ] Verificación · arranque limpio + 0 warnings de UID + build C# 0 errores
+
+---
+
 *Documento de planificación. Ningún borrado descrito aquí se ha ejecutado. La ejecución de cada
-fase requiere aprobación explícita del responsable. La §9 es una hoja de ruta de deuda técnica
-(anclada al estado real de `DevTraeIA`) y **no** autoriza merges ni borrados por sí sola.*
+fase requiere aprobación explícita del responsable. La §9 es una hoja de ruta de deuda técnica y
+la §10 una hoja de ruta de refactorización 3D; ninguna de las dos autoriza merges ni borrados por
+sí sola.*
