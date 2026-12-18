@@ -21,9 +21,21 @@ namespace Visor3D.RedP2P
     /// </summary>
     internal static class TunnelProcessRegistry
     {
-        private static readonly string Carpeta = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WoldVirtualP2P3D");
+        /// <summary>
+        /// Carpeta donde viven los ficheros de PID. Se puede redirigir con la
+        /// variable de entorno <c>WVP_TUNNEL_PID_DIR</c> (mismo patron que
+        /// <c>WVP_TUNNEL_PROVIDER</c>): las pruebas la apuntan a un directorio
+        /// temporal para no tocar el perfil real del usuario, y el producto la
+        /// deja vacia para usar <c>%LocalAppData%\WoldVirtualP2P3D</c>. Se lee en
+        /// cada llamada (no en un campo estatico) para que el desvio sea efectivo
+        /// aunque la variable se fije despues de cargar el tipo.
+        /// </summary>
+        private static string Carpeta =>
+            Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR") is { Length: > 0 } propia
+                ? propia
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WoldVirtualP2P3D");
 
         private static string Archivo(string slot)
         {
