@@ -757,6 +757,7 @@ WoldVirtual3DP2P.tscn
 | D5 | **Versión desfasada** | `src/VERSION.json` = `2.9.5` / pck `9c943921…` (509.257.972 B), no la release publicada | No (build); sí a la trazabilidad |
 | D6 | **Script muerto** | `gdscrip/ApplyMaterial.gd`: todo comentado, `_apply_to_all` es `pass` | No |
 | D7 | **División frágil escena/código** | Colisiones de rampas en `.tscn`, geometría en `InteriorDAO.gd`; `configurar_asamblea()` busca `CarruselDAO`/`PortalDAO`/`ZonaPersonalizacion` no declarados | Latente |
+| D8 | **Referencias rotas legado · 2.º cluster** | `SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/**` — 24 escenas `AV*Ch3D.tscn` → `.glb` en `res://AreaDeTrabajo/GTLF_GODOT/GltfIMP/AVATARES/` (**`res://AreaDeTrabajo/` no existe**). `avatar_paths` de `SLAV.tscn` ya apunta a `res://gltfimport/avatares/*.gltf`, y `SLAV.gd::_cargar_variantes()` es un no-op (`_variantes.clear()`, "ya no se ofrecen"). Solo las cargan `tools/e2e_demo.gd:14`, `tools/debug_load.gd:7` y `tests/test_avatares.gd:16-23` | No en runtime; sí en herramientas/tests. `SLAV.tscn`/`CUPULA.tscn` (vecinos) sí se referencian (`registro.tscn:5`, `tools/e2e_carrusel.gd:8`) |
 
 > Verificado como **NO defecto** (descartado): `LuciaTexturas.gd:8` apunta a
 > `res://lucia3D/textures/Image_0.png`, que **sí existe**. No se toca.
@@ -798,7 +799,12 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
 
 - [x] R0 · Capturar y fijar el arranque de referencia de `WoldVirtual3DP2P.tscn`
       → `tools/referencia_arranque_R0.txt` + `tools/humo_arranque.ps1` (arranque headless reproducible, exit 0)
-- [ ] R1 · Saneo de UIDs inválidos, cluster `avtrnCRS` y `ApplyMaterial.gd`
+- [x] R1a · D1 (2 UIDs) + D2 (`avtrnCRS` + ref muerta de `tools/`) + D6 (`ApplyMaterial.gd`) saneados
+      → humo verde: **0 warnings de UID**, exit 0, marcadores R0 intactos (respaldo previo en la
+      release `v2.9.12.2`: `Respaldo_MTBGT_WoldVirtualP2P3D_2026-12-18_v2.9.12.2.zip`)
+- [ ] R1b · **D8** · Cluster `SLCAV/**/*Ch3D.tscn` (24 escenas, refs rotas a `res://AreaDeTrabajo`),
+      fuera del flujo de runtime pero citado por `tools/` y `tests/` → pendiente de decisión
+      (retirar el subárbol `USERBS/sceneuserBS/**` y limpiar esas refs, o dejar como legado)
 - [ ] R2 · Alinear `VERSION.json` y reconciliar el PCK con el canonizado (`pckof` B1EEDACC)
 - [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
 - [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
