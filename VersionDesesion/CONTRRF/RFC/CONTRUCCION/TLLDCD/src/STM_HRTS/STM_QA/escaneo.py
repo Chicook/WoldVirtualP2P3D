@@ -102,8 +102,13 @@ def _hallazgo(base: HallazgoCalidad, origen: str, linea: int, fragmento: str) ->
 
 
 # --------------------------------------------------------------- reglas simples
-def escanear_httpclient(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
-    """Instanciacion directa de HttpClient."""
+def escanear_patron(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
+    """Regla generica por linea: delata cada linea que case con el patron.
+
+    La comparten varias reglas del catalogo (``new HttpClient`` directo,
+    marcadores de conflicto...): la severidad y la descripcion vienen de la
+    ``Regla``, no del codigo, asi que una sola pasada sirve para todas.
+    """
     hallazgos: List[HallazgoCalidad] = []
     for numero, linea in enumerate(texto.splitlines(), start=1):
         if patron.search(linea):
@@ -150,9 +155,11 @@ def escanear_async_void(texto: str, origen: str, base: HallazgoCalidad) -> List[
 
 #: Implementacion de cada regla, por id del catalogo.
 _IMPLEMENTACIONES = {
-    "QA-HTTPCLIENTE-DIRECTO": "httpclient",
+    "QA-HTTPCLIENTE-DIRECTO": "patron",
     "QA-CATCH-VACIO": "catch",
     "QA-ASYNC-VOID": "asyncvoid",
+    "QA-MARCADOR-CONFLICTO": "patron",
+    "QA-MARCADOR-CONFLICTO-DOC": "patron",
 }
 
 
@@ -165,10 +172,10 @@ def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[Hallazg
             continue
         base = HallazgoCalidad(regla.id, regla.severidad, regla.descripcion, preventivo=regla.preventivo)
         clase = _IMPLEMENTACIONES.get(regla.id)
-        if clase == "httpclient":
+        if clase == "patron":
             patron = catalogo.patron_compilado(regla.id)
             if patron is not None:
-                hallazgos.extend(escanear_httpclient(texto, origen, patron, base))
+                hallazgos.extend(escanear_patron(texto, origen, patron, base))
         elif clase == "catch":
             hallazgos.extend(escanear_catch_vacio(texto, origen, base))
         elif clase == "asyncvoid":
