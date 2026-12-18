@@ -100,12 +100,17 @@ def _cmd_puerta(args: argparse.Namespace) -> int:
     print(f"Escaneo      : {detalle['escaneo']['total']} hallazgos")
     print(f"Diagnosticos : {detalle['diagnosticos']['total']} entradas")
     print(f"Puntuacion   : {resultado['puntos']} | veredicto {resultado['veredicto']}")
+    if resultado["incompleto"]:
+        # Un barrido truncado nunca se presenta como "sin conflictos" (plan §9.3).
+        print("Cobertura    : INCOMPLETA (inventario por encima del limite)")
     if resultado["bloquea"]:
         print("\nPUERTA: BLOQUEADA")
-        for motivo in resultado["motivos"]:
-            print(f"  - {motivo}")
+    elif resultado["incompleto"]:
+        print("\nPUERTA: ABIERTA (cobertura incompleta, revise los motivos)")
     else:
         print("\nPUERTA: ABIERTA (sin regresiones)")
+    for motivo in resultado["motivos"]:
+        print(f"  - {motivo}")
     return 1 if resultado["bloquea"] else 0
 
 

@@ -13,6 +13,10 @@ namespace StmQa;
 public static class Escaneo
 {
     public const long LimiteBytes = 1024 * 1024;
+
+    /// <summary>Maximo de ficheros que un barrido recorre; por encima, el resultado es incompleto.</summary>
+    public const int LimiteFicheros = 20000;
+
     private const int LargoFragmento = 160;
 
     private static readonly Regex Comentarios =
@@ -225,13 +229,18 @@ public static class Escaneo
         return Excluidas.Any(marca => texto.Contains(marca, StringComparison.Ordinal));
     }
 
-    /// <summary>Recorre uno o varios arboles y aplica las reglas de convencion.</summary>
-    public static List<HallazgoCalidad> EscanearArbol(IEnumerable<string> raices, Catalogo catalogo)
+    /// <summary>
+    /// Recorre uno o varios arboles y aplica las reglas de convencion. Devuelve
+    /// un <see cref="ResultadoEscaneo"/>: ademas de los hallazgos, expone el
+    /// inventario recorrido y la marca <c>Incompleto</c> cuando el arbol supera
+    /// <paramref name="limiteFicheros"/> y el barrido queda truncado.
+    /// </summary>
+    public static ResultadoEscaneo EscanearArbol(IEnumerable<string> raices, Catalogo catalogo, int limiteFicheros = LimiteFicheros)
     {
         var hallazgos = new List<HallazgoCalidad>();
+        var motivos = new List<string>();
         var extensiones = ExtensionesDeclaradas(catalogo);
-        var vistos = 0;
-        const int limite = 20000;
+        var inventario = 0;
         foreach (var raiz in raices)
         {
             if (File.Exists(raiz))
@@ -253,14 +262,18 @@ public static class Escaneo
                 {
                     continue;
                 }
-                if (++vistos > limite)
+                if (inventario >= limiteFicheros)
                 {
-                    return hallazgos;
+                    motivos.Add(
+                        $"inventario supera el limite de {limiteFicheros} ficheros; " +
+                        "el barrido queda truncado y no puede declararse 'sin conflictos'");
+                    return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, true, motivos);
                 }
+                inventario++;
                 hallazgos.AddRange(AnalizarFichero(fichero, catalogo));
             }
         }
-        return hallazgos;
+        return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, false, motivos);
     }
 
     /// <summary>Extensiones que alguna regla del catalogo declara analizar.</summary>
