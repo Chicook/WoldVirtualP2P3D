@@ -19,12 +19,8 @@ namespace Visor3D.Update
         private const string Repo = "Chicook/WoldVirtualP2P3D";
 
         // Una única instancia de HttpClient reutilizada (evita agotar sockets).
-        // La fábrica aporta el pool de sockets compartido; el User-Agent propio
-        // es el de la API de GitHub (exige uno de navegador real).
-        private static readonly HttpClient Client = HttpClientesVisor.Obtener(
-            TimeSpan.FromSeconds(25),
-            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        private static readonly HttpClient Client =
+            Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(25));
 
         static UpdateChecker()
         {

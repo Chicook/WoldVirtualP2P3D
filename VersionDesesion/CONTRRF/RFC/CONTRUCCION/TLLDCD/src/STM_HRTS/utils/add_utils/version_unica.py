@@ -19,10 +19,10 @@ from typing import Any, Dict, Tuple
 SRC_DIR: Path = Path(__file__).resolve().parents[3]
 VERSION_JSON: Path = SRC_DIR / "VERSION.json"
 VSC_DIR: Path = SRC_DIR / "VSC#"
-PCK: Path = VSC_DIR / "wvp3d.pck"
+PCK: Path = VSC_DIR / "Visor3Ddesarrollo" / "Actualizaciones" / "WoldVirtual3DP2P_pckof.pck"
 
 CAMPOS_OBLIGATORIOS = ("version", "motor", "pck_sha256", "pck_bytes", "fecha")
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:\.\d+)?$")
 HEX_SHA = re.compile(r"^[0-9a-f]{64}$")
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -43,7 +43,7 @@ def leer() -> Dict[str, Any]:
         if campo not in datos:
             raise ValueError(f"VERSION.json no tiene el campo {campo!r}")
     if not SEMVER.match(str(datos["version"])):
-        raise ValueError(f"version sin formato x.y.z: {datos['version']!r}")
+        raise ValueError(f"version sin formato x.y.z[.w]: {datos['version']!r}")
     if not str(datos["motor"]):
         raise ValueError("el campo 'motor' esta vacio")
     if not HEX_SHA.match(str(datos["pck_sha256"])):
@@ -105,9 +105,12 @@ def comprobar() -> list[str]:
 
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         partes = set(fuente.relative_to(VSC_DIR).parts)
-        # bin/obj son salida. Actualizaciones guarda exe ya publicados.
+        # bin/obj son salida. Actualizaciones guarda exe ya publicados y
+        # WoldVirtual3DP2P3D/Desarrollo es un arbol legacy empaquetado.
+        if partes & {"obj", "bin", "Actualizaciones"}:
+            continue
         rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
-        if partes & {"obj", "bin", "Actualizaciones"} or "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
+        if "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue
         texto = fuente.read_text(encoding="utf-8", errors="ignore")
         for numero, linea in enumerate(texto.splitlines(), start=1):
@@ -139,14 +142,16 @@ def registrar_pck() -> Dict[str, Any]:
     return datos
 
 
-def _clave(version: str) -> Tuple[int, int, int]:
-    mayor, menor, parche = version.split(".")
-    return int(mayor), int(menor), int(parche)
+def _clave(version: str) -> Tuple[int, int, int, int]:
+    partes = [int(p) for p in version.split(".")]
+    while len(partes) < 4:
+        partes.append(0)
+    return partes[0], partes[1], partes[2], partes[3]
 
 
 def fijar(nueva: str, motor: str = "") -> Dict[str, Any]:
     if not SEMVER.match(nueva):
-        raise ValueError(f"version sin formato x.y.z: {nueva!r}")
+        raise ValueError(f"version sin formato x.y.z[.w]: {nueva!r}")
     datos = leer()
     anterior = str(datos["version"])
     if _clave(nueva) <= _clave(anterior):

@@ -280,10 +280,7 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("LucIAValidacion: error en callback legado", ex);
-                }
+                catch { /* intencional: notificacion diferida best-effort; se ignora */ }
             });
         }
 
@@ -304,10 +301,7 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch (Exception ex)
-            {
-                VisorLog.Error("LucIAValidacion: error escribiendo resultado legado", ex);
-            }
+            catch { /* intencional: escritura del resultado best-effort */ }
         }
 
         /// <summary>
@@ -343,18 +337,12 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error cancelando CTS", ex); }
-            try { tm?.Detener(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel", ex); }
-            try { tm?.Dispose(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel", ex); }
-            try { tmDao?.Detener(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel DAO", ex); }
-            try { tmDao?.Dispose(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel DAO", ex); }
-            try { cts?.Dispose(); }
-            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing CTS", ex); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
+            try { tm?.Detener(); }    catch { /* intencional: parada de tunel best-effort */ }
+            try { tm?.Dispose(); }    catch { /* intencional: dispose defensivo del gestor */ }
+            try { tmDao?.Detener(); } catch { /* intencional: parada de tunel DAO best-effort */ }
+            try { tmDao?.Dispose(); } catch { /* intencional: dispose defensivo del gestor DAO */ }
+            try { cts?.Dispose(); }   catch { /* intencional: dispose defensivo del CTS */ }
 
             // ES: Apagar el watcher legado y desuscribir sus eventos.
             // EN: Shut down the legacy watcher and unsubscribe its events.
@@ -367,10 +355,7 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("LucIAValidacion: error disposing watcher", ex);
-                }
+                catch { /* intencional: limpieza best-effort del FileSystemWatcher */ }
             }
 
             // ES: Avisar a Godot de que ambos túneles están inactivos.

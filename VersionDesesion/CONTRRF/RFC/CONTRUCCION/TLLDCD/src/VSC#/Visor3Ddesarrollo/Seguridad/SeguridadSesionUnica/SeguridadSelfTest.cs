@@ -239,9 +239,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 bool procOk = estadoProc != null && !string.IsNullOrWhiteSpace(estadoProc.Diagnostico);
 
                 Check("EndurecimientoProceso_Mitigaciones", procOk,
-                    estadoProc == null
-                        ? "diagnóstico no disponible"
-                        : $"DEP={estadoProc.DepHabilitado}|DllSearch={estadoProc.DllSearchRestringido}|Depurador={estadoProc.DepuradorPresente}");
+                    $"DEP={estadoProc?.DepHabilitado}|DllSearch={estadoProc?.DllSearchRestringido}|Depurador={estadoProc?.DepuradorPresente}");
             }
             catch(Exception ex){
                 Check("EndurecimientoProceso_Mitigaciones", false, ex.Message);
@@ -649,14 +647,14 @@ namespace Visor3D.Seguridad.SesionUnica
                 string localLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "seguridad-selftest.log");
                 File.WriteAllText(localLog, salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception ex) { Debug.WriteLine($"[seguridad-selftest] no se pudo escribir el log local: {ex.Message}"); }
+            catch { /* intencional: escritura de log local best-effort */ }
 
             try
             {
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "seguridad-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception ex) { Debug.WriteLine($"[seguridad-selftest] no se pudo escribir el log: {ex.Message}"); }
+            catch { /* intencional: escritura de log best-effort; no critico */ }
 
             return fallos == 0 ? 0 : 1;
         }

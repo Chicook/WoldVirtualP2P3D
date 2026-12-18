@@ -340,10 +340,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     EntradaCadena? e = DeserializarEntrada(linea);
                     if (e.HasValue) lista.Add(e.Value);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AntiRollbackGuardia: error deserializando entrada de cadena", ex);
-                }
+                catch { /* intencional: linea de cadena invalida; se omite esa entrada */ }
             }
             return lista;
         }

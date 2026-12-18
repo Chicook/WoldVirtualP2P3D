@@ -175,8 +175,9 @@ namespace Visor3D.Services.P2PIPFS
                 await proc.WaitForExitAsync(cts.Token);
                 return stdout.Trim();
             }
-            catch(OperationCanceledException){
-                try { proc.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort tras timeout del comando */ }
                 throw new TimeoutException($"El comando 'ipfs {args}' super├│ el tiempo l├¡mite de {timeoutMs}ms.");
             }
         }
@@ -220,10 +221,10 @@ namespace Visor3D.Services.P2PIPFS
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(2000);
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: enumeracion/kill de procesos best-effort */ }
         }
 
         private void CleanStaleLocks()
@@ -245,7 +246,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: limpieza de locks obsoletos best-effort */ }
         }
 
         private async Task DownloadKuboAsync(CancellationToken token)
@@ -259,7 +260,13 @@ namespace Visor3D.Services.P2PIPFS
             string zipPath = Path.Combine(baseIpfs, "kubo-" + Guid.NewGuid().ToString("N") + ".zip.download");
             string? staging = null;
 
-            try
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(10));
+            LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
+
+            var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
+            response.EnsureSuccessStatusCode();
+
+            await using (var fs = File.Create(zipPath))
             {
                 using var http = HttpClientesVisor.Obtener(
                     TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
@@ -391,7 +398,7 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task<bool> WaitForApiAsync(int maxAttempts, CancellationToken token)
         {
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(3));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
 
             for (int i = 0; i < maxAttempts; i++)
             {

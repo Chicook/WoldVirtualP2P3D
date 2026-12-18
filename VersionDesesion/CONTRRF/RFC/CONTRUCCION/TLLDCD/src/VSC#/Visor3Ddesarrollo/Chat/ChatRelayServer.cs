@@ -125,7 +125,7 @@ namespace Visor3D.Chat
                                     (exigirToken ? " (invitación obligatoria)" : " (solo loopback)"));
                         return true;
                     }
-                    catch(SocketException){ }
+                    catch (SocketException) { /* intencional: puerto ocupado; se prueba el siguiente */ }
                 }
 
                 Log?.Invoke("Chat: no se pudo abrir ningún puerto para el relay (8920-8929).");
@@ -148,11 +148,11 @@ namespace Visor3D.Chat
                 _listener = null;
             }
 
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { listener?.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
+            try { listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
             foreach (var c in clientes)
             {
-                try { c.Tcp.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { c.Tcp.Close(); } catch { /* intencional: cierre defensivo del socket del cliente */ }
             }
             cts?.Dispose();
         }
@@ -769,7 +769,7 @@ namespace Visor3D.Chat
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             finally
             {
-                try { c.SendLock.Release(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { c.SendLock.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
             }
         }
 
@@ -978,7 +978,7 @@ namespace Visor3D.Chat
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: respuesta HTTP best-effort; cliente ya desconectado */ }
         }
 
         private sealed class Marco

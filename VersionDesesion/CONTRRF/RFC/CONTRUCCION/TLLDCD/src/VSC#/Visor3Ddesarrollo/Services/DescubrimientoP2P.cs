@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -21,9 +22,15 @@ namespace Visor3D.Services
     /// </summary>
     public static class DescubrimientoP2P
     {
-        public const int PuertoBeacon = ConfigRed.PuertoBalizaUdp;
-        public const int PuertoGodot = ConfigRed.PuertoMotorWs;
+        // Puertos leídos de la tabla única (ConfigRed) en vez de repetir el
+        // literal: si un lado cambia 8911/8912, el otro lo sigue y test_config_red
+        // lo verifica (aportacion 6 de la hoja de ruta: un contrato de red C#).
+        public const int PuertoBeacon = Visor3D.RedP2P.ConfigRed.PuertoBalizaUdp;
+        public const int PuertoGodot = Visor3D.RedP2P.ConfigRed.PuertoMotorWs;
         private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
+
+        /// <summary>Cota de bytes leídos del portal: su presencia es un JSON diminuto.</summary>
+        private const int MaxBytesCuerpo = 64 * 1024;
 
         public sealed class ResultadoLan
         {
@@ -59,7 +66,7 @@ namespace Visor3D.Services
                 foreach (var ip in Dns.GetHostAddresses(Dns.GetHostName()))
                     if (ip.AddressFamily == AddressFamily.InterNetwork) propias.Add(ip.ToString());
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: resolución DNS opcional; solo añade IPs propias */ }
 
             udp.Client.ReceiveTimeout = 200;
             var fin = DateTime.UtcNow.AddMilliseconds(Math.Max(300, timeoutMs));
@@ -100,19 +107,24 @@ namespace Visor3D.Services
         /// <c>/api/p2p-status</c> de su portal, que es lectura pública y no
         /// revela más de lo que ya muestra su página.
         ///
-        /// La respuesta se lee ACOTADA (<see cref="LimitesEntrada"/>): una
-        /// respuesta hostil con un cuerpo enorme no puede agotar la memoria
-        /// del visor durante una simple comprobación de presencia.
+        /// Endurecido contra SSRF (PR-A): sólo http/https, <b>sin seguir
+        /// redirecciones</b> (un 3xx es el vector clásico para saltar la
+        /// política de destino), con cota de bytes en el cuerpo y de tiempo en
+        /// la llamada, y cancelable por <paramref name="ct"/>.
         /// </summary>
         public static async Task<bool> ConsultarNodoAsync(string url, CancellationToken ct = default)
         {
             if (!TryConstruirEndpoint(url, out string endpoint)) return false;
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
-                string json = await HttpClientesVisor.ObtenerTextoAcotado(
-                    http, endpoint, LimitesEntrada.MaxCuerpoPresencia, ct).ConfigureAwait(false);
-                using var doc = LimitesEntrada.ParsearJson(json, LimitesEntrada.MaxCuerpoPresencia);
+                using var http = Visor3D.Services.HttpClientFactory.CrearSinRedireccion(TimeSpan.FromSeconds(6));
+                using var respuesta = await http
+                    .GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                if (!respuesta.IsSuccessStatusCode) return false;
+
+                string json = await LeerCuerpoAcotadoAsync(respuesta, ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
                 return doc.RootElement.TryGetProperty("online", out var online)
                        && online.ValueKind == JsonValueKind.True;
             }
@@ -131,9 +143,86 @@ namespace Visor3D.Services
                 return await ConsultarNodoAsync(limpia, ct).ConfigureAwait(false);
 
             if (TrySepararHostPuerto(limpia, out string host, out int puerto))
+            {
+                // Misma política de destino que el sondeo HTTP: si el host es una
+                // IP literal prohibida (metadatos/link-local/no especificada), no
+                // se abre siquiera la conexión TCP (evita el oráculo de sondeo).
+                if (IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? ip) && !EsIpSondeable(ip))
+                    return false;
                 return await TcpRespondeAsync(host, puerto, 2500, ct).ConfigureAwait(false);
+            }
 
             return await ConsultarNodoAsync("https://" + limpia, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Política de destino del sondeo (PR-A · anti-SSRF). Sólo http/https y
+        /// nunca una dirección que jamás es un portal legítimo: no especificada
+        /// (<c>0.0.0.0/8</c>, <c>::</c>), multicast, difusión/reservado ni
+        /// link-local (<c>169.254.0.0/16</c> y <c>fe80::/10</c>) — ahí vive el
+        /// endpoint de metadatos de las nubes (<c>169.254.169.254</c>), objetivo
+        /// clásico de SSRF.
+        ///
+        /// Se permiten loopback y rangos privados <b>a propósito</b>: el producto
+        /// es «LAN-first» y la propia autoprueba (<c>RedSelfTest</c>) consulta
+        /// <c>http://127.0.0.1:{portal}</c>. Lo que se cierra es la redirección
+        /// (un 3xx saltaría esta comprobación) y todo lo que no sea http/https.
+        /// </summary>
+        public static bool EsDestinoSondeable(Uri uri)
+        {
+            if (uri is null) return false;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+            // Host nominal: se resolverá en el cliente (no se fija aquí para no
+            // introducir una resolución DNS que abra un TOCTOU de rebinding).
+            // Uri.Host entrega los literales IPv6 entre corchetes: quitarlos.
+            string host = uri.Host.Trim('[', ']');
+            if (!IPAddress.TryParse(host, out IPAddress? ip)) return true;
+            return EsIpSondeable(ip);
+        }
+
+        /// <summary>
+        /// True si la IP literal puede ser un nodo P2P legítimo. Ver la política
+        /// en <see cref="EsDestinoSondeable"/>.
+        /// </summary>
+        private static bool EsIpSondeable(IPAddress ip)
+        {
+            if (IPAddress.IsLoopback(ip)) return true;   // 127.0.0.0/8 y ::1 (autoprueba local)
+
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                byte[] b = ip.GetAddressBytes();
+                if (b[0] == 0) return false;              // 0.0.0.0/8 «esta red»
+                if (b[0] == 169 && b[1] == 254) return false; // 169.254.0.0/16 link-local + metadatos
+                if (b[0] >= 224) return false;            // 224.0.0.0/4 multicast y 240.0.0.0/4 reservado
+                return true;                              // privadas (10/8, 172.16/12, 192.168/16) y públicas
+            }
+
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ip.Equals(IPAddress.IPv6Any)) return false;     // ::
+                if (ip.IsIPv6LinkLocal) return false;               // fe80::/10
+                if (ip.IsIPv6SiteLocal) return false;               // fec0::/10 (obsoleto)
+                if (ip.IsIPv6Multicast) return false;               // ff00::/8
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Lee el cuerpo respetando <see cref="MaxBytesCuerpo"/>.</summary>
+        private static async Task<string> LeerCuerpoAcotadoAsync(HttpResponseMessage respuesta, CancellationToken ct)
+        {
+            await using var flujo = await respuesta.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            var buffer = new byte[8192];
+            using var acumulado = new MemoryStream();
+            int leidos;
+            while ((leidos = await flujo.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+            {
+                int margen = MaxBytesCuerpo - (int)acumulado.Length;
+                if (margen <= 0) break;
+                acumulado.Write(buffer, 0, Math.Min(leidos, margen));
+            }
+            return Encoding.UTF8.GetString(acumulado.ToArray());
         }
 
         private static bool TryConstruirEndpoint(string url, out string endpoint)
@@ -141,9 +230,8 @@ namespace Visor3D.Services
             endpoint = "";
             string limpia = (url ?? "").Trim().Trim('"', '\'');
             if (limpia.Length == 0) return false;
-            // Validación centralizada: esquema HTTP(S), sin credenciales embebidas,
-            // sin caracteres de control y con longitud acotada.
-            if (!UrlSegura.EsUrlHttpValida(limpia, out Uri? uri) || uri == null) return false;
+            if (!Uri.TryCreate(limpia, UriKind.Absolute, out Uri? uri)) return false;
+            if (!EsDestinoSondeable(uri)) return false;
             endpoint = $"{uri.Scheme}://{uri.Authority}/api/p2p-status";
             return true;
         }

@@ -292,8 +292,9 @@ func _guardar_isla(idx: int) -> bool:
 	return true
 
 
-## Guarda solo lo que este peer puede escribir. Un cliente conserva sucio lo
-## de otras islas para que, si asume como anfitrión, no se pierda el estado.
+## Guarda la réplica local de las islas recibidas. Durante la sesión esta copia
+## vive en el user:// temporal aislado; al cerrar, el visor la consolida en la
+## carpeta semilla. Así un superviviente no depende del equipo que creó cada isla.
 func _guardar_sucios() -> void:
 	for idx in _sucio.keys():
 		if _guardar_isla(int(idx)):
@@ -371,7 +372,10 @@ func _es_mi_isla(idx: int) -> bool:
 
 
 func _puede_guardar(idx: int) -> bool:
-	return multiplayer.is_server() or _es_mi_isla(idx)
+	# Cada peer conserva una réplica local de todas las islas que ha recibido.
+	# Si el anfitrión y otros eslabones desaparecen, el superviviente puede seguir
+	# mostrando el mundo y, al cerrar como último usuario, dejar la semilla completa.
+	return idx >= 0 and _islas.has(idx)
 
 
 ## Edición local permitida: es tu isla por índice/UUID o eres el peer que la
