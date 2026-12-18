@@ -1,13 +1,14 @@
 # 🛠️ `.dev` — Entorno de Desarrollo Aislado · WoldVirtualP2P3D
 
 > **Directorio de entorno canónico del taller WoldVirtualP2P3D.**  
-> Este `.dev` es el corazón técnico del proyecto: contiene el intérprete Python privado, el entorno virtual, las herramientas de gestión y toda la configuración de desarrollo. **Nunca uses el Python del sistema.**
+> Este `.dev` contiene el intérprete privado Python 3.15.2, sus módulos, cachés y configuración de desarrollo. **Nunca uses el Python del sistema.** Las plantillas editables de GitHub Actions tienen su fuente única en `.dev/.github/workflows`. El gestor las sincroniza a `E:\WoldVirtualP2P3D/.github/workflows`, que es la ruta activa que GitHub descubre. No edites a mano la copia generada de la raíz; cambia la plantilla en `.dev` y vuelve a sincronizar.
 
 ---
 
 ## 📋 Índice
 
 - [¿Qué es `.dev` y por qué existe?](#-qué-es-dev-y-por-qué-existe)
+- [Resolución central de rutas](#resolución-central-de-rutas)
 - [Estructura del directorio](#-estructura-del-directorio)
 - [Quick-Start para colaboradores nuevos](#-quick-start-para-colaboradores-nuevos)
 - [Activar el entorno correctamente](#-activar-el-entorno-correctamente)
@@ -27,7 +28,7 @@ El directorio `.dev` es un **entorno de desarrollo completamente aislado** del s
 
 1. **Reproducibilidad**: todos los colaboradores usan exactamente la misma versión de Python (3.15.2) y los mismos paquetes, independientemente de lo que haya instalado en su máquina.
 2. **Aislamiento**: el registro PEP 514 de Windows está roto en esta máquina de desarrollo (`py.exe` y el Python global no funcionan de forma fiable). El intérprete privado en `.dev/.python/python.exe` es la única vía garantizada de ejecutar código del proyecto.
-3. **Gestión centralizada**: `gestor_entorno.py` es la fuente de verdad de **todas** las rutas del proyecto y sincroniza automáticamente VS Code, pytest y el entorno virtual.
+3. **Gestión centralizada**: `gestor_entorno.py` es la fuente de verdad de **todas** las rutas del proyecto y configura VS Code, pytest, bytecode y workflows.
 
 > **Regla de oro**: cualquier invocación de Python en este proyecto usa  
 > `.dev/.python/python.exe` — nunca `python`, `py`, `python3` del PATH global.
@@ -104,7 +105,22 @@ cd "E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev"
 .\.python\python.exe gestor_entorno.py sincronizar
 ```
 
-Esto instala/actualiza todos los paquetes de `requirements.txt` en el `venv` y regenera la config de VS Code.
+Esto fija las rutas del intérprete, cachés y bytecode en `.dev`, sincroniza las plantillas a `/.github/workflows` y regenera la configuración de VS Code. Los archivos generados en la raíz deben incluirse en el commit para que GitHub Actions los reciba. Para instalar las dependencias declaradas, ejecuta `\.python\python.exe -m pip install -r requirements.txt` desde `.dev`.
+
+### Workflows de GitHub Actions
+
+La edición se hace en `.dev/.github/workflows/`; GitHub ejecuta la copia de la raíz. Desde la raíz del repo usa:
+
+```powershell
+\.dev\.python\python.exe .dev\gestor_entorno.py github sinc
+\.dev\.python\python.exe .dev\gestor_entorno.py github estado
+```
+
+`github sinc` crea o actualiza las copias raíz de forma atómica. `github estado` informa diferencias sin escribir. Los workflows adicionales de la raíz se conservan; el gestor no elimina archivos.
+
+## Resolución central de rutas
+
+`modulos/rutas.py` define `GestorRutas` y la instancia canónica `RUTAS`. La clase deriva el checkout desde `.dev`, proporciona rutas para runtimes, módulos, servicios, visor, Godot, configuración y cachés, y valida que permanezcan dentro del repositorio. Los nombres de constantes existentes se conservan como aliases para que los módulos previos sigan funcionando mientras se migran a `RUTAS.<ruta>`.
 
 ### 4. Ejecutar los tests
 
@@ -118,11 +134,11 @@ Esto instala/actualiza todos los paquetes de `requirements.txt` en el `venv` y r
 # Regenerar config si es la primera vez:
 .\.python\python.exe gestor_entorno.py vscode
 
-# Luego abrir VS Code desde la raíz del repo:
-code "E:\WoldVirtualP2P3D"
+# Abrir VS Code con .dev como workspace para que aplique esta configuración:
+code .
 ```
 
-VS Code detectará automáticamente el intérprete en `.dev/.python/python.exe`.
+VS Code detectará automáticamente Python 3.15.2 en `.dev/.python/python.exe`; sus cachés pytest, Ruff y bytecode quedarán en `.dev`.
 
 ---
 
@@ -432,3 +448,54 @@ Si eres nuevo en el proyecto:
 
 *Generado por el sistema de agentes WoldVirtualP2P3D · `.dev` README v2.0*  
 *Última actualización: 2026-11-16*
+
+## Diagnóstico de conflictos y procedencia (Python + .NET)
+
+La implementación canónica de estas herramientas se mantiene aquí, en `.dev`:
+
+- Python: `modulos/conflictos/` separa simulación Git (`git_merge.py`), escaneo de marcadores (`markers.py`), análisis/redacción de logs (`log_parser.py`), orquestación (`orchestrator.py`) y auditoría de procedencia (`provenance.py`). `modulos/detector_conflictos.py` conserva la CLI/imports existentes como fachada de compatibilidad.
+- .NET: `DiagnosticoRepositorio/` es una aplicación headless .NET 8, sin dependencia de WPF. Sus contratos, runner Git, escáner, parser y política de procedencia son módulos independientes.
+- Contratos versionados: `diagnostics.schema.json` y `diagnostics.provenance.schema.json`; fixtures de logs sintéticos compartidos: `tests/fixtures/diagnostics/logs.json`.
+
+Ejemplos desde la raíz del repositorio:
+
+```powershell
+& 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe' `
+  'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/detector_conflictos.py' `
+  DevDAO DevChatGPTIA --repo .
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- merge . DevDAO DevChatGPTIA
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- audit-provenance ruta/a/evidencia.json
+```
+
+La simulación no hace checkout, merge ni actualización de refs. El resultado `bloquea` indica que hace falta resolución o revisión; no produce una resolución automática. El gate de procedencia bloquea evidencias faltantes, incoherentes, con secretos identificables, sin CI requerido ligado al SHA o con un alcance/tag no trazable. Los logs se analizan como entrada no confiable, con límites y redacción antes de imprimir hallazgos.
+
+Validación local de desarrollo:
+
+```powershell
+& 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe' -m pytest `
+  -c 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pytest.ini' `
+  'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tests/test_detector_conflictos.py'
+
+dotnet run --project 'VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio/DiagnosticoRepositorio.csproj' `
+  -c Release -- --selftest
+```
+
+No se debe habilitar como gate obligatorio hasta reproducir los jobs remotos en el SHA propuesto y revisar falsos positivos, parsers adicionales y paridad en Windows/Linux.
+
+## Inventario y respaldo de limpieza local
+
+La limpieza del workspace de desarrollo se ejecuta por lotes, sin incluir automáticamente carpetas ignoradas en Git. Tamaño observado el 2026-12-17: `.dev/build` ≈ 64,36 GB y `.dev/rebuild287` ≈ 30,08 GB; en `rebuild287` hay al menos un archivo fuente rastreado (`crear_paquete_lucia.py`, SHA-256 `9843f950a28ea5a0decdcd3f31358ac97ae2d3d759967475e24e3bc120d45fff`). Los directorios de publicación contienen binarios de versiones anteriores y actuales; se deben preservar hasta validar cada manifiesto.
+
+Procedimiento obligatorio para cada lote:
+
+1. Producir un inventario con ruta relativa, tamaño, SHA-256, versión/commit de origen, categoría (`fuente`, `runtime necesario`, `artefacto reconstruible`, `dato local`) y decisión. Excluir credenciales, perfiles y estado de usuario de cualquier archivo público.
+2. Construir ZIP de fuentes mínimas más recibos/manifiestos; no meter outputs de compilación redundantes salvo que sean el único artefacto publicado de una versión. Incluir `MANIFEST.sha256` y `README_RESTORE.md` con procedimiento de recuperación.
+3. Reabrir el ZIP, verificar todas las entradas y hashes contra el inventario; extraer en una carpeta temporal vacía, ejecutar tests/smoke tests por versión y confirmar que el archivo cabe en los límites actuales de GitHub Releases. Guardar además una copia local independiente.
+4. No reemplazar assets ni reutilizar tags existentes. Antes de publicar, comprobar que el tag no cambió, adjuntar SHA-256 externo y validar descarga/rehash del asset publicado.
+5. Solo tras verificar copia local y asset remoto, retirar un lote explícitamente autorizado. Comparar hashes antes/después, conservar los sources rastreados y probar reconstrucción de las versiones publicadas afectadas. No borrar los `rebuild287/crear_paquete_lucia.py` ni los releases de 2.9.12.2/2.9.12.3 sin decisión separada.
+
+El inventario total de más de 169 GB no se ha completado: el hash recursivo excedió el tiempo de esta sesión. El conteo de tamaño es preliminar y algunos objetos ignorados son runtime necesarios. Hasta generar el manifiesto completo, ejecutar pruebas de restauración y publicar/rehash del respaldo, no existe respaldo verificable ni autorización de borrado por lote. El usuario indicó publicar un respaldo en el release `v2.9.12.2`; ese tag ya existe, por lo que cualquier publicación debe ser un asset adicional con nombre nuevo (sin sobrescribir los existentes) y confirmación de trazabilidad; para actualizaciones del proyecto, crear tag nuevo.

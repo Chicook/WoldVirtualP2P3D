@@ -8,6 +8,8 @@ Submódulos:
 - lucia_mgr: Servidor de LucIA 3D y conexión neuronal (puerto 8765).
 - visor_mgr: Reconstrucción, compilación y lanzamiento del visor 3D (Visor3D.csproj).
 - temporales: Espacios temporales _tmp_* y extracción single-file contenida en .dev.
+- conflictos: Diagnóstico aislado de conflictos, build/tests y procedencia.
+- respaldos: Inventario/hashes y verificación de paquetes de respaldo seguros.
 """
 from __future__ import annotations
 
@@ -26,9 +28,9 @@ from .entorno import (
     limpiar_cache_raiz,
     obtener_python_activo,
     obtener_pythonw_activo,
-    sincronizar_github_workflows,
     traer_pytest_ini,
 )
+from .github_actions import centralizar_workflows_github
 from .lucia_mgr import (
     detener_lucia,
     estado_lucia,
@@ -36,11 +38,14 @@ from .lucia_mgr import (
     reiniciar_lucia,
 )
 from .rutas import (
+    GestorRutas,
+    RUTAS,
     BLOCKCHAIN_DIR,
     BLOCKCHAIN_SCRIPT,
     CONTRRF_DIR,
     CONTRUCCION_DIR,
     DEV_DIR,
+    GESTOR_ENTORNO_PY,
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
@@ -58,7 +63,10 @@ from .rutas import (
     PYTHON_EXE,
     PYTHONW_EXE,
     PYCACHE_DIR,
+    PIP_CACHE_DIR,
     REPO_ROOT,
+    REQUIREMENTS_TXT,
+    DEPENDENCIAS_JSON,
     RFC_DIR,
     RUFF_CACHE_DIR,
     STM_RFC_DIR,
@@ -113,6 +121,7 @@ from .visor_mgr import (
     reconstruir_visor,
     verificar_fijacion_escena,
 )
+from .respaldos import BackupError, crear_inventario, verificar_inventario
 from .temporales import (
     DIR_BUNDLE,
     PREFIJO_TEMPORAL,
@@ -126,6 +135,8 @@ from .temporales import (
 
 __all__ = [
     # Rutas
+    "GestorRutas",
+    "RUTAS",
     "DEV_DIR",
     "CONTRUCCION_DIR",
     "RFC_DIR",
@@ -134,6 +145,9 @@ __all__ = [
     "REPO_ROOT",
     "PYTHON_DIR",
     "PYTHON_EXE",
+    "GESTOR_ENTORNO_PY",
+    "REQUIREMENTS_TXT",
+    "DEPENDENCIAS_JSON",
     "PYTHONW_EXE",
     "VENV_DIR",
     "VENV_PYTHON",
@@ -141,6 +155,7 @@ __all__ = [
     "PYTEST_CACHE_DIR",
     "RUFF_CACHE_DIR",
     "PYCACHE_DIR",
+    "PIP_CACHE_DIR",
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
@@ -191,6 +206,7 @@ __all__ = [
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
+    "centralizar_workflows_github",
     # Blockchain
     "estado_blockchain",
     "iniciar_blockchain",
@@ -216,4 +232,8 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
+    # Respaldos
+    "BackupError",
+    "crear_inventario",
+    "verificar_inventario",
 ]

@@ -9,14 +9,16 @@ set "DEV_DIR=%~dp0..\..\..\..\..\.dev"
 set "PY="
 if exist "%DEV_DIR%\.python\pythonw.exe" set "PY=%DEV_DIR%\.python\pythonw.exe"
 if not defined PY if exist "%DEV_DIR%\venv\Scripts\pythonw.exe" set "PY=%DEV_DIR%\venv\Scripts\pythonw.exe"
-if not defined PY set "PY=%SRC%\LC_STM\python\pythonw.exe"
-if not exist "%PY%" set "PY=%WVP_LEGACY_SRC%\LC_STM\python\pythonw.exe"
 
 set "SRV=%SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 if not exist "%SRV%" set "SRV=%WVP_LEGACY_SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 
 REM Todo el bytecode del ecosistema se compila dentro de .dev\pycache
 set "PYTHONPYCACHEPREFIX=%DEV_DIR%\pycache"
+if not exist "%PY%" (
+  echo ERROR: No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv.
+  exit /b 1
+)
 
 set "LOGDIR=%LOCALAPPDATA%\WoldVirtualP2P3D\logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%" 2>nul

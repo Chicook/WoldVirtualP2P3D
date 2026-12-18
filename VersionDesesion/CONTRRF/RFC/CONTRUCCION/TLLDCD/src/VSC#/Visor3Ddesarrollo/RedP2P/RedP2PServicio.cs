@@ -51,6 +51,7 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado antes de cada reintento de reconexión.</summary>
         public event Action<int, int>? TunelReintentando;
 
+<<<<<<< HEAD
         /// <summary>Disparado cuando cambia el conteo estimado de usuarios activos.</summary>
         public event Action<int>? UsuariosActivosCambiado;
 
@@ -58,6 +59,9 @@ namespace Visor3D.RedP2P
         public event Action<ReplicaEstadoMundo>? ReplicaMundoNueva;
 
         public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
+=======
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P)
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
         {
             _nombreUsuario = nombreUsuario;
             _iniciarTunelPropio = iniciarTunelPropio;

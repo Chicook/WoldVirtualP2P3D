@@ -9,6 +9,8 @@ const PUERTO_BEACON := 8912
 const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
+const PUERTO_CHAT := 8920
+<<<<<<< HEAD
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}
@@ -21,6 +23,8 @@ static func sesion_validada() -> bool:
 
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
+=======
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}
@@ -271,7 +275,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 		var partes := clean.split(":")
 		host = partes[0].strip_edges()
 		var p := int(partes[1].strip_edges())
-		# 3030..3040 (WebNodo), 7890 (API P2P), 80/443 (HTTP) -> WebSocket del motor.
+		# Puertos de portal/API/HTTP se reescriben al WebSocket del motor.
 		if (p >= PUERTO_PORTAL_MIN and p <= PUERTO_PORTAL_MAX) or p == PUERTO_API_P2P or p == 80 or p == 443:
 			port = PUERTO_WS
 		elif p > 0 and p <= 65535:
@@ -281,7 +285,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
-	var bind_err := listener.bind(8912)
+	var bind_err := listener.bind(PUERTO_BEACON)
 	if bind_err != OK:
 		return {}
 

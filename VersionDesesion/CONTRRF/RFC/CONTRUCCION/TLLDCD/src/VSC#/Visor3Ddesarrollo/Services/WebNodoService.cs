@@ -538,9 +538,15 @@ namespace Visor3D.Services
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
+<<<<<<< HEAD
                 int anchoPortal = ConfigRed.PuertoPortalMax - ConfigRed.PuertoPortal + 1;
                 int[] candidatePorts = new int[anchoPortal];
                 for (int i = 0; i < anchoPortal; i++) candidatePorts[i] = ConfigRed.PuertoPortal + i;
+=======
+                int[] candidatePorts = Enumerable.Range(
+                    ConfigRed.PuertoPortal,
+                    ConfigRed.PuertoPortalMax - ConfigRed.PuertoPortal + 1).ToArray();
+>>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
                 Exception? lastEx = null;
 
                 // Opción principal: Proxy TCP en candidatePort + HttpListener en internalPort
@@ -550,7 +556,7 @@ namespace Visor3D.Services
                 {
                     try
                     {
-                        int intPort = port + 100;
+                        int intPort = port + ConfigRed.DesplazamientoProxyInterno;
                         var candidateHttp = new HttpListener();
                         candidateHttp.Prefixes.Add($"http://localhost:{intPort}/");
                         candidateHttp.Prefixes.Add($"http://127.0.0.1:{intPort}/");

@@ -25,6 +25,7 @@ from .rutas import (
     GODOT_PROJECT_FILE,
     PYTHON_EXE,
     REPO_ROOT,
+    REPO_GITHUB_WORKFLOWS_DIR,
     VENV_PYTHON,
     VISOR_CSPROJ,
     VISOR_HERRAMIENTAS_DIR,
@@ -93,7 +94,7 @@ def verificar_dotnet_sdk() -> Dict[str, Any]:
 
 
 def obtener_version_python_dev() -> Dict[str, Any]:
-    """Inspecciona y valida el intérprete Python canónico en .dev/.python (Python 3.15+)."""
+    """Inspecciona y valida el intérprete canónico .dev/.python (Python 3.15.2)."""
     if not PYTHON_EXE.is_file():
         return {
             "disponible": False,
@@ -110,7 +111,7 @@ def obtener_version_python_dev() -> Dict[str, Any]:
             check=False,
         )
         ver_str = (res.stdout or res.stderr).strip()
-        es_315 = "3.15" in ver_str
+        es_315 = ver_str == "Python 3.15.2"
         return {
             "disponible": True,
             "version": ver_str,
@@ -166,13 +167,24 @@ def verificar_recursos_visor() -> Dict[str, Any]:
 
 
 def verificar_centralizacion_dev() -> Dict[str, Any]:
-    """Comprueba que los artefactos de desarrollo (.github, pytest.ini, etc.) residan en .dev."""
-    workflows = list(DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml")) if DEV_GITHUB_WORKFLOWS_DIR.is_dir() else []
+    """Comprueba la fuente de workflows en .dev y su destino activo en la raíz."""
+    workflows = (
+        [ruta for ruta in DEV_GITHUB_WORKFLOWS_DIR.iterdir()
+         if ruta.is_file() and ruta.suffix.lower() in {".yml", ".yaml"}]
+        if DEV_GITHUB_WORKFLOWS_DIR.is_dir() else []
+    )
+    workflows_raiz = (
+        [ruta for ruta in REPO_GITHUB_WORKFLOWS_DIR.iterdir()
+         if ruta.is_file() and ruta.suffix.lower() in {".yml", ".yaml"}]
+        if REPO_GITHUB_WORKFLOWS_DIR.is_dir() else []
+    )
     return {
         "dev_dir_existe": DEV_DIR.is_dir(),
         "python_315_existe": PYTHON_EXE.is_file(),
         "github_workflows_existe": DEV_GITHUB_WORKFLOWS_DIR.is_dir() and len(workflows) > 0,
         "total_workflows_dev": len(workflows),
+        "github_workflows_raiz_existe": bool(workflows_raiz),
+        "total_workflows_raiz": len(workflows_raiz),
         "vscode_config_existe": (VSCODE_DIR / "settings.json").is_file(),
         "pytest_ini_existe": DEV_PYTEST_INI.is_file(),
     }
@@ -226,7 +238,9 @@ def formatear_informe_dependencias() -> str:
     cd = datos["centralizacion_dev"]
     st_gh = "[OK]" if cd["github_workflows_existe"] else "[FALTA]"
     lineas.append(f"\n--- [4] ORGANIZACIÓN MODULAR Y CENTRALIZACIÓN (.dev) ---")
-    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
+    lineas.append(f"  {st_gh:<8} Plantillas GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos fuente")
+    st_gh_raiz = "[OK]" if cd["github_workflows_raiz_existe"] else "[FALTA]"
+    lineas.append(f"  {st_gh_raiz:<8} Workflows activos (/.github)   : {cd['total_workflows_raiz']} archivos descubribles")
     lineas.append(f"  {'[OK]' if cd['pytest_ini_existe'] else '[FALTA]':<8} Config Pytest (.dev/pytest.ini)")
     lineas.append(f"  {'[OK]' if cd['vscode_config_existe'] else '[FALTA]':<8} Config VSCode (.dev/.vscode)")
 

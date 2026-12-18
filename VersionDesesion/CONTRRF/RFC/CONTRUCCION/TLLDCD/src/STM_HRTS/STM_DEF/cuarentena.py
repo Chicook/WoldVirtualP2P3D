@@ -54,16 +54,18 @@ def _cuerpo(manifiesto: Dict[str, object]) -> Dict[str, object]:
 
 
 def _leer_manifiesto() -> Dict[str, object]:
-    """Devuelve el manifiesto si la firma es valida; si no, uno vacio."""
+    """Devuelve el manifiesto y conserva un marcador si no se puede confiar en él."""
     if not MANIFIESTO_PATH.is_file():
         return {"version": MANIFIESTO_VERSION, "registros": []}
     try:
         crudo = json.loads(MANIFIESTO_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"version": MANIFIESTO_VERSION, "registros": []}
+    except (OSError, ValueError, UnicodeError):
+        return {"version": MANIFIESTO_VERSION, "registros": [], "_invalido": True}
+    if not isinstance(crudo, dict) or not isinstance(crudo.get("registros", []), list):
+        return {"version": MANIFIESTO_VERSION, "registros": [], "_invalido": True}
     firma = crudo.pop("firma", "")
     if not integridad.verificar_firma(_canonico(crudo), firma):
-        return {"version": MANIFIESTO_VERSION, "registros": []}  # manifiesto manipulado
+        return {"version": MANIFIESTO_VERSION, "registros": [], "_invalido": True}
     return crudo
 
 
@@ -120,11 +122,18 @@ def listar() -> List[Dict[str, object]]:
 
 def verificar() -> Dict[str, object]:
     """Comprueba que cada copia sigue coincidiendo con su SHA-256 registrado."""
-    registros = listar()
+    manifiesto = _leer_manifiesto()
+    invalido = bool(manifiesto.get("_invalido"))
+    registros = list(manifiesto.get("registros", []))
     integras: List[str] = []
     alteradas: List[str] = []
     ausentes: List[str] = []
+    if invalido:
+        alteradas.append(MANIFIESTO_PATH.name)
     for registro in registros:
+        if not isinstance(registro, dict):
+            alteradas.append("registro_invalido")
+            continue
         copia = CUARENTENA_DIR / str(registro.get("copia", ""))
         if not copia.is_file():
             ausentes.append(str(registro.get("copia")))
@@ -138,7 +147,8 @@ def verificar() -> Dict[str, object]:
         "integras": integras,
         "alteradas": alteradas,
         "ausentes": ausentes,
-        "intacto": not alteradas and not ausentes,
+        "manifiesto_valido": not invalido,
+        "intacto": not invalido and not alteradas and not ausentes,
     }
 
 

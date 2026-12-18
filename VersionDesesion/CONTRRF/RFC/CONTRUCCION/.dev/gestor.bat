@@ -4,7 +4,10 @@ title Gestor de Entorno WoldVirtualP2P3D (.dev)
 cd /d "%~dp0"
 set "PY=%~dp0.python\python.exe"
 if not exist "%PY%" set "PY=%~dp0venv\Scripts\python.exe"
-if not exist "%PY%" set "PY=python"
+if not exist "%PY%" (
+  echo ERROR: No se encontro Python 3.15.2 dentro de .dev.
+  exit /b 1
+)
 
 rem Bytecode del ecosistema dentro de .dev, nunca __pycache__ en el arbol fuente
 set "PYTHONPYCACHEPREFIX=%~dp0pycache"

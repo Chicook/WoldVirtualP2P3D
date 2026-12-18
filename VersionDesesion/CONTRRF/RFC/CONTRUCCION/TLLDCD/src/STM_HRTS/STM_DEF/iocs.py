@@ -60,7 +60,9 @@ PATRONES: Tuple[Patron, ...] = (
            "fichero temporal .js preparado para ejecucion"),
     Patron("drop.node", r"(subprocess|_sp)\s*\.\s*(run|Popen|call)[^\n]{0,120}\bnode\b", ALTA,
            "ejecucion de 'node' sobre contenido descargado"),
-    Patron("js.eval", r"\beval\s*\(|new\s+Function\s*\(", MEDIA,
+    # No tratar declaraciones GDScript/Python/JS como llamadas dinámicas:
+    # por ejemplo, `func eval(...)` en un harness define una API, no invoca eval.
+    Patron("js.eval", r"(?<!func )(?<!def )(?<!function )\beval\s*\(|new\s+Function\s*\(", MEDIA,
            "evaluacion dinamica de codigo (tecnica de ofuscacion)"),
     Patron("js.childproc", r"require\(\s*['\"]child_process['\"]\s*\)|child_process\.exec", MEDIA,
            "acceso a child_process (ejecucion de comandos)"),
