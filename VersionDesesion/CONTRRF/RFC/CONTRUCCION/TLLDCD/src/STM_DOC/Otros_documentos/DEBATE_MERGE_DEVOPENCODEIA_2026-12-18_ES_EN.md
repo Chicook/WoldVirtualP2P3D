@@ -261,6 +261,41 @@ git worktree remove "$TMP"
 ```
 
 ---
+
+## 7. Errores detectados (diagnósticos C#)
+
+El IDE reporta **81 diagnósticos de severidad "Error"** sobre ficheros C# del visor (`Visor3Ddesarrollo`). Resumen **deduplicado** por fichero y código:
+
+| Fichero | Código | Nº | Descripción del código |
+|---|---|---|---|
+| `p2pipfsCS/P2PWebNode.cs` | CS0106 | 26 | El modificador no es válido para este elemento |
+| `p2pipfsCS/P2PWebNode.cs` | CS1022 | 16 | Fin de archivo o se esperaba una definición de tipo o espacio de nombres |
+| `p2pipfsCS/P2PWebNode.cs` | CS1001 | 7 | Se esperaba un identificador |
+| `p2pipfsCS/P2PWebNode.cs` | CS1026 | 6 | Se esperaba `)` |
+| `p2pipfsCS/P2PWebNode.cs` | CS8124 | 6 | La tupla debe tener al menos dos elementos |
+| `p2pipfsCS/P2PWebNode.cs` | CS0116 | 5 | Un espacio de nombres no puede contener directamente miembros como campos o métodos |
+| `p2pipfsCS/P2PWebNode.cs` | CS1002 | 3 | Se esperaba `;` |
+| `p2pipfsCS/P2PWebNode.cs` | CS1031 | 3 | Se esperaba un tipo |
+| `p2pipfsCS/P2PWebNode.cs` | CS1519 | 3 | Token no válido en una declaración de miembro de clase, struct o interface |
+| `p2pipfsCS/P2PWebNode.cs` | CS1003 | 1 | Se esperaba `,` |
+| `p2pipfsCS/P2PWebNode.cs` | CS1513 | 1 | Se esperaba `}` |
+| `p2pipfsCS/P2PWebNode.cs` | CS8803 | 1 | Las instrucciones de nivel superior deben preceder a las declaraciones de tipo y espacio de nombres |
+| `p2pipfsCS/IpfsManager.cs` | CS1513 | 1 | Se esperaba `}` |
+| `HerraMientas/MainWindow.xaml.cs` | CS1028 | 1 | Directiva de preprocesador inesperada |
+| `RedP2P/P2PNodo.cs` | CS1513 | 1 | Se esperaba `}` |
+
+**Totales:** 81 diagnósticos → **78 en `P2PWebNode.cs`**, 1 en `IpfsManager.cs`, 1 en `MainWindow.xaml.cs`, 1 en `P2PNodo.cs`.
+
+**Veredicto: falsos positivos del IDE (hasta build real).** Los diagnósticos provienen del análisis *en vuelo* bajo el proyecto ficticio `OmniSharpMiscellaneousFiles.csproj` (extensión C# `muhammad-sammy.csharp`). Se inspeccionaron las líneas señaladas y **todas tienen sintaxis válida**:
+
+- `IpfsManager.cs` (≈325–339): la llave de cierre de `finally` está presente.
+- `P2PWebNode.cs` (≈305–349): el `catch { /* intencional: ... */ }` y el `throw` son correctos.
+- `P2PNodo.cs` (≈476–493): llaves balanceadas.
+- `MainWindow.xaml.cs` (≈1204–1218): el `#endregion` es correcto.
+
+El error masivo en `P2PWebNode.cs` (CS0106/CS0116/CS1022 etc.) es el patrón típico de un **archivo analizado fuera de su contexto de proyecto**. La validación definitiva es un `dotnet build` sobre `Visor3D.sln`; si el build real devuelve **0 errores**, se confirma el falso positivo y no hay acción sobre el código.
+
+---
 ---
 
 # Merge Debate · `DevTraeIA` → monitoring branch `DevOpenCodeIA`
@@ -524,3 +559,38 @@ git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
 git -C "$TMP" diff --name-only --diff-filter=U    # -> empty
 git worktree remove "$TMP"
 ```
+
+---
+
+## 7. Errors detected (C# diagnostics)
+
+The IDE reports **81 "Error" severity diagnostics** on C# files of the viewer (`Visor3Ddesarrollo`). **Deduplicated** summary by file and code:
+
+| File | Code | Count | Code meaning |
+|---|---|---|---|
+| `p2pipfsCS/P2PWebNode.cs` | CS0106 | 26 | The modifier is not valid for this item |
+| `p2pipfsCS/P2PWebNode.cs` | CS1022 | 16 | End of file or expected a type or namespace definition |
+| `p2pipfsCS/P2PWebNode.cs` | CS1001 | 7 | Identifier expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS1026 | 6 | `)` expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS8124 | 6 | Tuple must contain at least two elements |
+| `p2pipfsCS/P2PWebNode.cs` | CS0116 | 5 | A namespace cannot directly contain members such as fields or methods |
+| `p2pipfsCS/P2PWebNode.cs` | CS1002 | 3 | `;` expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS1031 | 3 | Type expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS1519 | 3 | Invalid token in a member declaration of a class, struct or interface |
+| `p2pipfsCS/P2PWebNode.cs` | CS1003 | 1 | `,` expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS1513 | 1 | `}` expected |
+| `p2pipfsCS/P2PWebNode.cs` | CS8803 | 1 | Top-level statements must precede namespace and type declarations |
+| `p2pipfsCS/IpfsManager.cs` | CS1513 | 1 | `}` expected |
+| `HerraMientas/MainWindow.xaml.cs` | CS1028 | 1 | Unexpected preprocessor directive |
+| `RedP2P/P2PNodo.cs` | CS1513 | 1 | `}` expected |
+
+**Totals:** 81 diagnostics -> **78 in `P2PWebNode.cs`**, 1 in `IpfsManager.cs`, 1 in `MainWindow.xaml.cs`, 1 in `P2PNodo.cs`.
+
+**Verdict: IDE false positives (until a real build).** The diagnostics come from *in-flight* analysis under the fictitious project `OmniSharpMiscellaneousFiles.csproj` (C# extension `muhammad-sammy.csharp`). The flagged lines were inspected and **all of them have valid syntax**:
+
+- `IpfsManager.cs` (~325-339): the `finally` closing brace is present.
+- `P2PWebNode.cs` (~305-349): the `catch { /* intencional: ... */ }` and the `throw` are correct.
+- `P2PNodo.cs` (~476-493): braces balanced.
+- `MainWindow.xaml.cs` (~1204-1218): the `#endregion` is correct.
+
+The mass error in `P2PWebNode.cs` (CS0106/CS0116/CS1022, etc.) is the typical pattern of a **file analysed outside its project context**. The definitive validation is a `dotnet build` on `Visor3D.sln`; if the real build returns **0 errors**, the false positive is confirmed and no code action is needed.
