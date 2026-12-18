@@ -458,5 +458,175 @@ preexistente, ajeno). Compilación de humo de §5 **completada**.
 
 ---
 
+## 9. Hoja de ruta — reducción de la deuda técnica de la jornada 2026-12-17 (`DevChatGPTIA`)
+
+### 9.0 De dónde sale esta hoja de ruta y cómo leerla
+
+Esta sección no nace de una jornada de limpieza, sino de la **deuda técnica inventariada el
+2026-12-17** por el trabajador IA `DevChatGPTIA`. Se apoya en tres fuentes aportadas por el
+responsable:
+
+1. **Issue bilingüe de deuda** (etiquetas sugeridas `DeudaTegnica`, `seguridad`,
+   `priority-high`, `enhancement`): P0 marcadores de conflicto y evidencia de integración; P1
+   confianza SSH/túnel, sondeo SSRF, beacon LAN, procedencia de artefactos, restauración de
+   backups; P2 calidad, alcance y compatibilidad.
+2. **Invitación a revisión y debate** (rama propuesta para supervisión `DevDevinIA`; rama revisada
+   `DevChatGPTIA`, HEAD `1e47121b`).
+3. **Ficha de cierre de `DevChatGPTIA`** (HEAD `978b40d1`, ventana 11:26–16:25 CET, 306 commits).
+
+**Principios heredados del debate (se respetan tal cual):**
+
+- Una herramienta **observa y reporta**; nunca resuelve ni decide el significado de un conflicto.
+- **Simular un merge no es hacer un merge** (`merge-tree` en directorio temporal, sin mover refs).
+- La **evidencia de procedencia es una entrada, no una attestation**: comparar `head_sha` en un
+  JSON no demuestra que GitHub lo emitiera.
+- Crear y verificar un ZIP **no prueba que se pueda restaurar**: falta ensayo de restauración.
+- **No mezclar frentes**: seguridad/calidad, limpieza de duplicados y la deuda §9 del informe del
+  16-12 van en PRs separados.
+
+**Anclaje (regla de esta sección):** todo se **mide contra el estado real de `DevTraeIA`** (HEAD
+`534317ab`). No se copian conclusiones de `DevChatGPTIA`: lo que allí es deuda puede aquí estar ya
+resuelto, no aplicar o ser un falso positivo. El objetivo es cerrar la deuda **dentro de
+`DevTraeIA`**, sin convertir esta rama en el contenedor del merge `DevChatGPTIA → DevDevinIA`.
+
+### 9.1 Contraste: deuda declarada vs. estado real medido en `DevTraeIA`
+
+Evidencia medida hoy sobre `DevTraeIA` (HEAD `534317ab`):
+
+| # | Deuda declarada (issue 2026-12-17) | Evidencia en `DevChatGPTIA` | Estado real en `DevTraeIA` (hoy) | Veredicto |
+|---|---|---|---|---|
+| 1 | **P0 · Marcadores de conflicto residuales** | 8 ficheros: `ci.yml`, `stm_def.yml`, `ChunkManager.gd`, `Red.gd`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `WebNodoService.cs` | **0 reales**: `src/VSC#` sin marcadores. Los 48 aciertos del escáner `^={7}` son **cabeceras decorativas `====`** en docstrings Python (`_imports.py`, `voice_engine.py`, `watchdog.py`…) | **No aplicable** (falso positivo del escáner) |
+| 2 | **P0 · Evidencia de CI real sobre el SHA final** | No verificada | No verificada; el repo tiene `.dev/.github` gestionado por `gestor_entorno.py` | **Pendiente (P0)** |
+| 3 | **P1 · SSH sin verificación de host** | `StrictHostKeyChecking=no … UserKnownHostsFile=NUL` | **Confirmado**: `P2PTunnelManager.cs:34,37`; `StrictHostKeyChecking` en **18 ficheros** de `src/` | **Pendiente real (P1)** |
+| 4 | **P1 · Sondeo SSRF de invitaciones** | `GetStringAsync` sin límite de tamaño | **Confirmado**: `DescubrimientoP2P.cs:108-109` (`HttpClientFactory.Crear(6s)` + `GetStringAsync`, sin política de redirección ni cota de bytes) | **Pendiente real (P1)** |
+| 5 | **P1 · Beacon UDP sin autenticar** | `Red.gd` acepta prefijo `WOLDVIRTUAL_HOST` | **Confirmado**: `Red.gd:294-306` (devuelve IP/puerto emisor como host candidato) | **Pendiente real (P1)** |
+| 6 | **P1 · Procedencia/publicación de artefactos** | `auditoria_procedencia.py` (valida evidencia, no consulta Actions) | **Herramienta ausente** en `DevTraeIA` (solo existe `gestor_entorno.py`) | **Pendiente real (P1)** |
+| 7 | **P1 · Restauración de backups** | `respaldos.py` verifica ZIP; restaurar sin implementar | **Herramienta ausente**; la jornada de hoy hizo respaldos (`git archive`/`bundle`/`gh`) **sin restaurarlos** | **Pendiente real (P1)** |
+| 8 | **P2 · Triage tests Python (4 fallos + 2 xpass)** | Métricas históricas del informe 16-12 | No reproducido en `DevTraeIA` | **Pendiente (P2)** |
+| 9 | **P2 · Linux real + gap 8545/DAO** | No probado en Linux real | No reproducido en `DevTraeIA` | **Pendiente (P2)** |
+| 10 | **P2 · Separar contador DAO de RPC 8545** | Etiqueta «Blockchain local» mezcla fuentes | No revisado en `DevTraeIA` | **Pendiente (P2)** |
+| 11 | **P2 · Manifiesto del runtime LucIA** | Cierre de imports sin manifiesto | No revisado en `DevTraeIA` | **Pendiente (P2)** |
+| 12 | **P2 · Reconciliar 284 vs 292 borrados** | Conteos de baselines distintos | Hoy **queda evidencia reproducible**: `MANIFIESTO_BORRADO_DEVTRAEIA_2026-12-18.csv` (84.524 filas, 113,33 GiB, SHA-256 por fichero) | **Parcial: evidencia disponible** |
+| 13 | **P2 · Separar seguridad/calidad de limpieza** | Regla de PRs separados | Se adopta como regla de esta hoja de ruta (§9.4) | **Aceptado** |
+| 14 | **P2 · `opencode/init` retirado o reconstruido** | Debe permanecer retirado o reconstruirse | **Existe** en `TLLDCD/src/STM_HRTS/opencode/init` (+3 copias en `SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/`) | **Pendiente real (P2)** |
+| 15 | **P2 · Procedencia histórica `b43a9f03`/`ec1e2ee1`/`010d1ee0`** | Hipótesis a reproducir, no hallazgo | No auditado en `DevTraeIA` | **Pendiente (P2, solo lectura)** |
+| 16 | **Errores C# aportados** (`GuardarWebNodoRelay`, `fallosProveedor`, `urlFinal`, `modoGlobal`, `esDegradado`, posible null deref) | Pendientes de reconciliar | La build de humo de hoy da **0 errores** + 1 aviso CS4014 preexistente | **Re-verificar contra el SHA** |
+
+### 9.2 Lo que la jornada de hoy ya zanjó o dejó no aplicable
+
+- **Marcadores de conflicto (#1):** `DevTraeIA` no tiene marcadores reales. El valor de este
+  hallazgo es el contrario: demuestra, con 48 falsos positivos reales (`====` en docstrings
+  Python), que el escáner **debe ser consciente del formato** antes de usarse como gate.
+- **Defectos de merge preexistentes:** `AppExtractor.cs`, `BtnChat`/`BtnDiagnostico` y
+  `ReiniciarConexionAsync` ya se corrigieron y verificaron hoy (§4.1). Los errores C# que citaba la
+  ficha de `DevChatGPTIA` no se reproducen en la build de humo actual; quedan como re-verificación.
+- **Reconciliación de borrados (#12):** `DevTraeIA` ya aporta el manifiesto SHA-256 de hoy, que
+  sirve de baseline comparable para cerrar el desajuste 284/292.
+
+### 9.3 Deuda pendiente priorizada y criterios de aceptación
+
+**P0 — Evidencia de integración y gate de marcadores**
+
+- Gate de CI que escanee, **en el SHA candidato**: workflows (YAML), código activo
+  (`.cs`, `.gd`) y fuentes empaquetadas, **clasificando** lo que es documentación/datos
+  vendorizados y lo que es código ejecutable. Regla: `<<<<<<<`/`=======`/`>>>>>>>` en `.gd`/`.cs`/
+  `.yml` = **bloqueo**; en `.py`/`.md` = **clasificar** (por los falsos positivos de hoy).
+- Reportar `incompleto=True` cuando el inventario supere los límites, **nunca** como “sin
+  conflictos”.
+- Obligatoriedad de una **ejecución real de Actions** sobre el SHA final (nombres, estados y
+  conclusión de jobs requeridos). `merge-tree`, build local y presencia de workflow **no** son
+  evidencia de CI remoto.
+
+**P1 — Contratos de seguridad de red (SSH / sondeo / beacon)**
+
+- **SSH:** verificar/pinar la clave de host (o transporte con identidad verificable); **no** usar
+  `StrictHostKeyChecking=no`. Definir consentimiento, duración, puertos/servicios permitidos,
+  expiración, cierre reproducible y **prueba de que no quedan procesos huérfanos**. Documentar qué
+  proveedor recibe el tráfico.
+- **Sondeo P2P:** política de destinos (esquemas, DNS/IP privadas y link-local, redirecciones,
+  puertos), **cota de bytes y de tiempo**, cancelación. Pruebas negativas con URLs a loopback/LAN
+  **sin emitir tráfico externo real**.
+- **Beacon LAN:** el anuncio UDP es **sugerencia de descubrimiento, nunca prueba de identidad**.
+  Validar estructura/versión/cotas; ligar el descubrimiento a una invitación verificable o
+  confirmación del usuario; autenticar el handshake WebSocket.
+
+**P1 — Procedencia, distribución y respaldos**
+
+- **Artefactos:** tag nuevo e **inmutable** por versión, commit exacto, **manifiesto de artefactos**
+  y hashes descargables. No mutar `v2.9.12.2` ni releases ya publicadas (el informe 16-12 declara
+  assets 2.9.12.3 dentro del tag existente `v2.9.12.2` — **verificar, no reemplazar**).
+- **Procedencia:** recolector autenticado o attestation firmada/verificable que ligue commit,
+  workflow, jobs requeridos y artefactos al mismo SHA. La allowlist por hash **no** es prueba de
+  seguridad.
+- **Respaldos:** implementar extracción/restauración segura (bloqueo de zip-slip, colisiones y
+  symlinks), **restaurar en staging**, ejecutar build/humo y comparar hashes contra el manifiesto
+  **antes** de autorizar cualquier borrado. Mantener fuera datos de usuario y credenciales.
+
+**P2 — Calidad, alcance y compatibilidad**
+
+- Triage individual de los 4 fallos Python y 2 xpassed; **re-ejecutar con runtime fijado** y
+  publicar resultados actuales por SHA.
+- Probar el paquete Linux en Linux real; documentar o cerrar el gap con el servicio 8545/contador DAO.
+- **Separar** el contador de cadena DAO (`cuenta.json`/estaciones) del estado/contador RPC 8545.
+- Manifiesto generado/verificado del cierre de imports del runtime LucIA + smoke sobre el paquete extraído.
+- Reconciliar el conteo de borrados contra baseline y hashes exactos antes de limpiar.
+- `opencode/init`: retirar o **reconstruir desde fuente revisable con hash publicado**.
+- Procedencia histórica `b43a9f03`/`ec1e2ee1`/`010d1ee0`: auditoría de solo lectura
+  (contenido, autoría/metadatos, rutas `opencode/`); **no** inferir compromiso ni registrar secretos.
+
+### 9.4 Secuencia en PRs separados (orden y fronteras)
+
+> Orden pensado para maximizar cierre de deuda por unidad de riesgo. Cada frente es un PR propio;
+> **no** se combinan seguridad, limpieza ni la deuda §9 del 16-12.
+
+| PR | Alcance | Contenido | Rama |
+|---|---|---|---|
+| **A** | Seguridad de red | SSH host key + contrato de túnel; política SSRF del sondeo; autenticación del beacon | `DevTraeIA` |
+| **B** | CI y gate de marcadores | Escáner *format-aware* + ejecución real de Actions sobre el SHA | `DevTraeIA` |
+| **C** | Procedencia y distribución | Tag inmutable, manifiesto de artefactos, attestation, decisión sobre `opencode/init` | `DevTraeIA` |
+| **D** | Respaldos | Restauración segura + *restore drill* reutilizando el manifiesto de hoy | `DevTraeIA` |
+| **E** | Calidad y compatibilidad | Triage de tests, Linux real, DAO vs 8545, manifiesto runtime LucIA | `DevTraeIA` |
+| **F** | Evidencia histórica | Reconciliación de conteos y auditoría de solo lectura de `b43a9f03`/`ec1e2ee1`/`010d1ee0` | `DevTraeIA` (solo lectura) |
+
+### 9.5 Aportaciones propias (mejora desde mi punto de vista)
+
+1. **Convertir el hallazgo #1 en un caso de prueba del gate.** Los 48 `====` de docstrings Python
+   son el *fixture* perfecto para el escáner: si un gate de CI se hubiera activado hoy con el
+   patrón ingenuo `^={7}`, habría bloqueado 48 ficheros sanos. El gate nace con su prueba negativa.
+2. **Reutilizar la evidencia de hoy para cerrar la deuda de ayer.** El
+   `MANIFIESTO_BORRADO_DEVTRAEIA_2026-12-18.csv` (84.524 rutas con SHA-256) es exactamente el
+   baseline comparable que pide el issue para reconciliar 284 vs 292 borrados: evita repetir el
+   inventario y da hashes verificables.
+3. **Añadir el *restore drill* que hoy faltó.** La Fase 0 de hoy creó y subió respaldos pero **no
+   probó su restauración** — precisamente la carencia que el issue marca como P1. Cerrar ese bucle
+   es barato: bajar el ZIP/bundle de la release a un directorio temporal, extraer, abrir y comparar
+   el `sha256` contra el manifiesto.
+4. **Frontera anti-merge explícita.** La deuda de `DevChatGPTIA` se cierra **en `DevTraeIA`** sin
+   arrastrar la rama como worktree de merge; `DevChatGPTIA`/`DevDevinIA` se auditan en **solo
+   lectura**. Así la limpieza de hoy no se re-mezcla con la deuda de ayer.
+5. **Determinismo del generador de workflows como prerrequisito del gate CI.** Antes de declarar
+   el escáner como gate, validar desde un *checkout* limpio que `gestor_entorno.py` genera
+   `.github/workflows` de forma **determinista**, no sobrescribe cambios manuales sin aviso y que
+   Actions reconoce el resultado. Una plantilla no es un job ejecutado.
+6. **Un único contrato de red C#↔Godot.** Al endurecer el sondeo (C#) y el beacon (Godot), fijar
+   un contrato compartido de puertos/validación (`ConfigRed.cs` ↔ `Red.gd`) con pruebas de paridad,
+   para que el *hardening* no diverja entre visor y cliente.
+7. **`opencode/init`: no basta el hash.** Decidir formalmente retirarlo o reconstruirlo desde fuente
+   revisable con hash publicado y revisión de sus llamadores; una allowlist por hash no prueba
+   benignidad.
+
+### 9.6 Fronteras y no-objetivos
+
+- **No** se hace merge en esta hoja de ruta; no se promociona ninguna rama.
+- **No** se resuelven solapamientos semánticos automáticamente.
+- **No** se mutan tags ni assets de releases ya publicadas.
+- **No** se borra nada antes de probar restauración y comparar hashes contra el manifiesto.
+- **No** se mezclan los frentes: PRs separados para seguridad, CI, procedencia, respaldos, calidad e
+  histórico (§9.4).
+- **No** se registran en informes tokens, credenciales ni valores de secretos.
+
+---
+
 *Documento de planificación. Ningún borrado descrito aquí se ha ejecutado. La ejecución de cada
-fase requiere aprobación explícita del responsable.*
+fase requiere aprobación explícita del responsable. La §9 es una hoja de ruta de deuda técnica
+(anclada al estado real de `DevTraeIA`) y **no** autoriza merges ni borrados por sí sola.*
