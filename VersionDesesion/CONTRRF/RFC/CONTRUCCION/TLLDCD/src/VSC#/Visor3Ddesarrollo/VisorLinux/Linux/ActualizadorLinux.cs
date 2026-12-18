@@ -25,19 +25,17 @@ namespace Visor3D.Linux
     {
         private const string Repo = "Chicook/WoldVirtualP2P3D";
 
-        private static readonly HttpClient Cliente = new() { Timeout = TimeSpan.FromSeconds(30) };
+        // El User-Agent de navegador lo exige la API de GitHub; el token opcional
+        // lo aporta la fábrica desde GITHUB_TOKEN.
+        private static readonly HttpClient Cliente = HttpClientesVisor.Obtener(
+            TimeSpan.FromSeconds(30),
+            userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
+                       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
 
         static ActualizadorLinux()
         {
-            Cliente.DefaultRequestHeaders.UserAgent.ParseAdd(
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
             Cliente.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-
-            string? token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
-            if (!string.IsNullOrWhiteSpace(token))
-                Cliente.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            HttpClientesVisor.AplicarTokenGithub(Cliente);
         }
 
         public static string Carpeta => Path.Combine(PerfilUsuario.BaseDir, "actualizaciones");
