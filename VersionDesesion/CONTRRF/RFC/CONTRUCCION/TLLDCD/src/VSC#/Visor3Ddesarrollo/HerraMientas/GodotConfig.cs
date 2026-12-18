@@ -43,7 +43,7 @@ namespace Visor3D
                                 return dir.FullName;
                         }
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { /* intencional: búsqueda de carpeta; se ignora si no es accesible */ }
                     dir = dir.Parent;
                 }
             }
@@ -111,7 +111,7 @@ namespace Visor3D
                         encontrados.Add((fecha, src));
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: escaneo de versiones legado; best-effort */ }
             }
 
             string pry = Path.Combine(sistema, "PRY");
@@ -206,7 +206,6 @@ namespace Visor3D
         public static string GetGodotExePath()
         {
             string godotName = AppExtractor.NombreMotorWin;
-            string godotName = $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
 
             // 1. Recursos extraidos al LocalAppData (exe standalone)
             if (File.Exists(AppExtractor.GodotExePath)) return AppExtractor.GodotExePath;

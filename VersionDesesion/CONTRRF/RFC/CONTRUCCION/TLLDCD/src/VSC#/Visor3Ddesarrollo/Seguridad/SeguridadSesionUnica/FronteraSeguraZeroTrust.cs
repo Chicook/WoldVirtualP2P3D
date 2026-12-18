@@ -116,7 +116,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     Directory.CreateDirectory(_directorioPids);
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: creacion de directorio best-effort */ }
 
                 // Localizar la raíz del repositorio a partir de BaseDirectory o CWD
                 string cursor = AppDomain.CurrentDomain.BaseDirectory;
@@ -194,6 +194,15 @@ namespace Visor3D.Seguridad.SesionUnica
                     return false;
                 }
 
+                // ── Path traversal explícito (fail-closed) ──────────────────────
+                // Una ruta con segmentos «..» se rechaza SIEMPRE, aunque tras
+                // normalizar con GetFullPath acabara dentro de una raíz permitida.
+                // Normalizar antes de validar convertía un intento de travesía
+                // en una ruta aparentemente inocua: el prefijo canónico se
+                // cumplía y el escape pasaba inadvertido.
+                if (ContieneSegmentoTravesia(ruta))
+                    return false;
+
                 // Normalización canónica completa
                 string res = Path.GetFullPath(ruta);
 
@@ -247,6 +256,27 @@ namespace Visor3D.Seguridad.SesionUnica
                 return true;
 
             return normalizadaRuta.StartsWith(normalizadoPrefijo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True si la ruta contiene algún segmento de travesía «..».
+        /// Se examina la ruta ORIGINAL, no la normalizada: normalizar con
+        /// <c>GetFullPath</c> resolvería el «..» y ocultaría el intento de escape.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: True si la ruta contiene algún segmento de travesía «..».
+        /// Se examina la ruta original, no la normalizada.
+        /// 
+        /// English: True if the route contains any «..» traversal segment.
+        /// The original route is inspected, not the normalized one.
+        /// </remarks>
+        private static bool ContieneSegmentoTravesia(string ruta)
+        {
+            foreach (string segmento in ruta.Split('/', '\\'))
+            {
+                if (segmento == "..") return true;
+            }
+            return false;
         }
 
         private static bool EsDispositivoReservadoWindows(string nombre)
@@ -362,7 +392,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return pid;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: lectura de PID opcional; se devuelve null */ }
             return null;
         }
 
@@ -379,7 +409,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     File.Delete(archivoPid);
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: limpieza best-effort del archivo PID */ }
         }
 
         /// <summary>
@@ -474,7 +504,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         proceso.Kill(entireProcessTree: true);
                         proceso.WaitForExit(timeoutMs);
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { /* intencional: kill best-effort; el proceso pudo haber terminado */ }
 
                     LimpiarPidRegistrado(nombreServicio);
                     AuditoriaSeguridad.Registrar(EventoAuditoria.OperacionIPC, "ZeroTrust", "Exito",
@@ -508,7 +538,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(path)) return path;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: consulta WMI opcional; se degrada a vacio */ }
             return string.Empty;
         }
 
@@ -524,7 +554,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(cmd)) return cmd;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: consulta WMI opcional; se degrada a vacio */ }
             return string.Empty;
         }
 

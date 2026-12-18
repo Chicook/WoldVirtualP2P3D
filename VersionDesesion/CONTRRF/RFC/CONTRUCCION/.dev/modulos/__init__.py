@@ -26,7 +26,7 @@ from .entorno import (
     limpiar_cache_raiz,
     obtener_python_activo,
     obtener_pythonw_activo,
-    sincronizar_github_workflows,
+    traer_github_config,
     traer_pytest_ini,
 )
 from .lucia_mgr import (
@@ -44,6 +44,8 @@ from .rutas import (
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
+    GITHUB_DIR,
+    GITHUB_RAIZ,
     IPFS_DIR,
     LEDGER_PATH,
     LUCIA_BAT_VISOR,
@@ -109,7 +111,9 @@ from .seguridad_entorno import (
 from .visor_mgr import (
     comprobar_dotnet,
     estado_visor,
+    firmar_authenticode,
     lanzar_visor,
+    localizar_signtool,
     reconstruir_visor,
     verificar_fijacion_escena,
 )
@@ -144,6 +148,8 @@ __all__ = [
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
+    "GITHUB_DIR",
+    "GITHUB_RAIZ",
     "TLLDCD_DIR",
     "TLLDCD_SRC",
     "STM_RFC_DIR",
@@ -188,6 +194,7 @@ __all__ = [
     "obtener_pythonw_activo",
     "configurar_variables_entorno",
     "traer_pytest_ini",
+    "traer_github_config",
     "actualizar_vscode_config",
     "limpiar_cache_raiz",
     "ejecutar_pytest",
@@ -207,6 +214,8 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    "firmar_authenticode",
+    "localizar_signtool",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",

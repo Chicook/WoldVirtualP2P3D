@@ -94,7 +94,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (Debugger.IsAttached)
                     return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: deteccion best-effort; se asume sin depurador */ }
             return false;
         }
 
@@ -110,7 +110,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
             return false;
         }
 
@@ -127,7 +127,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
             return false;
         }
 
@@ -144,7 +144,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
             return false;
         }
 
@@ -166,7 +166,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: deteccion best-effort; se asume sin virtualizacion */ }
             return false;
         }
 
@@ -178,7 +178,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (key != null)
                     return (true, "2.0");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: el fallo implica TPM no disponible */ }
             return (false, string.Empty);
         }
 
@@ -194,7 +194,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: hash opcional; se degrada a cadena vacia */ }
             return string.Empty;
         }
     }

@@ -1,10 +1,11 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -12,7 +13,31 @@ namespace Visor3D.Services.P2PIPFS
     /// Gestiona el ciclo de vida del daemon Kubo (go-ipfs):
     /// descarga autom├ítica, inicializaci├│n del repo, arranque del daemon y parada limpia.
     /// El daemon expone la API IPFS en http://127.0.0.1:5001 y el gateway en http://127.0.0.1:8080.
+    ///
+    /// Postura de seguridad de la descarga (fail-closed):
+    ///   1. Se descarga el SHA-512 OFICIAL publicado junto al binario
+    ///      (<c>kubo_*.zip.sha512</c>) y se valida su formato antes de nada.
+    ///   2. El ZIP se descarga a un temporal con tope de tamano y nombre unico.
+    ///   3. Se compara el SHA-512 del fichero descargado con el publicado; si no
+    ///      coincide, la descarga se descarta SIN descomprimir.
+    ///   4. La extraccion ocurre en un directorio de staging con limites de
+    ///      entradas y bytes y proteccion anti zip-slip / enlaces simbolicos
+    ///      (<see cref="RutasSeguras"/>), y solo despues se sustituye la
+    ///      instalacion anterior mediante un cambio de directorio atomico.
+    ///   · El daemon se configura en loopback y con CORS cerrado (<c>[]</c>):
+    ///     el gateway no sirve contenido de terceros a scripts de otros origenes.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Gestiona el ciclo de vida del daemon Kubo. La descarga se verifica
+    /// contra el SHA-512 oficial antes de descomprimir (fail-closed), la extraccion
+    /// se hace en staging con limites y proteccion zip-slip, y el daemon se
+    /// configura en loopback con CORS cerrado.
+    /// 
+    /// English: Manages the Kubo daemon lifecycle. The download is verified against
+    /// the official SHA-512 before decompression (fail-closed), extraction happens
+    /// in a bounded, zip-slip-safe staging directory, and the daemon is configured
+    /// for loopback with closed CORS.
+    /// </remarks>
     public class IpfsManager : IDisposable
     {
         // ÔöÇÔöÇÔöÇ Versi├│n y URL de descarga ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -20,6 +45,9 @@ namespace Visor3D.Services.P2PIPFS
         private const string KuboWindowsUrl =
             "https://dist.ipfs.tech/kubo/v" + KuboVersion +
             "/kubo_v" + KuboVersion + "_windows-amd64.zip";
+        private const string KuboWindowsSha512Url = KuboWindowsUrl + ".sha512";
+        private const long MaxKuboZipBytes = 256L * 1024 * 1024;
+        private const long MaxKuboExtraidoBytes = 1024L * 1024 * 1024;
 
         // ÔöÇÔöÇÔöÇ Rutas base ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private static readonly string BaseDir =
@@ -147,8 +175,9 @@ namespace Visor3D.Services.P2PIPFS
                 await proc.WaitForExitAsync(cts.Token);
                 return stdout.Trim();
             }
-            catch(OperationCanceledException){
-                try { proc.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort tras timeout del comando */ }
                 throw new TimeoutException($"El comando 'ipfs {args}' super├│ el tiempo l├¡mite de {timeoutMs}ms.");
             }
         }
@@ -192,10 +221,10 @@ namespace Visor3D.Services.P2PIPFS
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(2000);
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: enumeracion/kill de procesos best-effort */ }
         }
 
         private void CleanStaleLocks()
@@ -217,17 +246,21 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: limpieza de locks obsoletos best-effort */ }
         }
 
         private async Task DownloadKuboAsync(CancellationToken token)
         {
-            string extractRoot = Path.GetDirectoryName(Path.GetDirectoryName(IpfsExePath)!)!;
-            Directory.CreateDirectory(extractRoot);
+            string baseIpfs = Path.GetFullPath(BaseDir);
+            Directory.CreateDirectory(baseIpfs);
+            if (RutasSeguras.TienePuntoReparseo(baseIpfs))
+                throw new InvalidDataException("El directorio de instalación de Kubo contiene un punto de reparseo.");
 
-            string zipPath = Path.Combine(extractRoot, "kubo.zip");
+            string extractRoot = Path.GetFullPath(Path.Combine(baseIpfs, "kubo"));
+            string zipPath = Path.Combine(baseIpfs, "kubo-" + Guid.NewGuid().ToString("N") + ".zip.download");
+            string? staging = null;
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(10));
             LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
 
             var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
@@ -235,12 +268,85 @@ namespace Visor3D.Services.P2PIPFS
 
             await using (var fs = File.Create(zipPath))
             {
-                await response.Content.CopyToAsync(fs, token);
-            }
+                using var http = HttpClientesVisor.Obtener(
+                    TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
+                LogStatus($"   -> Verificando integridad de Kubo v{KuboVersion}...");
 
-            LogStatus("­ƒôª Extrayendo Kubo...");
-            ZipFile.ExtractToDirectory(zipPath, extractRoot, overwriteFiles: true);
-            File.Delete(zipPath);
+                // 1) Obtener el SHA-512 oficial publicado junto al binario (fail-closed).
+                using var shaResp = await http.GetAsync(
+                    KuboWindowsSha512Url, HttpCompletionOption.ResponseHeadersRead, token);
+                shaResp.EnsureSuccessStatusCode();
+                string shaTexto = await LimitesEntrada.LeerRespuestaAsync(shaResp.Content, 4096, token);
+                string esperado = (shaTexto.Trim().Split(
+                    new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "")
+                    .Trim().ToLowerInvariant();
+                if (!CriptoSegura.EsTokenHex(esperado, 64))
+                    throw new InvalidDataException("El checksum SHA-512 oficial de Kubo no está disponible o está mal formado.");
+
+                // 2) Descargar el ZIP a un temporal acotado en tamaño.
+                LogStatus("   -> Conectando a dist.ipfs.tech...");
+                using var response = await http.GetAsync(
+                    KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
+                response.EnsureSuccessStatusCode();
+                long? longitudAnunciada = response.Content.Headers.ContentLength;
+                if (longitudAnunciada.HasValue &&
+                    (longitudAnunciada.Value <= 0 || longitudAnunciada.Value > MaxKuboZipBytes))
+                    throw new InvalidDataException("El ZIP de Kubo anunciado excede el tamaño máximo permitido.");
+
+                await using (var origen = await response.Content.ReadAsStreamAsync(token))
+                await using (var fs = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] buffer = new byte[81920];
+                    long recibido = 0;
+                    int leidos;
+                    while ((leidos = await origen.ReadAsync(buffer.AsMemory(0, buffer.Length), token)) > 0)
+                    {
+                        recibido += leidos;
+                        if (recibido > MaxKuboZipBytes)
+                            throw new InvalidDataException("La descarga de Kubo supera el tamaño máximo permitido.");
+                        await fs.WriteAsync(buffer.AsMemory(0, leidos), token);
+                    }
+                    await fs.FlushAsync(token);
+                }
+
+                // 3) Verificación criptográfica antes de descomprimir nada.
+                string? obtenido = CriptoSegura.Sha512ArchivoHex(zipPath);
+                if (obtenido == null || !CriptoSegura.HashHexIgual(obtenido, esperado))
+                    throw new InvalidDataException("El SHA-512 de Kubo no coincide con el checksum oficial. Descarga descartada.");
+
+                // 4) Extraer en directorio de staging con límites anti zip-slip/symlink y sustituir.
+                LogStatus("Extrayendo Kubo...");
+                staging = Path.Combine(baseIpfs, "kubo-extraccion-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(staging);
+                using (var zipFs = File.OpenRead(zipPath))
+                {
+                    RutasSeguras.ExtraerZipSeguro(
+                        zipFs, staging,
+                        maxTotalBytes: MaxKuboExtraidoBytes,
+                        maxEntryBytes: MaxKuboExtraidoBytes,
+                        maxEntries: 4000,
+                        ct: token);
+                }
+
+                string stagingExe = Path.Combine(staging, "kubo", "ipfs.exe");
+                if (!File.Exists(stagingExe))
+                    throw new InvalidDataException("El ZIP oficial de Kubo no contiene kubo/ipfs.exe.");
+
+                if (Directory.Exists(extractRoot))
+                    RutasSeguras.EliminarDirectorioSeguro(extractRoot);
+                Directory.Move(staging, extractRoot);
+                staging = null;
+            }
+            finally
+            {
+                try { if (File.Exists(zipPath)) File.Delete(zipPath); }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                if (staging != null)
+                {
+                    try { if (Directory.Exists(staging)) RutasSeguras.EliminarDirectorioSeguro(staging); }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                }
+            }
         }
 
         private async Task ConfigureApiAsync(CancellationToken token)
@@ -250,7 +356,7 @@ namespace Visor3D.Services.P2PIPFS
                 // Configurar direccionamiento b├ísico
                 await RunCliAsync("config Addresses.API /ip4/127.0.0.1/tcp/5001", token);
                 await RunCliAsync("config Addresses.Gateway /ip4/127.0.0.1/tcp/8080", token);
-                await RunCliAsync("config --json API.HTTPHeaders.Access-Control-Allow-Origin \"[\\\"*\\\"]\"", token);
+                await RunCliAsync("config --json API.HTTPHeaders.Access-Control-Allow-Origin \"[]\"", token);
                 await RunCliAsync("config --json Swarm.ConnMgr.HighWater 300", token);
 
                 // Aplicar el perfil de servidor (modo DHT Server activo) para que otros nodos nos descubran
@@ -292,7 +398,7 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task<bool> WaitForApiAsync(int maxAttempts, CancellationToken token)
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
 
             for (int i = 0; i < maxAttempts; i++)
             {

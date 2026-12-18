@@ -13,14 +13,14 @@ const GLTFS := [
 ]
 
 const ESCENAS := [
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH1Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ1Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH2Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ2Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH3Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ3Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH4Ch3D.tscn",
-	"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ4Ch3D.tscn",
+	"res://avatares/AVH1.tscn",
+	"res://avatares/AVMJ1.tscn",
+	"res://avatares/AVH2.tscn",
+	"res://avatares/AVMJ2.tscn",
+	"res://avatares/AVH3.tscn",
+	"res://avatares/AVMJ3.tscn",
+	"res://avatares/AVH4.tscn",
+	"res://avatares/AVMJ4.tscn",
 ]
 
 func _init() -> void:

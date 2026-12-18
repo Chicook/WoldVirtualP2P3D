@@ -324,7 +324,7 @@ namespace Visor3D.Services
                       nodo.IsRunning ? $"http://localhost:{nodo.ActivePort}/" : nodo.StartError ?? "sin detalle");
                 if (!nodo.IsRunning) return;
 
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(20));
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
 
                 string html = http.GetStringAsync(baseUrl + "/").GetAwaiter().GetResult();
@@ -351,7 +351,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
             }
         }
 
@@ -403,7 +403,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { Directory.Delete(raiz, recursive: true); } catch { /* intencional: borrado del directorio temporal; limpieza best-effort */ }
             }
         }
 
@@ -412,7 +412,7 @@ namespace Visor3D.Services
             string raizPruebas = Environment.GetEnvironmentVariable("WOLD_DEV_DIR") ?? "";
             if (string.IsNullOrWhiteSpace(raizPruebas)) raizPruebas = Path.GetTempPath();
             string log = Path.Combine(raizPruebas, "startup-selftest", "godot.log");
-            try { if (File.Exists(log)) File.Delete(log); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { if (File.Exists(log)) File.Delete(log); } catch { /* intencional: borrado del log previo; limpieza best-effort */ }
 
             // El mundo sólo carga si user://registro.cfg trae avatar y nick; sin eso
             // Boot.gd se queda en el carrusel esperando a que alguien elija y nunca
@@ -480,7 +480,7 @@ namespace Visor3D.Services
                 bool termino = proceso.WaitForExit(120_000);
                 if (!termino)
                 {
-                    try { proceso.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    try { proceso.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso colgado; el test ya falló */ }
                     check("Motor arranca desde el PCK", false, "sin salida en 120 s");
                     return;
                 }
@@ -499,7 +499,7 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(perfil, recursive: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { Directory.Delete(perfil, recursive: true); } catch { /* intencional: borrado del perfil temporal; limpieza best-effort */ }
             }
         }
 
@@ -520,7 +520,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "arranque-selftest.log"), salida.ToString());
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
             return fallos == 0 ? 0 : 1;
         }
     }

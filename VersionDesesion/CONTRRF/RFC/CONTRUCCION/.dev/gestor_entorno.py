@@ -41,6 +41,7 @@ from modulos import (  # noqa: E402
     ESCENA_CANONICA_VISOR,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
+    GITHUB_DIR,
     IPFS_DIR,
     LEDGER_PATH,
     LUCIA_BAT_VISOR,
@@ -91,7 +92,7 @@ from modulos import (  # noqa: E402
     reconstruir_visor,
     reiniciar_blockchain,
     reiniciar_lucia,
-    sincronizar_github_workflows,
+    traer_github_config,
     traer_pytest_ini,
     validar_ledger_en_disco,
     validar_frontera_carpetas,
@@ -152,6 +153,7 @@ def mostrar_informe() -> None:
         ("Entorno venv", VENV_DIR, VENV_DIR.is_dir()),
         ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
         ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
+        ("Config GitHub (.dev/.github)", GITHUB_DIR, (GITHUB_DIR / "workflows").is_dir()),
         ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
         ("Workflows CI (.dev/.github)", DEV_GITHUB_WORKFLOWS_DIR, DEV_GITHUB_WORKFLOWS_DIR.is_dir()),
         ("Escena Visor WoldVirtual3DP2P", ESCENA_CANONICA_VISOR, ESCENA_CANONICA_VISOR.is_file()),
@@ -222,6 +224,7 @@ def mostrar_informe() -> None:
     print("    python gestor_entorno.py vista-previa <exe> [args]  (Extracción del paquete en .dev)")
     print("    python gestor_entorno.py blockchain [iniciar|detener|reiniciar|estado]")
     print("    python gestor_entorno.py lucia [iniciar|detener|reiniciar|estado]")
+    print("    python gestor_entorno.py traer-github         (Trae .github de la raíz a .dev/.github)")
     print("    python gestor_entorno.py todo                 (Sincroniza, inicia servicios y compila)")
     print("    python gestor_entorno.py pytest               (Ejecuta suite de pruebas)")
     print("=" * 76)
@@ -243,10 +246,7 @@ def comando_todo() -> int:
     print("\n>>> 1/5 Sincronizando entorno, CI y variables...")
     configurar_variables_entorno()
     traer_pytest_ini()
-    res_gh = sincronizar_github_workflows()
-    if res_gh["errores"]:
-        for err in res_gh["errores"]:
-            print(f"  [AVISO CI] {err}")
+    traer_github_config()
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -289,7 +289,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if sub == "sincronizar":
         configurar_variables_entorno()
         traer_pytest_ini()
-        res_gh = sincronizar_github_workflows()
+        traer_github_config()
         actualizar_vscode_config()
         limpiar_cache_raiz()
         print(f"[OK] Entorno sincronizado ({len(res_gh['canonicos'])} workflows en .dev/.github).")
@@ -299,7 +299,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv
         publicar = "--publicar" in argv or "-p" in argv
-        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar)
+        firmar = "--firmar" in argv
+        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar, firmar=firmar)
         print(msg)
         return 0 if ok else 1
 
@@ -412,6 +413,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     elif sub in ("traer-pytest", "traer_pytest"):
         traer_pytest_ini()
+        return 0
+
+    elif sub in ("traer-github", "traer_github"):
+        traer_github_config()
         return 0
 
     elif sub == "vscode":

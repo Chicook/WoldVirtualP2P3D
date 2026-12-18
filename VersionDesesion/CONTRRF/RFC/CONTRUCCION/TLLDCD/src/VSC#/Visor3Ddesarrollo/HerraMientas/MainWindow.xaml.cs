@@ -72,6 +72,8 @@ namespace Visor3D
         private bool _descargandoActualizacion;
         private CancellationTokenSource? _ctsDescarga;
         private System.Windows.Threading.DispatcherTimer? _timerMigracion;
+        private bool _reiniciandoConexion;
+        private bool _cerrandoVentana;
 
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
@@ -150,7 +152,7 @@ namespace Visor3D
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
-                try { _constructorHost?.StopGodot(); } catch { }
+                try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
                 _godotHostMain?.StopGodot();
                 try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
@@ -158,7 +160,7 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
-                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
+                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { /* intencional: terminar proceso auxiliar; best-effort */ }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -167,7 +169,7 @@ namespace Visor3D
             BtnOficinaAvatar.Click += (s, e) => AbrirOficinaConAvatar();
             BtnInvitarLucia.Click += (s, e) => InvitarLuciaIsla();
             BtnConstruir.Click += (s, e) => AbrirConstructorGodot();
-            BtnUsarConstruccion.Click += (s, e) => UsarConstruccionEnIsla();
+            BtnUsarConstruccion.Click += (s, e) => _ = UsarConstruccionEnIsla();
             BtnCerrarConstructor.Click += (s, e) => CerrarConstructorGodot();
             BtnImportarCuenta.Click += (s, e) => ImportarCuentaDialogo();
             BtnVolverLucia.Click += (s, e) => VolverALuciaRecepcion();
@@ -194,7 +196,6 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
-            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -207,9 +208,6 @@ namespace Visor3D
 
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
-
-            // Copiar diagnóstico al portapapeles
-            BtnDiagnostico.Click += OnDiagnosticoClicked;
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
@@ -259,7 +257,56 @@ namespace Visor3D
             _timerLucia.Start();
         }
 
+        public void AbrirInvitacion(string enlace)
+        {
+            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
+            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            {
+                MessageBox.Show(
+                    "El enlace no contiene una invitación válida de Wold Virtual.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
+            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
+                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show(
+                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DetenerChatSesion();
+            _chatActivo = false;
+            _hostSesionUrl = hostSesion.TrimEnd('/');
+            _hostInicial = _hostSesionUrl;
+            _urlAmigoPendiente = _hostSesionUrl;
+            AdoptarTokenInvitacion(token);
+            TxtUrlAmigo.Text = _urlAmigoPendiente;
+            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
+            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
+
+            if (_godotHostMain != null)
+                ReiniciarMotor3D();
+            else
+                EntrarAlMetaverso();
+        }
+
         private async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await CargarVentanaPrincipalAsync();
+            }
+            catch (Exception ex)
+            {
+                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
+            }
+        }
+
+        private async Task CargarVentanaPrincipalAsync()
         {
             // Lo primero: quitar la pantalla antigua antes de cualquier await.
             PanelBienvenida.Visibility = Visibility.Collapsed;
@@ -315,11 +362,11 @@ namespace Visor3D
             _ = Dispatcher.BeginInvoke(new Action(() =>
             {
 #if GODOT_SOURCE_PREVIEW
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
-                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _ = EntrarAlMetaverso();
+                else if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #else
-                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
+                if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #endif
             }));
@@ -389,7 +436,7 @@ namespace Visor3D
                 File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
                 Console.WriteLine($"[Updater] {message}");
             }
-            catch { }
+            catch { /* intencional: fallo al escribir log; no crítico */ }
         }
 
         /// <summary>
@@ -412,235 +459,36 @@ namespace Visor3D
                 var v = asm.GetName().Version;
                 if (v != null) return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { }
+            catch { /* intencional: lectura de versión; cae a 0.0.0 */ }
             return "0.0.0";
         }
 
-        private async Task CheckUpdatesAsync()
+        private void FinalizarSesionSemillaYReplicas()
         {
-            Log("Iniciando CheckUpdatesAsync...");
-            Dispatcher.Invoke(MostrarActualizadorBuscando);
-
+            try { _timerReplicaMundo?.Stop(); } catch { }
             try
             {
-                Log($"Versión local: {CurrentVersion}");
-                var checker = new UpdateChecker();
-                _updateInfo = await checker.CheckForUpdateAsync(CurrentVersion);
-
-                var info = _updateInfo;
-                if (info != null)
-                {
-                    Log($"¡Actualización encontrada!: {info.TagName} ({info.Version})");
-                    Dispatcher.Invoke(() => MostrarActualizadorDisponible(info));
-                }
-                else
-                {
-                    Log("Sistema al día.");
-                    Dispatcher.Invoke(MostrarActualizadorAlDia);
-                }
+                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
+                if (sincronizar != null)
+                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
             }
-            catch (Exception ex)
+            catch { }
+
+#if !GODOT_SOURCE_PREVIEW
+            if (_sesionSemilla.SesionActiva)
             {
-                Log($"Error crítico: {ex.Message}");
-                Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
+                bool finalizada = _sesionSemilla.FinalizarSesion();
+                if (!finalizada)
+                    Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
             }
-        }
-
-        // ── Estados del botón de actualización ────────────────────────────
-        // El botón vive SIEMPRE dentro de la barra de sesión: es zona WPF pura,
-        // fuera del HwndHost de Godot, así que se ve y recibe clics siempre.
-
-        private static SolidColorBrush Pincel(byte r, byte g, byte b)
-        {
-            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
-            br.Freeze();
-            return br;
-        }
-
-        private void PararPulso()
-        {
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, null);
-            GlowActualizar.Opacity = 0;
-        }
-
-        private void IniciarPulso()
-        {
-            var pulso = new DoubleAnimation(0.15, 0.85, TimeSpan.FromSeconds(1.6))
-            {
-                AutoReverse = true,
-                RepeatBehavior = new RepeatBehavior(3)
-            };
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, pulso);
-        }
-
-        private void MostrarActualizadorBuscando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = false;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Wait;
-            BtnActualizar.Background = Pincel(0x0F, 0x27, 0x44);
-            BtnActualizar.BorderBrush = Pincel(0x1D, 0x3A, 0x5C);
-            BtnActualizar.Foreground = Pincel(0x7E, 0xCF, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Buscando…";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = "Buscando actualizaciones…";
-        }
-
-        private void MostrarActualizadorDisponible(ReleaseInfo info)
-        {
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = $"Actualizar v{info.Version}";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip =
-                $"Nueva versión {info.Version} disponible.\n" +
-                $"Tamaño: {info.AssetSize / 1048576.0:0} MB\n" +
-                "Haz clic para descargar e instalar.";
-            IniciarPulso();
-        }
-
-        private void MostrarActualizadorAlDia()
-        {
-            PararPulso();
-            _updateInfo = null;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0F, 0x1F, 0x1A);
-            BtnActualizar.BorderBrush = Pincel(0x22, 0xC5, 0x5E);
-            BtnActualizar.Foreground = Pincel(0x94, 0xA3, 0xB8);
-            IconoDescarga.Visibility = Visibility.Collapsed;
-            IconoAlDia.Visibility = Visibility.Visible;
-            TxtEtiquetaActualizar.Text = "Al día";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = $"Sistema al día (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
-        }
-
-        private void MostrarActualizadorDescargando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = true;              // clic = cancelar
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Descargando…";
-            TxtProgresoPorcentaje.Text = "0 %";
-            TxtProgresoPorcentaje.Visibility = Visibility.Visible;
-            FijarProgreso(0);
-            BarProgreso.Visibility = Visibility.Visible;
-            BtnActualizar.ToolTip = "Descargando la actualización…\nHaz clic para cancelar.";
-        }
-
-        private void FijarProgreso(double porcentaje)
-        {
-            double pct = Math.Clamp(porcentaje, 0, 100);
-            ColProgreso.Width = new GridLength(pct, GridUnitType.Star);
-            ColResto.Width = new GridLength(Math.Max(0.001, 100 - pct), GridUnitType.Star);
-        }
-
-        private void MostrarActualizadorError(string mensaje)
-        {
-            PararPulso();
-            _descargandoActualizacion = false;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x2A, 0x12, 0x15);
-            BtnActualizar.BorderBrush = Pincel(0xF8, 0x71, 0x71);
-            BtnActualizar.Foreground = Pincel(0xFC, 0xA5, 0xA5);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Reintentar";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = mensaje;
-            Log($"[Error updater] {mensaje}");
-        }
-
-        private async void OnActualizarClicked(object sender, RoutedEventArgs e)
-        {
-            // Durante la descarga, el clic cancela (el .part se conserva para reanudar).
-            if (_descargandoActualizacion)
-            {
-                _ctsDescarga?.Cancel();
-                return;
-            }
-
-            // Sin actualización pendiente, el clic sirve para volver a comprobar.
-            if (_updateInfo == null)
-            {
-                _ = CheckUpdatesAsync();
-                return;
-            }
-
-            var info = _updateInfo;
-
-            try
-            {
-                _descargandoActualizacion = true;
-                MostrarActualizadorDescargando();
-
-                // Progreso: barra de 2 px en el borde inferior de la barra + % en el pill.
-                var progreso = new Progress<DownloadProgress>(p =>
-                {
-                    FijarProgreso(p.Percentage);
-                    TxtProgresoPorcentaje.Text = $"{p.Percentage:0} %";
-                });
-
-                _ctsDescarga?.Dispose();
-                _ctsDescarga = new CancellationTokenSource();
-
-                var downloader = new UpdateDownloader();
-                bool success = await downloader.DownloadAsync(info, progreso, _ctsDescarga.Token);
-
-                if (_ctsDescarga.IsCancellationRequested)
-                {
-                    _descargandoActualizacion = false;
-                    MostrarActualizadorDisponible(info);
-                    return;
-                }
-
-                if (!success)
-                {
-                    MostrarActualizadorError(downloader.LastError ??
-                        "No se pudo descargar la actualización. Pulsa «Reintentar».");
-                    return;
-                }
-
-                FijarProgreso(100);
-                TxtProgresoPorcentaje.Text = "100 %";
-                TxtEtiquetaActualizar.Text = "Reiniciando…";
-                BtnActualizar.IsEnabled = false;
-                _descargandoActualizacion = false;
-
-                // Delegar el reemplazo del .exe en el script externo y cerrar limpiamente.
-                string exeActual = Environment.ProcessPath
-                                   ?? Process.GetCurrentProcess().MainModule?.FileName
-                                   ?? "";
-                bool lanzado = UpdateApplier.ApplyPendingUpdate(exeActual);
-                if (!lanzado)
-                {
-                    MostrarActualizadorError("La actualización se descargó pero no pudo aplicarse automáticamente.");
-                    return;
-                }
-
-                Application.Current.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
-            }
+#endif
+#if GODOT_SOURCE_PREVIEW
+            _rutaDatosGodot = Path.Combine(
+                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+#else
+            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
+#endif
+            _huellaReplicaPublicada = "";
         }
 
         public void MostrarPantallaBienvenida()
@@ -713,10 +561,10 @@ namespace Visor3D
 
         private void OnCrearCuentaClicked(object sender, RoutedEventArgs e)
         {
-            EntrarAlMetaverso();
+            _ = EntrarAlMetaverso();
         }
 
-        #region Actualización Oficial: Lucía 3D y Servidor Blockchain
+        // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
 
         /// <summary>
         /// Comparte una sola inicialización entre el arranque y la entrada al
@@ -747,6 +595,11 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
+                    // Subrutina de persistencia: la blockchain local debe quedar
+                    // encendida. Si el script se cae por un error propio, el
+                    // supervisor lo vuelve a levantar; ademas el proceso se
+                    // lanzo desacoplado del visor y sobrevive a su cierre.
+                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
@@ -825,7 +678,7 @@ namespace Visor3D
             }
         }
 
-        private async void EntrarAlMetaverso()
+        private async Task EntrarAlMetaverso()
         {
             try
             {
@@ -898,7 +751,7 @@ namespace Visor3D
             }
             else
             {
-                EntrarAlMetaverso();
+                _ = EntrarAlMetaverso();
             }
         }
 
@@ -1182,7 +1035,7 @@ namespace Visor3D
             }
         }
 
-        private async void UsarConstruccionEnIsla()
+        private async Task UsarConstruccionEnIsla()
         {
             try
             {
@@ -1196,7 +1049,7 @@ namespace Visor3D
                 // El plugin ya no autoguarda (evita parpadeos al editar shaders),
                 // así que hay que pedirle la escena siempre. Exigir antes que
                 // isla_construida.tscn existiera bloqueaba el primer guardado.
-                try { File.Delete(flag); } catch { }
+                try { File.Delete(flag); } catch { /* intencional: borrar flag previo; best-effort */ }
                 File.WriteAllText(solicitud, "1");
 
                 bool listo = false;
@@ -1214,7 +1067,7 @@ namespace Visor3D
 
                 // El flag contiene la ruta user:// de la escena recién guardada.
                 string guardada = "";
-                try { guardada = File.ReadAllText(flag).Trim(); } catch { }
+                try { guardada = File.ReadAllText(flag).Trim(); } catch { /* intencional: leer escena guardada; vacío si falla */ }
                 const string prefijoUser = "user://";
                 if (guardada.StartsWith(prefijoUser, StringComparison.OrdinalIgnoreCase))
                     guardada = Path.Combine(ruta, guardada.Substring(prefijoUser.Length));
@@ -1241,12 +1094,12 @@ namespace Visor3D
 
         private void CerrarConstructorGodot()
         {
-            try { _constructorHost?.StopGodot(); } catch { }
+            try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
             _constructorHost = null;
             ContenedorEditor.Child = null;
             PanelConstructorEditor.Visibility = Visibility.Collapsed;
             ContenedorGodotMain.Visibility = Visibility.Visible;
-            try { _godotHostMain?.ActivateGodotFocus(); } catch { }
+            try { _godotHostMain?.ActivateGodotFocus(); } catch { /* intencional: dar foco al motor; no crítico */ }
         }
 
         /// <summary>
@@ -1285,7 +1138,7 @@ namespace Visor3D
                 Log($"[Lucía 3D] No se pudo marcar la invitación: {ex.Message}");
             }
             if (_godotHostMain != null) ReiniciarMotor3D();
-            else EntrarAlMetaverso();
+            else _ = EntrarAlMetaverso();
         }
 
         private void ImportarCuentaDialogo()
@@ -1396,7 +1249,7 @@ namespace Visor3D
         /// </summary>
         private void CerrarSesionYVolverOficina()
         {
-            try { DetenerChatSesion(); } catch { }
+            try { DetenerChatSesion(); } catch { /* intencional: cierre de chat; best-effort */ }
             _chatActivo = false;
             // Cerrar sesión cierra el visor; el cierre ordenado detiene Godot,
             // blockchain, LucIA y el portal auxiliar.
@@ -1650,7 +1503,7 @@ namespace Visor3D
 
                 IniciarGodotMain();
                 _ = EstablecerTunelEfimeroAsync();
-                IniciarP2P(user);
+                _ = IniciarP2P(user);
                 if (string.IsNullOrWhiteSpace(uuid)) uuid = ObtenerUuidDelPerfil(user);
                 IniciarChatSesion(user, uuid);
             }
@@ -1791,9 +1644,9 @@ namespace Visor3D
                         projectDir = srcProjectDir;
                         mainPack   = "";   // nunca cargar el PCK empaquetado en versiones anteriores
                         // Buscar el Godot del árbol de desarrollo (si está disponible)
-                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (!System.IO.File.Exists(godotSrc))
-                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (System.IO.File.Exists(godotSrc ?? ""))
                             godotExe = godotSrc!;
                         string? envGodot = System.Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
@@ -1815,7 +1668,7 @@ namespace Visor3D
                     {
                         string godotFuente = Path.Combine(
                             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                            "Desktop", "AreaDeTrabajo", "Godot_v4.7.2-stable_win64.exe");
+                            "Desktop", "AreaDeTrabajo", AppExtractor.NombreMotorWin);
                         if (File.Exists(godotFuente)) godotExe = godotFuente;
                     }
 #endif
@@ -1927,7 +1780,7 @@ namespace Visor3D
         /// <summary>Reincrusta Godot sin cerrar el visor (tras un cierre inesperado).</summary>
         private void ReiniciarMotor3D()
         {
-            try { _godotHostMain?.StopGodot(); } catch { }
+            try { _godotHostMain?.StopGodot(); } catch { /* intencional: parada del motor; best-effort */ }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
             BtnReiniciar3D.Visibility = Visibility.Collapsed;
@@ -2035,7 +1888,7 @@ namespace Visor3D
                     ? $"[Migracion] Este nodo asumió el rol de anfitrión: {_urlPublica}"
                     : $"[Migracion] Nuevo anfitrión de sesión: {eval.NuevoHost}");
             }
-            catch { }
+            catch { /* intencional: migración de host; sesión antigua se ignora */ }
         }
 
         /// <summary>
@@ -2303,7 +2156,7 @@ namespace Visor3D
                     }
                 }
             }
-            catch { }
+            catch { /* intencional: enumeración de IPs; se omite si falla */ }
             return resultado;
         }
 
@@ -2334,8 +2187,8 @@ namespace Visor3D
             finally
             {
                 try { if (File.Exists(temporal)) File.Delete(temporal); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (IOException) { /* intencional: borrado de temporal; best-effort */ }
+                catch (UnauthorizedAccessException) { /* intencional: borrado de temporal; sin permisos */ }
             }
             return ruta;
         }
@@ -2385,7 +2238,7 @@ namespace Visor3D
                         File.WriteAllText(Path.Combine(pDir, "p2p_session.json"), json, Encoding.UTF8);
                     }
                 }
-                catch { }
+                catch { /* intencional: copia en raíz del proyecto; opcional */ }
 
                 Console.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
                 System.Diagnostics.Debug.WriteLine($"[Visor3D] p2p_session.json generado: target={targetHost}:{targetPort}, esCliente={sessionData.esCliente}");
@@ -2436,7 +2289,7 @@ namespace Visor3D
             }
         }
 
-        private async void IniciarP2P(string user)
+        private async Task IniciarP2P(string user)
         {
             try
             {
@@ -2616,7 +2469,7 @@ namespace Visor3D
 
             foreach (var ventana in _ventanasPrivadas.Values.ToArray())
             {
-                try { ventana.CerrarPorSesion(); } catch { }
+                try { ventana.CerrarPorSesion(); } catch { /* intencional: cierre de ventana privada; best-effort */ }
             }
             _ventanasPrivadas.Clear();
             _privadosNoLeidos.Clear();
@@ -2624,7 +2477,7 @@ namespace Visor3D
             _uidPorId.Clear();
             _uidsEnLinea.Clear();
             _reenviosAmistad.Clear();
-            try { _amigos?.Guardar(); } catch { }
+            try { _amigos?.Guardar(); } catch { /* intencional: guardado de amigos; best-effort */ }
             _amigos = null;
             _chatUid = "";
 
@@ -2633,15 +2486,15 @@ namespace Visor3D
 
             var cliente = _chatClient;
             _chatClient = null;
-            try { cliente?.Dispose(); } catch { }
+            try { cliente?.Dispose(); } catch { /* intencional: dispose del cliente; defensivo */ }
 
-            try { _chatWebcam?.Dispose(); } catch { }
+            try { _chatWebcam?.Dispose(); } catch { /* intencional: dispose webcam; defensivo */ }
             _chatWebcam = null;
 
-            try { _chatVoice?.Dispose(); } catch { }
+            try { _chatVoice?.Dispose(); } catch { /* intencional: dispose voz; defensivo */ }
             _chatVoice = null;
 
-            try { _chatServer?.Dispose(); } catch { }
+            try { _chatServer?.Dispose(); } catch { /* intencional: dispose servidor chat; defensivo */ }
             _chatServer = null;
 
             App.WebNodo.ChatEnabled = false;
@@ -2759,7 +2612,7 @@ namespace Visor3D
                 if (actual != null)
                 {
                     _chatClient = null;
-                    try { actual.Dispose(); } catch { }
+                    try { actual.Dispose(); } catch { /* intencional: dispose del cliente previo; defensivo */ }
                 }
 
                 // La presencia se limpia antes de crear el cliente: el saludo
@@ -2780,7 +2633,7 @@ namespace Visor3D
                 if (!ok)
                 {
                     if (ReferenceEquals(_chatClient, cliente)) _chatClient = null;
-                    try { cliente.Dispose(); } catch { }
+                    try { cliente.Dispose(); } catch { /* intencional: dispose tras fallo de conexión; defensivo */ }
                     _chatProximoIntento = DateTime.UtcNow.AddSeconds(5);
                     TxtChatEstado.Text = $"🔴 Sin conexión con el anfitrión del chat. Reintentando…";
                     return;
@@ -3357,7 +3210,7 @@ namespace Visor3D
             if (_ventanasPrivadas.TryGetValue(id, out var ventana))
             {
                 _ventanasPrivadas.Remove(id);
-                try { ventana.CerrarPorSesion(); } catch { }
+                try { ventana.CerrarPorSesion(); } catch { /* intencional: cierre de ventana privada; best-effort */ }
             }
             _privadosNoLeidos.Remove(id);
             _historialPrivado.Remove(id);
@@ -4127,21 +3980,30 @@ namespace Visor3D
             BtnConectarAmigo.Content = "⏳ Validando...";
             BtnConectarAmigo.IsEnabled = false;
 
-            bool responde = await DescubrimientoP2P.SondearAsync(destino);
-            BtnConectarAmigo.Content = "🔗 Validar conexión";
-            BtnConectarAmigo.IsEnabled = true;
+            try
+            {
+                bool responde = await DescubrimientoP2P.SondearAsync(destino);
+                BtnConectarAmigo.Content = "🔗 Validar conexión";
+                BtnConectarAmigo.IsEnabled = true;
 
-            if (responde)
-            {
-                MessageBox.Show(
-                    "✔ Conexión validada: la sesión de LucIA responde.\nYa puedes iniciar sesión para entrar al mundo.",
-                    "Conexión validada", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (responde)
+                {
+                    MessageBox.Show(
+                        "✔ Conexión validada: la sesión de LucIA responde.\nYa puedes iniciar sesión para entrar al mundo.",
+                        "Conexión validada", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "No se pudo validar la conexión con el destino de la sesión.\nAsegúrate de que LucIA esté en línea y el túnel esté activo.",
+                        "Sin conexión", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                MessageBox.Show(
-                    "No se pudo validar la conexión con el destino de la sesión.\nAsegúrate de que LucIA esté en línea y el túnel esté activo.",
-                    "Sin conexión", MessageBoxButton.OK, MessageBoxImage.Warning);
+                BtnConectarAmigo.Content = "🔗 Validar conexión";
+                BtnConectarAmigo.IsEnabled = true;
+                Log($"[ConectarAmigo] Error al validar la conexión: {ex.Message}");
             }
         }
 
@@ -4216,7 +4078,7 @@ namespace Visor3D
                         if (root.TryGetProperty(campo, out var v) && !string.IsNullOrEmpty(v.GetString()))
                             return v.GetString()!;
                 }
-                catch { }
+                catch { /* intencional: fichero de credenciales inválido; se ignora */ }
             }
             return string.Empty;
         }
@@ -4322,7 +4184,7 @@ namespace Visor3D
                     if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
                 }
             }
-            catch { }
+            catch { /* intencional: WMI no disponible; valor 'Desconocido' */ }
             return "Desconocido";
         }
 
@@ -4376,7 +4238,7 @@ namespace Visor3D
                             return true;
                         }
                     }
-                    catch { }
+                    catch { /* intencional: sondeo del puerto; se reintenta */ }
                     if (_webNodoHelper != null && _webNodoHelper.HasExited) break;
                 }
             }
@@ -4413,7 +4275,7 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    try { Clipboard.SetText(publicUrl); } catch { }
+                    try { Clipboard.SetText(publicUrl); } catch { /* intencional: copiar URL al portapapeles; best-effort */ }
 
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
                     {
@@ -4499,7 +4361,7 @@ namespace Visor3D
                         System.Windows.Media.Color.FromRgb(6, 78, 59));
                     BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                         System.Windows.Media.Color.FromRgb(34, 197, 94));
-                    try { Clipboard.SetText(pubUrl); } catch { }
+                    try { Clipboard.SetText(pubUrl); } catch { /* intencional: copiar URL del túnel; best-effort */ }
                 });
                 EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                 return;
@@ -4571,8 +4433,8 @@ namespace Visor3D
 
                 var candidates = new[]
                 {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
+                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
+                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
                 };
 
                 foreach (var c in candidates)
@@ -4826,7 +4688,7 @@ namespace Visor3D
                             return loc;
                     }
                 }
-                catch { }
+                catch { /* intencional: candidato no válido; se prueba el siguiente */ }
             }
 
             // Descargar cloudflared si no está instalado (a LocalAppData para asegurar permisos de escritura)
@@ -4836,7 +4698,7 @@ namespace Visor3D
                 string downloadTarget = Path.Combine(localAppDataWold, "cloudflared.exe");
 
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
                 dl.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
                 if (resp.IsSuccessStatusCode)
@@ -4926,8 +4788,8 @@ namespace Visor3D
                     {
                         PollIpcDao();
                     }
-                    catch { }
-                    try { await Task.Delay(100, token); } catch { }
+                    catch { /* intencional: bucle IPC; se reintenta */ }
+                    try { await Task.Delay(100, token); } catch { /* intencional: espera cancelable; ignorada al cancelar */ }
                 }
             }, token);
         }
@@ -4968,7 +4830,7 @@ namespace Visor3D
                         var    body   = doc.RootElement.TryGetProperty("body",   out var jBody)   ? jBody : default;
 
                         // Eliminar la petición antes de procesarla para no procesarla dos veces
-                        try { File.Delete(reqFile); } catch { }
+                        try { File.Delete(reqFile); } catch { /* intencional: borrar petición procesada; best-effort */ }
 
                         object? responseBody = ProcesarLlamadaDao(method, path, body);
                         int     status       = responseBody != null ? 200 : 404;
@@ -4990,13 +4852,13 @@ namespace Visor3D
                         catch
                         {
                             File.Copy(tmpFile, resFile, overwrite: true);
-                            try { File.Delete(tmpFile); } catch { }
+                            try { File.Delete(tmpFile); } catch { /* intencional: borrar temporal tras copia; best-effort */ }
                         }
                     }
                     catch (Exception exReq)
                     {
                         System.Diagnostics.Debug.WriteLine($"[IpcDao] Error procesando {reqFile}: {exReq.Message}");
-                        try { File.Delete(reqFile); } catch { }
+                        try { File.Delete(reqFile); } catch { /* intencional: borrar petición con error; best-effort */ }
                     }
                 }
             }
@@ -5241,7 +5103,7 @@ namespace Visor3D
                 catch
                 {
                     File.Copy(tempTunel, rutaTunelLucia, overwrite: true);
-                    try { File.Delete(tempTunel); } catch { }
+                    try { File.Delete(tempTunel); } catch { /* intencional: borrar temporal tras copia; best-effort */ }
                 }
             }
             catch (Exception ex)

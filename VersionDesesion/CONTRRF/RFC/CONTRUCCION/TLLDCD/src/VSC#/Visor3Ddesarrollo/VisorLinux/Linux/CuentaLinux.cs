@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -213,7 +213,7 @@ namespace Visor3D.Linux
                             return v.GetString()!;
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: credencial inválida; se ignora el fichero */ }
             }
             return "";
         }

@@ -71,8 +71,9 @@ namespace Visor3D.Chat
                 timeout.CancelAfter(TimeSpan.FromSeconds(6));
                 await ws.ConnectAsync(new Uri(uri), timeout.Token);
             }
-            catch{
-                try { ws.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch
+            {
+                try { ws.Dispose(); } catch { /* intencional: liberación defensiva del socket tras fallo de conexión */ }
                 return false;
             }
 
@@ -154,7 +155,7 @@ namespace Visor3D.Chat
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             finally
             {
-                try { _envio.Release(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _envio.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
             }
         }
 
@@ -329,7 +330,7 @@ namespace Visor3D.Chat
                         break;
                 }
             }
-            catch(JsonException){ }
+            catch (JsonException) { /* intencional: mensaje no-JSON; se descarta */ }
         }
 
         private void ProcesarBinario(byte[] datos)
@@ -351,7 +352,7 @@ namespace Visor3D.Chat
             _ws = null;
 
             if (silencioso) Interlocked.Exchange(ref _suprimirAviso, 1);
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
 
             if (ws != null)
             {
@@ -363,8 +364,8 @@ namespace Visor3D.Chat
                         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", timeout.Token);
                     }
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                try { ws.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: cierre best-effort del socket; puede ya estar cerrado */ }
+                try { ws.Dispose(); } catch { /* intencional: liberación defensiva del socket */ }
             }
 
             cts?.Dispose();

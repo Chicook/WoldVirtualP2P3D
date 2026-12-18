@@ -211,7 +211,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 string logPath = Path.Combine(dir, "sesion_unica.log");
                 File.AppendAllText(logPath, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {mensaje}{Environment.NewLine}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: log en disco best-effort */ }
         }
     }
 }

@@ -95,12 +95,38 @@ class HallazgoCalidad:
 
 
 @dataclass
+class ResultadoEscaneo:
+    """Hallazgos de un barrido junto con las senales de cobertura del inventario.
+
+    ``incompleto`` es la senal que exige el gate (plan §9.3): si el inventario
+    supera el limite de ficheros, el barrido se trunca y el informe NUNCA debe
+    presentarse como "sin conflictos".
+    """
+
+    hallazgos: List[HallazgoCalidad] = field(default_factory=list)
+    inventario: int = 0
+    limite: int = 0
+    incompleto: bool = False
+    motivos: List[str] = field(default_factory=list)
+
+    def como_diccionario(self) -> Dict[str, object]:
+        return {
+            "inventario": self.inventario,
+            "limite": self.limite,
+            "incompleto": self.incompleto,
+            "motivos": list(self.motivos),
+        }
+
+
+@dataclass
 class InformeCalidad:
     """Resultado agregado de una pasada del motor de calidad."""
 
     hallazgos: List[HallazgoCalidad] = field(default_factory=list)
     diagnosticos: List[Diagnostico] = field(default_factory=list)
     resumen: Dict[str, object] = field(default_factory=dict)
+    incompleto: bool = False
+    motivos: List[str] = field(default_factory=list)
 
     def puntos(self) -> int:
         total = sum(r.peso_efectivo() for r in (_regla_de(h) for h in self.hallazgos))
@@ -134,6 +160,6 @@ def clasificar(puntos: int) -> str:
 
 __all__ = [
     "ALTA", "MEDIA", "BAJA", "INFO", "LIMPIO", "ORDEN_SEVERIDAD", "PESO_SEVERIDAD",
-    "Regla", "CodigoDiagnostico", "Diagnostico", "HallazgoCalidad", "InformeCalidad",
-    "puntuar", "clasificar",
+    "Regla", "CodigoDiagnostico", "Diagnostico", "HallazgoCalidad",
+    "ResultadoEscaneo", "InformeCalidad", "puntuar", "clasificar",
 ]

@@ -32,10 +32,10 @@ namespace Visor3D.RedP2P
         private static readonly (string Nombre, string Args, string Patron)[] CandidatosSsh =
         {
             ("localhost.run",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} nokey@localhost.run",
+             "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} nokey@localhost.run",
              @"https?://[^\s]+\.lhr\.life[^\s]*"),
             ("serveo.net",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} serveo.net",
+             "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} serveo.net",
              @"https?://[^\s]+\.serveo\.net[^\s]*")
         };
 
@@ -328,8 +328,8 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { proc?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
         }
 
         private bool QuiereActivo()
@@ -354,9 +354,9 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
             MatarProceso(proc);
-            try { cts?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
             TunnelProcessRegistry.Olvidar(Slot);
         }
 

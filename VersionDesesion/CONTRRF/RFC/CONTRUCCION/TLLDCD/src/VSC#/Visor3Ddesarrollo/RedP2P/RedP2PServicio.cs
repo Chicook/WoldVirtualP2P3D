@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -13,6 +15,15 @@ namespace Visor3D.RedP2P
     /// entre pares. El plano de datos del metaverso sigue usando el WebSocket de
     /// Godot; este servicio mantiene presencia, descubrimiento y réplicas de estado.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Coordina el nodo de control local, su túnel efímero y la
+    /// sincronización entre pares. Toda llamada saliente lleva la credencial de
+    /// sesión, los destinos se validan contra SSRF y las respuestas se acotan.
+    /// 
+    /// English: Coordinates the local control node, its ephemeral tunnel and the
+    /// synchronization between peers. Every outgoing call carries the session
+    /// credential, destinations are validated against SSRF and responses are bounded.
+    /// </remarks>
     public class RedP2PServicio : IDisposable
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };

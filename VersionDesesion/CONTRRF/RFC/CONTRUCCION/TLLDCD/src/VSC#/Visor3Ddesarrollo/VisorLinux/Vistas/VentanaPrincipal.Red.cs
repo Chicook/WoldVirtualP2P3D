@@ -116,7 +116,7 @@ namespace Visor3D.Linux.Vistas
         {
             var red = _red;
             _red = null;
-            try { red?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { red?.Dispose(); } catch { /* intencional: dispose del nodo P2P; defensivo */ }
             _portal.PublicTunnelUrl = null;
             EnUi(() =>
             {

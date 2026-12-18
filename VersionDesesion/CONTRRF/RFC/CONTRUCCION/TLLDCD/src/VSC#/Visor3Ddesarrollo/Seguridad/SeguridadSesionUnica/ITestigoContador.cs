@@ -81,7 +81,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: el fallo implica TBS/TPM no disponible */ }
             return false;
         }
 

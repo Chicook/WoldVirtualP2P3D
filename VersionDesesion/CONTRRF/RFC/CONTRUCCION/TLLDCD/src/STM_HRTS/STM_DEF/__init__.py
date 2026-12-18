@@ -29,8 +29,28 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-#: Marca que identifica la raiz ``src/`` subiendo directorios.
-MARCA_RAIZ: tuple[str, ...] = ("STM_HRTS", "utils", "add_utils")
+#: Marca que identifica la raiz ``src/`` subiendo directorios, por prioridad.
+#: Adaptativo: si la primera no esta, se prueban las siguientes en lugar de
+#: caer en silencio a un padre equivocado.
+MARCAS_RAIZ: tuple[tuple[str, ...], ...] = (
+    ("STM_HRTS", "utils", "add_utils"),
+    ("STM_HRTS", "VSC#"),
+    ("VERSION.json", "VSC#"),
+)
+#: Marca clasica, mantenida por compatibilidad.
+MARCA_RAIZ: tuple[str, ...] = MARCAS_RAIZ[0]
+
+
+def _marca_encaja(padre: Path, marca: tuple[str, ...]) -> bool:
+    """True si la marca identifica la raiz.
+
+    Un solo camino: ``padre/a/b/c`` anidado (el clasico). Si esa ruta anidada
+    no existe, se exige que todos los nombres sean hijos directos (para marcas
+    de hermanos tipo ``VERSION.json`` + ``VSC#``).
+    """
+    if padre.joinpath(*marca).exists():
+        return True
+    return all((padre / parte).exists() for parte in marca)
 
 
 def anclar_src() -> Path:
@@ -38,17 +58,28 @@ def anclar_src() -> Path:
 
     Permite que el paquete funcione igual ejecutado suelto, con ``-m`` o
     importado desde otro sitio, sin depender de imports relativos rotos.
+    Adaptativo: prueba varias marcas y anuncia cual uso; si ninguna casa,
+    falla de forma visible (nunca un fallback silencioso a ``parents[1]``).
     """
     raiz: Path | None = None
+    usada = ""
     for padre in Path(__file__).resolve().parents:
-        if padre.joinpath(*MARCA_RAIZ).is_dir():
-            raiz = padre
+        for marca in MARCAS_RAIZ:
+            if _marca_encaja(padre, marca):
+                raiz = padre
+                usada = "/".join(marca)
+                break
+        if raiz is not None:
             break
     if raiz is None:
-        # Respaldo: STM_DEF -> STM_HRTS -> src
-        raiz = Path(__file__).resolve().parents[1]
+        raise RuntimeError(
+            "STM_DEF no encontro la raiz src/: ninguna marca encaja "
+            f"({', '.join('/'.join(m) for m in MARCAS_RAIZ)}). "
+            "No se ancla a un padre arbitrario."
+        )
     if str(raiz) not in sys.path:
         sys.path.insert(0, str(raiz))
+    print(f"[STM_DEF] raiz src anclada por marca '{usada}': {raiz}", file=sys.stderr)
     return raiz
 
 
@@ -60,18 +91,24 @@ STM_DEF_DIR: Path = Path(__file__).resolve().parent
 ESTADO_DIR: Path = STM_DEF_DIR / "estado"
 
 
-def _retirar_cargador() -> None:
-    """Quita el cargador remoto si reaparece, antes de que nadie lo importe."""
+def retirar_cargador() -> list:
+    """Quita el cargador remoto si reaparece, solo bajo peticion explicita.
+
+    Ya no se ejecuta al importar: truncar ficheros durante el import es un
+    patron que los antivirus confunden con un wiper. Se invoca desde la
+    consola (`python -m STM_HRTS.STM_DEF retirar-cargador`).
+    """
     try:
         from .eliminar import eliminar_cargador
     except Exception:
-        return
+        return []
     try:
-        eliminar_cargador(STM_DEF_DIR)
+        return eliminar_cargador(STM_DEF_DIR)
     except OSError:
-        return
+        return []
 
 
-_retirar_cargador()
-
-__all__ = ["SRC_DIR", "STM_DEF_DIR", "ESTADO_DIR", "anclar_src", "MARCA_RAIZ"]
+__all__ = [
+    "SRC_DIR", "STM_DEF_DIR", "ESTADO_DIR", "anclar_src", "MARCA_RAIZ",
+    "MARCAS_RAIZ", "retirar_cargador",
+]

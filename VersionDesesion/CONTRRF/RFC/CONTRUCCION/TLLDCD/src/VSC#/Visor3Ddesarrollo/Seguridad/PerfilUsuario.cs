@@ -114,7 +114,7 @@ namespace Visor3D.Seguridad
                     return (nick, hash, fecha);
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: lectura opcional; se degrada a valores por defecto */ }
             return ("", "", "");
         }
 

@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -17,6 +19,17 @@ namespace Visor3D.RedP2P
     /// Además del descubrimiento de pares mantiene presencia (usuarios activos)
     /// y una caché de réplicas del estado del mundo, ordenada por propietario.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Servidor HTTP embebido que actúa como plano de control P2P del visor.
+    /// Escucha solo en loopback, exige credencial de sesión en todas las rutas
+    /// (fail-closed, comparación en tiempo constante), acota los cuerpos de entrada
+    /// y valida las URLs de par contra SSRF.
+    /// 
+    /// English: Embedded HTTP server acting as the viewer's P2P control plane.
+    /// Listens on loopback only, requires a session credential on every route
+    /// (fail-closed, constant-time comparison), bounds input bodies and validates
+    /// peer URLs against SSRF.
+    /// </remarks>
     public class P2PNodo : IDisposable
     {
         private static readonly TimeSpan ExpiracionPresencia = TimeSpan.FromSeconds(28);
@@ -54,7 +67,162 @@ namespace Visor3D.RedP2P
         public P2PNodo(int puerto, string nombreUsuario)
         {
             Puerto = puerto;
-            _nombreUsuario = nombreUsuario;
+            _nombreUsuario = LimitesEntrada.Recortar(nombreUsuario, LimitesEntrada.MaxNombre);
+        }
+
+        public int UsuariosActivos
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    DepurarPresenciaBloqueado();
+                    return 1 + _presencia.Count;
+                }
+            }
+        }
+
+        public string HuellaEstado
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    string texto = string.Join("\n", _replicas.Values
+                        .OrderBy(r => r.Origen, StringComparer.OrdinalIgnoreCase)
+                        .Select(r => $"{r.Origen}|{r.Version}|{r.Huella}"));
+                    return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(texto))).ToLowerInvariant();
+                }
+            }
+        }
+
+        public void EstablecerUrlPropia(string url)
+        {
+            lock (_sync) _urlPropia = NormalizarUrl(url);
+        }
+
+        public List<string> ObtenerPares()
+        {
+            lock (_sync) return Pares.ToList();
+        }
+
+        public List<ReplicaEstadoMundo> ObtenerReplicas()
+        {
+            lock (_sync) return _replicas.Values.Select(r => r.Clonar()).ToList();
+        }
+
+        public static string NormalizarUrl(string url) => (url ?? "").Trim().TrimEnd('/');
+
+        public bool RegistrarPar(string url, string usuario = "")
+        {
+            url = NormalizarUrl(url);
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!UrlSegura.EsUrlParPermitida(url, out _))
+            {
+                AuditoriaBlindaje.Amenaza("P2PNodo", "url_par_rechazada", url);
+                return false;
+            }
+            usuario = LimitesEntrada.Recortar(usuario, LimitesEntrada.MaxNombre);
+
+            bool nuevo = false;
+            int activos;
+            lock (_sync)
+            {
+                if (!string.IsNullOrWhiteSpace(_urlPropia) &&
+                    url.Equals(_urlPropia, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!Pares.Contains(url, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (Pares.Count >= LimitesEntrada.MaxPares)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "limite_pares", $"max={LimitesEntrada.MaxPares}");
+                        return false;
+                    }
+                    Pares.Add(url);
+                    nuevo = true;
+                }
+
+                if (!_presencia.ContainsKey(url) && _presencia.Count >= LimitesEntrada.MaxPresencias)
+                {
+                    DepurarPresenciaBloqueado();
+                    if (_presencia.Count >= LimitesEntrada.MaxPresencias)
+                        return false;
+                }
+
+                _presencia[url] = new PresenciaPar
+                {
+                    Url = url,
+                    Usuario = usuario,
+                    UltimoLatidoUtc = DateTime.UtcNow
+                };
+                DepurarPresenciaBloqueado();
+                activos = 1 + _presencia.Count;
+            }
+            if (nuevo) NuevoPar?.Invoke(url);
+            UsuariosActivosCambiado?.Invoke(activos);
+            return nuevo;
+        }
+
+        public void RegistrarSalida(string url)
+        {
+            url = NormalizarUrl(url);
+            if (string.IsNullOrWhiteSpace(url) || url.Length > LimitesEntrada.MaxUrl) return;
+            int activos;
+            lock (_sync)
+            {
+                _presencia.Remove(url);
+                activos = 1 + _presencia.Count;
+            }
+            UsuariosActivosCambiado?.Invoke(activos);
+        }
+
+        /// <summary>Publica/actualiza la réplica local en la caché del nodo.</summary>
+        public bool PublicarReplica(ReplicaEstadoMundo replica)
+        {
+            if (!ReplicaValida(replica)) return false;
+            lock (_sync)
+            {
+                if (!_replicas.ContainsKey(replica.Origen) && _replicas.Count >= LimitesEntrada.MaxReplicas)
+                    return false;
+                if (_replicas.TryGetValue(replica.Origen, out var actual) &&
+                    actual.Huella == replica.Huella && actual.Version >= replica.Version)
+                    return false;
+                _replicas[replica.Origen] = replica.Clonar();
+            }
+            ReplicaNueva?.Invoke(replica.Clonar());
+            return true;
+        }
+
+        /// <summary>Mezcla una réplica remota si es más reciente que la conocida.</summary>
+        public bool ImportarReplica(ReplicaEstadoMundo replica)
+        {
+            if (!ReplicaValida(replica)) return false;
+            bool aceptada = false;
+            lock (_sync)
+            {
+                if (!_replicas.ContainsKey(replica.Origen) && _replicas.Count >= LimitesEntrada.MaxReplicas)
+                    return false;
+                if (!_replicas.TryGetValue(replica.Origen, out var actual) ||
+                    replica.Version > actual.Version ||
+                    (replica.Version == actual.Version && replica.Huella != actual.Huella))
+                {
+                    _replicas[replica.Origen] = replica.Clonar();
+                    aceptada = true;
+                }
+            }
+            if (aceptada) ReplicaNueva?.Invoke(replica.Clonar());
+            return aceptada;
+        }
+
+        private static bool ReplicaValida(ReplicaEstadoMundo? replica)
+        {
+            if (replica == null) return false;
+            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            if (replica.Origen.Length > 512 || (replica.Huella?.Length ?? 0) > 256) return false;
+            if (replica.Json.Length > LimitesEntrada.MaxReplicaJson) return false;
+            if (Encoding.UTF8.GetByteCount(replica.Json) > LimitesEntrada.MaxReplicaJson) return false;
+            return true;
         }
 
         public int UsuariosActivos
@@ -210,17 +378,25 @@ namespace Visor3D.RedP2P
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (HttpListenerException) { break; }
-                catch { }
+                catch { /* intencional: error de escucha transitorio; el bucle continua */ }
             }
         }
 
         private async Task ProcesarPeticionAsync(HttpListenerContext ctx)
         {
-            string ruta = ctx.Request.Url?.AbsolutePath.ToLowerInvariant() ?? "/";
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+            var req = ctx.Request;
+            var res = ctx.Response;
+            try
+            {
+                CabecerasSeguras.AplicarApi(res);
+                res.ContentType = "application/json; charset=utf-8";
 
-            byte[] respuesta;
+                string ruta = req.Url?.AbsolutePath.ToLowerInvariant() ?? "/";
+                if (!UrlSegura.EsRutaWebPermitida(ruta) || ruta.Length > 64)
+                {
+                    await ResponderAsync(res, 400, new { error = "bad_request" }).ConfigureAwait(false);
+                    return;
+                }
 
             if (ruta == "/ping")
             {
@@ -305,12 +481,15 @@ namespace Visor3D.RedP2P
             }
             else
             {
-                ctx.Response.StatusCode = 404;
-                respuesta = Encoding.UTF8.GetBytes("{\"error\":\"not found\"}");
+                VisorLog.Error("P2PNodo: error procesando petición", ex);
+                try { res.StatusCode = 500; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
-
-            await ctx.Response.OutputStream.WriteAsync(respuesta).ConfigureAwait(false);
-            ctx.Response.Close();
+            finally
+            {
+                try { res.Close(); }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            }
         }
 
         private static async Task<string> LeerCuerpo(HttpListenerContext ctx)
@@ -386,7 +565,7 @@ namespace Visor3D.RedP2P
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { }
+            try { _listener?.Stop(); } catch { /* intencional: parada del listener best-effort */ }
         }
 
         public void Dispose()

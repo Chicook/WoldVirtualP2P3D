@@ -186,7 +186,7 @@ namespace Visor3D
                 if (cuantos > 0)
                     PostMessage(_childHwnd, WM_CHAR, (IntPtr)buffer[0], lParam);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: reenvío de tecla; si falla se ignora */ }
         }
 
         /// <summary>Devuelve true si <paramref name="child"/> es descendiente de <paramref name="parent"/>.</summary>
@@ -320,8 +320,8 @@ namespace Visor3D
                             using var parent = Process.GetProcessById(parentId);
                             if (!parent.HasExited) continue;
                         }
-                        catch(ArgumentException){ }
-                        catch(InvalidOperationException){ }
+                        catch (ArgumentException) { /* intencional: el proceso padre ya no existe */ }
+                        catch (InvalidOperationException) { /* intencional: proceso padre finalizado; no es huérfano */ }
                     }
 
                     try
@@ -350,10 +350,11 @@ namespace Visor3D
                     if (!proceso.WaitForExit(2000))
                         Console.WriteLine($"[GodotHwndHost] El motor {proceso.Id} no confirmó la salida en 2 s.");
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* intencional: esperar salida del hijo; no crítico */ }
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
+            // Método síncrono reutilizado por App.OnStartup; mantener el bloqueo breve.
             Thread.Sleep(300);
             return huerfanos.Count;
         }
@@ -363,7 +364,7 @@ namespace Visor3D
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
 
-            Task.Run(() =>
+            Task.Run(async () =>
             {
                 try
                 {
@@ -481,7 +482,7 @@ namespace Visor3D
                         _godotProcess.Exited += (_, _) =>
                         {
                             if (_parando) return;
-                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                            try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { /* intencional: notificar salida del motor; best-effort */ }
                         };
                     }
                     catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
@@ -491,7 +492,9 @@ namespace Visor3D
                     int elapsed = 0;
                     while (!token.IsCancellationRequested && !_godotProcess.HasExited && elapsed < (_editorMode ? 30000 : 12000))
                     {
-                        Thread.Sleep(100);
+                        // Task.Delay cancelable: al cerrar el visor el sondeo termina
+                        // de inmediato en vez de quedarse hasta 100 ms bloqueado.
+                        await Task.Delay(100, token).ConfigureAwait(false);
                         elapsed += 100;
                         _godotProcess.Refresh();
 
@@ -518,7 +521,12 @@ namespace Visor3D
                         }
                     });
                 }
-                catch(Exception ex){
+                catch (OperationCanceledException)
+                {
+                    // Cierre normal: el token se canceló mientras se sondeaba la ventana.
+                }
+                catch (Exception ex)
+                {
                     Debug.WriteLine($"[GodotHwndHost] Error: {ex.Message}");
                 }
             }, token);
@@ -655,7 +663,7 @@ namespace Visor3D
                     AttachThreadInput(wpfThread, godotThread, true);
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: acoplar hilos de entrada; no crítico */ }
         }
 
         public void ActivateGodotFocus()
@@ -667,7 +675,7 @@ namespace Visor3D
                 SetFocus(_childHwnd);
                 SetActiveWindow(_childHwnd);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: dar foco al motor; no crítico */ }
         }
 
         // ──────────────────────────────────────────────────────────────
@@ -782,7 +790,7 @@ namespace Visor3D
                     _godotProcess = null;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: parada del motor; best-effort */ }
         }
 
         // ──────────────────────────────────────────────────────────────

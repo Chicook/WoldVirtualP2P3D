@@ -304,6 +304,9 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_backup_renombrado/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/
+# Estado local de STM_DEF (clave HMAC, sello, cuarentena): nunca en el repositorio
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/estado/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/cuarentena/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
