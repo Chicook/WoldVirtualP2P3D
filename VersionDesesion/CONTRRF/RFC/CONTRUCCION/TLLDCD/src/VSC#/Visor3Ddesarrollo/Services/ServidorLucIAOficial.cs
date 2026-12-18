@@ -136,7 +136,7 @@ namespace Visor3D.Services
         private async Task<bool> PrepararOllamaAsync(CancellationToken ct)
         {
             string url = (Environment.GetEnvironmentVariable("LUCIA_OLLAMA_URL") ?? "http://127.0.0.1:11434").TrimEnd('/');
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(3));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
             string? datos = null;
             try { datos = await HttpClientesVisor.ObtenerTextoAcotado(
                     http, url + "/api/tags", LimitesEntrada.MaxCuerpoPresencia, ct); }

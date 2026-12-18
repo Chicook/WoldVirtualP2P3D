@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -103,14 +102,7 @@ namespace Visor3D.Update
                 // Un intento nuevo invalida el estado anterior: si queda "apply": true
                 // de una descarga vieja, el aplicador podría intentar aplicar un fichero
                 // que ya no existe.
-                try
-                {
-                    if (File.Exists(StateFile)) File.Delete(StateFile);
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("UpdateDownloader: no se pudo borrar StateFile", ex);
-                }
+                try { if (File.Exists(StateFile)) File.Delete(StateFile); } catch { /* intencional: invalidar estado previo; limpieza best-effort */ }
 
                 // Comprobación temprana de permisos: mejor fallar aquí que tras 400 MB.
                 string probe = Path.Combine(PendingDir, ".write-test");
@@ -146,14 +138,7 @@ namespace Visor3D.Update
                     if (!string.Equals(f, temporal, StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(f, destino, StringComparison.OrdinalIgnoreCase))
                     {
-                        try
-                        {
-                            File.Delete(f);
-                        }
-                        catch (Exception ex)
-                        {
-                            VisorLog.Error($"UpdateDownloader: no se pudo borrar {f}", ex);
-                        }
+                        try { File.Delete(f); } catch { /* intencional: borrado de restos de otra descarga; best-effort */ }
                     }
                 }
 
@@ -173,8 +158,9 @@ namespace Visor3D.Update
                 // El handler de progreso (si lo hay) es del caller y no se dispone aquí.
                 const string userAgentUpdater = "WoldVirtualP2P3D-Updater/1.1";
                 using var http = customHandler != null
-                    ? HttpClientesVisor.Crear(TimeSpan.FromMinutes(30), customHandler, userAgentUpdater)
-                    : HttpClientesVisor.Obtener(TimeSpan.FromMinutes(30), userAgentUpdater);
+                    ? Visor3D.Services.HttpClientFactory.Crear(customHandler)
+                    : Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(30));
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P3D-Updater/1.1");
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, release.AssetUrl);
                 if (inicio > 0)
@@ -187,14 +173,7 @@ namespace Visor3D.Update
                 {
                     // El servidor no soporta rangos (o el fichero cambió): empezar de cero.
                     inicio = 0;
-                    try
-                    {
-                        File.Delete(temporal);
-                    }
-                    catch (Exception ex)
-                    {
-                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part al reiniciar", ex);
-                    }
+                    try { File.Delete(temporal); } catch { /* intencional: reinicio de descarga; borrado del .part best-effort */ }
                 }
 
                 resp.EnsureSuccessStatusCode();
@@ -245,14 +224,7 @@ namespace Visor3D.Update
                 // Sin digest y longitud esperados no se marca la descarga como buena ni se entra en fase de aplicación.
                 if (string.IsNullOrWhiteSpace(release.Digest))
                 {
-                    try
-                    {
-                        File.Delete(temporal);
-                    }
-                    catch (Exception ex)
-                    {
-                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part sin digest", ex);
-                    }
+                    try { File.Delete(temporal); } catch { /* intencional: descarga rechazada sin digest; borrado del .part */ }
                     LastError = "La release no incluye un digest SHA-256 verificable. Descarga rechazada por seguridad.";
                     return false;
                 }
@@ -260,14 +232,7 @@ namespace Visor3D.Update
                 string? hash = CalcularSha256(temporal);
                 if (hash == null)
                 {
-                    try
-                    {
-                        File.Delete(temporal);
-                    }
-                    catch (Exception ex)
-                    {
-                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part sin hash", ex);
-                    }
+                    try { File.Delete(temporal); } catch { /* intencional: hash no calculable; borrado del .part best-effort */ }
                     LastError = "No se pudo calcular el hash SHA-256 del archivo descargado.";
                     return false;
                 }
@@ -278,14 +243,7 @@ namespace Visor3D.Update
                 if (!CriptoSegura.EsTokenHex(esperado, 32) ||
                     !CriptoSegura.HashHexIgual(hash, esperado))
                 {
-                    try
-                    {
-                        File.Delete(temporal);
-                    }
-                    catch (Exception ex)
-                    {
-                        VisorLog.Error("UpdateDownloader: no se pudo borrar .part por hash inválido", ex);
-                    }
+                    try { File.Delete(temporal); } catch { /* intencional: hash no coincide; borrado del .part best-effort */ }
                     LastError = "El archivo descargado no coincide con el SHA-256 publicado. Descarga descartada.";
                     return false;
                 }
@@ -317,7 +275,10 @@ namespace Visor3D.Update
                 using var fs = File.OpenRead(path);
                 return Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <summary>Marca el estado para que el aplicador externo sepa qué reemplazar (escritura atómica).</summary>

@@ -10,17 +10,12 @@ const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
 
-# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
-static var _objetivo_validado: Dictionary = {}
-
-static func guardar_validacion(objetivo: Dictionary) -> void:
-	_objetivo_validado = objetivo.duplicate(true)
-
-static func sesion_validada() -> bool:
-	return not _objetivo_validado.is_empty()
-
-static func limpiar_validacion() -> void:
-	_objetivo_validado.clear()
+# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24 bytes
+# ("WOLDVIRTUAL_HOST_WS_8911"): BALIZA_MAX_BYTES descarta datagramas mayores
+# (ruido o intento de amplificacion) y BALIZA_MARCA fija el prefijo exacto que
+# deben respetar tambien el C# (DescubrimientoP2P) y el emisor (ChunkManager).
+const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
+const BALIZA_MAX_BYTES := 128
 
 
 ## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
@@ -294,7 +289,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
-	var bind_err := listener.bind(8912)
+	var bind_err := listener.bind(PUERTO_BEACON)
 	if bind_err != OK:
 		return {}
 
@@ -305,7 +300,15 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 			var pkt := listener.get_packet()
 			var msg := pkt.get_string_from_utf8()
 			var sender_ip := listener.get_packet_ip()
-			if msg.begins_with("WOLDVIRTUAL_HOST") and not sender_ip.is_empty():
+			# El anuncio UDP es una sugerencia de descubrimiento, nunca una prueba
+			# de identidad (R-04). Se descarta todo lo que no encaje en la forma
+			# acordada: tamaño fuera de cota, prefijo distinto o ausencia del
+			# separador _WS_. La identidad real se confirma en el handshake WS.
+			var baliza_valida: bool = pkt.size() <= BALIZA_MAX_BYTES \
+				and msg.begins_with(BALIZA_MARCA) \
+				and not sender_ip.is_empty() \
+				and msg.find("_WS_") >= 0
+			if baliza_valida:
 				var mis_ips := IP.get_local_addresses()
 				if not mis_ips.has(sender_ip) and sender_ip != "127.0.0.1":
 					listener.close()

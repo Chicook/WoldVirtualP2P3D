@@ -1,7 +1,7 @@
 {
-  "version": "2.9.12",
+  "version": "2.9.12.3",
   "motor": "4.7.2",
-  "pck_sha256": "6ad8f0e6a5c3d83564f491cb9c50465d5e7f9d483c1c0a0045ba81584ddd4a8c",
-  "pck_bytes": 517086644,
-  "fecha": "2026-12-15"
+  "pck_sha256": "b1eedaccbca78a4bfbd0e654e244c055901a0c58ca371a054b1148359e096c6e",
+  "pck_bytes": 517088196,
+  "fecha": "2026-12-18"
 }

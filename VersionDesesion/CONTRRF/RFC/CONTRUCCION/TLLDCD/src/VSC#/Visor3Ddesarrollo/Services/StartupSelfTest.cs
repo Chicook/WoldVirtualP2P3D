@@ -105,7 +105,8 @@ namespace Visor3D.Services
                 if (File.Exists(AppExtractor.GodotExePath))
                     ComprobarMotor(Check, modoDelta);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Check("Prueba de arranque", false, $"{ex.GetType().Name}: {ex.Message}");
             }
 
@@ -271,10 +272,12 @@ namespace Visor3D.Services
                 Exigir(turnosCorrectos == 2, "Dos consultas reales completadas; servicio propio cerrado");
                 correcto = true;
             }
-            catch(OperationCanceledException){
+            catch (OperationCanceledException)
+            {
                 Registrar($"[FALLO] {fase}: tiempo agotado; prueba interrumpida sin reintentos");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Registrar($"[FALLO] {fase}: {ex.GetType().Name}: {ResumirLucia(ex.Message)}");
             }
             finally
@@ -292,7 +295,8 @@ namespace Visor3D.Services
                 File.WriteAllText(Path.Combine(logDir, "lucia-selftest.log"),
                     salida.ToString() + Resultado() + Environment.NewLine);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 correcto = false;
                 Registrar("[FALLO] No se pudo guardar lucia-selftest.log: " + ResumirLucia(ex.Message));
             }
@@ -324,7 +328,7 @@ namespace Visor3D.Services
                       nodo.IsRunning ? $"http://localhost:{nodo.ActivePort}/" : nodo.StartError ?? "sin detalle");
                 if (!nodo.IsRunning) return;
 
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(20));
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(20));
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
 
                 string html = http.GetStringAsync(baseUrl + "/").GetAwaiter().GetResult();
@@ -346,13 +350,13 @@ namespace Visor3D.Services
                                                     .GetAwaiter().GetResult();
                 check("/api/p2p-status sin token (presencia)", presencia, baseUrl);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 check("Portal WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { nodo.Dispose(); }
-                catch (Exception ex) { Debug.WriteLine($"[startup-selftest] liberacion del nodo fallo: {ex.Message}"); }
+                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
             }
         }
 
@@ -399,13 +403,13 @@ namespace Visor3D.Services
                 check("Recolector de runtimes (conserva vigente y anterior)", ok,
                       $"borradas=[{string.Join(", ", borradas)}] fallos={fallos.Count}");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 check("Recolector de runtimes", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); }
-                catch (Exception ex) { Debug.WriteLine($"[startup-selftest] limpieza incompleta: {ex.Message}"); }
+                try { Directory.Delete(raiz, recursive: true); } catch { /* intencional: borrado del directorio temporal; limpieza best-effort */ }
             }
         }
 
@@ -414,8 +418,7 @@ namespace Visor3D.Services
             string raizPruebas = Environment.GetEnvironmentVariable("WOLD_DEV_DIR") ?? "";
             if (string.IsNullOrWhiteSpace(raizPruebas)) raizPruebas = Path.GetTempPath();
             string log = Path.Combine(raizPruebas, "startup-selftest", "godot.log");
-            try { if (File.Exists(log)) File.Delete(log); }
-            catch (Exception ex) { Debug.WriteLine($"[startup-selftest] no se pudo borrar el log previo: {ex.Message}"); }
+            try { if (File.Exists(log)) File.Delete(log); } catch { /* intencional: borrado del log previo; limpieza best-effort */ }
 
             // El mundo sólo carga si user://registro.cfg trae avatar y nick; sin eso
             // Boot.gd se queda en el carrusel esperando a que alguien elija y nunca
@@ -453,7 +456,8 @@ namespace Visor3D.Services
                 psi.Environment["WOLD_BASE_PCK"] = DeltaPackManager.BasePckPath;
 
             try { Directory.CreateDirectory(Path.GetDirectoryName(log)!); }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 check("Motor arranca desde el PCK", false, $"no se pudo preparar el directorio de prueba: {ex.Message}");
                 return;
             }
@@ -466,7 +470,8 @@ namespace Visor3D.Services
                     "avatar_scene=\"res://avatares/AVH1.tscn\"\n" +
                     "nick=\"Prueba\"\n");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 check("Motor arranca desde el PCK", false, $"no se pudo crear el perfil de prueba: {ex.Message}");
                 return;
             }
@@ -483,8 +488,7 @@ namespace Visor3D.Services
                 bool termino = proceso.WaitForExit(120_000);
                 if (!termino)
                 {
-                    try { proceso.Kill(entireProcessTree: true); }
-                    catch (Exception ex) { Debug.WriteLine($"[startup-selftest] no se pudo matar el motor: {ex.Message}"); }
+                    try { proceso.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso colgado; el test ya falló */ }
                     check("Motor arranca desde el PCK", false, "sin salida en 120 s");
                     return;
                 }
@@ -503,15 +507,14 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { Directory.Delete(perfil, recursive: true); }
-                catch (Exception ex) { Debug.WriteLine($"[startup-selftest] limpieza del perfil incompleta: {ex.Message}"); }
+                try { Directory.Delete(perfil, recursive: true); } catch { /* intencional: borrado del perfil temporal; limpieza best-effort */ }
             }
         }
 
         private static string Tamano(string ruta)
         {
             try { return new FileInfo(ruta).Exists ? $"{new FileInfo(ruta).Length / 1048576.0:0.0} MiB" : "no existe"; }
-            catch{ return "no legible"; }
+            catch { return "no legible"; }
         }
 
         private static int Cerrar(StringBuilder salida, int fallos)
@@ -525,7 +528,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(VisorLog.Carpeta);
                 File.WriteAllText(Path.Combine(VisorLog.Carpeta, "arranque-selftest.log"), salida.ToString());
             }
-            catch (Exception ex) { Debug.WriteLine($"[startup-selftest] no se pudo escribir el log: {ex.Message}"); }
+            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
             return fallos == 0 ? 0 : 1;
         }
     }

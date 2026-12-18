@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
@@ -11,8 +10,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.RedP2P;
-using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Chat
 {
@@ -103,7 +100,7 @@ namespace Visor3D.Chat
 
         public event Action<string>? Log;
 
-        public bool Start(int puertoPreferido = ConfigRed.PuertoChat, int intentos = ConfigRed.RangoChat)
+        public bool Start(int puertoPreferido = 8920, int intentos = 10)
         {
             lock (_gate)
             {
@@ -125,7 +122,7 @@ namespace Visor3D.Chat
                                     (exigirToken ? " (invitación obligatoria)" : " (solo loopback)"));
                         return true;
                     }
-                    catch(SocketException){ }
+                    catch (SocketException) { /* intencional: puerto ocupado; se prueba el siguiente */ }
                 }
 
                 Log?.Invoke("Chat: no se pudo abrir ningún puerto para el relay (8920-8929).");
@@ -148,11 +145,11 @@ namespace Visor3D.Chat
                 _listener = null;
             }
 
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { listener?.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
+            try { listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
             foreach (var c in clientes)
             {
-                try { c.Tcp.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { c.Tcp.Close(); } catch { /* intencional: cierre defensivo del socket del cliente */ }
             }
             cts?.Dispose();
         }
@@ -163,10 +160,10 @@ namespace Visor3D.Chat
             {
                 TcpClient tcp;
                 try { tcp = await listener.AcceptTcpClientAsync(ct); }
-                catch(OperationCanceledException){ break; }
-                catch(ObjectDisposedException){ break; }
-                catch(SocketException){ break; }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); continue; }
+                catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
+                catch (SocketException) { break; }
+                catch { continue; }
 
                 bool aceptar;
                 lock (_gate)
@@ -234,7 +231,8 @@ namespace Visor3D.Chat
                     await BucleClienteAsync(cliente!, ct);
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 System.Diagnostics.Debug.WriteLine($"[ChatRelay] Cliente: {ex.Message}");
             }
             finally
@@ -331,8 +329,8 @@ namespace Visor3D.Chat
             if (!Permitir(c, binario: false)) return true;
 
             JsonDocument doc;
-            try { doc = JsonDocument.Parse(payload, LimitesEntrada.OpcionesJson); }
-            catch{ return true; }
+            try { doc = JsonDocument.Parse(payload); }
+            catch { return true; }
 
             using (doc)
             {
@@ -737,7 +735,7 @@ namespace Visor3D.Chat
             {
                 await c.SendLock.WaitAsync(ct);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }
+            catch { return; }
 
             try
             {
@@ -766,10 +764,13 @@ namespace Visor3D.Chat
                 if (len > 0) await c.Stream.WriteAsync(payload, ct);
                 await c.Stream.FlushAsync(ct);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch
+            {
+                // La lectura del socket detectará la caída y retirará al cliente.
+            }
             finally
             {
-                try { c.SendLock.Release(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { c.SendLock.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
             }
         }
 
@@ -967,6 +968,9 @@ namespace Visor3D.Chat
             {
                 return false;
             }
+            catch { error = "400 Bad Request"; return false; }
+
+            return true;
         }
 
         private static async Task ResponderHttpAsync(NetworkStream stream, string estado, CancellationToken ct)
@@ -978,7 +982,7 @@ namespace Visor3D.Chat
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: respuesta HTTP best-effort; cliente ya desconectado */ }
         }
 
         private sealed class Marco
@@ -1050,7 +1054,7 @@ namespace Visor3D.Chat
             {
                 int n;
                 try { n = await stream.ReadAsync(buffer.AsMemory(total, cantidad - total), ct); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+                catch { return false; }
                 if (n <= 0) return false;
                 total += n;
             }

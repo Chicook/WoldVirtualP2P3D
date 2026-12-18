@@ -1,9 +1,10 @@
 // Motor de escaneo estatico preventivo de STM_QA (lado C#).
 //
-// Espejo de STM_QA/escaneo.py: recorre el codigo C# aplicando las reglas de
+// Espejo de STM_QA/escaneo.py: recorre el arbol fuente aplicando las reglas de
 // convencion del catalogo. No es un analizador de flujo, sino un guardian de
-// convenciones que delata, en el arbol fuente, los mismos antipatrones que la
-// compilacion y los analizadores de Roslyn senalan despues.
+// convenciones que delata, en el arbol, los mismos antipatrones que la
+// compilacion y los analizadores de Roslyn senalan despues. Cada regla declara
+// sus extensiones en el catalogo, asi que el barrido no se limita a .cs.
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,6 +13,10 @@ namespace StmQa;
 public static class Escaneo
 {
     public const long LimiteBytes = 1024 * 1024;
+
+    /// <summary>Maximo de ficheros que un barrido recorre; por encima, el resultado es incompleto.</summary>
+    public const int LimiteFicheros = 20000;
+
     private const int LargoFragmento = 160;
 
     private static readonly Regex Comentarios =
@@ -26,8 +31,13 @@ public static class Escaneo
     private static readonly string[] Excluidas =
         { "/tests/", "/bin/", "/obj/", "/actualizaciones/", "stm_qa/csharp" };
 
-    /// <summary>Analiza un unico fichero C# con las reglas de convencion.</summary>
-    public static List<HallazgoCalidad> AnalizarFichero(string ruta, Catalogo catalogo)
+    /// <summary>
+    /// Analiza un unico fichero C# con las reglas de convencion.
+    /// <paramref name="soloReglas"/> acota el barrido a un subconjunto de ids
+    /// del catalogo (lo usa el gate de marcadores de CI, que no debe arrastrar
+    /// la deuda todavia abierta de otras reglas).
+    /// </summary>
+    public static List<HallazgoCalidad> AnalizarFichero(string ruta, Catalogo catalogo, IReadOnlySet<string>? soloReglas = null)
     {
         var hallazgos = new List<HallazgoCalidad>();
         var info = new FileInfo(ruta);
@@ -52,6 +62,10 @@ public static class Escaneo
 
         foreach (var regla in catalogo.Reglas)
         {
+            if (soloReglas is not null && !soloReglas.Contains(regla.Id))
+            {
+                continue;
+            }
             var extension = Path.GetExtension(ruta).ToLowerInvariant();
             if (!regla.Extensiones.Any(e => string.Equals(e, extension, StringComparison.OrdinalIgnoreCase)))
             {
@@ -73,6 +87,12 @@ public static class Escaneo
                     HallazgosAsyncVoid(texto, ruta, regla, hallazgos);
                     break;
                 case "QA-TUNEL-MOTOR-UNICO":
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
+                    break;
+                case "QA-MARCADOR-CONFLICTO":
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
+                    break;
+                case "QA-MARCADOR-CONFLICTO-DOC":
                     HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
                     break;
             }
@@ -218,37 +238,83 @@ public static class Escaneo
         return Excluidas.Any(marca => texto.Contains(marca, StringComparison.Ordinal));
     }
 
-    /// <summary>Recorre uno o varios arboles y aplica las reglas de convencion.</summary>
-    public static List<HallazgoCalidad> EscanearArbol(IEnumerable<string> raices, Catalogo catalogo)
+    /// <summary>
+    /// Recorre uno o varios arboles y aplica las reglas de convencion. Devuelve
+    /// un <see cref="ResultadoEscaneo"/>: ademas de los hallazgos, expone el
+    /// inventario recorrido y la marca <c>Incompleto</c> cuando el arbol supera
+    /// <paramref name="limiteFicheros"/> y el barrido queda truncado.
+    /// <paramref name="soloReglas"/> acota el barrido a un subconjunto de ids del
+    /// catalogo (el gate de marcadores de CI, sin arrastrar la deuda abierta de
+    /// otras reglas).
+    /// </summary>
+    public static ResultadoEscaneo EscanearArbol(
+        IEnumerable<string> raices,
+        Catalogo catalogo,
+        int limiteFicheros = LimiteFicheros,
+        IReadOnlySet<string>? soloReglas = null)
     {
         var hallazgos = new List<HallazgoCalidad>();
-        var vistos = 0;
-        const int limite = 20000;
+        var motivos = new List<string>();
+        var extensiones = ExtensionesDeclaradas(catalogo, soloReglas);
+        var inventario = 0;
         foreach (var raiz in raices)
         {
             if (File.Exists(raiz))
             {
-                hallazgos.AddRange(AnalizarFichero(raiz, catalogo));
+                hallazgos.AddRange(AnalizarFichero(raiz, catalogo, soloReglas));
                 continue;
             }
             if (!Directory.Exists(raiz))
             {
                 continue;
             }
-            foreach (var fichero in Directory.EnumerateFiles(raiz, "*.cs", SearchOption.AllDirectories))
+            foreach (var fichero in Directory.EnumerateFiles(raiz, "*", SearchOption.AllDirectories))
             {
+                if (!extensiones.Contains(Path.GetExtension(fichero)))
+                {
+                    continue;
+                }
                 if (RutaExcluida(fichero))
                 {
                     continue;
                 }
-                if (++vistos > limite)
+                if (inventario >= limiteFicheros)
                 {
-                    return hallazgos;
+                    motivos.Add(
+                        $"inventario supera el limite de {limiteFicheros} ficheros; " +
+                        "el barrido queda truncado y no puede declararse 'sin conflictos'");
+                    return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, true, motivos);
                 }
-                hallazgos.AddRange(AnalizarFichero(fichero, catalogo));
+                inventario++;
+                hallazgos.AddRange(AnalizarFichero(fichero, catalogo, soloReglas));
             }
         }
-        return hallazgos;
+        return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, false, motivos);
+    }
+
+    /// <summary>
+    /// Extensiones que alguna regla del catalogo declara analizar. Con
+    /// <paramref name="soloReglas"/> se consideran unicamente las seleccionadas.
+    /// </summary>
+    private static HashSet<string> ExtensionesDeclaradas(Catalogo catalogo, IReadOnlySet<string>? soloReglas = null)
+    {
+        var extensiones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var regla in catalogo.Reglas)
+        {
+            if (soloReglas is not null && !soloReglas.Contains(regla.Id))
+            {
+                continue;
+            }
+            foreach (var ext in regla.Extensiones)
+            {
+                extensiones.Add(ext);
+            }
+        }
+        if (extensiones.Count == 0)
+        {
+            extensiones.Add(".cs");
+        }
+        return extensiones;
     }
 
     /// <summary>Cuenta hallazgos por severidad, por regla y por archivo.</summary>

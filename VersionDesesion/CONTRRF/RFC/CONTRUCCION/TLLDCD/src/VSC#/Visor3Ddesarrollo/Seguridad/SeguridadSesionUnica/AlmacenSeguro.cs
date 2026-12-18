@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -62,7 +61,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         if (secretoExistente.Length == 32)
                             return secretoExistente;
                     }
-                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    catch
+                    {
+                        // Si falla la desprotección DPAPI, se regenerará
+                    }
                 }
 
                 byte[] nuevoSecreto = new byte[32];
@@ -135,14 +137,7 @@ namespace Visor3D.Seguridad.SesionUnica
             catch
             {
                 File.WriteAllText(RutaArchivoSello, json, Encoding.UTF8);
-                try
-                {
-                    if (File.Exists(tmpFile)) File.Delete(tmpFile);
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: no se pudo borrar tmpFile", ex);
-                }
+                try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { /* intencional: limpieza best-effort del temporal */ }
             }
 
             // 2. Anclaje Secundario: Registro HKCU protegido con DPAPI
@@ -199,14 +194,7 @@ namespace Visor3D.Seguridad.SesionUnica
             catch
             {
                 File.AppendAllText(RutaCadenaLocal, lineaJson + Environment.NewLine, Encoding.UTF8);
-                try
-                {
-                    if (File.Exists(tmpChain)) File.Delete(tmpChain);
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: no se pudo borrar tmpChain", ex);
-                }
+                try { if (File.Exists(tmpChain)) File.Delete(tmpChain); } catch { /* intencional: limpieza best-effort del temporal de cadena */ }
             }
         }
 
@@ -277,7 +265,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     return File.ReadAllText(RutaArchivoSello, Encoding.UTF8);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+                catch
+                {
+                    return null;
+                }
             }
         }
 
@@ -296,7 +287,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     byte[] desprotegido = DesprotegerDpapi(blob, EntropiaDpapi);
                     return Encoding.UTF8.GetString(desprotegido);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+                catch
+                {
+                    return null;
+                }
             }
         }
 
@@ -310,7 +304,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     object? val = key?.GetValue(ValorContadorMonotonico);
                     return val is long l ? l : (val is int i ? i : 0);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return 0; }
+                catch { return 0; }
             }
         }
 
@@ -323,10 +317,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     using var key = Registry.CurrentUser.CreateSubKey(SubKeyRegistro);
                     key.SetValue(ValorContadorMonotonico, contador, RegistryValueKind.QWord);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error registrando contador en registro", ex);
-                }
+                catch { /* intencional: contador en registro opcional; no critico */ }
             }
         }
 
@@ -371,10 +362,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     fallos = (int)(key.GetValue(ValorFallosRecuperacion, 0) ?? 0) + 1;
                     key.SetValue(ValorFallosRecuperacion, fallos, RegistryValueKind.DWord);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error incrementando fallos de recuperación", ex);
-                }
+                catch { /* intencional: el registro puede fallar; se usa contador local */ }
 
                 int segundos = fallos switch
                 {
@@ -390,10 +378,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     using var key = Registry.CurrentUser.CreateSubKey(SubKeyRegistro);
                     key.SetValue(ValorBloqueoRecuperacionHasta, hastaUtc, RegistryValueKind.QWord);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error estableciendo bloqueo de recuperación", ex);
-                }
+                catch { /* intencional: backoff persistido best-effort */ }
 
                 // Fallback persistente en disco en caso de restricciones en registro HKCU
                 try
@@ -403,10 +388,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     string json = $"{{\"fallos\":{fallos},\"hastaUtc\":{hastaUtc}}}";
                     File.WriteAllText(backoffFile, json, Encoding.UTF8);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error escribiendo backoff en disco", ex);
-                }
+                catch { /* intencional: fallback en disco best-effort */ }
             }
         }
 
@@ -425,10 +407,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         hastaUtc = Convert.ToInt64(key.GetValue(ValorBloqueoRecuperacionHasta, 0L) ?? 0L);
                     }
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error leyendo bloqueo de recuperación del registro", ex);
-                }
+                catch { /* intencional: lectura opcional; se degrada a cero */ }
 
                 // Fallback a fichero si el registro no devolvió bloqueo
                 if (hastaUtc == 0)
@@ -445,10 +424,7 @@ namespace Visor3D.Seguridad.SesionUnica
                             }
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        VisorLog.Error("AlmacenSeguro: error leyendo backoff de disco", ex);
-                    }
+                    catch { /* intencional: lectura opcional del fallback; se ignora */ }
                 }
 
                 long ahoraUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -471,20 +447,14 @@ namespace Visor3D.Seguridad.SesionUnica
                     key.DeleteValue(ValorFallosRecuperacion, throwOnMissingValue: false);
                     key.DeleteValue(ValorBloqueoRecuperacionHasta, throwOnMissingValue: false);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error reiniciando bloqueo en registro", ex);
-                }
+                catch { /* intencional: limpieza del registro best-effort */ }
 
                 try
                 {
                     string backoffFile = Path.Combine(DirectorioSello, "recovery_backoff.json");
                     if (File.Exists(backoffFile)) File.Delete(backoffFile);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error borrando backoff", ex);
-                }
+                catch { /* intencional: borrado del fallback en disco best-effort */ }
             }
         }
 
@@ -492,22 +462,8 @@ namespace Visor3D.Seguridad.SesionUnica
         {
             lock (BloqueoIo)
             {
-                try
-                {
-                    if (File.Exists(RutaArchivoSello)) File.Delete(RutaArchivoSello);
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error borrando archivo de sello", ex);
-                }
-                try
-                {
-                    if (File.Exists(RutaCadenaLocal)) File.Delete(RutaCadenaLocal);
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error borrando cadena local", ex);
-                }
+                try { if (File.Exists(RutaArchivoSello)) File.Delete(RutaArchivoSello); } catch { /* intencional: borrado del anclaje archivo best-effort */ }
+                try { if (File.Exists(RutaCadenaLocal)) File.Delete(RutaCadenaLocal); } catch { /* intencional: borrado de la cadena local best-effort */ }
 
                 try
                 {
@@ -517,10 +473,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     key?.DeleteValue(ValorFallosRecuperacion, throwOnMissingValue: false);
                     key?.DeleteValue(ValorBloqueoRecuperacionHasta, throwOnMissingValue: false);
                 }
-                catch (Exception ex)
-                {
-                    VisorLog.Error("AlmacenSeguro: error eliminando anclajes de registro", ex);
-                }
+                catch { /* intencional: limpieza del registro best-effort */ }
             }
         }
 
