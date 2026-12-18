@@ -31,8 +31,13 @@ public static class Escaneo
     private static readonly string[] Excluidas =
         { "/tests/", "/bin/", "/obj/", "/actualizaciones/", "stm_qa/csharp" };
 
-    /// <summary>Analiza un unico fichero C# con las reglas de convencion.</summary>
-    public static List<HallazgoCalidad> AnalizarFichero(string ruta, Catalogo catalogo)
+    /// <summary>
+    /// Analiza un unico fichero C# con las reglas de convencion.
+    /// <paramref name="soloReglas"/> acota el barrido a un subconjunto de ids
+    /// del catalogo (lo usa el gate de marcadores de CI, que no debe arrastrar
+    /// la deuda todavia abierta de otras reglas).
+    /// </summary>
+    public static List<HallazgoCalidad> AnalizarFichero(string ruta, Catalogo catalogo, IReadOnlySet<string>? soloReglas = null)
     {
         var hallazgos = new List<HallazgoCalidad>();
         var info = new FileInfo(ruta);
@@ -57,6 +62,10 @@ public static class Escaneo
 
         foreach (var regla in catalogo.Reglas)
         {
+            if (soloReglas is not null && !soloReglas.Contains(regla.Id))
+            {
+                continue;
+            }
             var extension = Path.GetExtension(ruta).ToLowerInvariant();
             if (!regla.Extensiones.Any(e => string.Equals(e, extension, StringComparison.OrdinalIgnoreCase)))
             {
@@ -234,18 +243,25 @@ public static class Escaneo
     /// un <see cref="ResultadoEscaneo"/>: ademas de los hallazgos, expone el
     /// inventario recorrido y la marca <c>Incompleto</c> cuando el arbol supera
     /// <paramref name="limiteFicheros"/> y el barrido queda truncado.
+    /// <paramref name="soloReglas"/> acota el barrido a un subconjunto de ids del
+    /// catalogo (el gate de marcadores de CI, sin arrastrar la deuda abierta de
+    /// otras reglas).
     /// </summary>
-    public static ResultadoEscaneo EscanearArbol(IEnumerable<string> raices, Catalogo catalogo, int limiteFicheros = LimiteFicheros)
+    public static ResultadoEscaneo EscanearArbol(
+        IEnumerable<string> raices,
+        Catalogo catalogo,
+        int limiteFicheros = LimiteFicheros,
+        IReadOnlySet<string>? soloReglas = null)
     {
         var hallazgos = new List<HallazgoCalidad>();
         var motivos = new List<string>();
-        var extensiones = ExtensionesDeclaradas(catalogo);
+        var extensiones = ExtensionesDeclaradas(catalogo, soloReglas);
         var inventario = 0;
         foreach (var raiz in raices)
         {
             if (File.Exists(raiz))
             {
-                hallazgos.AddRange(AnalizarFichero(raiz, catalogo));
+                hallazgos.AddRange(AnalizarFichero(raiz, catalogo, soloReglas));
                 continue;
             }
             if (!Directory.Exists(raiz))
@@ -270,18 +286,25 @@ public static class Escaneo
                     return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, true, motivos);
                 }
                 inventario++;
-                hallazgos.AddRange(AnalizarFichero(fichero, catalogo));
+                hallazgos.AddRange(AnalizarFichero(fichero, catalogo, soloReglas));
             }
         }
         return new ResultadoEscaneo(hallazgos, inventario, limiteFicheros, false, motivos);
     }
 
-    /// <summary>Extensiones que alguna regla del catalogo declara analizar.</summary>
-    private static HashSet<string> ExtensionesDeclaradas(Catalogo catalogo)
+    /// <summary>
+    /// Extensiones que alguna regla del catalogo declara analizar. Con
+    /// <paramref name="soloReglas"/> se consideran unicamente las seleccionadas.
+    /// </summary>
+    private static HashSet<string> ExtensionesDeclaradas(Catalogo catalogo, IReadOnlySet<string>? soloReglas = null)
     {
         var extensiones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var regla in catalogo.Reglas)
         {
+            if (soloReglas is not null && !soloReglas.Contains(regla.Id))
+            {
+                continue;
+            }
             foreach (var ext in regla.Extensiones)
             {
                 extensiones.Add(ext);
