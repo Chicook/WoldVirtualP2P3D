@@ -16,7 +16,7 @@
 #      bloquea) por los 48 falsos positivos `====` medidos el 2026-12-18.
 #      `--reglas` acota el gate a los marcadores: NO arrastra la deuda todavía
 #      abierta de otras convenciones (esa va en el informe no bloqueante).
-#   2. Pruebas del subsistema STM_QA (bloqueantes salvo la deuda de PR-A).
+#   2. Pruebas del subsistema STM_QA (bloqueantes, todas).
 #   3. Informe de convenciones NO bloqueante: escaneo completo para visibilidad.
 name: STM_QA - Puerta de calidad preventiva
 
@@ -46,16 +46,15 @@ jobs:
       - name: Pruebas del subsistema STM_QA
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          # test_tunel_fuera_del_motor_unico queda fuera: la regla
-          # QA-TUNEL-MOTOR-UNICO aun no esta en catalogo.json y su alta pertenece
-          # al PR-A (contrato de túnel). Se reincorpora al cerrar ese frente.
+          # Suite completa: la regla QA-TUNEL-MOTOR-UNICO ya esta en catalogo.json
+          # (contrato de túnel unico), asi que test_tunel_fuera_del_motor_unico
+          # vuelve a correr en el gate (PR-A cerrado en este punto).
           python -m pytest tests/STM_test2/test_stm_qa.py -q \
             --rootdir . \
             --timeout=60 \
             --tb=short \
             -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini \
-            -k "not tunel_fuera_del_motor_unico"
+            -c STM_HRTS/utils/add_utils/pytest.ini
 
       - name: Gate de marcadores de conflicto (bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
