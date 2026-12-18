@@ -43,38 +43,21 @@ namespace Visor3D.RedP2P
     /// </remarks>
     internal static class TunnelProcessRegistry
     {
-        private static string CarpetaActual()
-        {
-            string porDefecto = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "WoldVirtualP2P3D");
-            string? custom = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
-            if (!string.IsNullOrWhiteSpace(custom))
-            {
-                try
-                {
-                    string limpia = custom.Trim();
-                    bool control = false;
-                    foreach (char c in limpia)
-                    {
-                        if (c == '\0' || c == '\r' || c == '\n' || char.IsControl(c)) { control = true; break; }
-                    }
-                    if (Path.IsPathFullyQualified(limpia) && !control)
-                    {
-                        string full = Path.GetFullPath(limpia);
-                        string? root = Path.GetPathRoot(full);
-                        bool esRaiz = root != null &&
-                            full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                                .Equals(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                                        StringComparison.OrdinalIgnoreCase);
-                        if (!esRaiz && !Visor3D.Seguridad.Blindaje.RutasSeguras.TienePuntoReparseo(full))
-                            return full;
-                    }
-                }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            }
-            return Path.GetFullPath(porDefecto);
-        }
+        /// <summary>
+        /// Carpeta donde viven los ficheros de PID. Se puede redirigir con la
+        /// variable de entorno <c>WVP_TUNNEL_PID_DIR</c> (mismo patron que
+        /// <c>WVP_TUNNEL_PROVIDER</c>): las pruebas la apuntan a un directorio
+        /// temporal para no tocar el perfil real del usuario, y el producto la
+        /// deja vacia para usar <c>%LocalAppData%\WoldVirtualP2P3D</c>. Se lee en
+        /// cada llamada (no en un campo estatico) para que el desvio sea efectivo
+        /// aunque la variable se fije despues de cargar el tipo.
+        /// </summary>
+        private static string Carpeta =>
+            Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR") is { Length: > 0 } propia
+                ? propia
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WoldVirtualP2P3D");
 
         private static string Archivo(string slot)
         {
