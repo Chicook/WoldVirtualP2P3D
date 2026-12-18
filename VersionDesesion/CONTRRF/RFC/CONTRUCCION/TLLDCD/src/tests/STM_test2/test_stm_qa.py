@@ -120,6 +120,62 @@ def test_tunel_no_delata_el_catalogo_unico(tmp_path):
     )
 
 
+# ------------------------------------------------- gate de marcadores (PR-B)
+def test_marcador_de_conflicto_delata_en_codigo(tmp_path):
+    marcador = tmp_path / "Conflicto.cs"
+    marcador.write_text(
+        "internal sealed class Conflicto\n"
+        "<<<<<<< HEAD\n"
+        "{\n"
+        ">>>>>>> DevTraeIA\n",
+        encoding="utf-8",
+    )
+    hallazgos = escaneo.analizar_fichero(marcador)
+    assert [(h.id, h.severidad) for h in hallazgos] == [
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
+    ]
+    assert [h.linea for h in hallazgos] == [2, 4]
+
+
+def test_marcador_de_conflicto_cubre_formatos_no_cs(tmp_path):
+    (tmp_path / "red.gd").write_text("<<<<<<< HEAD\nvar x = 1\n", encoding="utf-8")
+    (tmp_path / "ci.yml").write_text(">>>>>>> otra-rama\n", encoding="utf-8")
+    hallazgos = escaneo.escanear_arbol([tmp_path])
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO"}
+    assert {Path(h.origen).suffix for h in hallazgos} == {".gd", ".yml"}
+
+
+def test_separador_aislado_no_es_marcador(tmp_path):
+    # Los 48 falsos positivos medidos el 2026-12-18 eran cabeceras '====' de
+    # docstrings Python. El separador aislado NO debe delatarse: la senal fiable
+    # es '<<<<<<<' / '>>>>>>>' a principio de linea.
+    docstring = tmp_path / "modulo.py"
+    docstring.write_text(
+        '"""Modulo.\n\n===================\nSeccion\n===================\n"""\n',
+        encoding="utf-8",
+    )
+    assert escaneo.analizar_fichero(docstring) == []
+
+
+def test_marcador_en_documentacion_es_info_y_no_bloquea(tmp_path):
+    doc = tmp_path / "NOTAS.md"
+    doc.write_text("<<<<<<< HEAD\ntexto\n>>>>>>> otra\n", encoding="utf-8")
+    hallazgos = escaneo.analizar_fichero(doc)
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO-DOC"}
+    assert all(h.severidad == "INFO" for h in hallazgos)
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is False
+    assert resultado["puntos"] == 0
+
+
+def test_puerta_bloquea_con_marcador_en_codigo(tmp_path):
+    (tmp_path / "Conflicto.gd").write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is True
+    assert resultado["puntos"] >= 40
+
+
 # ------------------------------------------------------------------- ingesta
 def test_ingesta_normaliza_severidades_y_catalogos(tmp_path):
     volcado = tmp_path / "diag.json"
