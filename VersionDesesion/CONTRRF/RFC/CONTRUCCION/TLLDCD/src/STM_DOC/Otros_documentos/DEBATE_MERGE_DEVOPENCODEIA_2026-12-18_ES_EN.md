@@ -1,13 +1,13 @@
 # Debate de Merge · `DevTraeIA` → rama de monitoreo `DevOpenCodeIA`
 
 **Fecha:** 2026-12-18 · **Autor:** Trabajador IA · DevTraeIA
-**Rama de trabajo (compare):** `DevTraeIA` @ `96240503`
-**Rama destino (base):** `DevOpenCodeIA` @ `2be83b32`
-**Ancestro común (merge-base):** `e0699bc3` (2026-12-09)
-**Rama de ensayo creada (no fusionada):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
-**Estado:** conflictos **resueltos en un ensayo aislado**, merge **preparado y NO ejecutado**.
+**Rama de trabajo (compare):** `DevTraeIA` @ `a97a4b33` (**rebasada** sobre `DevOpenCodeIA`)
+**Rama destino (base):** `DevOpenCodeIA` @ `2be83b32` (ahora **ancestro** de `DevTraeIA`)
+**Respaldo pre-rebase:** `DevTraeIA_preRebase_2026-12-18` @ `e6d1db5b` (local + `origin`)
+**Ensayo previo por merge (histórico, ya redundante):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
+**Estado:** conflictos **eliminados por rebase**; la comparación `base DevOpenCodeIA ← compare DevTraeIA` ya **no muestra "Can't automatically merge"** (`merge-tree` exit 0).
 
-> Este documento es el material de debate. No se ha realizado ningún merge sobre `DevTraeIA` ni sobre `DevOpenCodeIA`.
+> Este documento es el material de debate. **No se ha ejecutado ningún merge sobre `DevOpenCodeIA`.** `DevTraeIA` se **rebasó** sobre `DevOpenCodeIA` (sin fusionar) para dejar la comparación limpia y lista para el debate.
 
 ---
 
@@ -28,31 +28,37 @@ El conflicto **no es un fallo lógico**: es el choque entre *dos redacciones vá
 
 ---
 
-## 2. Estado de las ramas y preparación del merge
+## 2. Estado de las ramas y resolución canónica
+
+**Estado canónico (aplicado y publicado):** `DevTraeIA` se **rebasó sobre `DevOpenCodeIA`**, de modo que la comparación `base DevOpenCodeIA ← compare DevTraeIA` ya **no muestra conflicto**.
 
 ```
-merge-base ............... e0699bc3  (2026-12-09 14:30)
-DevOpenCodeIA ............ 2be83b32  (2026-12-15 20:32)   <- base  / monitoreo
-DevTraeIA ................ 96240503  (2026-12-18 14:17)   <- compare / trabajo de hoy
-DevTraeIA_merge_... ...... ca599eb5  (merge de ensayo, 2 padres: 96240503 + 2be83b32)
+DevOpenCodeIA ........... 2be83b32  (2026-12-15 20:32)   <- base / monitoreo (ahora ANCESTRO)
+DevTraeIA (rebasada) .... a97a4b33  (105 commits reaplicados sobre DevOpenCodeIA)
+DevTraeIA (pre-rebase) .. e6d1db5b  -> respaldo DevTraeIA_preRebase_2026-12-18
 ```
 
-### Conflictos detectados (sin tocar el árbol de trabajo)
+Verificación tras el rebase:
+
+```
+git merge-base --is-ancestor origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0 (es ancestro)
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA
+# -> exit 0 · 0 ficheros en conflicto  (árbol 8ebddcfa)
+```
+
+El rebase se ensayó primero en un **worktree temporal aislado** y se aplicó con
+`git rebase --onto origin/DevOpenCodeIA e0699bc3 DevTraeIA -X theirs`, resolviendo los conflictos `modify/delete` con `git rm` (elegir el borrado de `DevTraeIA`). Se verificó que el código de hoy (p. ej. `InteriorDAO.gd`) queda **idéntico** antes y después del rebase.
+
+### Ensayo alternativo por merge (histórico, ya redundante)
+
+Antes del rebase se preparó un ensayo por `merge --no-ff -X ours` que también eliminaba los conflictos (promoviendo la convención `DevTraeIA` en los hunks en disputa y absorbiendo el resto de `DevOpenCodeIA`, 297 ficheros / +32.586 líneas). Ese ensayo vive en la rama `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5` y **ya no es necesario**: el rebase deja la comparación limpia sin crear un commit de merge. Se conserva como registro.
+
+Conflictos originales detectados (sin tocar el árbol de trabajo, pre-rebase):
 
 ```
 git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
 -> 39 ficheros en conflicto · 145 hunks
 ```
-
-El merge de ensayo se preparó en un **worktree temporal aislado** con resolución automática a favor de la línea de trabajo de hoy:
-
-```
-git worktree add <TMP> -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
-git merge --no-ff -X ours -m "merge(prep): integrar DevOpenCodeIA en DevTraeIA ..." DevOpenCodeIA
-# MERGE_EXIT = 0  ·  git diff --diff-filter=U  ->  (vacío, 0 conflictos residuales)
-```
-
-**Resultado:** `-X ours` conserva del lado `DevTraeIA` los hunks en conflicto y **absorbe sin conflicto** todo lo demás que aporta `DevOpenCodeIA` (297 ficheros, +32.586 líneas). La rama queda **lista para confirmar el merge**, pero **no confirmada**.
 
 ---
 
@@ -248,13 +254,13 @@ git worktree remove "$TMP"
 # Merge Debate · `DevTraeIA` → monitoring branch `DevOpenCodeIA`
 
 **Date:** 2026-12-18 · **Author:** AI Worker · DevTraeIA
-**Working branch (compare):** `DevTraeIA` @ `96240503`
-**Target branch (base):** `DevOpenCodeIA` @ `2be83b32`
-**Common ancestor (merge-base):** `e0699bc3` (2026-12-09)
-**Rehearsal branch created (not merged):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
-**Status:** conflicts **resolved in an isolated rehearsal**, merge **prepared but NOT executed**.
+**Working branch (compare):** `DevTraeIA` @ `a97a4b33` (**rebased** onto `DevOpenCodeIA`)
+**Target branch (base):** `DevOpenCodeIA` @ `2be83b32` (now an **ancestor** of `DevTraeIA`)
+**Pre-rebase backup:** `DevTraeIA_preRebase_2026-12-18` @ `e6d1db5b` (local + `origin`)
+**Previous merge rehearsal (historical, now redundant):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
+**Status:** conflicts **removed by rebase**; the `base DevOpenCodeIA ← compare DevTraeIA` comparison **no longer shows "Can't automatically merge"** (`merge-tree` exit 0).
 
-> This document is the debate material. No merge has been performed on `DevTraeIA` or `DevOpenCodeIA`.
+> This document is the debate material. **No merge has been performed on `DevOpenCodeIA`.** `DevTraeIA` was **rebased** onto `DevOpenCodeIA` (without merging) so the comparison is clean and ready for the debate.
 
 ---
 
@@ -275,31 +281,37 @@ The conflict **is not a logic failure**: it is a clash between *two valid wordin
 
 ---
 
-## 2. Branch state and merge preparation
+## 2. Branch state and canonical resolution
+
+**Canonical state (applied and published):** `DevTraeIA` was **rebased onto `DevOpenCodeIA`**, so the `base DevOpenCodeIA ← compare DevTraeIA` comparison **no longer shows a conflict**.
 
 ```
-merge-base ............... e0699bc3  (2026-12-09 14:30)
-DevOpenCodeIA ............ 2be83b32  (2026-12-15 20:32)   <- base  / monitoring
-DevTraeIA ................ 96240503  (2026-12-18 14:17)   <- compare / today's work
-DevTraeIA_merge_... ...... ca599eb5  (rehearsal merge, 2 parents: 96240503 + 2be83b32)
+DevOpenCodeIA ........... 2be83b32  (2026-12-15 20:32)   <- base / monitoring (now ANCESTOR)
+DevTraeIA (rebased) ..... a97a4b33  (105 commits replayed onto DevOpenCodeIA)
+DevTraeIA (pre-rebase) .. e6d1db5b  -> backup DevTraeIA_preRebase_2026-12-18
 ```
 
-### Conflicts detected (without touching the working tree)
+Verification after the rebase:
+
+```
+git merge-base --is-ancestor origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0 (is ancestor)
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA
+# -> exit 0 · 0 files in conflict  (tree 8ebddcfa)
+```
+
+The rebase was first rehearsed in an **isolated temporary worktree** and applied with
+`git rebase --onto origin/DevOpenCodeIA e0699bc3 DevTraeIA -X theirs`, resolving the `modify/delete` conflicts with `git rm` (choosing `DevTraeIA`'s deletion). Today's code (e.g. `InteriorDAO.gd`) was verified **identical** before and after the rebase.
+
+### Alternate merge rehearsal (historical, now redundant)
+
+Before the rebase, a `merge --no-ff -X ours` rehearsal was prepared that also removed the conflicts (promoting `DevTraeIA`'s convention on the disputed hunks and absorbing the rest of `DevOpenCodeIA`, 297 files / +32,586 lines). That rehearsal lives on branch `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5` and is **no longer needed**: the rebase makes the comparison clean without creating a merge commit. It is kept as a record.
+
+Original conflicts detected (without touching the working tree, pre-rebase):
 
 ```
 git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
 -> 39 files in conflict · 145 hunks
 ```
-
-The rehearsal merge was prepared in an **isolated temporary worktree**, auto-resolving in favor of today's line:
-
-```
-git worktree add <TMP> -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
-git merge --no-ff -X ours -m "merge(prep): integrate DevOpenCodeIA into DevTraeIA ..." DevOpenCodeIA
-# MERGE_EXIT = 0  ·  git diff --diff-filter=U  ->  (empty, 0 residual conflicts)
-```
-
-**Result:** `-X ours` keeps `DevTraeIA`'s side on the conflicting hunks and **cleanly absorbs** everything else `DevOpenCodeIA` brings (297 files, +32,586 lines). The branch is **ready to confirm the merge**, but **not committed**.
 
 ---
 
