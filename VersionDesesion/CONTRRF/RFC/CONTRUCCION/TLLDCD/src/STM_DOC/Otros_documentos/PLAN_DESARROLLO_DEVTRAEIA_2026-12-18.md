@@ -796,7 +796,8 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
 
 ### 10.9 Checklist de la hoja de ruta 3D
 
-- [ ] R0 · Capturar y fijar el arranque de referencia de `WoldVirtual3DP2P.tscn`
+- [x] R0 · Capturar y fijar el arranque de referencia de `WoldVirtual3DP2P.tscn`
+      → `tools/referencia_arranque_R0.log` + `tools/humo_arranque.ps1` (arranque headless reproducible, exit 0)
 - [ ] R1 · Saneo de UIDs inválidos, cluster `avtrnCRS` y `ApplyMaterial.gd`
 - [ ] R2 · Alinear `VERSION.json` y reconciliar el PCK con el canonizado (`pckof` B1EEDACC)
 - [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
