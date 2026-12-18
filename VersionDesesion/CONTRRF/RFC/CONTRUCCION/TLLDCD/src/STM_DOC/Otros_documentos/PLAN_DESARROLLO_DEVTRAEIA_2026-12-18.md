@@ -820,7 +820,13 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
       --comprobar` = OK · build C# = **0 errores** (`DAOLCDMWoldVirtualP2P3Dv2.9.12.3.dll`) ·
       `tests/STM_test3/test_version_unica.py` = **15 pasan**. Alcance acordado con el responsable:
       **solo el gate**; el empaquetado del OTA y `GetMainPackPath()` se dejan intactos (§10.2)
-- [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
+- [x] R3 · **D4** · Materiales reutilizados (`_mat()` con caché por combinación) y grupos repetidos
+      agrupados en `MultiMeshInstance3D` en `InteriorDAO.gd` (pilares, petril, tambor) **sin cambiar
+      geometría ni posiciones**. Evidencia: humo R0 verde (**0 warnings de UID**, exit 0, marcadores
+      intactos) y `InteriorDAO._ready()` ejecutado en el arranque sin `SCRIPT ERROR`; métricas de los
+      grupos repetidos **200 `MeshInstance3D` → 12 `MultiMeshInstance3D`** y materiales **~63 → ~32**
+      (uno por combinación). Respaldo previo en la release `v2.9.12.2`:
+      `Respaldo_InteriorDAO_preR3_2026-12-18_v2.9.12.2.zip` (SHA-256 `7470092b…`)
 - [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
 - [ ] R5 · Modularizar los gigantes preservando API/señales
 - [ ] R6 · (opcional) UI prehecha
