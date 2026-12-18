@@ -72,6 +72,11 @@
     <Compile Include="..\Seguridad\**\*.cs" Link="Seguridad\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\STM_actualizar\**\*.cs" Link="STM_actualizar\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Clase WoldInfoVersion (Version + Motor) que genera Directory.Build.targets
+         a partir de src/VERSION.json. Vive en obj/ y por eso queda fuera de los
+         globs por defecto: se compila explícitamente para que AppExtractor.cs
+         pueda derivar el nombre del motor Godot de un único punto de verdad. -->
+    <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
     <Compile Remove="..\**\bin\**\*.cs" />
     <Compile Remove="..\**\obj\**\*.cs" />
   </ItemGroup>
