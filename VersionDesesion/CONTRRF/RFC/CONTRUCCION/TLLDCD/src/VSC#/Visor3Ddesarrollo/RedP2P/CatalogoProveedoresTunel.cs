@@ -62,10 +62,12 @@ namespace Visor3D.RedP2P
         public const string ArgsCloudflare =
             "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
 
-        // OpenSSH: sin verificación de host (túnel efímero; riesgo MITM aceptado y documentado),
-        // keep-alive TCP + SSH para no dejar la URL muerta en silencio.
+        // OpenSSH: StrictHostKeyChecking=accept-new fija (TOFU) la clave de host al primer uso y
+        // rechaza un cambio posterior. Antes era "=no" con UserKnownHostsFile=NUL, que ni
+        // verificaba ni recordaba la clave (riesgo MITM). keep-alive TCP + SSH para no dejar la
+        // URL muerta en silencio.
         private const string OpcionesSsh =
-            "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 " +
+            "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 " +
             "-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
 
         /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
