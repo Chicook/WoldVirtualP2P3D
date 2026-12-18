@@ -227,24 +227,36 @@ Es decir: **el único código que queda en el árbol es `InteriorDAO.gd` + docum
 4. **Verificación §10.8** · arranque limpio + 0 warnings de UID + build C# 0 errores.
 5. **Deuda §9** · PRs de seguridad pendientes (SSH en `P2PTunnelManager.cs`, SSRF en `DescubrimientoP2P.cs`, balizas UDP sin autenticar en `Red.gd`).
 6. **Restore drill** del respaldo de hoy (verificar restauración SHA-256, no solo la subida).
-7. **Confirmar (o descartar) el merge preparado** `DevTraeIA_merge_DevOpenCodeIA` — **decisión humana**, no automática.
+7. **Decidir en el debate** cómo integra `DevOpenCodeIA` el trabajo de `DevTraeIA` (ya rebasada sobre ella, **sin conflictos**): `--ff-only` (historial lineal) o `--no-ff` (commit de merge explícito). Decisión **humana**, no automática. El ensayo por merge `DevTraeIA_merge_DevOpenCodeIA` queda como registro histórico.
 
 ---
 
-## 6. Cómo reproducir la preparación (por si se quiere repetir el ensayo)
+## 6. Cómo reproducir la preparación
+
+Método canónico aplicado (rebase, sin fusionar):
 
 ```bash
-# 1) Ver conflictos sin tocar nada
-git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA | wc -l
+# 1) Ver conflictos antes, sin tocar nada (pre-rebase)
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA
 
-# 2) Ensayar el merge en un worktree aislado
+# 2) Rebase onto: reaplica los commits de DevTraeIA sobre DevOpenCodeIA
+git rebase --onto origin/DevOpenCodeIA e0699bc3 DevTraeIA -X theirs
+#    los conflictos modify/delete se resuelven con:  git rm -- <fichero> ; git rebase --continue
+
+# 3) Verificación: DevOpenCodeIA queda como ancestro y sin conflictos
+git merge-base --is-ancestor origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0
+
+# 4) Publicar (reescribe historial -> requiere force). Respaldo ya creado antes.
+git push --force-with-lease=refs/heads/DevTraeIA:<sha_previo> origin DevTraeIA
+```
+
+Ensayo alternativo por merge (histórico):
+
+```bash
 git worktree add "$TMP" -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
 git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
-
-# 3) Comprobar que no queda nada sin resolver
 git -C "$TMP" diff --name-only --diff-filter=U    # -> vacío
-
-# 4) Limpieza del ensayo (cuando se decida)
 git worktree remove "$TMP"
 ```
 
@@ -480,7 +492,7 @@ That is: **the only code left in the tree is `InteriorDAO.gd` + docs**; the meas
 4. **Verification §10.8** · clean boot + 0 UID warnings + C# build 0 errors.
 5. **Debt §9** · pending security PRs (SSH in `P2PTunnelManager.cs`, SSRF in `DescubrimientoP2P.cs`, unauthenticated UDP beacons in `Red.gd`).
 6. **Restore drill** of today's backup (verify SHA-256 restore, not just the upload).
-7. **Confirm (or discard) the prepared merge** `DevTraeIA_merge_DevOpenCodeIA` — a **human decision**, not automatic.
+7. **Decide in the debate** how `DevOpenCodeIA` integrates the work of `DevTraeIA` (already rebased onto it, **conflict-free**): `--ff-only` (linear history) or `--no-ff` (explicit merge commit). A **human decision**, not automatic. The `DevTraeIA_merge_DevOpenCodeIA` merge rehearsal is kept as a historical record.
 
 ---
 
