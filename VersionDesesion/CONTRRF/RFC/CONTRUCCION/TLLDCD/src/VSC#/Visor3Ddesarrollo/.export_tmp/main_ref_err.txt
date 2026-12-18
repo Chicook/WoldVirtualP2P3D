@@ -1,7 +1,3 @@
-ERROR: Failed to open 'user://logs/godot2026-12-18T13.18.40.log'.
-   at: copy (core/io/dir_access.cpp:429)
-ERROR: Failed to open log file for writing: user://logs/godot.log
-   at: rotate_file (core/io/logger.cpp:169)
 WARNING: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/userbaseh1.tscn:3 - ext_resource, invalid UID: uid://wtu4b26xpfqi - using text path instead: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend
    at: load (scene/resources/resource_format_text.cpp:501)
 WARNING: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/LucIAbsIA.tscn:4 - ext_resource, invalid UID: uid://mrindbvrqm7u - using text path instead: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_personaje.gd
