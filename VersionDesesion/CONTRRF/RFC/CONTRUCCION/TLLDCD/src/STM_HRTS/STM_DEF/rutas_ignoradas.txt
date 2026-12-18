@@ -2,17 +2,28 @@
 #
 # Contienen los indicadores de compromiso de forma DOCUMENTAL o de PRUEBA:
 # no son un implante, pero harian saltar el barrido del arbol de construccion
-# (falsos positivos). Las rutas son relativas a la raiz `src/`; `#` comenta.
+# (falsos positivos). Las rutas son relativas a la raiz `src/`; una linea que
+# empieza por `#` es comentario. El caracter `#` puede formar parte de la ruta.
 #
 # Nota de seguridad: esta allowlist reduce la deteccion en esas rutas concretas.
-# Mantenerla corta y revisada; nunca anadir codigo ejecutable (.py/.js/.orc).
+# Mantenerla corta y revisada. Solo se permite excluir .py dentro de tests/;
+# nunca codigo ejecutable de produccion ni .js/.orc.
 #
 # Toda entrada DEBE existir. Una ruta movida que se queda aqui no protege de
 # nada y el barrido se delata con sus propios IOC: es exactamente lo que paso
 # el 2026-11-07, cuando la documentacion se movio a STM_DOC/ y esta lista siguio
 # apuntando a `README_DESARROLLO.md` en la raiz -> 26 hallazgos ALTA y el visor
 # bloqueado en el arranque. `deteccion.allowlist_obsoleta()` lo denuncia.
+# La suite vive bajo tests/ y lleva las muestras a proposito. El codigo
+# ejecutable fuera de tests/ sigue sin poder silenciarse.
 tests/STM_test3/test_stm_def.py
+tests/STM_test3/test_stm_def_puerta.py
+tests/STM_test3/test_stm_def_arranque.py
+tests/STM_test3/test_stm_def_funcional.py
+STM_DOC/Desarrollo/PLAN_DEUDA_2026-12-09.md
+VSC#/Visor3Ddesarrollo/Actualizaciones/DAOLCDMWoldVirtualP2P3Dv2.9.7.exe/documentacion/ADENDA_FASE1_CI_DEVDAO_2026-12-10.md
+STM_DOC/otrosarticulos/SECURITY_ROADMAP_2026-11-05.md
+STM_DOC/otrosarticulos/SECURITY_ROADMAP_2026-11-05_ES.md
 STM_DOC/Desarrollo/README_PLAN_DE_DESARROLLO.md
 STM_DOC/Desarrollo/README_DESARROLLO.md
 STM_DOC/otrosarticulos/informe_r01b_auditoria_20261106.md
@@ -20,4 +31,6 @@ STM_DOC/otrosarticulos/procedimiento_R01b_propietario_20261106.md
 STM_DOC/otrosarticulos/issue_deuda_v2.7.7.md
 STM_DOC/otrosarticulos/SECURITY_AUDIT_2026-11-05.md
 STM_DOC/otrosarticulos/SECURITY_AUDIT_2026-11-05_ES.md
+STM_DOC/otrosarticulos/SECURITY_ROADMAP_2026-11-05.md
+STM_DOC/otrosarticulos/SECURITY_ROADMAP_2026-11-05_ES.md
 STM_HRTS/utils/add_utils/notas_v278.md

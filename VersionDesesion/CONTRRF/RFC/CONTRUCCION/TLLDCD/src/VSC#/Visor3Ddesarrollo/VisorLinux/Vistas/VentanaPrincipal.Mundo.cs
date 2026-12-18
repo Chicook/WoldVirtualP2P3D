@@ -187,41 +187,55 @@ namespace Visor3D.Linux.Vistas
 
         private async void LanzarComoAnfitrion()
         {
-            if (!PrepararSesion()) return;
-            if (!await PrepararMotorAsync()) return;
+            try
+            {
+                if (!PrepararSesion()) return;
+                if (!await PrepararMotorAsync()) return;
 
-            if (_motor.Lanzar(_nick, null, _portal.TokenInvitacion, _portal.PublicTunnelUrl))
-                Estado("Mundo abierto como anfitrión. Comparte el enlace de la pestaña Portal.");
-            else
-                Estado("No se pudo abrir el motor; mira el registro del motor.", error: true);
+                if (_motor.Lanzar(_nick, null, _portal.TokenInvitacion, _portal.PublicTunnelUrl))
+                    Estado("Mundo abierto como anfitrión. Comparte el enlace de la pestaña Portal.");
+                else
+                    Estado("No se pudo abrir el motor; mira el registro del motor.", error: true);
 
-            ActualizarEstadoMotor();
+                ActualizarEstadoMotor();
+            }
+            catch (Exception ex)
+            {
+                Estado($"No se pudo abrir el mundo como anfitrión: {ex.Message}", error: true);
+            }
         }
 
         private async void LanzarComoInvitado()
         {
-            if (!PrepararSesion()) return;
-
-            string texto = (_mundoDestino.Text ?? _destino ?? "").Trim();
-            if (!LanzadorMundo.TryParsearDestino(texto, out string host, out int puerto))
+            try
             {
-                Estado("Escribe el enlace de invitación o la IP del anfitrión antes de entrar como invitado.", error: true);
-                return;
+                if (!PrepararSesion()) return;
+
+                string texto = (_mundoDestino.Text ?? _destino ?? "").Trim();
+                if (!LanzadorMundo.TryParsearDestino(texto, out string host, out int puerto))
+                {
+                    Estado("Escribe el enlace de invitación o la IP del anfitrión antes de entrar como invitado.", error: true);
+                    return;
+                }
+
+                if (!await PrepararMotorAsync()) return;
+
+                _destino = texto;
+                string token = LanzadorMundo.ExtraerInvitacion(texto);
+                if (token.Length == 0 && _portal.PublicTunnelUrl != null && !texto.Contains("://", StringComparison.Ordinal))
+                    token = _portal.TokenInvitacion;
+
+                if (_motor.Lanzar(_nick, texto, token, _portal.PublicTunnelUrl))
+                    Estado($"Entrando al mundo de {host}:{puerto}.");
+                else
+                    Estado("No se pudo abrir el motor; mira el registro del motor.", error: true);
+
+                ActualizarEstadoMotor();
             }
-
-            if (!await PrepararMotorAsync()) return;
-
-            _destino = texto;
-            string token = LanzadorMundo.ExtraerInvitacion(texto);
-            if (token.Length == 0 && _portal.PublicTunnelUrl != null && !texto.Contains("://", StringComparison.Ordinal))
-                token = _portal.TokenInvitacion;
-
-            if (_motor.Lanzar(_nick, texto, token, _portal.PublicTunnelUrl))
-                Estado($"Entrando al mundo de {host}:{puerto}.");
-            else
-                Estado("No se pudo abrir el motor; mira el registro del motor.", error: true);
-
-            ActualizarEstadoMotor();
+            catch (Exception ex)
+            {
+                Estado($"No se pudo entrar como invitado: {ex.Message}", error: true);
+            }
         }
 
         private void DetenerMotor()

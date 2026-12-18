@@ -68,6 +68,8 @@ cd VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
 | `sincronizar` | Aplica variables de entorno y configuración de VS Code |
 | `dependencias` | Verifica .NET, DLL nativas, Python y Godot |
 | `validar-frontera` | Comprueba que nada sale de `E:\WoldVirtualP2P3D` |
+| `github sinc` | Copia las plantillas de `.dev/.github/workflows` a `.github/workflows` en la raíz para que Actions las descubra |
+| `github estado` | Informa plantillas divergentes y estado de la copia raíz sin escribir |
 | `blockchain [iniciar\|detener\|reiniciar\|estado]` | Gestiona el nodo STM_BKCH (8545) |
 | `lucia [iniciar\|detener\|reiniciar\|estado]` | Gestiona el cerebro de LucIA (8765) |
 | `reconstruir-visor` | Compila el visor C# con dotnet |
@@ -76,6 +78,11 @@ cd VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
 
 Sin argumentos, el gestor imprime un diagnóstico con el estado de las rutas,
 del nodo blockchain, del puente de LucIA y del visor.
+
+Las plantillas de Actions se editan en `.dev/.github/workflows`. Ejecuta
+`gestor.bat github sinc` después de modificarlas y añade al commit las copias
+generadas en `.github/workflows` de la raíz; esa es la ruta que GitHub ejecuta.
+El gestor no borra workflows raíz que no tengan plantilla correspondiente.
 
 ## Pruebas
 

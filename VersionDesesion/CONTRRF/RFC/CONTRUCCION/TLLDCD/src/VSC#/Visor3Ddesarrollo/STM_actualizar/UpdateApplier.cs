@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -99,11 +100,7 @@ namespace Visor3D.Update
                 Process.Start(psi);
                 return true;
             }
-            catch
-            {
-                // Si falla, el visor sigue funcionando con la versión actual.
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>

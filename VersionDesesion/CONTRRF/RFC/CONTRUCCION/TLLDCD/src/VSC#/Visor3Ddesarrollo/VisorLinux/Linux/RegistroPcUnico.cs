@@ -1,4 +1,5 @@
 ﻿using System;
+using Visor3D.Services;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -49,7 +50,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 byte[] esperada = ComputarFirma(sello.maquina_id, sello.uuid, sello.creado);
                 byte[] leida;
                 try { leida = Convert.FromHexString(sello.firma ?? ""); }
-                catch { return true; }
+                catch{ return true; }
 
                 if (!CryptographicOperations.FixedTimeEquals(esperada, leida))
                     return true; // sello manipulado: no se permite una segunda cuenta
@@ -61,8 +62,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return true;
             }
-            catch
-            {
+            catch{
                 return true;
             }
         }
@@ -98,7 +98,7 @@ namespace Visor3D.Seguridad.SesionUnica
         public static void EliminarSello()
         {
             try { if (File.Exists(SelloPath)) File.Delete(SelloPath); }
-            catch { /* soporte: si no se puede borrar, el aviso lo dará el arranque */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         public static string? ObtenerUuidRegistrado()
@@ -109,7 +109,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 var sello = JsonSerializer.Deserialize<SelloJson>(File.ReadAllText(SelloPath, Encoding.UTF8));
                 return sello?.uuid;
             }
-            catch { return null; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
         private static byte[] ClaveFirma()
@@ -139,7 +139,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     string texto = File.ReadAllText(ruta).Trim();
                     if (texto.Length > 0) return texto;
                 }
-                catch { /* sin permiso de lectura: se prueba la siguiente fuente */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return null;
         }

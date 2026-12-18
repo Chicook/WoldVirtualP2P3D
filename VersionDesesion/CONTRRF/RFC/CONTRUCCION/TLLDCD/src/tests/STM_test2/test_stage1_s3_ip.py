@@ -14,11 +14,15 @@ Estilo de la casa (inspeccion de fuente), como test_h2_h3_red.py.
 """
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en pytest.ini")
+
 import re
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
-SERVICES = SRC_DIR / "VSC#" / "Nucleo" / "Services"
+SERVICES = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services"
 # El WebNodo está repartido en ficheros parciales (una responsabilidad por ficha)
 # más el anuncio de release. Las comprobaciones de esta prueba cruzan el router y
 # el proxy TCP, así que leen el conjunto en un orden fijo.

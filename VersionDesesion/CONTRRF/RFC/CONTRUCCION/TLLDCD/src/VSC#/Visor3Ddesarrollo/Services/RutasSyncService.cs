@@ -181,9 +181,9 @@ namespace Visor3D.Services
                         };
                     }
                 }
-                catch
+                catch (Exception exFallo)
                 {
-                    // JSON no parseable: registrar texto plano como mensaje
+                    VisorLog.FalloMudo(exFallo);
                     return new ResultadoSync
                     {
                         Ok = exitCode == 0,

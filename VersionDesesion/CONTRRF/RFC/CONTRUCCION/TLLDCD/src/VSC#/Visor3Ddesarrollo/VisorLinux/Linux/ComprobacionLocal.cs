@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -120,7 +120,7 @@ namespace Visor3D.Linux
         {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(4));
                 string json = await http.GetStringAsync($"http://localhost:{puerto}/api/p2p-status");
                 return json.Contains("\"online\"", StringComparison.Ordinal);
             }

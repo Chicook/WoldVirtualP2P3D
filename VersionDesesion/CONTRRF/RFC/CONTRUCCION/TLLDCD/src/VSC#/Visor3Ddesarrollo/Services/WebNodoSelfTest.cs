@@ -39,13 +39,12 @@ namespace Visor3D.Services
                 ComprobarFallbackSinRelease(Check, raiz);
                 ComprobarPortalSirveBinarioLocal(Check);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Autoprueba WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch { }
+                try { Directory.Delete(raiz, recursive: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             Cerrar(salida, fallos);
@@ -176,13 +175,12 @@ namespace Visor3D.Services
                 check("redirect no etiqueta bytes antiguos como nuevos",
                     nueva.Content.Headers.ContentDisposition == null, "sin attachment local");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Portal sirve el binario local", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { nodo.Dispose(); } catch { }
+                try { nodo.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
         }
 
@@ -199,7 +197,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
     }
 }

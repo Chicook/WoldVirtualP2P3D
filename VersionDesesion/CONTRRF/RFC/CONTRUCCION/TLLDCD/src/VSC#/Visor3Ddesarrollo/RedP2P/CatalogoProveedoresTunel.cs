@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Visor3D.RedP2P
+{
+    /// <summary>
+    /// Definición inmutable de un proveedor de túnel efímero. Es la única fuente de verdad
+    /// de argumentos, patrón de URL y tiempo de espera: la consumen los cuatro motores del
+    /// visor (<c>P2PTunnelManager</c>, <c>P2PWebNode</c>, <c>MainWindow</c> y
+    /// <c>TunnelModule</c> del Servidor) para evitar parámetros divergentes (hallazgo H-08).
+    /// </summary>
+    /// <param name="Clave">Identificador corto y estable del proveedor (para el turno por proveedor).</param>
+    /// <param name="Nombre">Nombre legible para la UI y los diagnósticos.</param>
+    /// <param name="Ejecutable">Ruta resuelta del cliente, o <c>"cloudflared"</c>/<c>"ssh"</c> como último recurso del PATH.</param>
+    /// <param name="PlantillaArgs">Argumentos con la marca <c>{0}</c> para el puerto local.</param>
+    /// <param name="PatronUrl">Expresión regular que extrae la URL pública de la salida del proceso.</param>
+    /// <param name="TimeoutMs">Milisegundos máximos esperando la URL pública.</param>
+    /// <param name="EsCloudflare">True si es Cloudflare Quick Tunnel (HTTPS sin página de advertencia).</param>
+    public readonly record struct ProveedorTunel(
+        string Clave,
+        string Nombre,
+        string? Ejecutable,
+        string PlantillaArgs,
+        string PatronUrl,
+        int TimeoutMs,
+        bool EsCloudflare);
+
+    /// <summary>
+    /// Catálogo único de proveedores de túnel efímero del proyecto WoldVirtualP2P3D.
+    ///
+    /// Orden de preferencia: Cloudflare Quick Tunnel → localhost.run → serveo.net.
+    /// Cloudflare va primero porque no impone límite de túneles por IP; los proveedores SSH
+    /// (localhost.run limita a 1 túnel por IP) actúan como respaldo. La variable de entorno
+    /// <see cref="VariablePreferencia"/> (<c>WVP_TUNNEL_PROVIDER=cloudflare|ssh</c>) fuerza el orden.
+    ///
+    /// Este archivo se comparte (vía &lt;Compile Include&gt;) entre el ensamblado del visor y el
+    /// del Servidor para mantener una sola copia de la lógica. Solo depende de la BCL.
+    /// </summary>
+    public static class CatalogoProveedoresTunel
+    {
+        /// <summary>Variable de entorno que fuerza el proveedor preferido ("cloudflare" o "ssh").</summary>
+        public const string VariablePreferencia = "WVP_TUNNEL_PROVIDER";
+
+        /// <summary>Tiempo máximo de espera de la URL. Cloudflare Quick Tunnel puede tardar 10-25 s.</summary>
+        public const int TimeoutCloudflareMs = 25_000;
+
+        /// <summary>Tiempo máximo de espera de la URL para proveedores SSH.</summary>
+        public const int TimeoutSshMs = 25_000;
+
+        // Claves estables de proveedor (usadas también por el turno por proveedor).
+        public const string ClaveCloudflare = "cloudflare";
+        public const string ClaveLocalhostRun = "localhost.run";
+        public const string ClaveServeo = "serveo.net";
+
+        // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
+        /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
+        public const string ArgsCloudflare =
+            "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
+
+        // OpenSSH: sin verificación de host (túnel efímero; riesgo MITM aceptado y documentado),
+        // keep-alive TCP + SSH para no dejar la URL muerta en silencio.
+        private const string OpcionesSsh =
+            "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 " +
+            "-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
+
+        /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
+        public const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
+        private const string PatronLocalhostRun = @"https?://[\w\-]+\.lhr\.life";
+        // serveo.net excluye el host del panel web (console.serveo.net).
+        private const string PatronServeo = @"https?://(?!console\b)[\w\-]+\.serveo\.net|https?://[\w\-]+\.serveousercontent\.com";
+
+        // Turno por proveedor: serializa los intentos de conexión del MISMO proveedor para no
+        // chocar con el límite 1-túnel/IP de localhost.run ni provocar "thundering herd".
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> Turnos =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Devuelve los proveedores disponibles, ya en orden de preferencia y con el ejecutable
+        /// resuelto. Cloudflare solo aparece si su cliente está localizable, salvo que la
+        /// preferencia lo fuerce explícitamente (en ese caso se incluye para dar un error claro).
+        /// </summary>
+        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos()
+        {
+            string preferencia = (Environment.GetEnvironmentVariable(VariablePreferencia) ?? "").Trim();
+            bool forzarSsh = preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase);
+            bool forzarCloudflare = preferencia.Equals("cloudflare", StringComparison.OrdinalIgnoreCase);
+
+            var lista = new List<ProveedorTunel>(3);
+
+            if (!forzarSsh)
+            {
+                string? cf = ResolverCloudflared();
+                if (cf is not null || forzarCloudflare)
+                {
+                    lista.Add(new ProveedorTunel(
+                        ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
+                        ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true));
+                }
+            }
+
+            string ssh = ResolverSsh();
+            lista.Add(new ProveedorTunel(
+                ClaveLocalhostRun, "localhost.run", ssh,
+                $"{OpcionesSsh} -R 80:localhost:{{0}} nokey@localhost.run",
+                PatronLocalhostRun, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClaveServeo, "serveo.net", ssh,
+                $"{OpcionesSsh} -R 80:localhost:{{0}} serveo.net",
+                PatronServeo, TimeoutSshMs, false));
+
+            return lista;
+        }
+
+        /// <summary>
+        /// Resuelve la ruta de <c>cloudflared.exe</c> buscando en las ubicaciones habituales.
+        /// No descarga: la descarga la hacen los módulos que la necesiten (evita efectos de red aquí).
+        /// </summary>
+        public static string? ResolverCloudflared()
+        {
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string appBase = AppContext.BaseDirectory;
+            string? configurado = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
+
+            string[] candidatos =
+            {
+                configurado ?? "",
+                "cloudflared",
+                Path.Combine(appBase, "cloudflared.exe"),
+                Path.Combine(localApp, "WoldVirtualP2P3D", "cloudflared.exe"),
+                Path.Combine(Path.GetTempPath(), "cloudflared.exe"),
+                Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
+                Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"),
+                @"C:\ProgramData\chocolatey\bin\cloudflared.exe",
+                Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe")
+            };
+
+            foreach (var loc in candidatos)
+            {
+                if (string.IsNullOrWhiteSpace(loc)) continue;
+                try
+                {
+                    // Ruta concreta existente: se acepta sin ejecutar nada (detección barata).
+                    if (loc != "cloudflared" && File.Exists(loc)) return loc;
+                    // Búsqueda en PATH: se confirma ejecutando --version.
+                    if (loc == "cloudflared" && EjecutaVersion(loc)) return loc;
+                }
+                catch { /* intencional: candidato no valido; se prueba el siguiente */ }
+            }
+            return null;
+        }
+
+        /// <summary>Resuelve el cliente OpenSSH de Windows, con "ssh" del PATH como último recurso.</summary>
+        public static string ResolverSsh()
+        {
+            string ssh = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "System32", "OpenSSH", "ssh.exe");
+            return File.Exists(ssh) ? ssh : "ssh";
+        }
+
+        /// <summary>
+        /// Aplica un jitter de ±<paramref name="fraccion"/> (por defecto ±20 %) a una espera en
+        /// segundos, para que varias instancias no reconecten en sincronía (evita "thundering herd").
+        /// </summary>
+        public static int ConJitter(int segundos, double fraccion = 0.2)
+        {
+            if (segundos <= 0) return segundos;
+            double factor = 1.0 + (Random.Shared.NextDouble() * 2.0 - 1.0) * fraccion;
+            int valor = (int)Math.Round(segundos * factor);
+            return Math.Max(1, valor);
+        }
+
+        /// <summary>Versión de <see cref="ConJitter(int, double)"/> para <see cref="TimeSpan"/>.</summary>
+        public static TimeSpan ConJitter(TimeSpan espera, double fraccion = 0.2)
+        {
+            if (espera <= TimeSpan.Zero) return espera;
+            return TimeSpan.FromMilliseconds(ConJitter((int)Math.Ceiling(espera.TotalMilliseconds), fraccion));
+        }
+
+        /// <summary>
+        /// Adquiere el turno de conexión de un proveedor (mutex lógico por proveedor). Se libera
+        /// soltando el objeto devuelto. Si no se consigue en <paramref name="esperaMax"/>, devuelve
+        /// <c>null</c> y el llamador continúa en modo best-effort (no bloquea el bucle de túnel).
+        /// </summary>
+        public static async Task<IDisposable?> AdquirirTurnoAsync(
+            string clave, TimeSpan esperaMax, CancellationToken token)
+        {
+            if (string.IsNullOrWhiteSpace(clave)) return null;
+            var sem = Turnos.GetOrAdd(clave, _ => new SemaphoreSlim(1, 1));
+            try
+            {
+                if (!await sem.WaitAsync(esperaMax, token).ConfigureAwait(false)) return null;
+            }
+            catch (OperationCanceledException) { return null; }
+            return new LiberadorTurno(sem);
+        }
+
+        private static bool EjecutaVersion(string exe)
+        {
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = exe,
+                    Arguments = "--version",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                });
+                return p is not null && p.WaitForExit(3000) && p.ExitCode == 0;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Libera el turno del proveedor exactamente una vez.</summary>
+        private sealed class LiberadorTurno : IDisposable
+        {
+            private SemaphoreSlim? _sem;
+            public LiberadorTurno(SemaphoreSlim sem) => _sem = sem;
+            public void Dispose()
+            {
+                var s = Interlocked.Exchange(ref _sem, null);
+                if (s is null) return;
+                try { s.Release(); } catch { /* intencional: liberar turno best-effort */ }
+            }
+        }
+    }
+}

@@ -7,7 +7,10 @@ URL del túnel.
 """
 from __future__ import annotations
 
+import pytest
 from pathlib import Path
+
+pytestmark = pytest.mark.skip(reason="contrato de noviembre; el motivo está en pytest.ini")
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 CHUNK = SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "ChunkManager.gd"

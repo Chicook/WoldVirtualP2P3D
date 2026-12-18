@@ -3,6 +3,7 @@
 // Generado automáticamente — no editar manualmente sin autorización.
 
 using System;
+using Visor3D.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -178,13 +179,11 @@ namespace Visor3D.Seguridad.SesionUnica
                     var pipeCap = pipe;
                     _ = Task.Run(() => ManejarConexionAsync(pipeCap, ct), ct);
                 }
-                catch (OperationCanceledException)
-                {
+                catch(OperationCanceledException){
                     pipe?.Dispose();
                     break;
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[IpcCanalSeguro] Error aceptando conexión: {ex.Message}");
                     pipe?.Dispose();
                     // Breve pausa para evitar spin en caso de error persistente.
@@ -221,13 +220,11 @@ namespace Visor3D.Seguridad.SesionUnica
                 var msg  = JsonSerializer.Deserialize<MensajeIpc>(json);
                 return msg is not null ? (true, msg) : (false, null);
             }
-            catch (TimeoutException)
-            {
+            catch(TimeoutException){
                 Debug.WriteLine("[IpcCanalSeguro] LeerMensaje: timeout.");
                 return (false, null);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] LeerMensaje error: {ex.Message}");
                 return (false, null);
             }
@@ -259,8 +256,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 pipe.Flush();
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarRespuesta error: {ex.Message}");
                 return false;
             }
@@ -293,8 +289,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return valido;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
                 return false;
             }
@@ -399,8 +394,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return respuesta;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarSolicitudAsync error: {ex.Message}");
                 return null;
             }
@@ -476,12 +470,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     var respuesta = ProcesarOperacion(msg, secreto);
                     EnviarRespuesta(pipe, respuesta, secreto);
                 }
-                catch (OperationCanceledException)
-                {
+                catch(OperationCanceledException){
                     Debug.WriteLine("[IpcCanalSeguro] Conexión cancelada por timeout de handshake.");
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[IpcCanalSeguro] ManejarConexionAsync error: {ex.Message}");
                 }
             }
@@ -545,10 +537,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return string.Equals(macEsperadoStr, macRecibidoStr, StringComparison.Ordinal);
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>

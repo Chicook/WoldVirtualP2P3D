@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -110,7 +111,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     Marshal.FreeHGlobal(buffer);
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return null;
         }
 
@@ -144,7 +145,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             try
@@ -157,7 +158,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     break;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (string.IsNullOrEmpty(bios))
             {
@@ -170,7 +171,7 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             try
@@ -183,7 +184,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     break;
                 }
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             try
             {
@@ -191,7 +192,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
                 machineGuid = key?.GetValue("MachineGuid")?.ToString() ?? "";
             }
-            catch { }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (string.IsNullOrWhiteSpace(machineGuid))
                 machineGuid = Environment.MachineName;

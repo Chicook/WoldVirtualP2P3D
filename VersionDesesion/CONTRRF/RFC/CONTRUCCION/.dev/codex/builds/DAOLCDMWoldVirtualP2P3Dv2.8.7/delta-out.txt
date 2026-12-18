@@ -1,0 +1,316 @@
+WorkerThreadPool: 12 threads, 3 max low-priority.
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Using "default" pen tablet driver...
+
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+CORE API HASH: 2004498165
+EDITOR API HASH: 1696660745
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://gdscrip/DAOBasePackLoader.gdc remapped: res://gdscrip/DAOBasePackLoader.gdc
+Completed load for: 'res://gdscrip/DAOBasePackLoader.gd' remapped 'res://gdscrip/DAOBasePackLoader.gdc' at thread -1
+[DAOBasePackLoader] Base 2.8.6 montada; el PCK delta DAO 2.8.7 mantiene prioridad
+Loading resource: res://gdscrip/OptimizadorAvatares.gdc remapped: res://gdscrip/OptimizadorAvatares.gdc
+Completed load for: 'res://gdscrip/OptimizadorAvatares.gd' remapped 'res://gdscrip/OptimizadorAvatares.gdc' at thread -1
+Loading resource: res://avatares/GestorAvatares.gdc remapped: res://avatares/GestorAvatares.gdc
+Completed load for: 'res://avatares/GestorAvatares.gd' remapped 'res://avatares/GestorAvatares.gdc' at thread -1
+Loaded system CA certificates
+Loading resource: res://.godot/exported/133200997/export-b2bc97dffca37d9ef0b4faa2b71182ce-WoldVirtual3DP2P.scn remapped: res://.godot/exported/133200997/export-b2bc97dffca37d9ef0b4faa2b71182ce-WoldVirtual3DP2P.scn
+Loading resource: res://gdscrip/Boot.gdc remapped: res://gdscrip/Boot.gdc
+Loading resource: res://.godot/exported/133200997/export-26be71031bcc629c2e68fb857c558552-OnboardingDAO.scn remapped: res://.godot/exported/133200997/export-26be71031bcc629c2e68fb857c558552-OnboardingDAO.scn
+Loading resource: res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gdc remapped: res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gdc
+Loading resource: res://.godot/exported/133200997/export-1fae2ec25f1c1cdea3ec4f7a3bc1baa9-EditorAspecto.scn remapped: res://.godot/exported/133200997/export-1fae2ec25f1c1cdea3ec4f7a3bc1baa9-EditorAspecto.scn
+Loading resource: res://avatares/EditorAspecto.gdc remapped: res://avatares/EditorAspecto.gdc
+Completed load for: 'res://avatares/EditorAspecto.gd' remapped 'res://avatares/EditorAspecto.gdc' at thread -1
+Completed load for: 'res://avatares/EditorAspecto.tscn' remapped 'res://.godot/exported/133200997/export-1fae2ec25f1c1cdea3ec4f7a3bc1baa9-EditorAspecto.scn' at thread -1
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gd' remapped 'res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gdc' at thread -1
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.tscn' remapped 'res://.godot/exported/133200997/export-26be71031bcc629c2e68fb857c558552-OnboardingDAO.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-5091c5001b54cfb3ab2cfed353be6e58-CarruselAvatares.scn remapped: res://.godot/exported/133200997/export-5091c5001b54cfb3ab2cfed353be6e58-CarruselAvatares.scn
+Loading resource: res://avatares/CarruselAvatares.gdc remapped: res://avatares/CarruselAvatares.gdc
+Completed load for: 'res://avatares/CarruselAvatares.gd' remapped 'res://avatares/CarruselAvatares.gdc' at thread -1
+Completed load for: 'res://avatares/CarruselAvatares.tscn' remapped 'res://.godot/exported/133200997/export-5091c5001b54cfb3ab2cfed353be6e58-CarruselAvatares.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-314cc7e05d5b82d36dd5c0bb1eead625-registro.scn remapped: res://.godot/exported/133200997/export-314cc7e05d5b82d36dd5c0bb1eead625-registro.scn
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/registro.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/registro.gdc
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/registro.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/registro.gdc' at thread -1
+Loading resource: res://gdshader/registro_fondo.gdshader remapped: res://gdshader/registro_fondo.gdshader
+Completed load for: 'res://gdshader/registro_fondo.gdshader' remapped 'res://gdshader/registro_fondo.gdshader' at thread -1
+Loading resource: res://.godot/exported/133200997/export-86b3e874bfae0c7dc64a0aad61909597-CUPULA.scn remapped: res://.godot/exported/133200997/export-86b3e874bfae0c7dc64a0aad61909597-CUPULA.scn
+Loading resource: res://gdshader/cupula_panel.gdshader remapped: res://gdshader/cupula_panel.gdshader
+Completed load for: 'res://gdshader/cupula_panel.gdshader' remapped 'res://gdshader/cupula_panel.gdshader' at thread -1
+Loading resource: res://gdshader/portal_ring.gdshader remapped: res://gdshader/portal_ring.gdshader
+Completed load for: 'res://gdshader/portal_ring.gdshader' remapped 'res://gdshader/portal_ring.gdshader' at thread -1
+Loading resource: res://gdshader/grid_floor.gdshader remapped: res://gdshader/grid_floor.gdshader
+Completed load for: 'res://gdshader/grid_floor.gdshader' remapped 'res://gdshader/grid_floor.gdshader' at thread -1
+Completed load for: 'res://SLCAV/AVATARESCONANIMACION/CUPULA.tscn' remapped 'res://.godot/exported/133200997/export-86b3e874bfae0c7dc64a0aad61909597-CUPULA.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-2e3481f33f6e791ba89d0b99e8c3a6e7-userbaseh1.scn remapped: res://.godot/exported/133200997/export-2e3481f33f6e791ba89d0b99e8c3a6e7-userbaseh1.scn
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/userbaseh_1.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/userbaseh_1.gdc
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/userbaseh_1.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/userbaseh_1.gdc' at thread -1
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend
+Loading resource: res://.godot/imported/hm1.blend-470464d6a4104285ec4eae60b65e9d34.scn remapped: res://.godot/imported/hm1.blend-470464d6a4104285ec4eae60b65e9d34.scn
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend' at thread -1
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/userbaseh1.tscn' remapped 'res://.godot/exported/133200997/export-2e3481f33f6e791ba89d0b99e8c3a6e7-userbaseh1.scn' at thread -1
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/registro.tscn' remapped 'res://.godot/exported/133200997/export-314cc7e05d5b82d36dd5c0bb1eead625-registro.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-728d89cee909c871dadf9d159f54fadf-entornodeprueba.scn remapped: res://.godot/exported/133200997/export-728d89cee909c871dadf9d159f54fadf-entornodeprueba.scn
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/entornodeprueba.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/entornodeprueba.gdc
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/entornodeprueba.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/entornodeprueba.gdc' at thread -1
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/estacion.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/estacion.gdc
+Loading resource: res://gdshader/hangar_panel.gdshader remapped: res://gdshader/hangar_panel.gdshader
+Completed load for: 'res://gdshader/hangar_panel.gdshader' remapped 'res://gdshader/hangar_panel.gdshader' at thread -1
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/estacion.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/estacion.gdc' at thread -1
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_csgbox5.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_csgbox5.gdc
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_csgbox5.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_csgbox5.gdc' at thread -1
+Loading resource: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_visual.gdc remapped: res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_visual.gdc
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_visual.gd' remapped 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/portal_visual.gdc' at thread -1
+Loading resource: res://gdshader/portal_energy.gdshader remapped: res://gdshader/portal_energy.gdshader
+Completed load for: 'res://gdshader/portal_energy.gdshader' remapped 'res://gdshader/portal_energy.gdshader' at thread -1
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/entornodeprueba.tscn' remapped 'res://.godot/exported/133200997/export-728d89cee909c871dadf9d159f54fadf-entornodeprueba.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-516c532bffb15060f7ad24acc04c37f7-ISLA3Dblock.scn remapped: res://.godot/exported/133200997/export-516c532bffb15060f7ad24acc04c37f7-ISLA3Dblock.scn
+Loading resource: res://gdscrip/ChunkManager.gdc remapped: res://gdscrip/ChunkManager.gdc
+Loading resource: res://.godot/exported/133200997/export-50a547b69765f99dbf60483fffe59ccf-cielo_isla_env.res remapped: res://.godot/exported/133200997/export-50a547b69765f99dbf60483fffe59ccf-cielo_isla_env.res
+Loading resource: res://.godot/exported/133200997/export-c6d1cae028ba2c6fa9c4384b99141a90-cielo_material.res remapped: res://.godot/exported/133200997/export-c6d1cae028ba2c6fa9c4384b99141a90-cielo_material.res
+Loading resource: res://gdshader/cielo_nubes.gdshader remapped: res://gdshader/cielo_nubes.gdshader
+Completed load for: 'res://gdshader/cielo_nubes.gdshader' remapped 'res://gdshader/cielo_nubes.gdshader' at thread -1
+Completed load for: 'res://gdshader/cielo_material.tres' remapped 'res://.godot/exported/133200997/export-c6d1cae028ba2c6fa9c4384b99141a90-cielo_material.res' at thread -1
+Completed load for: 'res://gdshader/cielo_isla_env.tres' remapped 'res://.godot/exported/133200997/export-50a547b69765f99dbf60483fffe59ccf-cielo_isla_env.res' at thread -1
+Completed load for: 'res://gdscrip/ChunkManager.gd' remapped 'res://gdscrip/ChunkManager.gdc' at thread -1
+Loading resource: res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf remapped: res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf
+Loading resource: res://.godot/imported/ISLA3DCHUNK.gltf-b14a237719329d1f49124fa7cd3bc40e.scn remapped: res://.godot/imported/ISLA3DCHUNK.gltf-b14a237719329d1f49124fa7cd3bc40e.scn
+Loading resource: res://.godot/exported/133200997/export-2e310892342020dfea73e201feb5d823-Material.001.res remapped: res://.godot/exported/133200997/export-2e310892342020dfea73e201feb5d823-Material.001.res
+Loading resource: res://gltfimport/terrenoblok/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png remapped: res://gltfimport/terrenoblok/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png
+Loading resource: res://.godot/imported/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png-93d8b351ca687bca43e7d72dd7abd24c.bptc.ctex remapped: res://.godot/imported/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png-93d8b351ca687bca43e7d72dd7abd24c.bptc.ctex
+Completed load for: 'res://gltfimport/terrenoblok/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png' remapped 'res://gltfimport/terrenoblok/ISLA3DCHUNK_rocky_terrain_02_diff_4k.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Material.001.tres' remapped 'res://.godot/exported/133200997/export-2e310892342020dfea73e201feb5d823-Material.001.res' at thread -1
+Completed load for: 'res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf' remapped 'res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf' at thread -1
+Loading resource: res://gdshader/OCEANO.gdshader remapped: res://gdshader/OCEANO.gdshader
+Completed load for: 'res://gdshader/OCEANO.gdshader' remapped 'res://gdshader/OCEANO.gdshader' at thread -1
+Loading resource: res://gdscrip/TeleportManager.gdc remapped: res://gdscrip/TeleportManager.gdc
+Completed load for: 'res://gdscrip/TeleportManager.gd' remapped 'res://gdscrip/TeleportManager.gdc' at thread -1
+Loading resource: res://gdscrip/TeleportPanel.gdc remapped: res://gdscrip/TeleportPanel.gdc
+Completed load for: 'res://gdscrip/TeleportPanel.gd' remapped 'res://gdscrip/TeleportPanel.gdc' at thread -1
+Loading resource: res://gdscrip/PlayerSync.gdc remapped: res://gdscrip/PlayerSync.gdc
+Completed load for: 'res://gdscrip/PlayerSync.gd' remapped 'res://gdscrip/PlayerSync.gdc' at thread -1
+Loading resource: res://gdscrip/Construccion.gdc remapped: res://gdscrip/Construccion.gdc
+Loading resource: res://gdshader/TERRENO_EDITABLE.gdshader remapped: res://gdshader/TERRENO_EDITABLE.gdshader
+Completed load for: 'res://gdshader/TERRENO_EDITABLE.gdshader' remapped 'res://gdshader/TERRENO_EDITABLE.gdshader' at thread -1
+Completed load for: 'res://gdscrip/Construccion.gd' remapped 'res://gdscrip/Construccion.gdc' at thread -1
+Completed load for: 'res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn' remapped 'res://.godot/exported/133200997/export-516c532bffb15060f7ad24acc04c37f7-ISLA3Dblock.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-0287a8f090392c7e9f288f9b7f119eb0-LucIA_Interfaz.scn remapped: res://.godot/exported/133200997/export-0287a8f090392c7e9f288f9b7f119eb0-LucIA_Interfaz.scn
+Loading resource: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_cliente.gdc remapped: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_cliente.gdc
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_cliente.gd' remapped 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/gdscrip/lucia_cliente.gdc' at thread -1
+Loading resource: res://.godot/exported/133200997/export-60527e470c19cb490968ee51cb810cf5-LucIAbsIA.scn remapped: res://.godot/exported/133200997/export-60527e470c19cb490968ee51cb810cf5-LucIAbsIA.scn
+Loading resource: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig.glb remapped: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig.glb
+Loading resource: res://.godot/imported/LucIA_rig.glb-6f2cd17a0d59df66f8d048b0ac5241cf.scn remapped: res://.godot/imported/LucIA_rig.glb-6f2cd17a0d59df66f8d048b0ac5241cf.scn
+Loading resource: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_0.png remapped: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_0.png
+Loading resource: res://.godot/imported/LucIA_rig_Image_0.png-5462b8afdc7a6b3b4345cf469d011c77.s3tc.ctex remapped: res://.godot/imported/LucIA_rig_Image_0.png-5462b8afdc7a6b3b4345cf469d011c77.s3tc.ctex
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_0.png' remapped 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_0.png' at thread -1
+Loading resource: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_1.jpg remapped: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_1.jpg
+Loading resource: res://.godot/imported/LucIA_rig_Image_1.jpg-3829e6f72ac6977e9626775b2bebc74d.s3tc.ctex remapped: res://.godot/imported/LucIA_rig_Image_1.jpg-3829e6f72ac6977e9626775b2bebc74d.s3tc.ctex
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_1.jpg' remapped 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_1.jpg' at thread -1
+Loading resource: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_2.jpg remapped: res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_2.jpg
+Loading resource: res://.godot/imported/LucIA_rig_Image_2.jpg-f179493baea6e2489f027a9575985f27.s3tc.ctex remapped: res://.godot/imported/LucIA_rig_Image_2.jpg-f179493baea6e2489f027a9575985f27.s3tc.ctex
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_2.jpg' remapped 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig_Image_2.jpg' at thread -1
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig.glb' remapped 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/LucIA_rig.glb' at thread -1
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/LucIAbsIA.tscn' remapped 'res://.godot/exported/133200997/export-60527e470c19cb490968ee51cb810cf5-LucIAbsIA.scn' at thread -1
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/Constructor3D_IA/LucIA_Interfaz.tscn' remapped 'res://.godot/exported/133200997/export-0287a8f090392c7e9f288f9b7f119eb0-LucIA_Interfaz.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-89c23216b068605506238d98a24d3121-animaciones_avatar.res remapped: res://.godot/exported/133200997/export-89c23216b068605506238d98a24d3121-animaciones_avatar.res
+Completed load for: 'res://lucia3D/GLTF_lucIA/AreaDeTrabajo/LucIA3D/animaciones_avatar.tres' remapped 'res://.godot/exported/133200997/export-89c23216b068605506238d98a24d3121-animaciones_avatar.res' at thread -1
+Completed load for: 'res://gdscrip/Boot.gd' remapped 'res://gdscrip/Boot.gdc' at thread -1
+Loading resource: res://.godot/exported/133200997/export-00aac746142ec1e1f0cb150985c59f5d-IslaUnicaLucIA.scn remapped: res://.godot/exported/133200997/export-00aac746142ec1e1f0cb150985c59f5d-IslaUnicaLucIA.scn
+Loading resource: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.gdc remapped: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.gd' remapped 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.gdc' at thread -1
+Loading resource: res://.godot/exported/133200997/export-ace35430bebc1bdfebd210d1d6a1b02b-InteriorDAO.scn remapped: res://.godot/exported/133200997/export-ace35430bebc1bdfebd210d1d6a1b02b-InteriorDAO.scn
+Loading resource: res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gdc remapped: res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gd' remapped 'res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.gdc' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/INTERIOR/CarruselDAO.gdc remapped: res://lucia3D/IslaUnicaLucIA/INTERIOR/CarruselDAO.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/INTERIOR/CarruselDAO.gd' remapped 'res://lucia3D/IslaUnicaLucIA/INTERIOR/CarruselDAO.gdc' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/INTERIOR/PortalDAO.gdc remapped: res://lucia3D/IslaUnicaLucIA/INTERIOR/PortalDAO.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/INTERIOR/PortalDAO.gd' remapped 'res://lucia3D/IslaUnicaLucIA/INTERIOR/PortalDAO.gdc' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/INTERIOR/ZonaPersonalizacion.gdc remapped: res://lucia3D/IslaUnicaLucIA/INTERIOR/ZonaPersonalizacion.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/INTERIOR/ZonaPersonalizacion.gd' remapped 'res://lucia3D/IslaUnicaLucIA/INTERIOR/ZonaPersonalizacion.gdc' at thread -1
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/INTERIOR/InteriorDAO.tscn' remapped 'res://.godot/exported/133200997/export-ace35430bebc1bdfebd210d1d6a1b02b-InteriorDAO.scn' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/PlazaRegistroDAO.gdc remapped: res://lucia3D/IslaUnicaLucIA/PlazaRegistroDAO.gdc
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/PlazaRegistroDAO.gd' remapped 'res://lucia3D/IslaUnicaLucIA/PlazaRegistroDAO.gdc' at thread -1
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/ESCENAS/IslaUnicaLucIA.tscn' remapped 'res://.godot/exported/133200997/export-00aac746142ec1e1f0cb150985c59f5d-IslaUnicaLucIA.scn' at thread -1
+Completed load for: 'res://WoldVirtual3DP2P.tscn' remapped 'res://.godot/exported/133200997/export-b2bc97dffca37d9ef0b4faa2b71182ce-WoldVirtual3DP2P.scn' at thread -1
+[OptimizadorAvatares] Sistema de optimización iniciado.
+[OptimizadorAvatares] Escala texturas: 0.5 | VRAM compress: true | Max px: 1024
+[OptimizadorAvatares] mesh_lod_threshold global -> 4.0
+Loading resource: res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn remapped: res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn
+Loading resource: res://avatares/AvatarJugador.gdc remapped: res://avatares/AvatarJugador.gdc
+Completed load for: 'res://avatares/AvatarJugador.gd' remapped 'res://avatares/AvatarJugador.gdc' at thread -1
+Loading resource: res://gltfimport/avatares/AVH1.gltf remapped: res://gltfimport/avatares/AVH1.gltf
+Loading resource: res://.godot/imported/AVH1.gltf-674922e814b47dc25a51703884a7e636.scn remapped: res://.godot/imported/AVH1.gltf-674922e814b47dc25a51703884a7e636.scn
+Loading resource: res://.godot/exported/133200997/export-074235eb005dcfd41d71984361a5a91c-Ch23_body.res remapped: res://.godot/exported/133200997/export-074235eb005dcfd41d71984361a5a91c-Ch23_body.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Diffuse.png
+Loading resource: res://.godot/imported/AVH1_Ch23_1001_Diffuse.png-9eb4a8c07adc8988b38fceb8a06e4b65.bptc.ctex remapped: res://.godot/imported/AVH1_Ch23_1001_Diffuse.png-9eb4a8c07adc8988b38fceb8a06e4b65.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Glossiness.png remapped: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Glossiness.png
+Loading resource: res://.godot/imported/AVH1_Ch23_1001_Glossiness.png-40623d2e2461057597defa355290dff1.bptc.ctex remapped: res://.godot/imported/AVH1_Ch23_1001_Glossiness.png-40623d2e2461057597defa355290dff1.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Glossiness.png' remapped 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Glossiness.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Normal.png
+Loading resource: res://.godot/imported/AVH1_Ch23_1001_Normal.png-853d8c41cea82f079ba45dda483ae9d1.bptc.ctex remapped: res://.godot/imported/AVH1_Ch23_1001_Normal.png-853d8c41cea82f079ba45dda483ae9d1.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1001_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch23_body.tres' remapped 'res://.godot/exported/133200997/export-074235eb005dcfd41d71984361a5a91c-Ch23_body.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-d2624e30a0ec6b34c96fbdd87570be2e-Ch23_hair.res remapped: res://.godot/exported/133200997/export-d2624e30a0ec6b34c96fbdd87570be2e-Ch23_hair.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1002_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVH1_Ch23_1002_Diffuse.png
+Loading resource: res://.godot/imported/AVH1_Ch23_1002_Diffuse.png-fd3d0aa184103112b34d9c906eb557f2.bptc.ctex remapped: res://.godot/imported/AVH1_Ch23_1002_Diffuse.png-fd3d0aa184103112b34d9c906eb557f2.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1002_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVH1_Ch23_1002_Diffuse.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch23_hair.tres' remapped 'res://.godot/exported/133200997/export-d2624e30a0ec6b34c96fbdd87570be2e-Ch23_hair.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVH1.gltf' remapped 'res://gltfimport/avatares/AVH1.gltf' at thread -1
+Completed load for: 'res://avatares/AVH1.tscn' remapped 'res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-3a72420793504f7e4c82e0c3c0565550-AVMJ1.scn remapped: res://.godot/exported/133200997/export-3a72420793504f7e4c82e0c3c0565550-AVMJ1.scn
+Loading resource: res://gltfimport/avatares/AVMJ1.gltf remapped: res://gltfimport/avatares/AVMJ1.gltf
+Loading resource: res://.godot/imported/AVMJ1.gltf-2d2e87814de09f834493a0324c2b9984.scn remapped: res://.godot/imported/AVMJ1.gltf-2d2e87814de09f834493a0324c2b9984.scn
+Loading resource: res://.godot/exported/133200997/export-8daf78e4d2722cf803d243735b499b61-Ch07_body.res remapped: res://.godot/exported/133200997/export-8daf78e4d2722cf803d243735b499b61-Ch07_body.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Diffuse.png
+Loading resource: res://.godot/imported/AVMJ1_Ch07_1001_Diffuse.png-e5062096bdd79e69fc67d5efb94c25d9.bptc.ctex remapped: res://.godot/imported/AVMJ1_Ch07_1001_Diffuse.png-e5062096bdd79e69fc67d5efb94c25d9.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Glossiness.png remapped: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Glossiness.png
+Loading resource: res://.godot/imported/AVMJ1_Ch07_1001_Glossiness.png-d4efdcad6d877315baca0e4578167647.bptc.ctex remapped: res://.godot/imported/AVMJ1_Ch07_1001_Glossiness.png-d4efdcad6d877315baca0e4578167647.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Glossiness.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Glossiness.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Normal.png
+Loading resource: res://.godot/imported/AVMJ1_Ch07_1001_Normal.png-136109945bd380319e643b9e9c0dfb6a.bptc.ctex remapped: res://.godot/imported/AVMJ1_Ch07_1001_Normal.png-136109945bd380319e643b9e9c0dfb6a.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1001_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch07_body.tres' remapped 'res://.godot/exported/133200997/export-8daf78e4d2722cf803d243735b499b61-Ch07_body.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-1033e06d087270536cf746eadce48774-Ch07_hair.res remapped: res://.godot/exported/133200997/export-1033e06d087270536cf746eadce48774-Ch07_hair.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Diffuse.png
+Loading resource: res://.godot/imported/AVMJ1_Ch07_1002_Diffuse.png-3336783e40d694d5a14228442fa217c4.bptc.ctex remapped: res://.godot/imported/AVMJ1_Ch07_1002_Diffuse.png-3336783e40d694d5a14228442fa217c4.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Normal.png
+Loading resource: res://.godot/imported/AVMJ1_Ch07_1002_Normal.png-ab979c5703d6da0e12aa95fcc68e9098.bptc.ctex remapped: res://.godot/imported/AVMJ1_Ch07_1002_Normal.png-ab979c5703d6da0e12aa95fcc68e9098.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ1_Ch07_1002_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch07_hair.tres' remapped 'res://.godot/exported/133200997/export-1033e06d087270536cf746eadce48774-Ch07_hair.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVMJ1.gltf' remapped 'res://gltfimport/avatares/AVMJ1.gltf' at thread -1
+Completed load for: 'res://avatares/AVMJ1.tscn' remapped 'res://.godot/exported/133200997/export-3a72420793504f7e4c82e0c3c0565550-AVMJ1.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-39ab65cceb5ddf997ca7415b51368693-AVH2.scn remapped: res://.godot/exported/133200997/export-39ab65cceb5ddf997ca7415b51368693-AVH2.scn
+Loading resource: res://gltfimport/avatares/AVH2.gltf remapped: res://gltfimport/avatares/AVH2.gltf
+Loading resource: res://.godot/imported/AVH2.gltf-d14f2f631d53126a4b843273f8b51892.scn remapped: res://.godot/imported/AVH2.gltf-d14f2f631d53126a4b843273f8b51892.scn
+Loading resource: res://.godot/exported/133200997/export-e12d85eaaf4d5dd489bd4c82c4ada0ca-Ch31_body.res remapped: res://.godot/exported/133200997/export-e12d85eaaf4d5dd489bd4c82c4ada0ca-Ch31_body.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Diffuse.png
+Loading resource: res://.godot/imported/AVH2_Ch31_1001_Diffuse.png-8e6887ad33eefb88278948d9cc87c243.bptc.ctex remapped: res://.godot/imported/AVH2_Ch31_1001_Diffuse.png-8e6887ad33eefb88278948d9cc87c243.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Glossiness.png remapped: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Glossiness.png
+Loading resource: res://.godot/imported/AVH2_Ch31_1001_Glossiness.png-ad8e5add2df7efc7284bc94fd71e5230.bptc.ctex remapped: res://.godot/imported/AVH2_Ch31_1001_Glossiness.png-ad8e5add2df7efc7284bc94fd71e5230.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Glossiness.png' remapped 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Glossiness.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Normal.png
+Loading resource: res://.godot/imported/AVH2_Ch31_1001_Normal.png-77a11161c35d31e8d990abde7ef38287.bptc.ctex remapped: res://.godot/imported/AVH2_Ch31_1001_Normal.png-77a11161c35d31e8d990abde7ef38287.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1001_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch31_body.tres' remapped 'res://.godot/exported/133200997/export-e12d85eaaf4d5dd489bd4c82c4ada0ca-Ch31_body.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-6bdcee00cdbaf3d43a3becad3d8858a5-Ch31_hair.res remapped: res://.godot/exported/133200997/export-6bdcee00cdbaf3d43a3becad3d8858a5-Ch31_hair.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1002_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVH2_Ch31_1002_Diffuse.png
+Loading resource: res://.godot/imported/AVH2_Ch31_1002_Diffuse.png-20e501bde632616dec5db804f0683d8e.bptc.ctex remapped: res://.godot/imported/AVH2_Ch31_1002_Diffuse.png-20e501bde632616dec5db804f0683d8e.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1002_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVH2_Ch31_1002_Diffuse.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch31_hair.tres' remapped 'res://.godot/exported/133200997/export-6bdcee00cdbaf3d43a3becad3d8858a5-Ch31_hair.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVH2.gltf' remapped 'res://gltfimport/avatares/AVH2.gltf' at thread -1
+Completed load for: 'res://avatares/AVH2.tscn' remapped 'res://.godot/exported/133200997/export-39ab65cceb5ddf997ca7415b51368693-AVH2.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-9eecba00b910168bb553daad6aee564c-AVMJ2.scn remapped: res://.godot/exported/133200997/export-9eecba00b910168bb553daad6aee564c-AVMJ2.scn
+Loading resource: res://gltfimport/avatares/AVMJ2.gltf remapped: res://gltfimport/avatares/AVMJ2.gltf
+Loading resource: res://.godot/imported/AVMJ2.gltf-aed084a160a1710865b44eac97817d18.scn remapped: res://.godot/imported/AVMJ2.gltf-aed084a160a1710865b44eac97817d18.scn
+Loading resource: res://.godot/exported/133200997/export-9de52f2f9191d19834160effe0df1ae7-Ch22_body.res remapped: res://.godot/exported/133200997/export-9de52f2f9191d19834160effe0df1ae7-Ch22_body.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Diffuse.png
+Loading resource: res://.godot/imported/AVMJ2_Ch22_1001_Diffuse.png-9f8ebe7066390a1fb1bc72257a386b44.bptc.ctex remapped: res://.godot/imported/AVMJ2_Ch22_1001_Diffuse.png-9f8ebe7066390a1fb1bc72257a386b44.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Glossiness.png remapped: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Glossiness.png
+Loading resource: res://.godot/imported/AVMJ2_Ch22_1001_Glossiness.png-8731875c72e4b2e23a87fab1fc334734.bptc.ctex remapped: res://.godot/imported/AVMJ2_Ch22_1001_Glossiness.png-8731875c72e4b2e23a87fab1fc334734.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Glossiness.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Glossiness.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Normal.png
+Loading resource: res://.godot/imported/AVMJ2_Ch22_1001_Normal.png-ea291bbd9ad0126e8f68cb2279f9d14d.bptc.ctex remapped: res://.godot/imported/AVMJ2_Ch22_1001_Normal.png-ea291bbd9ad0126e8f68cb2279f9d14d.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1001_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch22_body.tres' remapped 'res://.godot/exported/133200997/export-9de52f2f9191d19834160effe0df1ae7-Ch22_body.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-a2df936de52e081a84ddc4f42358c35d-Ch22_hair.res remapped: res://.godot/exported/133200997/export-a2df936de52e081a84ddc4f42358c35d-Ch22_hair.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Diffuse.png
+Loading resource: res://.godot/imported/AVMJ2_Ch22_1002_Diffuse.png-3d54ea57ebe19563b2c50c3e528e9ff2.bptc.ctex remapped: res://.godot/imported/AVMJ2_Ch22_1002_Diffuse.png-3d54ea57ebe19563b2c50c3e528e9ff2.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Normal.png
+Loading resource: res://.godot/imported/AVMJ2_Ch22_1002_Normal.png-bdaca0b8084eb5486f4bd0125fd2b35e.bptc.ctex remapped: res://.godot/imported/AVMJ2_Ch22_1002_Normal.png-bdaca0b8084eb5486f4bd0125fd2b35e.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ2_Ch22_1002_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/Ch22_hair.tres' remapped 'res://.godot/exported/133200997/export-a2df936de52e081a84ddc4f42358c35d-Ch22_hair.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVMJ2.gltf' remapped 'res://gltfimport/avatares/AVMJ2.gltf' at thread -1
+Completed load for: 'res://avatares/AVMJ2.tscn' remapped 'res://.godot/exported/133200997/export-9eecba00b910168bb553daad6aee564c-AVMJ2.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-d5f01185f4a9552fc05918a30c92a4b9-AVH3.scn remapped: res://.godot/exported/133200997/export-d5f01185f4a9552fc05918a30c92a4b9-AVH3.scn
+Loading resource: res://gltfimport/avatares/AVH3.gltf remapped: res://gltfimport/avatares/AVH3.gltf
+Loading resource: res://.godot/imported/AVH3.gltf-634ceb9a5634469784f397bcd22bdbe9.scn remapped: res://.godot/imported/AVH3.gltf-634ceb9a5634469784f397bcd22bdbe9.scn
+Loading resource: res://.godot/exported/133200997/export-a63a3340050b4b8fb0d74a23f30a3580-AVH3_Collar.res remapped: res://.godot/exported/133200997/export-a63a3340050b4b8fb0d74a23f30a3580-AVH3_Collar.res
+Completed load for: 'res://gltfimport/materials/AVH3_Collar.tres' remapped 'res://.godot/exported/133200997/export-a63a3340050b4b8fb0d74a23f30a3580-AVH3_Collar.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-9dbb2354885041738e6c423e133d75fd-AVH3_Sweater.res remapped: res://.godot/exported/133200997/export-9dbb2354885041738e6c423e133d75fd-AVH3_Sweater.res
+Completed load for: 'res://gltfimport/materials/AVH3_Sweater.tres' remapped 'res://.godot/exported/133200997/export-9dbb2354885041738e6c423e133d75fd-AVH3_Sweater.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVH3.gltf' remapped 'res://gltfimport/avatares/AVH3.gltf' at thread -1
+Completed load for: 'res://avatares/AVH3.tscn' remapped 'res://.godot/exported/133200997/export-d5f01185f4a9552fc05918a30c92a4b9-AVH3.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-aeaede1430ac3d3dacd33c8f6a9b13d4-AVMJ3.scn remapped: res://.godot/exported/133200997/export-aeaede1430ac3d3dacd33c8f6a9b13d4-AVMJ3.scn
+Loading resource: res://gltfimport/avatares/AVMJ3.gltf remapped: res://gltfimport/avatares/AVMJ3.gltf
+Loading resource: res://.godot/imported/AVMJ3.gltf-0c10a7b52d5327a132ef109330b6e8a4.scn remapped: res://.godot/imported/AVMJ3.gltf-0c10a7b52d5327a132ef109330b6e8a4.scn
+Loading resource: res://.godot/exported/133200997/export-5cefad48d93bbdbb3316b478c2a10953-AVMJ3_Lashes.res remapped: res://.godot/exported/133200997/export-5cefad48d93bbdbb3316b478c2a10953-AVMJ3_Lashes.res
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Diffuse.png remapped: res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Diffuse.png
+Loading resource: res://.godot/imported/AVMJ3_Ch22_1002_Diffuse.png-3b9ad50c4d73aa3437d24442a45fb0c2.bptc.ctex remapped: res://.godot/imported/AVMJ3_Ch22_1002_Diffuse.png-3b9ad50c4d73aa3437d24442a45fb0c2.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Diffuse.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Diffuse.png' at thread -1
+Loading resource: res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Normal.png remapped: res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Normal.png
+Loading resource: res://.godot/imported/AVMJ3_Ch22_1002_Normal.png-892dc64e010d3ee7cb9b456c37626cae.bptc.ctex remapped: res://.godot/imported/AVMJ3_Ch22_1002_Normal.png-892dc64e010d3ee7cb9b456c37626cae.bptc.ctex
+Completed load for: 'res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Normal.png' remapped 'res://gltfimport/avatares/av_texturas/AVMJ3_Ch22_1002_Normal.png' at thread -1
+Completed load for: 'res://gltfimport/materials/AVMJ3_Lashes.tres' remapped 'res://.godot/exported/133200997/export-5cefad48d93bbdbb3316b478c2a10953-AVMJ3_Lashes.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-639f8bac0569c5a635cb66296aeeee84-AVMJ3_Hair.res remapped: res://.godot/exported/133200997/export-639f8bac0569c5a635cb66296aeeee84-AVMJ3_Hair.res
+Completed load for: 'res://gltfimport/materials/AVMJ3_Hair.tres' remapped 'res://.godot/exported/133200997/export-639f8bac0569c5a635cb66296aeeee84-AVMJ3_Hair.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-f668e003280f7d2fc1225585bab0a539-AVMJ3_Pants.res remapped: res://.godot/exported/133200997/export-f668e003280f7d2fc1225585bab0a539-AVMJ3_Pants.res
+Completed load for: 'res://gltfimport/materials/AVMJ3_Pants.tres' remapped 'res://.godot/exported/133200997/export-f668e003280f7d2fc1225585bab0a539-AVMJ3_Pants.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-2a201e1a641704157fc6c72b983e6567-AVMJ3_Top.res remapped: res://.godot/exported/133200997/export-2a201e1a641704157fc6c72b983e6567-AVMJ3_Top.res
+Completed load for: 'res://gltfimport/materials/AVMJ3_Top.tres' remapped 'res://.godot/exported/133200997/export-2a201e1a641704157fc6c72b983e6567-AVMJ3_Top.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVMJ3.gltf' remapped 'res://gltfimport/avatares/AVMJ3.gltf' at thread -1
+Completed load for: 'res://avatares/AVMJ3.tscn' remapped 'res://.godot/exported/133200997/export-aeaede1430ac3d3dacd33c8f6a9b13d4-AVMJ3.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-2a38d6107b1f285f6e1216111228b4d5-AVH4.scn remapped: res://.godot/exported/133200997/export-2a38d6107b1f285f6e1216111228b4d5-AVH4.scn
+Loading resource: res://gltfimport/avatares/AVH4.gltf remapped: res://gltfimport/avatares/AVH4.gltf
+Loading resource: res://.godot/imported/AVH4.gltf-3a9a97586e9b336595ac2e01b4533d46.scn remapped: res://.godot/imported/AVH4.gltf-3a9a97586e9b336595ac2e01b4533d46.scn
+Loading resource: res://.godot/exported/133200997/export-2f7643948de7e7f78b4b340d7cddd2dd-AVH4_Collar.res remapped: res://.godot/exported/133200997/export-2f7643948de7e7f78b4b340d7cddd2dd-AVH4_Collar.res
+Completed load for: 'res://gltfimport/materials/AVH4_Collar.tres' remapped 'res://.godot/exported/133200997/export-2f7643948de7e7f78b4b340d7cddd2dd-AVH4_Collar.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-42f83a1eb97733ee2316f18da9226008-AVH4_Sweater.res remapped: res://.godot/exported/133200997/export-42f83a1eb97733ee2316f18da9226008-AVH4_Sweater.res
+Completed load for: 'res://gltfimport/materials/AVH4_Sweater.tres' remapped 'res://.godot/exported/133200997/export-42f83a1eb97733ee2316f18da9226008-AVH4_Sweater.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVH4.gltf' remapped 'res://gltfimport/avatares/AVH4.gltf' at thread -1
+Completed load for: 'res://avatares/AVH4.tscn' remapped 'res://.godot/exported/133200997/export-2a38d6107b1f285f6e1216111228b4d5-AVH4.scn' at thread -1
+Loading resource: res://.godot/exported/133200997/export-5d13a6e0c279a277db1540f5ed5a7b26-AVMJ4.scn remapped: res://.godot/exported/133200997/export-5d13a6e0c279a277db1540f5ed5a7b26-AVMJ4.scn
+Loading resource: res://gltfimport/avatares/AVMJ4.gltf remapped: res://gltfimport/avatares/AVMJ4.gltf
+Loading resource: res://.godot/imported/AVMJ4.gltf-611b0042cfbe38d08916a5c167481f74.scn remapped: res://.godot/imported/AVMJ4.gltf-611b0042cfbe38d08916a5c167481f74.scn
+Loading resource: res://.godot/exported/133200997/export-8aa4885c6185e107c310873148e77150-AVMJ4_Heels.res remapped: res://.godot/exported/133200997/export-8aa4885c6185e107c310873148e77150-AVMJ4_Heels.res
+Completed load for: 'res://gltfimport/materials/AVMJ4_Heels.tres' remapped 'res://.godot/exported/133200997/export-8aa4885c6185e107c310873148e77150-AVMJ4_Heels.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-08c6e14467d6aa3e1ca5d644657b9211-AVMJ4_Pants.res remapped: res://.godot/exported/133200997/export-08c6e14467d6aa3e1ca5d644657b9211-AVMJ4_Pants.res
+Completed load for: 'res://gltfimport/materials/AVMJ4_Pants.tres' remapped 'res://.godot/exported/133200997/export-08c6e14467d6aa3e1ca5d644657b9211-AVMJ4_Pants.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-91cfb03e39255d3a3eb3e38dc6e8b4db-AVMJ4_Shirt.res remapped: res://.godot/exported/133200997/export-91cfb03e39255d3a3eb3e38dc6e8b4db-AVMJ4_Shirt.res
+Completed load for: 'res://gltfimport/materials/AVMJ4_Shirt.tres' remapped 'res://.godot/exported/133200997/export-91cfb03e39255d3a3eb3e38dc6e8b4db-AVMJ4_Shirt.res' at thread -1
+Loading resource: res://.godot/exported/133200997/export-84813e8eeebd1bae1a7842807ce2cfbb-AVMJ4_Suit.res remapped: res://.godot/exported/133200997/export-84813e8eeebd1bae1a7842807ce2cfbb-AVMJ4_Suit.res
+Completed load for: 'res://gltfimport/materials/AVMJ4_Suit.tres' remapped 'res://.godot/exported/133200997/export-84813e8eeebd1bae1a7842807ce2cfbb-AVMJ4_Suit.res' at thread -1
+Completed load for: 'res://gltfimport/avatares/AVMJ4.gltf' remapped 'res://gltfimport/avatares/AVMJ4.gltf' at thread -1
+Completed load for: 'res://avatares/AVMJ4.tscn' remapped 'res://.godot/exported/133200997/export-5d13a6e0c279a277db1540f5ed5a7b26-AVMJ4.scn' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.glb remapped: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.glb
+Loading resource: res://.godot/imported/IslaUnicaLucIA.glb-7b0fd70b639c865188fa9428a3ab92f7.scn remapped: res://.godot/imported/IslaUnicaLucIA.glb-7b0fd70b639c865188fa9428a3ab92f7.scn
+Loading resource: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png remapped: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png
+Loading resource: res://.godot/imported/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png-24e8941c69d07856fd0898e674faefa8.ctex remapped: res://.godot/imported/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png-24e8941c69d07856fd0898e674faefa8.ctex
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png' remapped 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_Poliigon_MetalSteelBrushed_7174_Preview1.png' at thread -1
+Loading resource: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png remapped: res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png
+Loading resource: res://.godot/imported/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png-2de136612f71e0768fdbb7699b1a6060.ctex remapped: res://.godot/imported/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png-2de136612f71e0768fdbb7699b1a6060.ctex
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png' remapped 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA_ISLA3DCHUNK_rocky_terrain_02_diff_4k.png' at thread -1
+Completed load for: 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.glb' remapped 'res://lucia3D/IslaUnicaLucIA/IslaUnicaLucIA.glb' at thread -1
+================================================================
+[Boot.gd] Arranque WoldVirtualP2P3D iniciado (Godot 4.7.2)
+[Boot.gd] Argumentos motor (get_cmdline_args): []
+[Boot.gd] Argumentos usuario (get_cmdline_user_args): ["--sin-recepcion"]
+[Boot.gd] Argumentos totales vistos por el motor: ["--sin-recepcion"]
+[Boot.gd] El rol de red (Servidor/Cliente) y la IP objetivo los resuelve ChunkManager.gd.
+================================================================
+[Boot] --sin-recepcion: entrada directa con el perfil guardado
+Loading resource: res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn remapped: res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn
+Loading resource: res://gltfimport/avatares/AVH1.gltf remapped: res://gltfimport/avatares/AVH1.gltf
+Loading resource: res://.godot/imported/AVH1.gltf-674922e814b47dc25a51703884a7e636.scn remapped: res://.godot/imported/AVH1.gltf-674922e814b47dc25a51703884a7e636.scn
+Completed load for: 'res://gltfimport/avatares/AVH1.gltf' remapped 'res://gltfimport/avatares/AVH1.gltf' at thread -1
+Completed load for: 'res://avatares/AVH1.tscn' remapped 'res://.godot/exported/133200997/export-e4ffb30404a73bcb083a59e7a376d4b3-AVH1.scn' at thread -1
+[DAO] Agua de sede compartida en el origen (0,0,0)
+[Red/WS] Args evaluados para resolver rol/host: ["--sin-recepcion"]
+================================================================
+[ChunkManager/WS] Configuración de Red P2P Resuelta:
+[ChunkManager/WS]   Origen/Fuente: predeterminado (loopback local)
+[ChunkManager/WS]   Rol asignado: AUTO (Cliente/Local)
+[ChunkManager/WS]   Host Objetivo: 127.0.0.1
+[ChunkManager/WS]   Puerto WebSocket (TCP): 8911
+[ChunkManager/WS]   Rol EFECTIVO: AUTO (intentará unirse a un anfitrión local, fallback a servidor)
+================================================================
+[ChunkManager/WS] Buscando anfitrión P2P local en ws://127.0.0.1:8911 ...
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"
