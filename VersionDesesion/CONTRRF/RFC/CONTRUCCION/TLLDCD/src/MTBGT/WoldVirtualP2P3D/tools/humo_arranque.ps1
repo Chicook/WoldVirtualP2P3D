@@ -48,7 +48,7 @@ $marcadores = @(
 
 $fallos = 0
 foreach ($m in $marcadores) {
-    if ($stdout -like "*$m*") {
+    if ($stdout.Contains($m)) {
         Write-Host "[humo][OK]   $m"
     } else {
         Write-Host "[humo][FALLO] falta el marcador: $m"
