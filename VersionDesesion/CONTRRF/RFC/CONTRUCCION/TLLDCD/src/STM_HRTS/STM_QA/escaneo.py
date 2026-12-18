@@ -1,13 +1,16 @@
 """Motor de escaneo estatico preventivo de STM_QA.
 
-Recorre el codigo C# del visor aplicando las reglas de convencion del catalogo.
-No es un analizador de flujo: es un **guardián de convenciones** que delata, en
-el arbol fuente, los mismos antipatrones que la compilacion y los analizadores
-de Roslyn senalan despues (``new HttpClient`` directo -> agotamiento de puertos,
-``catch`` vacio sin marca -> errores silenciados, ``async void`` sin ``try`` ->
-excepcion no capturada). Detectarlos pronto evita el parche tardio.
+Recorre el arbol fuente aplicando las reglas de convencion del catalogo. No es
+un analizador de flujo: es un **guardián de convenciones** que delata, en el
+arbol, los mismos antipatrones que la compilacion y los analizadores de Roslyn
+senalan despues (``new HttpClient`` directo -> agotamiento de puertos, ``catch``
+vacio sin marca -> errores silenciados, ``async void`` sin ``try`` -> excepcion
+no capturada). Detectarlos pronto evita el parche tardio.
 
-Es pura lectura: no modifica ni ejecuta nada.
+Cada regla declara sus ``extensiones`` en el catalogo, asi que el barrido no se
+limita a ``.cs``: tambien cubre ``.gd``, ``.yml``, ``.json``, ``.md``... segun
+lo que cada convencion necesite (por ejemplo, el gate de marcadores de conflicto
+de merge). Es pura lectura: no modifica ni ejecuta nada.
 """
 from __future__ import annotations
 
@@ -184,7 +187,10 @@ def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[Hallazg
 
 
 def analizar_fichero(ruta: Path, catalogo: Optional[Catalogo] = None) -> List[HallazgoCalidad]:
-    """Analiza un unico fichero C# con las reglas de convencion."""
+    """Analiza un unico fichero fuente con las reglas de convencion.
+
+    Solo se aplican las reglas cuya ``extensiones`` incluye la del fichero.
+    """
     cat = catalogo or get_catalogo()
     ruta = Path(ruta)
     try:
@@ -209,8 +215,14 @@ def escanear_arbol(
     catalogo: Optional[Catalogo] = None,
     limite_ficheros: int = 20000,
 ) -> List[HallazgoCalidad]:
-    """Recorre uno o varios arboles y aplica las reglas de convencion al C#."""
+    """Recorre uno o varios arboles y aplica las reglas de convencion.
+
+    El barrido cubre todas las extensiones declaradas por las reglas del
+    catalogo (no solo ``.cs``); cada regla se aplica despues a los ficheros de
+    su extension.
+    """
     cat = catalogo or get_catalogo()
+    extensiones = _extensiones_declaradas(cat)
     hallazgos: List[HallazgoCalidad] = []
     vistos = 0
     for raiz in raices:
@@ -220,7 +232,7 @@ def escanear_arbol(
             continue
         if not raiz.is_dir():
             continue
-        for ruta in _iterar_cs(raiz):
+        for ruta in _iterar_fuentes(raiz, extensiones):
             if _ruta_excluida(ruta):
                 continue
             if any(parte in DIRS_IGNORADOS for parte in ruta.parts):
@@ -232,9 +244,16 @@ def escanear_arbol(
     return hallazgos
 
 
-def _iterar_cs(raiz: Path) -> Iterator[Path]:
-    for ruta in raiz.rglob("*.cs"):
-        if ruta.is_file():
+def _extensiones_declaradas(catalogo: Catalogo) -> frozenset:
+    """Extensiones que alguna regla del catalogo declara analizar."""
+    extensiones = {ext for regla in catalogo.reglas for ext in regla.extensiones}
+    return frozenset(extensiones) or frozenset({".cs"})
+
+
+def _iterar_fuentes(raiz: Path, extensiones: frozenset) -> Iterator[Path]:
+    """Itera los ficheros de ``raiz`` cuya extension esta entre las declaradas."""
+    for ruta in raiz.rglob("*"):
+        if ruta.is_file() and ruta.suffix.lower() in extensiones:
             yield ruta
 
 
@@ -257,6 +276,6 @@ def resumen(hallazgos: List[HallazgoCalidad]) -> dict:
 
 __all__ = [
     "analizar_fichero", "escanear_arbol", "resumen",
-    "escanear_httpclient", "escanear_catch_vacio", "escanear_async_void",
+    "escanear_patron", "escanear_catch_vacio", "escanear_async_void",
     "DIRS_IGNORADOS", "LIMITE_BYTES",
 ]

@@ -1,9 +1,10 @@
 // Motor de escaneo estatico preventivo de STM_QA (lado C#).
 //
-// Espejo de STM_QA/escaneo.py: recorre el codigo C# aplicando las reglas de
+// Espejo de STM_QA/escaneo.py: recorre el arbol fuente aplicando las reglas de
 // convencion del catalogo. No es un analizador de flujo, sino un guardian de
-// convenciones que delata, en el arbol fuente, los mismos antipatrones que la
-// compilacion y los analizadores de Roslyn senalan despues.
+// convenciones que delata, en el arbol, los mismos antipatrones que la
+// compilacion y los analizadores de Roslyn senalan despues. Cada regla declara
+// sus extensiones en el catalogo, asi que el barrido no se limita a .cs.
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -73,6 +74,12 @@ public static class Escaneo
                     HallazgosAsyncVoid(texto, ruta, regla, hallazgos);
                     break;
                 case "QA-TUNEL-MOTOR-UNICO":
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
+                    break;
+                case "QA-MARCADOR-CONFLICTO":
+                    HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
+                    break;
+                case "QA-MARCADOR-CONFLICTO-DOC":
                     HallazgosPatronLinea(texto, ruta, regla, catalogo, hallazgos);
                     break;
             }
@@ -222,6 +229,7 @@ public static class Escaneo
     public static List<HallazgoCalidad> EscanearArbol(IEnumerable<string> raices, Catalogo catalogo)
     {
         var hallazgos = new List<HallazgoCalidad>();
+        var extensiones = ExtensionesDeclaradas(catalogo);
         var vistos = 0;
         const int limite = 20000;
         foreach (var raiz in raices)
@@ -235,8 +243,12 @@ public static class Escaneo
             {
                 continue;
             }
-            foreach (var fichero in Directory.EnumerateFiles(raiz, "*.cs", SearchOption.AllDirectories))
+            foreach (var fichero in Directory.EnumerateFiles(raiz, "*", SearchOption.AllDirectories))
             {
+                if (!extensiones.Contains(Path.GetExtension(fichero)))
+                {
+                    continue;
+                }
                 if (RutaExcluida(fichero))
                 {
                     continue;
@@ -249,6 +261,24 @@ public static class Escaneo
             }
         }
         return hallazgos;
+    }
+
+    /// <summary>Extensiones que alguna regla del catalogo declara analizar.</summary>
+    private static HashSet<string> ExtensionesDeclaradas(Catalogo catalogo)
+    {
+        var extensiones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var regla in catalogo.Reglas)
+        {
+            foreach (var ext in regla.Extensiones)
+            {
+                extensiones.Add(ext);
+            }
+        }
+        if (extensiones.Count == 0)
+        {
+            extensiones.Add(".cs");
+        }
+        return extensiones;
     }
 
     /// <summary>Cuenta hallazgos por severidad, por regla y por archivo.</summary>
