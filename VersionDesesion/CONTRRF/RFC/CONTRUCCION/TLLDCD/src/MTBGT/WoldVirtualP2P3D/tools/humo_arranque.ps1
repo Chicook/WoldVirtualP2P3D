@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\humo_arranque.ps1 -Godot "<ruta al exe 4.7.2>"
 #
 # Arranca res://WoldVirtual3DP2P.tscn en headless con el motor oficial y comprueba
-# los marcadores de arranque frente a tools\referencia_arranque_R0.log.
+# los marcadores de arranque frente a tools\referencia_arranque_R0.txt.
 # Solo observa: no modifica el proyecto.
 
 param(
