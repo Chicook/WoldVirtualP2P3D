@@ -101,7 +101,9 @@ from .seguridad_entorno import (
 from .visor_mgr import (
     comprobar_dotnet,
     estado_visor,
+    firmar_authenticode,
     lanzar_visor,
+    localizar_signtool,
     reconstruir_visor,
 )
 from .temporales import (
@@ -201,6 +203,8 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    "firmar_authenticode",
+    "localizar_signtool",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",

@@ -72,6 +72,8 @@ namespace Visor3D
         private bool _descargandoActualizacion;
         private CancellationTokenSource? _ctsDescarga;
         private System.Windows.Threading.DispatcherTimer? _timerMigracion;
+        private bool _reiniciandoConexion;
+        private bool _cerrandoVentana;
 
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
@@ -428,28 +430,14 @@ namespace Visor3D
             return "0.0.0";
         }
 
-        private async Task CheckUpdatesAsync()
+        private void FinalizarSesionSemillaYReplicas()
         {
-            Log("Iniciando CheckUpdatesAsync...");
-            Dispatcher.Invoke(MostrarActualizadorBuscando);
-
+            try { _timerReplicaMundo?.Stop(); } catch { }
             try
             {
-                Log($"Versión local: {CurrentVersion}");
-                var checker = new UpdateChecker();
-                _updateInfo = await checker.CheckForUpdateAsync(CurrentVersion);
-
-                var info = _updateInfo;
-                if (info != null)
-                {
-                    Log($"¡Actualización encontrada!: {info.TagName} ({info.Version})");
-                    Dispatcher.Invoke(() => MostrarActualizadorDisponible(info));
-                }
-                else
-                {
-                    Log("Sistema al día.");
-                    Dispatcher.Invoke(MostrarActualizadorAlDia);
-                }
+                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
+                if (sincronizar != null)
+                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -458,26 +446,8 @@ namespace Visor3D
             }
         }
 
-        // ── Estados del botón de actualización ────────────────────────────
-        // El botón vive SIEMPRE dentro de la barra de sesión: es zona WPF pura,
-        // fuera del HwndHost de Godot, así que se ve y recibe clics siempre.
-
-        private static SolidColorBrush Pincel(byte r, byte g, byte b)
-        {
-            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
-            br.Freeze();
-            return br;
-        }
-
-        private void PararPulso()
-        {
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, null);
-            GlowActualizar.Opacity = 0;
-        }
-
-        private void IniciarPulso()
-        {
-            var pulso = new DoubleAnimation(0.15, 0.85, TimeSpan.FromSeconds(1.6))
+#if !GODOT_SOURCE_PREVIEW
+            if (_sesionSemilla.SesionActiva)
             {
                 AutoReverse = true,
                 RepeatBehavior = new RepeatBehavior(3)
@@ -653,6 +623,14 @@ namespace Visor3D
             {
                 MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
             }
+#endif
+#if GODOT_SOURCE_PREVIEW
+            _rutaDatosGodot = Path.Combine(
+                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+#else
+            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
+#endif
+            _huellaReplicaPublicada = "";
         }
 
         public void MostrarPantallaBienvenida()
@@ -728,7 +706,7 @@ namespace Visor3D
             _ = EntrarAlMetaverso();
         }
 
-        #region Actualización Oficial: Lucía 3D y Servidor Blockchain
+        // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
 
         /// <summary>
         /// Comparte una sola inicialización entre el arranque y la entrada al
@@ -759,6 +737,11 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
+                    // Subrutina de persistencia: la blockchain local debe quedar
+                    // encendida. Si el script se cae por un error propio, el
+                    // supervisor lo vuelve a levantar; ademas el proceso se
+                    // lanzo desacoplado del visor y sobrevive a su cierre.
+                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";

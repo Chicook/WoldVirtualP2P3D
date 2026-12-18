@@ -274,7 +274,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv
         publicar = "--publicar" in argv or "-p" in argv
-        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar)
+        firmar = "--firmar" in argv
+        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar, firmar=firmar)
         print(msg)
         return 0 if ok else 1
 

@@ -592,3 +592,8 @@ Descripción del modelo: Refactor recuperado de la memoria del subsistema.
 Fecha: 2026-12-07T13:52:57
 Archivo: C:\Users\User\AppData\Local\Temp\test_el_flujo_usa_la_memoria_como_ultimo-313\ejemplo.py
 Descripción del modelo: Refactor recuperado de la memoria del subsistema.
+
+## ejemplo.py — seq2seq:qwen
+Fecha: 2026-12-15T12:41:43
+Archivo: C:\Users\User\AppData\Local\Temp\test_el_flujo_usa_la_memoria_como_ultimo-349\ejemplo.py
+Descripción del modelo: Refactor recuperado de la memoria del subsistema.

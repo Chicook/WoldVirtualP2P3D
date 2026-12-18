@@ -3,6 +3,9 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>WoldVirtualP2P3D.Servidor</AssemblyName>
     <RootNamespace>WoldVirtual.Servidor</RootNamespace>
+    <Version>2.9.5</Version>
+    <AssemblyVersion>2.9.5.0</AssemblyVersion>
+    <FileVersion>2.9.5.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>false</InvariantGlobalization>

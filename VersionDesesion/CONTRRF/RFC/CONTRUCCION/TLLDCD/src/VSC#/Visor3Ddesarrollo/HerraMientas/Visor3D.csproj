@@ -21,9 +21,20 @@
 
     <NoWarn>$(NoWarn);NU1701</NoWarn>
 
+    <!--
+      Identidad unica desde src/VERSION.json (U5.1). Nada de versiones
+      duplicadas a mano: el nombre del ensamblado, Title y FileVersion
+      salen de $(WoldVersion). Company/Copyright fijan la identidad del
+      editor ante Windows (SmartScreen las usa como metadatos de reputacion).
+    -->
     <AssemblyName>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</AssemblyName>
     <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
+    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
+    <Description>Visor 3D WoldVirtualP2P3D (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO y blockchain local)</Description>
+    <Company>WoldVirtualP2P3D</Company>
+    <Copyright>Copyright © 2026 WoldVirtualP2P3D. Proyecto libre.</Copyright>
+    <NeutralLanguage>es-ES</NeutralLanguage>
 
     <Version>$(WoldVersion)</Version>
     <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
@@ -32,6 +43,16 @@
     <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
     <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (DAO 3D con runtime de LucIA integrado; conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico; túnel efímero y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
+    <!--
+      Mundo por defecto: el PCK canonico de la rama, VSC#/wvp3d.pck, que es el
+      que declara src/VERSION.json (digest y peso). Se puede sobrescribir en la
+      linea de comandos con -p:MundoPckPath=<ruta>.
+
+      El .pck NO se versiona en Git (517 MB; GitHub rechaza blobs de mas de
+      100 MB), asi que su vinculacion con la rama es por esta ruta y por el
+      digest de VERSION.json, no por el historial.
+    -->
+    <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\wvp3d.pck')">$(MSBuildThisFileDirectory)..\..\wvp3d.pck</MundoPckPath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
 
@@ -211,10 +232,62 @@
                       LogicalName="Visor3D.lucia_runtime.zip" />
   </ItemGroup>
 
+  <!--
+    Adaptativo: LuciaRuntimePath ya no queda anclado a rebuild287. Si la ruta
+    por defecto no existe, se busca lucia_runtime.zip en .dev/rebuild*/ y se
+    toma el de fecha de modificacion mas reciente. ValidateLuciaRuntime sigue
+    siendo la guardia fail-closed.
+  -->
+  <UsingTask TaskName="WoldSeleccionarLuciaRuntime"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <RaizDev ParameterType="System.String" Required="true" />
+      <RutaSalida ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        RutaSalida = "";
+        if (System.IO.Directory.Exists(RaizDev))
+        {
+            System.DateTime mejorFecha = System.DateTime.MinValue;
+            string mejorRuta = "";
+            foreach (string dir in System.IO.Directory.GetDirectories(RaizDev, "rebuild*"))
+            {
+                string zip = System.IO.Path.Combine(dir, "lucia_runtime.zip");
+                if (!System.IO.File.Exists(zip)) continue;
+                System.DateTime fecha = System.IO.File.GetLastWriteTimeUtc(zip);
+                if (fecha > mejorFecha)
+                {
+                    mejorFecha = fecha;
+                    mejorRuta = zip;
+                }
+            }
+            RutaSalida = mejorRuta;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="WoldResolverLuciaRuntime" BeforeTargets="ValidateLuciaRuntime;PrepareForBuild"
+          Condition="'$(SkipGodotAssets)' != 'true' and !Exists('$(LuciaRuntimePath)')">
+    <PropertyGroup>
+      <_DevRaiz Condition="'$(_DevRaiz)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev'))</_DevRaiz>
+    </PropertyGroup>
+    <WoldSeleccionarLuciaRuntime RaizDev="$(_DevRaiz)">
+      <Output TaskParameter="RutaSalida" PropertyName="_LuciaRuntimeResuelto" />
+    </WoldSeleccionarLuciaRuntime>
+    <PropertyGroup>
+      <LuciaRuntimePath Condition="'$(_LuciaRuntimeResuelto)' != ''">$(_LuciaRuntimeResuelto)</LuciaRuntimePath>
+    </PropertyGroup>
+    <Message Importance="high" Condition="Exists('$(LuciaRuntimePath)')"
+             Text="LuciaRuntimePath resuelto de forma adaptativa: $(LuciaRuntimePath)" />
+  </Target>
+
   <Target Name="ValidateLuciaRuntime" BeforeTargets="PrepareForBuild"
           Condition="'$(SkipGodotAssets)' != 'true'">
     <Error Condition="!Exists('$(LuciaRuntimePath)')"
-           Text="La distribución v2.9.2 requiere el runtime autónomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
+           Text="La distribucion requiere el runtime autonomo de LucIA: $(LuciaRuntimePath). Genera lucia_runtime.zip o indica LuciaRuntimePath. Solo los tests pueden omitirlo con SkipGodotAssets=true." />
   </Target>
 
 </Project>
