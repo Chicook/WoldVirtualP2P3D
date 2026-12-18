@@ -32,16 +32,27 @@ class MotorCalidad:
         self.catalogo: Catalogo = catalogo or get_catalogo()
 
     # ------------------------------------------------------------ capacidades
-    def escanear(self, raices: Optional[Iterable[Path]] = None) -> InformeCalidad:
-        """Aplica las reglas de convencion sobre el arbol indicado."""
+    def escanear(
+        self,
+        raices: Optional[Iterable[Path]] = None,
+        solo_reglas: Optional[Iterable[str]] = None,
+    ) -> InformeCalidad:
+        """Aplica las reglas de convencion sobre el arbol indicado.
+
+        ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo;
+        lo usa el gate de marcadores de CI para bloquear solo por conflictos
+        reales sin arrastrar la deuda abierta de otras reglas.
+        """
         objetivo = [Path(r) for r in raices] if raices is not None else self.raices
-        resultado = escaneo.escanear_arbol(objetivo, self.catalogo)
+        filtro = frozenset(solo_reglas) if solo_reglas is not None else None
+        resultado = escaneo.escanear_arbol(objetivo, self.catalogo, solo_reglas=filtro)
         informe = InformeCalidad(hallazgos=resultado.hallazgos)
         informe.incompleto = resultado.incompleto
         informe.motivos = list(resultado.motivos)
         informe.resumen = {
             "escaneo": escaneo.resumen(resultado.hallazgos),
             "cobertura": resultado.como_diccionario(),
+            "reglas": sorted(filtro) if filtro is not None else None,
         }
         return informe
 
@@ -58,9 +69,10 @@ class MotorCalidad:
         self,
         raices: Optional[Iterable[Path]] = None,
         fuentes: Optional[Iterable[Path]] = None,
+        solo_reglas: Optional[Iterable[str]] = None,
     ) -> InformeCalidad:
         """Pasada completa: escaneo de convenciones + ingesta de diagnosticos."""
-        informe = self.escanear(raices)
+        informe = self.escanear(raices, solo_reglas)
         if fuentes:
             otro = self.diagnosticos(fuentes)
             informe.diagnosticos.extend(otro.diagnosticos)
@@ -75,14 +87,18 @@ class MotorCalidad:
         raices: Optional[Iterable[Path]] = None,
         fuentes: Optional[Iterable[Path]] = None,
         severidad_minima: str = MEDIA,
+        solo_reglas: Optional[Iterable[str]] = None,
     ) -> Dict[str, object]:
         """Paso bloqueante para CI.
 
         Bloquea si el veredicto agregado alcanza ``severidad_minima`` (por
         defecto MEDIA, es decir, hallazgos de convencion graves o cualquier
-        advertencia/error de compilacion ingerido).
+        advertencia/error de compilacion ingerido). ``solo_reglas`` acota el
+        bloqueo a un subconjunto de ids del catalogo: es el gate de marcadores
+        de CI, que no debe arrastrar la deuda abierta de otras reglas.
         """
-        informe = self.informe(raices, fuentes)
+        filtro = frozenset(solo_reglas) if solo_reglas is not None else None
+        informe = self.informe(raices, fuentes, filtro)
         umbral = 60 if severidad_minima == ALTA else 25
         puntos = informe.puntos()
         bloquea = puntos >= umbral
@@ -97,6 +113,7 @@ class MotorCalidad:
             "veredicto": gravedad,
             "puntos": puntos,
             "severidad_minima": severidad_minima,
+            "reglas": sorted(filtro) if filtro is not None else None,
             "incompleto": informe.incompleto,
             "hallazgos": len(informe.hallazgos),
             "diagnosticos": len(informe.diagnosticos),

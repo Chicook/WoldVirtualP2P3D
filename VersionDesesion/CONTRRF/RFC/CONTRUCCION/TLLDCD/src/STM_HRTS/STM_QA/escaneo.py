@@ -169,9 +169,16 @@ _IMPLEMENTACIONES = {
 }
 
 
-def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[HallazgoCalidad]:
+def _aplicar_reglas(
+    texto: str,
+    origen: str,
+    catalogo: Catalogo,
+    solo_reglas: Optional[frozenset] = None,
+) -> List[HallazgoCalidad]:
     hallazgos: List[HallazgoCalidad] = []
     for regla in catalogo.reglas:
+        if solo_reglas is not None and regla.id not in solo_reglas:
+            continue
         if Path(origen).suffix.lower() not in regla.extensiones:
             continue
         if Path(origen).name in regla.excluir:
@@ -189,10 +196,16 @@ def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[Hallazg
     return hallazgos
 
 
-def analizar_fichero(ruta: Path, catalogo: Optional[Catalogo] = None) -> List[HallazgoCalidad]:
+def analizar_fichero(
+    ruta: Path,
+    catalogo: Optional[Catalogo] = None,
+    solo_reglas: Optional[frozenset] = None,
+) -> List[HallazgoCalidad]:
     """Analiza un unico fichero fuente con las reglas de convencion.
 
     Solo se aplican las reglas cuya ``extensiones`` incluye la del fichero.
+    ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo (lo usa
+    el gate de marcadores de CI, que no debe arrastrar la deuda de otras reglas).
     """
     cat = catalogo or get_catalogo()
     ruta = Path(ruta)
@@ -205,7 +218,7 @@ def analizar_fichero(ruta: Path, catalogo: Optional[Catalogo] = None) -> List[Ha
     if b"\x00" in datos[:4096]:
         return []
     texto = datos.decode("utf-8", errors="replace")
-    return _aplicar_reglas(texto, str(ruta), cat)
+    return _aplicar_reglas(texto, str(ruta), cat, solo_reglas)
 
 
 def _ruta_excluida(ruta: Path) -> bool:
@@ -217,6 +230,7 @@ def escanear_arbol(
     raices: Sequence[Path],
     catalogo: Optional[Catalogo] = None,
     limite_ficheros: int = LIMITE_FICHEROS,
+    solo_reglas: Optional[frozenset] = None,
 ) -> ResultadoEscaneo:
     """Recorre uno o varios arboles y aplica las reglas de convencion.
 
@@ -225,14 +239,18 @@ def escanear_arbol(
     su extension. Devuelve un ``ResultadoEscaneo``: ademas de los hallazgos,
     expone el inventario recorrido y la marca ``incompleto`` cuando el arbol
     supera ``limite_ficheros`` y el barrido queda truncado.
+
+    ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo: el
+    gate de marcadores de CI lo usa para bloquear solo por marcadores reales sin
+    arrastrar la deuda todavia abierta de otras reglas.
     """
     cat = catalogo or get_catalogo()
-    extensiones = _extensiones_declaradas(cat)
+    extensiones = _extensiones_declaradas(cat, solo_reglas)
     resultado = ResultadoEscaneo(limite=limite_ficheros)
     for raiz in raices:
         raiz = Path(raiz)
         if raiz.is_file():
-            resultado.hallazgos.extend(analizar_fichero(raiz, cat))
+            resultado.hallazgos.extend(analizar_fichero(raiz, cat, solo_reglas))
             continue
         if not raiz.is_dir():
             continue
@@ -249,13 +267,18 @@ def escanear_arbol(
                 )
                 return resultado
             resultado.inventario += 1
-            resultado.hallazgos.extend(analizar_fichero(ruta, cat))
+            resultado.hallazgos.extend(analizar_fichero(ruta, cat, solo_reglas))
     return resultado
 
 
-def _extensiones_declaradas(catalogo: Catalogo) -> frozenset:
-    """Extensiones que alguna regla del catalogo declara analizar."""
-    extensiones = {ext for regla in catalogo.reglas for ext in regla.extensiones}
+def _extensiones_declaradas(catalogo: Catalogo, solo_reglas: Optional[frozenset] = None) -> frozenset:
+    """Extensiones que alguna regla del catalogo declara analizar.
+
+    Con ``solo_reglas`` se consideran unicamente las reglas seleccionadas, de
+    modo que el barrido no recorra extensiones que no va a inspeccionar.
+    """
+    reglas = [r for r in catalogo.reglas if solo_reglas is None or r.id in solo_reglas]
+    extensiones = {ext for regla in reglas for ext in regla.extensiones}
     return frozenset(extensiones) or frozenset({".cs"})
 
 

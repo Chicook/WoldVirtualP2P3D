@@ -44,6 +44,26 @@ def _rutas_argumento(args: argparse.Namespace) -> list[Path] | None:
     return [Path(r) for r in args.rutas] if getattr(args, "rutas", None) else None
 
 
+def _reglas_argumento(args: argparse.Namespace) -> tuple[frozenset | None, str | None]:
+    """Lee ``--reglas`` (ids separados por comas) y valida contra el catalogo.
+
+    Un id desconocido NUNCA debe pasar en silencio: dejaria el gate de CI
+    vacio (exito por ausencia) en vez de bloqueado. Devuelve ``(ids, error)``.
+    """
+    crudo = getattr(args, "reglas", None)
+    if not crudo:
+        return None, None
+    ids = {r.strip() for r in crudo.split(",") if r.strip()}
+    conocidas = {r.id for r in get_catalogo().reglas}
+    desconocidas = sorted(ids - conocidas)
+    if desconocidas:
+        return None, (
+            f"regla(s) desconocida(s): {', '.join(desconocidas)}; "
+            f"disponibles: {', '.join(sorted(conocidas))}"
+        )
+    return frozenset(ids), None
+
+
 # ------------------------------------------------------------------ ordenes
 def _cmd_catalogo(args: argparse.Namespace) -> int:
     datos = get_catalogo().como_diccionario()
@@ -61,7 +81,11 @@ def _cmd_catalogo(args: argparse.Namespace) -> int:
 
 
 def _cmd_escanear(args: argparse.Namespace) -> int:
-    informe = MotorCalidad(_rutas_argumento(args)).escanear(_rutas_argumento(args))
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    informe = MotorCalidad(_rutas_argumento(args)).escanear(_rutas_argumento(args), reglas)
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -89,9 +113,14 @@ def _cmd_ingesta(args: argparse.Namespace) -> int:
 
 
 def _cmd_puerta(args: argparse.Namespace) -> int:
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     fuentes = [Path(f) for f in args.dump] if args.dump else None
     resultado = MotorCalidad(_rutas_argumento(args)).puerta(
         _rutas_argumento(args), fuentes, severidad_minima=args.severidad_minima,
+        solo_reglas=reglas,
     )
     if args.json:
         _imprimir(resultado, True)
@@ -99,6 +128,8 @@ def _cmd_puerta(args: argparse.Namespace) -> int:
     detalle = resultado["detalle"]
     print(f"Escaneo      : {detalle['escaneo']['total']} hallazgos")
     print(f"Diagnosticos : {detalle['diagnosticos']['total']} entradas")
+    if resultado["reglas"] is not None:
+        print(f"Alcance      : {', '.join(resultado['reglas'])}")
     print(f"Puntuacion   : {resultado['puntos']} | veredicto {resultado['veredicto']}")
     if resultado["incompleto"]:
         # Un barrido truncado nunca se presenta como "sin conflictos" (plan §9.3).
@@ -115,8 +146,12 @@ def _cmd_puerta(args: argparse.Namespace) -> int:
 
 
 def _cmd_informe(args: argparse.Namespace) -> int:
+    reglas, error = _reglas_argumento(args)
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     fuentes = [Path(f) for f in args.dump] if args.dump else None
-    informe = MotorCalidad(_rutas_argumento(args)).informe(_rutas_argumento(args), fuentes)
+    informe = MotorCalidad(_rutas_argumento(args)).informe(_rutas_argumento(args), fuentes, reglas)
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
