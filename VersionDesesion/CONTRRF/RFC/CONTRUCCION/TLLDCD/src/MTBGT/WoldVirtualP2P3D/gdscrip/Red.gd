@@ -30,37 +30,6 @@ static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
 
 
-## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
-static func indice_instancia() -> int:
-	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
-	if raw.is_valid_int():
-		var val := int(raw)
-		if val > 0 and val <= 50:
-			return val
-	return 0
-
-
-## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
-static func puerto_ws_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
-
-
-## Puerto HTTP de la API P2P local (señal/DAO), desplazado igual que el mundo.
-static func puerto_api_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_API_P2P + idx * 20 if idx > 0 else PUERTO_API_P2P
-
-
-## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
-## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
-static func puerto_api_desde_ws(puerto_ws: int) -> int:
-	var desplazamiento := puerto_ws - PUERTO_WS
-	if desplazamiento >= 0 and desplazamiento <= 50 * 20 and desplazamiento % 20 == 0:
-		return PUERTO_API_P2P + desplazamiento
-	return PUERTO_API_P2P
-
-
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
 ## `invitacion` es la credencial de la sesión que el proxy del anfitrión exige
 ## en el handshake WebSocket (`?invitacion=`); sin ella no se entra al mundo.
