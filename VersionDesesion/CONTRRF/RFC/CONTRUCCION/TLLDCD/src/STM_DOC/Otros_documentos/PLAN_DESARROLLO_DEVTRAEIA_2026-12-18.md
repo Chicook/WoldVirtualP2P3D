@@ -337,6 +337,47 @@ renunciar a recompilar el visor o tocar `PRY`, ambas cosas fuera del alcance seg
 > Nota: los 170 GB del encargo son el **peso total del árbol**, no necesariamente todo borrable.
 > La parte borrable y segura es ≈140 GiB; el resto son fuentes legítimas que deben permanecer.
 
+### 4.1 Resultados reales de la jornada (medidos)
+
+| Métrica | Antes | Después |
+|---|---:|---:|
+| Raíz `E:\WoldVirtualP2P3D` (árbol, sin `.git`) | ≈162,82 GiB | **31,99 GiB** |
+| `.git/` | 7,71 GiB | **7,69 GiB** |
+| `VersionDesesion/` | 162,82 GiB | 31,99 GiB |
+| `CONTRRF/RFC/CONTRUCCION/` | 159,31 GiB | **28,48 GiB** |
+| · `.dev/` | 113,61 GiB | **0,28 GiB** |
+| `SistemaPrincipal/PRY/` | 3,51 GiB | 3,51 GiB (intacta) |
+| **TOTAL (árbol + `.git`)** | **≈170,5 GiB** | **≈39,68 GiB** |
+
+**Liberado: ≈130,8 GiB** sobre el total (de ≈170,5 GiB a ≈39,68 GiB).
+
+**Fases ejecutadas:**
+- **F0** — Respaldos subidos a la release `v2.9.12.2`: `Respaldo_DevTraeIA_2026-12-18_v2.9.12.2.zip`
+  (981,5 MB, `sha256 7D614263…AF37`), `DevTraeIA_2026-12-18.bundle` (510,4 MB) y
+  `MANIFIESTO_BORRADO_DEVTRAEIA_2026-12-18.csv` (84.524 filas, 113,33 GiB inventariados).
+- **F0·Python** — Requisito del responsable: **todo el código Python queda fuera de la limpieza.**
+  Se extrajo íntegro a `PYTHON_PRESERVADO_2026-12-18.zip` (137,1 MB, **31.590 ficheros** `.py/.pyi/
+  .pyw/.ipynb/.pyx/.pxd`) y se subió a la release. Verificado tras la limpieza: 31.590 entradas.
+- **F1** — Borrado `.dev/build`, `.dev/.dev`, `.dev/.python`, `.dev/WoldVirtualP2P3D`, `.dev/.ipfs`,
+  `.dev/_tmp_release_284/_tmp_build/_tmp_bundle` → **≈74,25 GiB**.
+- **F2** — Borrado `.dev/rebuild287`, `.dev/codex`, `.dev/CS`, `.dev/CopiaDeReferencia` →
+  `.dev` de 113,61 GiB a 0,28 GiB (queda solo tooling: `gestor_entorno.py`, `tests`, `venv`, docs).
+- **F3** — Borrado `TLLDCD/CopiaDeSeguridad/src.zip` (**17,63 GiB**; redundante con `TLLDCD/src/`
+  y el historial).
+- **F4** — **No necesaria**: los entornos borrados no estaban rastreados en el árbol actual
+  (`git status` limpio sin `git rm --cached`).
+- **F5** — `git gc --prune=now`: objetos sueltos **9.942 → 1**; `git fsck --full` sin errores.
+- **F6** — No ejecutada (auditoría de `SistemaPrincipal/PRY`: solo lectura, decide el dueño).
+
+**Insumos de build intactos:** `wvp3d.pck` (493,1 MB), `godot_linux.zip` (74,3 MB),
+`godot_exe.zip` (82,2 MB) en `src/VSC#/`.
+
+**Pendiente de verificación (compilación de humo):** la build de `HerraMientas/Visor3D.csproj`
+**falla por un error de sintaxis preexistente** en `AppExtractor.cs` (línea 64: segunda línea
+`Path.Combine` suelta tras la propiedad `GodotExePath => …`), resto de un merge anterior
+(`e0699bc3`). El fichero está limpio en git y el error ya está en `HEAD`, por lo que **no lo causa
+la limpieza**. Mientras no se corrija, no puede completarse la compilación de humo descrita en §5.
+
 ---
 
 ## 5. Verificación (medir antes y después)
@@ -376,18 +417,19 @@ renunciar a recompilar el visor o tocar `PRY`, ambas cosas fuera del alcance seg
 
 ## 7. Checklist de la jornada
 
-- [ ] **F0 · Crear y subir a la release `v2.9.12.2` el respaldo de `DevTraeIA` (`Respaldo_DevTraeIA_2026-12-18_v2.9.12.2.zip`)**
-- [ ] F0 · `git bundle` de la rama + manifiesto de integridad (SHA-256) de lo que se va a borrar
-- [ ] F0 · Resolver `CopiaDeSeguridad/src.zip` (17,63 GiB): verificar redundancia, dividir o mover a almacenamiento externo
-- [ ] F0 · **Verificar** que los assets están en la release y su `sha256` coincide, **antes de borrar**
-- [ ] F1 · Borrar artefactos de build y runtime (`.dev/build`, `.dev/.dev`, `.dev/.python`, `.dev/WoldVirtualP2P3D`, `_tmp_*`)
-- [ ] F2 · Verificar duplicados `rebuild287` vs `src/MTBGT`, y borrar `rebuild287`, `codex`, `CS`
-- [ ] F3 · Validar y borrar `CopiaDeSeguridad/src.zip` y evaluar `CopiaDeReferencia`
-- [ ] F4 · `git rm -r --cached` de rastreados indebidos + commit de saneamiento
-- [ ] F5 · `git gc --prune=now` (con bundle de seguridad previo si se decide)
-- [ ] F6 · Auditoría (solo lectura) de `SistemaPrincipal/PRY`
-- [ ] Verificación · medición antes/después + compilación de humo
-- [ ] Registrar resultados en §4 y cerrar la jornada
+- [x] **F0 · Crear y subir a la release `v2.9.12.2` el respaldo de `DevTraeIA` (`Respaldo_DevTraeIA_2026-12-18_v2.9.12.2.zip`)**
+- [x] F0 · `git bundle` de la rama + manifiesto de integridad (SHA-256) de lo que se va a borrar
+- [x] F0 · Resolver `CopiaDeSeguridad/src.zip` (17,63 GiB): verificada su redundancia con `TLLDCD/src/` y el historial
+- [x] F0 · **Verificar** que los assets están en la release y su `sha256` coincide, **antes de borrar**
+- [x] F0·Python · Preservar **todo** el código Python: `PYTHON_PRESERVADO_2026-12-18.zip` (31.590 ficheros) subido a la release
+- [x] F1 · Borrar artefactos de build y runtime (`.dev/build`, `.dev/.dev`, `.dev/.python`, `.dev/WoldVirtualP2P3D`, `_tmp_*`) → ≈74,25 GiB
+- [x] F2 · Verificar duplicados `rebuild287` vs `src/MTBGT`, y borrar `rebuild287`, `codex`, `CS`
+- [x] F3 · Validar y borrar `CopiaDeSeguridad/src.zip` y evaluar `CopiaDeReferencia`
+- [x] F4 · No necesaria: los entornos borrados no estaban rastreados (`git status` limpio sin `git rm --cached`)
+- [x] F5 · `git gc --prune=now` (con bundle de seguridad previo) — objetos sueltos 9.942 → 1; `git fsck --full` OK
+- [ ] F6 · Auditoría (solo lectura) de `SistemaPrincipal/PRY` — no ejecutada (decide el dueño)
+- [~] Verificación · medición antes/después hecha; **compilación de humo bloqueada por error preexistente en `AppExtractor.cs`** (§4.1)
+- [x] Registrar resultados en §4 y cerrar la jornada
 
 ---
 
