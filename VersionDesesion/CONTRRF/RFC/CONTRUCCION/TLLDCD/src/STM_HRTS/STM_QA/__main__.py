@@ -5,6 +5,7 @@
     python -m STM_HRTS.STM_QA escanear --rutas <dir>
     python -m STM_HRTS.STM_QA ingesta <volcado.json>   (normaliza diagnosticos)
     python -m STM_HRTS.STM_QA puerta                   (paso bloqueante de CI)
+    python -m STM_HRTS.STM_QA puerta --reglas QA-MARCADOR-CONFLICTO
     python -m STM_HRTS.STM_QA puerta --dump <volcado.json>
     python -m STM_HRTS.STM_QA informe                  (escaneo + diagnosticos)
     python -m STM_HRTS.STM_QA estado
@@ -191,6 +192,8 @@ def construir_parser() -> argparse.ArgumentParser:
 
     p_esc = sub.add_parser("escanear", help="aplica las reglas de convencion al codigo C#")
     p_esc.add_argument("--rutas", nargs="*", default=[], help="raices a escanear (por defecto el visor)")
+    p_esc.add_argument("--reglas", default=None,
+                       help="acota a estos ids del catalogo (separados por comas)")
     p_esc.add_argument("--json", action="store_true")
     p_esc.set_defaults(func=_cmd_escanear)
 
@@ -202,6 +205,9 @@ def construir_parser() -> argparse.ArgumentParser:
     p_pue = sub.add_parser("puerta", help="paso bloqueante para CI: escaneo + diagnosticos")
     p_pue.add_argument("--rutas", nargs="*", default=[])
     p_pue.add_argument("--dump", action="append", default=[], help="volcado de diagnosticos (repetible)")
+    p_pue.add_argument("--reglas", default=None,
+                       help="alcance del gate: ids del catalogo separados por comas "
+                            "(p. ej. QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC)")
     p_pue.add_argument("--severidad-minima", dest="severidad_minima", default="MEDIA",
                        choices=["MEDIA", "ALTA"], help="gravedad que bloquea (por defecto MEDIA)")
     p_pue.add_argument("--json", action="store_true")
@@ -210,6 +216,8 @@ def construir_parser() -> argparse.ArgumentParser:
     p_inf = sub.add_parser("informe", help="pasada completa: escaneo + diagnosticos")
     p_inf.add_argument("--rutas", nargs="*", default=[])
     p_inf.add_argument("--dump", action="append", default=[])
+    p_inf.add_argument("--reglas", default=None,
+                       help="acota a estos ids del catalogo (separados por comas)")
     p_inf.add_argument("--json", action="store_true")
     p_inf.set_defaults(func=_cmd_informe)
 

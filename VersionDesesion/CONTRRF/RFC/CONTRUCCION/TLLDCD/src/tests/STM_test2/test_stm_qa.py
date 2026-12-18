@@ -210,8 +210,8 @@ def test_puerta_reporta_cobertura_incompleta(tmp_path, monkeypatch):
     (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
     original = escaneo.escanear_arbol
 
-    def truncado(raices, catalogo=None, limite_ficheros=escaneo.LIMITE_FICHEROS):
-        resultado = original(raices, catalogo, limite_ficheros)
+    def truncado(raices, catalogo=None, limite_ficheros=escaneo.LIMITE_FICHEROS, solo_reglas=None):
+        resultado = original(raices, catalogo, limite_ficheros, solo_reglas)
         resultado.incompleto = True
         resultado.motivos = ["inventario truncado (simulado)"]
         return resultado
@@ -220,6 +220,41 @@ def test_puerta_reporta_cobertura_incompleta(tmp_path, monkeypatch):
     resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
     assert resultado["incompleto"] is True
     assert resultado["motivos"]
+
+
+# ----------------------------------------------- alcance del gate (PR-B, --reglas)
+def test_escanear_con_solo_reglas_acota_el_barrido(tmp_path):
+    # Un marcador (ALTA) y un HttpClient directo (ALTA) conviven; el filtro deja
+    # pasar solo la regla seleccionada.
+    (tmp_path / "Conflicto.gd").write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    (tmp_path / "Red.cs").write_text("var c = new HttpClient();\n", encoding="utf-8")
+    todos = escaneo.escanear_arbol([tmp_path]).hallazgos
+    assert {h.id for h in todos} == {"QA-MARCADOR-CONFLICTO", "QA-HTTPCLIENTE-DIRECTO"}
+    marcadores = escaneo.escanear_arbol(
+        [tmp_path], solo_reglas=frozenset({"QA-MARCADOR-CONFLICTO"})
+    ).hallazgos
+    assert [h.id for h in marcadores] == ["QA-MARCADOR-CONFLICTO"]
+
+
+def test_puerta_con_solo_reglas_no_arrastra_otra_deuda(tmp_path):
+    # Deuda de convencion (HttpClient directo, ALTA) sin marcadores: el gate de
+    # marcadores NO debe bloquear por ella (es deuda abierta de otro frente).
+    (tmp_path / "Red.cs").write_text("var c = new HttpClient();\n", encoding="utf-8")
+    completa = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert completa["bloquea"] is True
+    marcadores = MotorCalidad([tmp_path]).puerta(
+        [tmp_path], solo_reglas={"QA-MARCADOR-CONFLICTO", "QA-MARCADOR-CONFLICTO-DOC"}
+    )
+    assert marcadores["bloquea"] is False
+    assert marcadores["puntos"] == 0
+    assert marcadores["reglas"] == ["QA-MARCADOR-CONFLICTO", "QA-MARCADOR-CONFLICTO-DOC"]
+
+
+def test_cli_puerta_regla_desconocida_es_error_de_uso(tmp_path, capsys):
+    # Un id desconocido NUNCA debe vaciar el gate en silencio (exito por ausencia).
+    codigo = consola.main(["puerta", "--rutas", str(tmp_path), "--reglas", "QA-NO-EXISTE"])
+    assert codigo == 2
+    assert "desconocida" in capsys.readouterr().err
 
 
 # ------------------------------------------------------------------- ingesta

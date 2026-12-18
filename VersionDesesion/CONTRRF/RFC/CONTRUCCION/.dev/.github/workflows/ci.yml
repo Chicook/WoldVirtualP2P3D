@@ -20,6 +20,10 @@ jobs:
     name: STM_DEF – Puerta de seguridad
     uses: ./.github/workflows/stm_def.yml
 
+  stm-qa:
+    name: STM_QA – Gate de marcadores + convenciones
+    uses: ./.github/workflows/stm_qa.yml
+
   python-suite:
     name: Python tests (H1 + STM_DEF estrictas, suite completa)
     runs-on: ubuntu-latest
