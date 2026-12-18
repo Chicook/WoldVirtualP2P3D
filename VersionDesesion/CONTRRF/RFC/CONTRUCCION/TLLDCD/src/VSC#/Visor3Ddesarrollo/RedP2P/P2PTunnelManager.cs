@@ -31,10 +31,10 @@ namespace Visor3D.RedP2P
         private static readonly (string Nombre, string Args, string Patron)[] CandidatosSsh =
         {
             ("localhost.run",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} nokey@localhost.run",
+             "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} nokey@localhost.run",
              @"https?://[^\s]+\.lhr\.life[^\s]*"),
             ("serveo.net",
-             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} serveo.net",
+             "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:localhost:{0} serveo.net",
              @"https?://[^\s]+\.serveo\.net[^\s]*")
         };
 

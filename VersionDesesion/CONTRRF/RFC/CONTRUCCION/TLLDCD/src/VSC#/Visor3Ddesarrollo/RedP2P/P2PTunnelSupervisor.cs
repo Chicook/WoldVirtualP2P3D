@@ -118,8 +118,7 @@ namespace Visor3D.RedP2P
         private const int TimeoutUrlMs = 25_000;
 
         private const string OpcionesSshComunes =
-            "-o StrictHostKeyChecking=no " +
-            "-o UserKnownHostsFile=NUL " +
+            "-o StrictHostKeyChecking=accept-new " +
             "-o ServerAliveInterval=30 " +
             "-o ServerAliveCountMax=3 " +
             "-o ConnectTimeout=15 " +
