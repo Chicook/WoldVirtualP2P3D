@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -100,7 +99,7 @@ namespace Visor3D
 
         public void CerrarPorSesion()
         {
-            try { Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { Close(); } catch { /* intencional: cierre de ventana; best-effort */ }
         }
 
         private void AnadirLinea(TextBlock bloque)

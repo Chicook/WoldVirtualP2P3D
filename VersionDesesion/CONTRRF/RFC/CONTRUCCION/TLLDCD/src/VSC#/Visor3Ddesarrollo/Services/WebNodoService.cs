@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -11,7 +12,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.RedP2P;
 
 namespace Visor3D.Services
 {
@@ -23,12 +23,40 @@ namespace Visor3D.Services
     ///   GET /descargar  -> redirige al release de GitHub
     ///   GET /api/info  -> JSON con info del .exe disponible
     ///   GET /api/p2p-status -> estado de la sesion P2P (si esta activa)
+    ///
+    /// Superficie HTTP y modelo de credenciales (dos niveles):
+    ///   · CREDENCIAL PUBLICA (token de API): va embebida en el HTML del portal,
+    ///     que sirve cualquiera. Autoriza la superficie <c>/api/*</c> (informacion
+    ///     de release) y la consulta de presencia. NO puede revelar material
+    ///     secreto: el enlace de invitacion de sesion solo se entrega a quien
+    ///     presenta la propia invitacion (<see cref="SesionSegura"/>).
+    ///   · CREDENCIAL SECRETA (invitacion de sesion): gobierna el proxy WebSocket
+    ///     (raiz del motor y <c>/chat</c>), el proxy de control <c>/p2p</c> y la
+    ///     API del nodo P2P. Sin ella, copiar la URL del portal NO abre la sesion.
+    ///   · Todas las comparaciones de credencial son fail-closed y en tiempo
+    ///     constante; las rutas se validan contra travesia; los cuerpos se leen
+    ///     con cota; y la superficie lleva cabeceras de seguridad y topes de tasa.
     /// </summary>
+    /// <remarks>
+    /// Spanish: WebNodo embebido en el visor C#. Dos niveles de credencial: la
+    /// publica (token de API, embebido en el HTML) autoriza la superficie /api/* y
+    /// la presencia, pero NO puede revelar el enlace de invitacion de sesion; la
+    /// secreta (invitacion) gobierna el proxy WebSocket, el plano /p2p y la API P2P.
+    /// Todas las comparaciones son fail-closed y en tiempo constante.
+    /// 
+    /// English: WebNodo embedded in the C# viewer. Two credential levels: the public
+    /// one (API token, embedded in the HTML) authorizes the /api/* surface and the
+    /// presence probe, but CANNOT reveal the session invitation link; the secret one
+    /// (invitation) governs the WebSocket proxy, the /p2p plane and the P2P API.
+    /// All comparisons are fail-closed and constant-time.
+    /// </remarks>
     public class WebNodoService : IDisposable
     {
         private HttpListener? _listener;
         private TcpListener? _proxyListener;
         private int _internalPort;
+        private int _proxyAtendiendo;
+        private const int MaxClientesProxy = 64;
         private CancellationTokenSource? _cts;
         private Thread? _thread;
         private bool _disposed;
@@ -61,7 +89,7 @@ namespace Visor3D.Services
             _startError = null;
         }
 
-        public int ActivePort { get; private set; } = ConfigRed.PuertoPortal;
+        public int ActivePort { get; private set; } = 3030;
 
         // Seteado desde MainWindow cuando el tunel P2P esta activo
         public string? PublicTunnelUrl
@@ -70,16 +98,13 @@ namespace Visor3D.Services
             set => _publicTunnelUrl = value;
         }
 
-        /// <summary>True si el túnel del portal corre en modo degradado (SSH gratuito) vs Cloudflare (T2-06).</summary>
-        public bool IsDegradedMode { get; set; }
-
         /// <summary>Puerto local del relay de chat; /chat se proxya aquí.</summary>
-        public int ChatLocalPort { get; set; } = ConfigRed.PuertoChat;
+        public int ChatLocalPort { get; set; } = 8920;
 
         /// <summary>False hasta que el relay de chat está escuchando.</summary>
         public bool ChatEnabled { get; set; }
 
-        public static readonly int Port = ConfigRed.PuertoPortal;
+        public static readonly int Port = 3030;
 
         // El proxy conecta a IPAddress.Loopback, así que reescribe el Host a esa
         // misma IP: el HttpListener gestionado de .NET en Linux empareja el prefijo
@@ -168,7 +193,7 @@ namespace Visor3D.Services
                 }
                 finally
                 {
-                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    try { if (File.Exists(temporal)) File.Delete(temporal); } catch { /* intencional: borrado del temporal; limpieza best-effort */ }
                 }
             }
         }
@@ -333,12 +358,41 @@ namespace Visor3D.Services
         /// reenvía handshakes que la traen en <c>?invitacion=</c>, de modo que
         /// conocer la URL del portal no basta para entrar en el mundo. Un invitado
         /// adopta el token del anfitrión raíz para poder re-alojar tras una migración.
+        ///
+        /// Solo admite el formato canónico (32 hexadecimales): un valor mal
+        /// formado se rechaza y se conserva la credencial válida anterior.
         /// </summary>
-        public string TokenInvitacion { get; set; } =
-            Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        /// <remarks>
+        /// Spanish: Credencial de la sesión P2P. Solo admite el formato canónico
+        /// (32 hexadecimales); un valor mal formado se rechaza y se conserva la
+        /// credencial válida anterior (fail-closed).
+        /// 
+        /// English: P2P session credential. Only accepts the canonical format
+        /// (32 hex chars); a malformed value is rejected and the previous valid
+        /// credential is kept (fail-closed).
+        /// </remarks>
+        public string TokenInvitacion
+        {
+            get => _tokenInvitacion;
+            set
+            {
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "WebNodo", "token_invitacion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                _tokenInvitacion = normalizado;
+            }
+        }
+
+        private string _tokenInvitacion = CriptoSegura.NuevoTokenHex();
 
         // La página y los estáticos NO se limitan: solo /api/* y /descargar.
-        private static readonly HttpClient _httpControlP2P = new() { Timeout = TimeSpan.FromSeconds(8) };
+        // El proxy de control no sigue redirecciones para evitar saltos a destinos no previstos.
+        private static readonly HttpClient _httpControlP2P = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
         private static readonly RateLimiter _limiteApi = new();
         private static readonly RateLimiter _limiteDescarga = new();
         private readonly SemaphoreSlim _descargaUnica = new(1, 1);
@@ -383,7 +437,7 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); }
+            catch { /* release.json corrupto o esquema desconocido: usar valores por defecto */ }
 
             return (ExeNameFallback, ExeUrlFallback, "—", ObtenerVersionEnsamblado());
         }
@@ -461,7 +515,7 @@ namespace Visor3D.Services
           <div class=""val"" id=""val-host"">P2P Host</div>
         </div>
         <div class=""info-box"">
-          <div class=""label""> Invitación para entrar en la sesión de Lucía</div>
+          <div class=""label""> Compartir WebNodo — en LucIA DAO elige tu nick y conexión</div>
           <div class=""val"" id=""link-p2p"">{{TUNNEL_URL}}</div>
         </div>
       </div>
@@ -477,41 +531,18 @@ namespace Visor3D.Services
         btn.innerHTML='OK ¡Copiado!';setTimeout(()=>{{btn.innerHTML=orig;}},2500);
       }}).catch(()=>alert('Enlace: '+url));
     }}
-    const enlaceActual=new URL(window.location.href);
-    const raizSesion=enlaceActual.searchParams.get('host')||enlaceActual.origin;
-    const tokenSesion=enlaceActual.searchParams.get('invitacion');
-    function enlaceApp(){{
-      if(!tokenSesion)return '';
-      const app=new URL('woldvirtual://join');
-      app.searchParams.set('host',raizSesion);app.searchParams.set('invitacion',tokenSesion);
-      return app.toString();
-    }}
     document.getElementById('link-p2p').innerText=window.location.href;
-    if(tokenSesion){{
-      const boton=document.createElement('a');boton.className='btn-download-hero';
-      boton.href=enlaceApp();boton.innerText='Entrar en el mundo con Lucía';
-      document.querySelector('.download-card').appendChild(boton);
-    }}
     fetch('/api/info?token='+WT).then(r=>r.json()).then(d=>{{
       if(d.disponible){{
         document.getElementById('lbl-descarga').innerText=`Descargar ${{d.nombre}} (${{d.tamano_mb}} MB)`;
         document.getElementById('btn-descarga').href=d.url_descarga;
       }}
     }}).catch(()=>{{}});
-    const parametros=new URLSearchParams(window.location.search);parametros.set('token',WT);
-    fetch('/api/p2p-status?'+parametros.toString()).then(r=>r.json()).then(d=>{{
-      // El enlace compartible usa este portal como puente WebSocket y apunta
-      // al anfitrión raíz dentro de host=.
-      if(d.online && d.invitacion_url){{
-        document.getElementById('link-p2p').innerText=d.invitacion_url;
-        const btn=document.createElement('a');btn.className='btn-download-hero';
-        const url=new URL(d.invitacion_url);
-        const app=new URL('woldvirtual://join');
-        app.searchParams.set('host',url.searchParams.get('host')||url.origin);
-        app.searchParams.set('invitacion',url.searchParams.get('invitacion'));
-        btn.href=app.toString();btn.innerText='Entrar en el mundo con Lucía';
-        document.querySelector('.download-card').appendChild(btn);
-      }}
+    fetch('/api/p2p-status?token='+WT).then(r=>r.json()).then(d=>{{
+      // Si la página se abrió desde un enlace de invitación (?host=...&invitacion=...)
+      // se conserva tal cual: es el enlace que hay que reenviar.
+      if(!window.location.search && d.online && d.tunnel_url)
+        document.getElementById('link-p2p').innerText=d.tunnel_url;
     }}).catch(()=>{{}});
   </script>
 </body>
@@ -532,15 +563,13 @@ namespace Visor3D.Services
                 _cts = new CancellationTokenSource();
 
                 // Si había recursos previos en estado inconsistente, limpiarlo
-                try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada previa best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _listener?.Close(); } catch { /* intencional: cierre previo best-effort del listener */ }
                 _listener = null;
 
                 // Intentar puertos en rango [3030..3040]
-                int anchoPortal = ConfigRed.PuertoPortalMax - ConfigRed.PuertoPortal + 1;
-                int[] candidatePorts = new int[anchoPortal];
-                for (int i = 0; i < anchoPortal; i++) candidatePorts[i] = ConfigRed.PuertoPortal + i;
+                int[] candidatePorts = new int[] { 3030, 3031, 3032, 3033, 3034, 3035, 3036, 3037, 3038, 3039, 3040 };
                 Exception? lastEx = null;
 
                 // Opción principal: Proxy TCP en candidatePort + HttpListener en internalPort
@@ -569,9 +598,9 @@ namespace Visor3D.Services
                     catch (Exception exProxy)
                     {
                         lastEx = exProxy;
-                        try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                        try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort tras fallo de enlace */ }
                         _proxyListener = null;
-                        try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                        try { _listener?.Close(); } catch { /* intencional: cierre best-effort tras fallo de enlace */ }
                         _listener = null;
                     }
                 }
@@ -628,11 +657,11 @@ namespace Visor3D.Services
             lock (_lock)
             {
                 if (_disposed) return;
-                try { _cts?.Cancel(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
-                try { _proxyListener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _cts?.Cancel(); } catch { /* intencional: cancelación best-effort del token de parada */ }
+                try { _proxyListener?.Stop(); } catch { /* intencional: parada best-effort del proxy */ }
                 _proxyListener = null;
-                try { _listener?.Stop(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
-                try { _listener?.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _listener?.Stop(); } catch { /* intencional: parada best-effort del listener */ }
+                try { _listener?.Close(); } catch { /* intencional: cierre best-effort del listener */ }
                 _listener = null;
             }
         }
@@ -648,7 +677,17 @@ namespace Visor3D.Services
                     if (pl == null) break;
 
                     TcpClient client = await pl.AcceptTcpClientAsync(token).ConfigureAwait(false);
-                    _ = Task.Run(() => HandleProxyClientAsync(client, token), token);
+                    if (Interlocked.Increment(ref _proxyAtendiendo) > MaxClientesProxy)
+                    {
+                        Interlocked.Decrement(ref _proxyAtendiendo);
+                        try { client.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        continue;
+                    }
+                    _ = Task.Run(async () =>
+                    {
+                        try { await HandleProxyClientAsync(client, token).ConfigureAwait(false); }
+                        finally { Interlocked.Decrement(ref _proxyAtendiendo); }
+                    }, token);
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (OperationCanceledException) { break; }
@@ -667,7 +706,11 @@ namespace Visor3D.Services
                 using var target = new TcpClient();
                 try
                 {
-                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, token).ConfigureAwait(false);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    CancellationToken ct = timeout.Token;
+
+                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, ct).ConfigureAwait(false);
                     target.NoDelay = true;
 
                     using NetworkStream clientStream = client.GetStream();
@@ -676,69 +719,70 @@ namespace Visor3D.Services
                     byte[] buffer = new byte[8192];
                     int bytesRead = 0;
                     using var ms = new MemoryStream();
+                    byte[] separator = new byte[] { 13, 10, 13, 10 };
+                    int headerEndIdx = -1;
 
-                    while (true)
+                    while (bytesRead <= LimitesEntrada.MaxCabeceraHttp)
                     {
-                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false);
+                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
                         if (read <= 0) break;
                         ms.Write(buffer, 0, read);
                         bytesRead += read;
 
-                        byte[] currentBytes = ms.ToArray();
-                        if (FindBytes(currentBytes, new byte[] { 13, 10, 13, 10 }) != -1 || bytesRead > 16384)
-                        {
-                            break;
-                        }
+                        int limiteEscaneo = (int)Math.Min(ms.Length, LimitesEntrada.MaxCabeceraHttp + 4);
+                        headerEndIdx = FindBytes(ms.GetBuffer(), limiteEscaneo, separator);
+                        if (headerEndIdx >= 0) break;
+                        if (bytesRead > LimitesEntrada.MaxCabeceraHttp) break;
                     }
 
+                    if (ms.Length == 0) return;
+                    if (headerEndIdx < 0 && bytesRead > LimitesEntrada.MaxCabeceraHttp) return;
                     byte[] requestBytes = ms.ToArray();
-                    if (requestBytes.Length > 0)
+                    if (headerEndIdx < 0)
                     {
-                        byte[] separator = new byte[] { 13, 10, 13, 10 };
-                        int headerEndIdx = FindBytes(requestBytes, separator);
+                        // Cabecera incompleta o excesiva: no se reenvía a ciegas.
+                        AuditoriaBlindaje.Amenaza("WebNodo", "proxy_cabecera_invalida", $"bytes={requestBytes.Length}");
+                        return;
+                    }
 
-                        if (headerEndIdx >= 0)
-                        {
-                            string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEndIdx);
-                            var hostRegex = new Regex(@"\r\nHost:\s*[^\r\n]+", RegexOptions.IgnoreCase);
+                    string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEndIdx);
+                    var hostRegex = new Regex(@"\r\nHost:\s*[^\r\n]+", RegexOptions.IgnoreCase);
 
-                            if (hostRegex.IsMatch(headersStr))
-                            {
-                                headersStr = hostRegex.Replace(headersStr, $"\r\nHost: {HostInterno}:{_internalPort}");
-                            }
-                            else
-                            {
-                                headersStr += $"\r\nHost: {HostInterno}:{_internalPort}";
-                            }
+                    if (hostRegex.IsMatch(headersStr))
+                    {
+                        headersStr = hostRegex.Replace(headersStr, $"\r\nHost: {HostInterno}:{_internalPort}");
+                    }
+                    else
+                    {
+                        headersStr += $"\r\nHost: {HostInterno}:{_internalPort}";
+                    }
 
-                            byte[] headerBytes = Encoding.UTF8.GetBytes(headersStr);
-                            await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, token).ConfigureAwait(false);
-                            await targetStream.WriteAsync(separator, 0, separator.Length, token).ConfigureAwait(false);
+                    byte[] headerBytes = Encoding.UTF8.GetBytes(headersStr);
+                    await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, token).ConfigureAwait(false);
+                    await targetStream.WriteAsync(separator, 0, separator.Length, token).ConfigureAwait(false);
 
-                            int bodyOffset = headerEndIdx + separator.Length;
-                            int bodyLength = requestBytes.Length - bodyOffset;
-                            if (bodyLength > 0)
-                            {
-                                await targetStream.WriteAsync(requestBytes, bodyOffset, bodyLength, token).ConfigureAwait(false);
-                            }
-                        }
-                        else
-                        {
-                            await targetStream.WriteAsync(requestBytes, 0, requestBytes.Length, token).ConfigureAwait(false);
-                        }
+                    int bodyOffset = headerEndIdx + separator.Length;
+                    int bodyLength = requestBytes.Length - bodyOffset;
+                    if (bodyLength > 0)
+                    {
+                        await targetStream.WriteAsync(requestBytes, bodyOffset, bodyLength, token).ConfigureAwait(false);
                     }
 
                     var clientToTarget = clientStream.CopyToAsync(targetStream, token);
                     var targetToClient = targetStream.CopyToAsync(clientStream, token);
                     await Task.WhenAll(clientToTarget, targetToClient).ConfigureAwait(false);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                catch { /* intencional: fallo de una conexión proxy; se descarta y sigue */ }
             }
         }
 
-        private static int FindBytes(byte[] src, byte[] pattern)
+        private static int FindBytes(byte[] src, byte[] pattern) =>
+            FindBytes(src, src.Length, pattern);
+
+        private static int FindBytes(byte[] src, int length, byte[] pattern)
         {
-            for (int i = 0; i <= src.Length - pattern.Length; i++)
+            if (length > src.Length) length = src.Length;
+            for (int i = 0; i <= length - pattern.Length; i++)
             {
                 bool match = true;
                 for (int j = 0; j < pattern.Length; j++)
@@ -770,7 +814,7 @@ namespace Visor3D.Services
                 }
                 catch (HttpListenerException) { break; }
                 catch (ObjectDisposedException) { break; }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); break; }
+                catch { break; }
             }
         }
 
@@ -782,7 +826,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "index.html");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { return File.ReadAllText(pathOnDisk, Encoding.UTF8); } catch { /* intencional: lectura de index.html; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido en el ensamblado
@@ -796,7 +840,7 @@ namespace Visor3D.Services
                     return reader.ReadToEnd();
                 }
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); }
+            catch { /* intencional: recurso embebido opcional; si falla se usa HTML inline */ }
 
             // 3. Fallback inline HTML
             return IndexHtml(nombre);
@@ -810,7 +854,7 @@ namespace Visor3D.Services
                 pathOnDisk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webnodo", "public", "metaverso.jpg");
             if (File.Exists(pathOnDisk))
             {
-                try { return File.ReadAllBytes(pathOnDisk); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { return File.ReadAllBytes(pathOnDisk); } catch { /* intencional: lectura de metaverso.jpg; si falla se usa el recurso embebido */ }
             }
 
             // 2. Probar recurso embebido
@@ -825,7 +869,7 @@ namespace Visor3D.Services
                     return ms.ToArray();
                 }
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); }
+            catch { /* intencional: recurso embebido opcional; si falla se devuelve null */ }
 
             return null;
         }
@@ -838,6 +882,16 @@ namespace Visor3D.Services
                 var req = ctx.Request;
                 var res = ctx.Response;
                 var path = req.Url?.AbsolutePath ?? "/";
+                CabecerasSeguras.AplicarApi(res);
+
+                if (!UrlSegura.EsRutaWebPermitida(path))
+                {
+                    AuditoriaBlindaje.Amenaza("WebNodo", "ruta_invalida", path);
+                    res.StatusCode = 400;
+                    res.StatusDescription = "Bad Request";
+                    res.Close();
+                    return;
+                }
 
                 // IMPORTANTE: el handshake WebSocket del metaverso (Godot -> ws://localhost:8911)
                 // llega a la ruta raíz. Debe comprobarse ANTES que el HTML del portal; de lo
@@ -846,9 +900,12 @@ namespace Visor3D.Services
                 {
                     // Sin la invitación de esta sesión no se reenvía nada al motor:
                     // copiar la URL del portal no abre una sesión de metaverso.
+                    // SesionSegura es fail-closed: si TokenInvitacion estuviera vacío
+                    // o mal formado, la comparación se deniega en lugar de aceptar.
                     string? invitacion = req.QueryString["invitacion"];
-                    if (!string.Equals(invitacion, TokenInvitacion, StringComparison.Ordinal))
+                    if (!SesionSegura.CredencialCoincide(TokenInvitacion, invitacion))
                     {
+                        AuditoriaBlindaje.Amenaza("WebNodo", "ws_invitacion_invalida", $"{req.RemoteEndPoint} {path}");
                         VisorLog.Warn($"WS rechazado por invitación no válida desde {req.RemoteEndPoint} ({path})");
                         res.StatusCode = 403;
                         res.StatusDescription = "Invitación no válida";
@@ -856,9 +913,9 @@ namespace Visor3D.Services
                         return;
                     }
 
-                    // /chat -> relay del chat; cualquier otra ruta -> motor Godot (8911).
-                    string rutaWs = req.Url?.AbsolutePath ?? "/";
-                    if (rutaWs.StartsWith("/chat", StringComparison.OrdinalIgnoreCase))
+                    // /chat -> relay del chat; raíz -> motor Godot (8911).
+                    string rutaWs = path;
+                    if (rutaWs.Equals("/chat", StringComparison.OrdinalIgnoreCase))
                     {
                         if (!ChatEnabled || ChatLocalPort <= 0)
                         {
@@ -867,11 +924,18 @@ namespace Visor3D.Services
                             ctx.Response.Close();
                             return;
                         }
-                        await ProxyWebSocketAsync(ctx, $"ws://localhost:{ChatLocalPort}/chat");
+                        string destinoChat = $"ws://localhost:{ChatLocalPort}/chat?invitacion={Uri.EscapeDataString(TokenInvitacion)}";
+                        await ProxyWebSocketAsync(ctx, destinoChat);
+                    }
+                    else if (rutaWs == "/")
+                    {
+                        await ProxyWebSocketAsync(ctx, "ws://localhost:8911");
                     }
                     else
                     {
-                        await ProxyWebSocketAsync(ctx, "ws://localhost:8911");
+                        res.StatusCode = 404;
+                        res.StatusDescription = "Not Found";
+                        res.Close();
                     }
                     return;
                 }
@@ -886,26 +950,29 @@ namespace Visor3D.Services
                     string? invitacionControl = req.QueryString["invitacion"];
                     if (string.IsNullOrWhiteSpace(invitacionControl))
                         invitacionControl = req.Headers["X-WVP-Invitacion"];
-                    if (!string.Equals(invitacionControl, TokenInvitacion, StringComparison.Ordinal))
+                    if (!SesionSegura.CredencialCoincide(TokenInvitacion, invitacionControl))
                     {
+                        AuditoriaBlindaje.Amenaza("WebNodo", "p2p_invitacion_invalida", $"{req.RemoteEndPoint} {path}");
                         res.StatusCode = 403;
                         res.StatusDescription = "Invitación no válida";
                         res.Close();
                         return;
                     }
-                    await ProxyControlP2PAsync(ctx, path);
+                    await ProxyControlP2PAsync(ctx, path, invitacionControl!, TokenInvitacion);
                     return;
                 }
 
                 // /api/* exige el token de esta sesión (evita llamadas cruzadas desde webs ajenas).
                 // Excepción: /api/p2p-status es la señal de presencia que otro visor consulta
                 // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
-                // que su página ya publica; no expone la API de descarga.
+                // que su página ya publica; no expone la API de descarga ni la invitación
+                // salvo que el llamador acredite el token de sesión o una invitación válida.
                 bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
                 if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(req.QueryString["token"], _apiToken, StringComparison.Ordinal))
+                    !SesionSegura.CredencialCoincide(_apiToken, req.QueryString["token"]))
                 {
+                    AuditoriaBlindaje.Amenaza("WebNodo", "api_token_invalido", $"{req.RemoteEndPoint} {path}");
                     res.StatusCode = 403;
                     var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
                     res.ContentType = "application/json";
@@ -945,6 +1012,7 @@ namespace Visor3D.Services
 
                 if (path == "/" || path == "/index.html")
                 {
+                    CabecerasSeguras.AplicarPortal(res, esRespuestaHtml: true);
                     res.ContentType = "text/html; charset=utf-8";
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl)
                         ? $"http://localhost:{ActivePort}/"
@@ -988,15 +1056,22 @@ namespace Visor3D.Services
 
                     if (origen != null)
                     {
+                        string nombreDescarga = RutasSeguras.SanearNombreArchivo(release.Name, "Visor3D.exe");
                         res.ContentType = "application/octet-stream";
-                        res.AddHeader("Content-Disposition", $"attachment; filename=\"{release.Name}\"");
+                        res.AddHeader("Content-Disposition", $"attachment; filename=\"{nombreDescarga}\"");
                         using var fs = File.OpenRead(origen);
                         res.ContentLength64 = fs.Length;
                         await fs.CopyToAsync(res.OutputStream);
                     }
                     else
                     {
-                        if (!string.IsNullOrWhiteSpace(release.Url)) res.Redirect(release.Url);
+                        if (UrlSegura.EsUrlHttpsPublica(release.Url, out Uri? uriDestino) && uriDestino != null)
+                            res.Redirect(uriDestino.AbsoluteUri);
+                        else if (!string.IsNullOrWhiteSpace(release.Url))
+                        {
+                            AuditoriaBlindaje.Amenaza("WebNodo", "redirect_url_invalida", release.Url);
+                            res.StatusCode = 503;
+                        }
                         else res.StatusCode = 503;
                     }
                 }
@@ -1023,16 +1098,10 @@ namespace Visor3D.Services
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
-                    string? hostRaiz = req.QueryString["host"];
-                    string? invitacionRecibida = req.QueryString["invitacion"];
-                    string invitacion = EsTokenInvitacion(invitacionRecibida)
-                        ? invitacionRecibida!
-                        : TokenInvitacion;
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
-                        invitacion_url = ConstruirEnlaceInvitacion(tunnel, hostRaiz, invitacion),
                         timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -1046,92 +1115,92 @@ namespace Visor3D.Services
                     res.StatusDescription = "Not Found";
                 }
             }
-            catch (Exception ex)
+            catch
             {
-                VisorLog.FalloMudo(ex);
-                try { ctx.Response.StatusCode = 500; } catch (Exception cierre) { VisorLog.FalloMudo(cierre); }
+                try { ctx.Response.StatusCode = 500; } catch { /* intencional: fijar estado 500 best-effort; la respuesta ya falló */ }
             }
             finally
             {
                 if (reservaDescarga)
                 {
-                    try { _descargaUnica.Release(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    try { _descargaUnica.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
                 }
-                try { ctx.Response.OutputStream.Close(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre defensivo del flujo de salida */ }
             }
-        }
-
-        private static bool EsTokenInvitacion(string? token)
-        {
-            if (token == null || token.Length != 32) return false;
-            foreach (char c in token)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-            }
-            return true;
-        }
-
-        private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
-        {
-            if (string.IsNullOrWhiteSpace(tunnel)) return "";
-            var enlace = new StringBuilder(tunnel.TrimEnd('/', '?', '&'));
-            char separador = '?';
-            if (Uri.TryCreate(hostRaiz, UriKind.Absolute, out var hostUri) &&
-                (hostUri.Scheme == Uri.UriSchemeHttp || hostUri.Scheme == Uri.UriSchemeHttps) &&
-                !string.Equals(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
-                    tunnel.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            {
-                enlace.Append(separador).Append("host=")
-                    .Append(Uri.EscapeDataString(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/')));
-                separador = '&';
-            }
-            enlace.Append(separador).Append("invitacion=").Append(Uri.EscapeDataString(token));
-            return enlace.ToString();
         }
 
         /// <summary>
         /// Reverse proxy HTTP mínimo hacia el plano de control P2P interno. Solo
         /// transporta JSON; los upgrades WebSocket se gestionan en la rama anterior.
         /// </summary>
-        private static async Task ProxyControlP2PAsync(HttpListenerContext ctx, string path)
+        private async Task ProxyControlP2PAsync(HttpListenerContext ctx, string path, string invitacionRecibida, string tokenSesion)
         {
             var req = ctx.Request;
             var res = ctx.Response;
             string subruta = path.Length <= 4 ? "/" : path.Substring(4);
             if (!subruta.StartsWith("/", StringComparison.Ordinal)) subruta = "/" + subruta;
+            if (subruta.Length > 1) subruta = subruta.TrimEnd('/');
+
+            string metodo = req.HttpMethod ?? "";
+            if (!metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) &&
+                !metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
+            {
+                res.StatusCode = 405;
+                res.StatusDescription = "Method Not Allowed";
+                return;
+            }
+            if (!SubrutasControlPermitidas.Contains(subruta) ||
+                !UrlSegura.EsRutaWebPermitida(subruta) ||
+                (req.Url?.Query?.Length ?? 0) > LimitesEntrada.MaxUrl)
+            {
+                AuditoriaBlindaje.Amenaza("WebNodo", "p2p_subruta_invalida", subruta);
+                res.StatusCode = 400;
+                res.StatusDescription = "Bad Request";
+                return;
+            }
+
             string consulta = req.Url?.Query ?? "";
             int puertoControl = 7890;
-            if (int.TryParse(Environment.GetEnvironmentVariable("WVP_P2P_CONTROL_PORT"), out int configurado) && configurado > 0)
+            if (int.TryParse(Environment.GetEnvironmentVariable("WVP_P2P_CONTROL_PORT"), out int configurado) &&
+                configurado > 0 && configurado <= 65535)
                 puertoControl = configurado;
             string destino = $"http://127.0.0.1:{puertoControl}{subruta}{consulta}";
 
             try
             {
-                using var mensaje = new HttpRequestMessage(new HttpMethod(req.HttpMethod), destino);
-                if (!MetodoHttpSinCuerpo(req.HttpMethod))
+                using var mensaje = new HttpRequestMessage(new HttpMethod(metodo), destino);
+                // La invitación llega validada desde el portal; se reenvía siempre al nodo local
+                // para que su API P2P pueda exigir su propia credencial de sesión.
+                mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion,
+                    string.IsNullOrWhiteSpace(tokenSesion) ? invitacionRecibida : tokenSesion);
+                if (!MetodoHttpSinCuerpo(metodo))
                 {
-                    byte[] cuerpo;
-                    using (var ms = new MemoryStream())
-                    {
-                        await req.InputStream.CopyToAsync(ms);
-                        cuerpo = ms.ToArray();
-                    }
+                    byte[] cuerpo = await LimitesEntrada.LeerBytesAsync(
+                        req.InputStream, LimitesEntrada.MaxCuerpoControlP2P, CancellationToken.None);
                     mensaje.Content = new ByteArrayContent(cuerpo);
                     if (!string.IsNullOrWhiteSpace(req.ContentType))
                         mensaje.Content.Headers.TryAddWithoutValidation("Content-Type", req.ContentType);
                 }
 
                 using var remota = await _httpControlP2P.SendAsync(mensaje, HttpCompletionOption.ResponseContentRead);
-                byte[] bytes = await remota.Content.ReadAsByteArrayAsync();
+                byte[] bytes = await LimitesEntrada.LeerRespuestaBytesAsync(
+                    remota.Content, LimitesEntrada.MaxRespuestaProxy);
                 res.StatusCode = (int)remota.StatusCode;
                 res.ContentType = remota.Content.Headers.ContentType?.ToString() ?? "application/json; charset=utf-8";
                 res.ContentLength64 = bytes.Length;
                 await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
             }
+            catch (EntradaInvalidaException ex)
+            {
+                AuditoriaBlindaje.Amenaza("WebNodo", "p2p_cuerpo_excesivo", ex.Message);
+                res.StatusCode = 413;
+                res.StatusDescription = "Payload Too Large";
+            }
             catch (Exception ex)
             {
+                VisorLog.Error("WebNodo: plano de control P2P no disponible", ex);
                 res.StatusCode = 503;
-                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible", detalle = ex.Message }));
+                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible" }));
                 res.ContentType = "application/json; charset=utf-8";
                 res.ContentLength64 = bytes.Length;
                 await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
@@ -1162,9 +1231,8 @@ namespace Visor3D.Services
                 }
                 return remoto?.ToString() ?? "desconocida";
             }
-            catch (Exception ex)
+            catch
             {
-                VisorLog.FalloMudo(ex);
                 return "desconocida";
             }
         }
@@ -1180,7 +1248,7 @@ namespace Visor3D.Services
                 res.ContentLength64 = cuerpo.Length;
                 await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); }
+            catch { /* intencional: respuesta 429 best-effort; el cliente pudo desconectarse */ }
         }
 
         private async Task ProxyWebSocketAsync(HttpListenerContext ctx, string destino)
@@ -1190,32 +1258,42 @@ namespace Visor3D.Services
                 var wsContext = await ctx.AcceptWebSocketAsync(null);
                 var clientWs = wsContext.WebSocket;
 
+                using var ctsProxy = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken.None);
+                ctsProxy.CancelAfter(TimeSpan.FromMinutes(30));
                 using var serverWs = new System.Net.WebSockets.ClientWebSocket();
-                await serverWs.ConnectAsync(new Uri(destino), CancellationToken.None);
+                await serverWs.ConnectAsync(new Uri(destino), ctsProxy.Token);
 
+                const long MaxMensajeWs = 4L * 1024 * 1024;
                 var clientToRemote = Task.Run(async () =>
                 {
                     byte[] buffer = new byte[8192];
+                    long acumulado = 0;
                     while (clientWs.State == System.Net.WebSockets.WebSocketState.Open && serverWs.State == System.Net.WebSockets.WebSocketState.Open)
                     {
-                        var res = await clientWs.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                        var res = await clientWs.ReceiveAsync(new ArraySegment<byte>(buffer), ctsProxy.Token);
                         if (res.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) break;
-                        await serverWs.SendAsync(new ArraySegment<byte>(buffer, 0, res.Count), res.MessageType, res.EndOfMessage, CancellationToken.None);
+                        acumulado = res.EndOfMessage ? 0 : acumulado + res.Count;
+                        if (acumulado > MaxMensajeWs) break;
+                        await serverWs.SendAsync(new ArraySegment<byte>(buffer, 0, res.Count), res.MessageType, res.EndOfMessage, ctsProxy.Token);
                     }
                 });
 
                 var remoteToClient = Task.Run(async () =>
                 {
                     byte[] buffer = new byte[8192];
+                    long acumulado = 0;
                     while (clientWs.State == System.Net.WebSockets.WebSocketState.Open && serverWs.State == System.Net.WebSockets.WebSocketState.Open)
                     {
-                        var res = await serverWs.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                        var res = await serverWs.ReceiveAsync(new ArraySegment<byte>(buffer), ctsProxy.Token);
                         if (res.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) break;
-                        await clientWs.SendAsync(new ArraySegment<byte>(buffer, 0, res.Count), res.MessageType, res.EndOfMessage, CancellationToken.None);
+                        acumulado = res.EndOfMessage ? 0 : acumulado + res.Count;
+                        if (acumulado > MaxMensajeWs) break;
+                        await clientWs.SendAsync(new ArraySegment<byte>(buffer, 0, res.Count), res.MessageType, res.EndOfMessage, ctsProxy.Token);
                     }
                 });
 
                 await Task.WhenAny(clientToRemote, remoteToClient);
+                ctsProxy.Cancel();
             }
             catch (Exception ex)
             {
@@ -1233,7 +1311,7 @@ namespace Visor3D.Services
             {
                 if (_disposed) return;
                 Stop();
-                try { _cts?.Dispose(); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                try { _cts?.Dispose(); } catch { /* intencional: liberación defensiva del token */ }
                 _disposed = true;
             }
         }

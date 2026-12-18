@@ -11,7 +11,7 @@ extends SceneTree
 ## Sale con 0 si llega a la isla y con 1 (y el motivo) si algo falla.
 
 const ESCENA := "res://WoldVirtual3DP2P.tscn"
-const AVATAR := "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH1Ch3D.tscn"
+const AVATAR := "res://avatares/AVH1.tscn"
 const NICK := "e2edemo001"
 const LIMITE_SEG := 120.0
 

@@ -43,7 +43,8 @@ def _leer(ruta: Path) -> str:
 
 def test_version_json_existe_y_es_semver():
     datos = version_unica.leer()
-    assert re.match(r"^\d+\.\d+\.\d+$", str(datos["version"])), datos["version"]
+    # Las releases publicadas usan cuatro partes (p. ej. v2.9.12.3); se acepta x.y.z y x.y.z.w.
+    assert re.match(r"^\d+\.\d+\.\d+(?:\.\d+)?$", str(datos["version"])), datos["version"]
     assert datos["motor"], "el campo «motor» no puede estar vacio"
 
 
@@ -73,7 +74,6 @@ def test_ningun_cs_vuelve_a_escribir_el_nombre_del_motor():
     culpables = []
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         texto_rel = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
-        if texto_rel.startswith(("obj/", "bin/")) or "/Actualizaciones/" in texto_rel:
         if texto_rel.startswith(("obj/", "bin/")) or "Actualizaciones/" in texto_rel or "WoldVirtual3DP2P3D/Desarrollo/" in texto_rel:
             continue
         for numero, linea in enumerate(_leer(fuente).splitlines(), start=1):
@@ -134,8 +134,9 @@ def test_fijar_no_rebaja_ni_repite_el_numero(tmp_path, monkeypatch):
 
 
 def test_fijar_exige_x_y_z(tmp_path, monkeypatch):
+    """Se aceptan x.y.z y x.y.z.w (las tags reales llevan cuatro partes); se rechaza el resto."""
     _arbol_aislado(tmp_path, monkeypatch)
-    for invento in ("2.8", "v2.8.0", "2.8.0-beta", "2.8.0.1", ""):
+    for invento in ("2.8", "v2.8.0", "2.8.0-beta", ""):
         with pytest.raises(ValueError, match="x.y.z"):
             version_unica.fijar(invento)
 

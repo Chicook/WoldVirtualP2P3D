@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Windows;
 
@@ -71,7 +70,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 Log($"[SesionUnica] Registro bloqueado: Estado={revision.Estado} — {revision.MensajeAuditoria}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error crítico en ComprobarAntesDeRegistro: {ex.Message}");
                 MessageBox.Show(
                     owner,
@@ -109,11 +109,13 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return true;
             }
-            catch(InvalidOperationException ex){
+            catch (InvalidOperationException ex)
+            {
                 Log($"[SesionUnica] Intento de sobreescritura rechazado: {ex.Message}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error al sellar cuenta: {ex.Message}");
                 return false;
             }
@@ -135,7 +137,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrWhiteSpace(uuid))
                     {
                         try { RegistroPcUnico.RegistrarCuenta(uuid); }
-                        catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        catch { /* Ignorar colisiones concurrentes */ }
                     }
                     return true;
                 }
@@ -193,7 +195,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 Log($"[SesionUnica] Login bloqueado: Intento de cuenta {uuid[..Math.Min(8, uuid.Length)]} en equipo de {uuidCorto}");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Log($"[SesionUnica] Error evaluando sesión activa: {ex.Message}");
                 return true;
             }
@@ -211,7 +214,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 string logPath = Path.Combine(dir, "sesion_unica.log");
                 File.AppendAllText(logPath, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {mensaje}{Environment.NewLine}");
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: log en disco best-effort */ }
         }
     }
 }
