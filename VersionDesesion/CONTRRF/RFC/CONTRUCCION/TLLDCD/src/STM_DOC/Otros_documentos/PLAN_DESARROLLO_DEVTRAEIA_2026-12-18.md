@@ -827,7 +827,14 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
       grupos repetidos **200 `MeshInstance3D` → 12 `MultiMeshInstance3D`** y materiales **~63 → ~32**
       (uno por combinación). Respaldo previo en la release `v2.9.12.2`:
       `Respaldo_InteriorDAO_preR3_2026-12-18_v2.9.12.2.zip` (SHA-256 `7470092b…`)
-- [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
+- [x] R4 · **D7** · Verificado, **sin cambios**: los tres nodos que busca `configurar_asamblea()`
+      (`CarruselDAO`, `PortalDAO`, `ZonaPersonalizacion`) **ya están declarados** como hijos de
+      `InteriorDAO` en `InteriorDAO.tscn` (líneas 102-111); la división colisiones(`.tscn`) / geometría
+      (`InteriorDAO.gd`) de las rampas es coherente (los transforms de `ColisionRampa`,
+      `ColisionBarandas` y `ColisionRampaDais` coinciden con las posiciones/rotaciones de
+      `_construir_terrazas`). Evidencia runtime (bucle normal, autoloads cargados):
+      `carrusel()/portal()/zona_personalizacion()` devuelven `CarruselDAO` / `PortalDAO` /
+      `ZonaPersonalizacion` (no `null`), sin `SCRIPT ERROR`
 - [ ] R5 · Modularizar los gigantes preservando API/señales
 - [ ] R6 · (opcional) UI prehecha
 - [ ] Verificación · arranque limpio + 0 warnings de UID + build C# 0 errores
