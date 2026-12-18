@@ -388,6 +388,45 @@ afloraron otros defectos de merge preexistentes, resueltos también:
 **Resultado:** `dotnet build … -p:SkipGodotAssets=true` → **0 errores** (queda 1 warning CS4014
 preexistente, ajeno). Compilación de humo de §5 **completada**.
 
+### 4.2 Auditoría F6 — `SistemaPrincipal/PRY/` (solo lectura, sin borrado)
+
+Se ejecuta **únicamente el inventario** previsto en §3/F6. **No se borra nada**: la decisión es del
+dueño. Medido hoy:
+
+| Bloque | Peso | Ficheros | Notas |
+|---|---:|---:|---|
+| `PRY/Archivo/VersionesDeRefuerzo/actualizacion_c5074e3b` | **3,383 GiB** | 13.023 | el grueso: snapshot completo del proyecto |
+| `PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea` | 0,119 GiB | — | |
+| `PRY/Archivo/VersionesDeRefuerzo/actualizacion_91883d55` | 0,003 GiB | — | **no borrar**: aporta imágenes usadas por el README |
+| `PRY/Archivo/VersionesDeRefuerzo/actualizacion_4e0f1cf6` | 0,002 GiB | — | |
+| `PRY/Archivo/DocPrincipal` | ~0 | 19 | |
+| `PRY/Archivo/Comunidad` | ~0 | 30 | |
+| **TOTAL `PRY/`** | **3,508 GiB** | 13.072 | |
+
+**Estado de versionado (clave para decidir):** en todo `PRY/` solo hay **36 ficheros rastreados**;
+`VersionesDeRefuerzo/` tiene **0 ficheros rastreados** porque `.gitignore:307` ignora
+`VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/`. Es decir,
+**estos 3,5 GiB son peso local, no inflan el pack de `.git`**.
+
+**Composición del peso** (por extensión, top): `.png` 1.418,5 MB (603) · `.ctex` 1.206,7 MB (242) ·
+`.pdb` 279,4 MB · `.dll` 115,0 MB · `.bin` 91,3 MB · `.scn` 67,5 MB · `.html` 63,0 MB ·
+`.py` 61,1 MB (**3.688 ficheros**) · `.blend1` 42,5 MB · `.exe` 42,5 MB (incluye
+`python-3.15.2-amd64.exe`) · `.pyd` 36,3 MB.
+
+**Contenido de `actualizacion_c5074e3b`:** `src/MTBGT` 2.813,3 MB, `src/LC_STM/python` 623,1 MB
+(runtime Python completo con DLL/Doc/Lib) y `src/STM_DOC` 18,8 MB. Es un snapshot íntegro
+(código + runtime + assets + caché Godot `.godot/imported`).
+
+**Duplicación con `TLLDCD/src`:** 295 ficheros `>300 KB` son **byte-idénticos** (≈797 MB:
+avatares `AVH*`/`AVMJ*`, `ISLA3DCHUNK_…`, capturas `STM_DOC`). **No** hay espejo 1:1 por ruta
+relativa (0 coincidencias a la misma ruta): la similitud es por contenido, no por estructura.
+
+**Conclusión (para el dueño):** `PRY` guarda snapshots históricos **no versionados** del proyecto.
+Su borrado sería **recuperable solo si antes** se respalda (no está en Git), y **no da ganancia en
+`.git`** (no está rastreado). Por eso **queda intacto** esta jornada; una limpieza futura exigiría
+respaldo verificado (§ Fase 0) y decisión explícita. Recuerda: **no borrar `STM_DOC` de
+`actualizacion_91883d55`** si se quieren conservar las imágenes del README.
+
 ---
 
 ## 5. Verificación (medir antes y después)
@@ -437,7 +476,7 @@ preexistente, ajeno). Compilación de humo de §5 **completada**.
 - [x] F3 · Validar y borrar `CopiaDeSeguridad/src.zip` y evaluar `CopiaDeReferencia`
 - [x] F4 · No necesaria: los entornos borrados no estaban rastreados (`git status` limpio sin `git rm --cached`)
 - [x] F5 · `git gc --prune=now` (con bundle de seguridad previo) — objetos sueltos 9.942 → 1; `git fsck --full` OK
-- [ ] F6 · Auditoría (solo lectura) de `SistemaPrincipal/PRY` — no ejecutada (decide el dueño)
+- [x] F6 · Auditoría (solo lectura) de `SistemaPrincipal/PRY` ejecutada → **3,508 GiB** en 13.072 ficheros (detalle en §4.2); **sin borrado** (decide el dueño)
 - [x] Verificación · medición antes/después hecha; **compilación de humo completada: 0 errores** tras refactorizar los defectos de merge preexistentes (§4.1)
 - [x] Registrar resultados en §4 y cerrar la jornada
 
