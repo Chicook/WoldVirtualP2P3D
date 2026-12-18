@@ -706,10 +706,18 @@ Decisión del responsable: el PCK oficial es
 | Bytes | **517.088.196** (493,13 MiB) |
 | SHA-256 | `B1EEDACCBCA78A4BFBD0E654E244C055901A0C58CA371A054B1148359E096C6E` |
 
-> **Pendiente de reconciliar (ver R2):** el pipeline hoy **embebe y verifica** `wvp3d.pck`
-> (`CE040262…`, 517.091.524 B), y `GodotConfig.GetMainPackPath()` lo prioriza. El PCK canonizado
-> hoy difiere de aquel en 3.328 B. Hay que unificar cuál es el binario de referencia y de dónde
-> sale (`wvp3d.pck` renombrado ↔ `pckof` exportado), sin tocar releases publicadas.
+> **R2 (2026-12-18) — cerrado (decisión del responsable).** Versión de referencia =
+> **2.9.12.3** (`Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`). `VERSION.json` pasa de
+> `2.9.12.2` a `2.9.12.3` y el esquema se amplía a `x.y.z[.w]` (las tags reales llevan cuatro
+> partes: `v2.9.12.1/2/3`). **PCK de referencia = `Actualizaciones/WoldVirtual3DP2P_pckof.pck`
+> (`B1EEDACC…`, 517.088.196 B)**, anclado en `version_unica.py`; `--comprobar` = OK, build C# =
+> 0 errores (`DAOLCDMWoldVirtualP2P3Dv2.9.12.3.dll`), `test_version_unica.py` = 15 pasan.
+> **Alcance acordado: solo el gate.** No se toca el empaquetado del OTA
+> (`CopiaDeSeguridad/wvp3d.pck`, `9C943921…`) ni `GodotConfig.GetMainPackPath()` (su prioridad de
+> desarrollo se preserva para no perturbar el baseline de no-regresión R0). Mapa de copias medido:
+> `B1EEDACC` (canon) · `6AD8F0E6` (`VSC#/wvp3d.pck`, `VSC#/WoldVirtual3DP2P_pckof.pck` y carpeta
+> `v2.9.12.3/`, idénticos) · `CE040262` (`Visor3Ddesarrollo/wvp3d.pck`) · `9C943921`
+> (`CopiaDeSeguridad/wvp3d.pck`).
 
 ### 10.3 Flujo actual de la escena principal (línea base intocable)
 
@@ -806,7 +814,12 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
       + `gdscripuser/` + 12 `.import`), todos respaldados en el ZIP de R1a. `SLAV.tscn:41` `playable_scenes`
       y las refs de `tools/e2e_demo.gd`, `tools/debug_load.gd`, `tests/test_avatares.gd` repuntadas a
       `res://avatares/AV*.tscn` → **0 refs `res://AreaDeTrabajo`**; humo de arranque verde (0 UID)
-- [ ] R2 · Alinear `VERSION.json` y reconciliar el PCK con el canonizado (`pckof` B1EEDACC)
+- [x] R2 · Versión y PCK (D5, §10.2) · `VERSION.json` = **2.9.12.3** (referencia
+      `WoldVirtualP2P3Dv2.9.12.3.exe`); esquema ampliado a `x.y.z[.w]`; PCK anclado al canonizado
+      `Actualizaciones/WoldVirtual3DP2P_pckof.pck` (`B1EEDACC…`). Evidencia: `version_unica.py
+      --comprobar` = OK · build C# = **0 errores** (`DAOLCDMWoldVirtualP2P3Dv2.9.12.3.dll`) ·
+      `tests/STM_test3/test_version_unica.py` = **15 pasan**. Alcance acordado con el responsable:
+      **solo el gate**; el empaquetado del OTA y `GetMainPackPath()` se dejan intactos (§10.2)
 - [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
 - [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
 - [ ] R5 · Modularizar los gigantes preservando API/señales
