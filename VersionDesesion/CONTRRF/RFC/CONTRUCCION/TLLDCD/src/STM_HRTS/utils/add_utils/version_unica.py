@@ -43,7 +43,7 @@ def leer() -> Dict[str, Any]:
         if campo not in datos:
             raise ValueError(f"VERSION.json no tiene el campo {campo!r}")
     if not SEMVER.match(str(datos["version"])):
-        raise ValueError(f"version sin formato x.y.z: {datos['version']!r}")
+        raise ValueError(f"version sin formato x.y.z[.w]: {datos['version']!r}")
     if not str(datos["motor"]):
         raise ValueError("el campo 'motor' esta vacio")
     if not HEX_SHA.match(str(datos["pck_sha256"])):
@@ -151,7 +151,7 @@ def _clave(version: str) -> Tuple[int, int, int, int]:
 
 def fijar(nueva: str, motor: str = "") -> Dict[str, Any]:
     if not SEMVER.match(nueva):
-        raise ValueError(f"version sin formato x.y.z: {nueva!r}")
+        raise ValueError(f"version sin formato x.y.z[.w]: {nueva!r}")
     datos = leer()
     anterior = str(datos["version"])
     if _clave(nueva) <= _clave(anterior):
