@@ -38,7 +38,7 @@ material = SubResource("Mat_stage")
 [node name="SLAV" type="Node3D"]
 script = ExtResource("1_script")
 avatar_paths = Array[String](["res://gltfimport/avatares/AVH1.gltf", "res://gltfimport/avatares/AVMJ1.gltf", "res://gltfimport/avatares/AVH2.gltf", "res://gltfimport/avatares/AVMJ2.gltf", "res://gltfimport/avatares/AVH3.gltf", "res://gltfimport/avatares/AVMJ3.gltf", "res://gltfimport/avatares/AVH4.gltf", "res://gltfimport/avatares/AVMJ4.gltf"])
-playable_scenes = Array[String](["res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH1Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ1Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH2Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ2Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH3Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ3Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH4Ch3D.tscn", "res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVMJRSC/USERSMJ/MDLMJ/AVMJ4Ch3D.tscn"])
+playable_scenes = Array[String](["res://avatares/AVH1.tscn", "res://avatares/AVMJ1.tscn", "res://avatares/AVH2.tscn", "res://avatares/AVMJ2.tscn", "res://avatares/AVH3.tscn", "res://avatares/AVMJ3.tscn", "res://avatares/AVH4.tscn", "res://avatares/AVMJ4.tscn"])
 avatar_names = Array[String](["AVH1", "AVMJ1", "AVH2", "AVMJ2", "AVH3", "AVMJ3", "AVH4", "AVMJ4"])
 avatar_scales = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
 per_turn = 8

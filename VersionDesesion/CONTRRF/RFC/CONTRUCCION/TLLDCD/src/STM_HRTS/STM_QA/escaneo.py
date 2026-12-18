@@ -1,13 +1,16 @@
 """Motor de escaneo estatico preventivo de STM_QA.
 
-Recorre el codigo C# del visor aplicando las reglas de convencion del catalogo.
-No es un analizador de flujo: es un **guardián de convenciones** que delata, en
-el arbol fuente, los mismos antipatrones que la compilacion y los analizadores
-de Roslyn senalan despues (``new HttpClient`` directo -> agotamiento de puertos,
-``catch`` vacio sin marca -> errores silenciados, ``async void`` sin ``try`` ->
-excepcion no capturada). Detectarlos pronto evita el parche tardio.
+Recorre el arbol fuente aplicando las reglas de convencion del catalogo. No es
+un analizador de flujo: es un **guardián de convenciones** que delata, en el
+arbol, los mismos antipatrones que la compilacion y los analizadores de Roslyn
+senalan despues (``new HttpClient`` directo -> agotamiento de puertos, ``catch``
+vacio sin marca -> errores silenciados, ``async void`` sin ``try`` -> excepcion
+no capturada). Detectarlos pronto evita el parche tardio.
 
-Es pura lectura: no modifica ni ejecuta nada.
+Cada regla declara sus ``extensiones`` en el catalogo, asi que el barrido no se
+limita a ``.cs``: tambien cubre ``.gd``, ``.yml``, ``.json``, ``.md``... segun
+lo que cada convencion necesite (por ejemplo, el gate de marcadores de conflicto
+de merge). Es pura lectura: no modifica ni ejecuta nada.
 """
 from __future__ import annotations
 
@@ -16,10 +19,13 @@ from pathlib import Path
 from typing import Iterator, List, Optional, Sequence, Tuple
 
 from .catalogo import Catalogo, get_catalogo
-from .modelos import HallazgoCalidad
+from .modelos import HallazgoCalidad, ResultadoEscaneo
 
 #: Tamano maximo de fichero que se inspecciona.
 LIMITE_BYTES = 1024 * 1024
+#: Maximo de ficheros que un barrido recorre; por encima, el resultado es
+#: incompleto y el gate no puede presentarlo como "sin conflictos".
+LIMITE_FICHEROS = 20000
 #: Longitud maxima del fragmento guardado como evidencia.
 LARGO_FRAGMENTO = 160
 
@@ -102,22 +108,12 @@ def _hallazgo(base: HallazgoCalidad, origen: str, linea: int, fragmento: str) ->
 
 
 # --------------------------------------------------------------- reglas simples
-def escanear_httpclient(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
-    """Instanciacion directa de HttpClient."""
-    hallazgos: List[HallazgoCalidad] = []
-    for numero, linea in enumerate(texto.splitlines(), start=1):
-        if patron.search(linea):
-            hallazgos.append(_hallazgo(base, origen, numero, _aplanar(linea)))
-    return hallazgos
+def escanear_patron(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
+    """Regla generica por linea: delata cada linea que case con el patron.
 
-
-def escanear_tunel_fuera_motor(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
-    """Plantillas de lanzamiento de tunel efimero fuera del motor unificado.
-
-    El unico lugar legitimo para las plantillas de proveedor (argumentos de ssh
-    y cloudflared) es ``CatalogoProveedoresTunel.cs``. Volver a escribir esas
-    cadenas en otro motor rompe la fuente unica (hallazgo H-08): por eso el
-    patron se busca linea a linea y el propio catalogo se excluye por nombre.
+    La comparten varias reglas del catalogo (``new HttpClient`` directo,
+    marcadores de conflicto...): la severidad y la descripcion vienen de la
+    ``Regla``, no del codigo, asi que una sola pasada sirve para todas.
     """
     hallazgos: List[HallazgoCalidad] = []
     for numero, linea in enumerate(texto.splitlines(), start=1):
@@ -165,39 +161,53 @@ def escanear_async_void(texto: str, origen: str, base: HallazgoCalidad) -> List[
 
 #: Implementacion de cada regla, por id del catalogo.
 _IMPLEMENTACIONES = {
-    "QA-HTTPCLIENTE-DIRECTO": "httpclient",
+    "QA-HTTPCLIENTE-DIRECTO": "patron",
     "QA-CATCH-VACIO": "catch",
     "QA-ASYNC-VOID": "asyncvoid",
-    "QA-TUNEL-MOTOR-UNICO": "tunel",
+    "QA-TUNEL-MOTOR-UNICO": "patron",
+    "QA-MARCADOR-CONFLICTO": "patron",
+    "QA-MARCADOR-CONFLICTO-DOC": "patron",
 }
 
 
-def _aplicar_reglas(texto: str, origen: str, catalogo: Catalogo) -> List[HallazgoCalidad]:
+def _aplicar_reglas(
+    texto: str,
+    origen: str,
+    catalogo: Catalogo,
+    solo_reglas: Optional[frozenset] = None,
+) -> List[HallazgoCalidad]:
     hallazgos: List[HallazgoCalidad] = []
     for regla in catalogo.reglas:
+        if solo_reglas is not None and regla.id not in solo_reglas:
+            continue
         if Path(origen).suffix.lower() not in regla.extensiones:
             continue
         if Path(origen).name in regla.excluir:
             continue
         base = HallazgoCalidad(regla.id, regla.severidad, regla.descripcion, preventivo=regla.preventivo)
         clase = _IMPLEMENTACIONES.get(regla.id)
-        if clase == "httpclient":
+        if clase == "patron":
             patron = catalogo.patron_compilado(regla.id)
             if patron is not None:
-                hallazgos.extend(escanear_httpclient(texto, origen, patron, base))
+                hallazgos.extend(escanear_patron(texto, origen, patron, base))
         elif clase == "catch":
             hallazgos.extend(escanear_catch_vacio(texto, origen, base))
         elif clase == "asyncvoid":
             hallazgos.extend(escanear_async_void(texto, origen, base))
-        elif clase == "tunel":
-            patron = catalogo.patron_compilado(regla.id)
-            if patron is not None:
-                hallazgos.extend(escanear_tunel_fuera_motor(texto, origen, patron, base))
     return hallazgos
 
 
-def analizar_fichero(ruta: Path, catalogo: Optional[Catalogo] = None) -> List[HallazgoCalidad]:
-    """Analiza un unico fichero C# con las reglas de convencion."""
+def analizar_fichero(
+    ruta: Path,
+    catalogo: Optional[Catalogo] = None,
+    solo_reglas: Optional[frozenset] = None,
+) -> List[HallazgoCalidad]:
+    """Analiza un unico fichero fuente con las reglas de convencion.
+
+    Solo se aplican las reglas cuya ``extensiones`` incluye la del fichero.
+    ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo (lo usa
+    el gate de marcadores de CI, que no debe arrastrar la deuda de otras reglas).
+    """
     cat = catalogo or get_catalogo()
     ruta = Path(ruta)
     try:
@@ -209,7 +219,7 @@ def analizar_fichero(ruta: Path, catalogo: Optional[Catalogo] = None) -> List[Ha
     if b"\x00" in datos[:4096]:
         return []
     texto = datos.decode("utf-8", errors="replace")
-    return _aplicar_reglas(texto, str(ruta), cat)
+    return _aplicar_reglas(texto, str(ruta), cat, solo_reglas)
 
 
 def _ruta_excluida(ruta: Path) -> bool:
@@ -220,34 +230,63 @@ def _ruta_excluida(ruta: Path) -> bool:
 def escanear_arbol(
     raices: Sequence[Path],
     catalogo: Optional[Catalogo] = None,
-    limite_ficheros: int = 20000,
-) -> List[HallazgoCalidad]:
-    """Recorre uno o varios arboles y aplica las reglas de convencion al C#."""
+    limite_ficheros: int = LIMITE_FICHEROS,
+    solo_reglas: Optional[frozenset] = None,
+) -> ResultadoEscaneo:
+    """Recorre uno o varios arboles y aplica las reglas de convencion.
+
+    El barrido cubre todas las extensiones declaradas por las reglas del
+    catalogo (no solo ``.cs``); cada regla se aplica despues a los ficheros de
+    su extension. Devuelve un ``ResultadoEscaneo``: ademas de los hallazgos,
+    expone el inventario recorrido y la marca ``incompleto`` cuando el arbol
+    supera ``limite_ficheros`` y el barrido queda truncado.
+
+    ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo: el
+    gate de marcadores de CI lo usa para bloquear solo por marcadores reales sin
+    arrastrar la deuda todavia abierta de otras reglas.
+    """
     cat = catalogo or get_catalogo()
-    hallazgos: List[HallazgoCalidad] = []
-    vistos = 0
+    extensiones = _extensiones_declaradas(cat, solo_reglas)
+    resultado = ResultadoEscaneo(limite=limite_ficheros)
     for raiz in raices:
         raiz = Path(raiz)
         if raiz.is_file():
-            hallazgos.extend(analizar_fichero(raiz, cat))
+            resultado.hallazgos.extend(analizar_fichero(raiz, cat, solo_reglas))
             continue
         if not raiz.is_dir():
             continue
-        for ruta in _iterar_cs(raiz):
+        for ruta in _iterar_fuentes(raiz, extensiones):
             if _ruta_excluida(ruta):
                 continue
             if any(parte in DIRS_IGNORADOS for parte in ruta.parts):
                 continue
-            vistos += 1
-            if vistos > limite_ficheros:
-                return hallazgos
-            hallazgos.extend(analizar_fichero(ruta, cat))
-    return hallazgos
+            if resultado.inventario >= limite_ficheros:
+                resultado.incompleto = True
+                resultado.motivos.append(
+                    f"inventario supera el limite de {limite_ficheros} ficheros; "
+                    "el barrido queda truncado y no puede declararse 'sin conflictos'"
+                )
+                return resultado
+            resultado.inventario += 1
+            resultado.hallazgos.extend(analizar_fichero(ruta, cat, solo_reglas))
+    return resultado
 
 
-def _iterar_cs(raiz: Path) -> Iterator[Path]:
-    for ruta in raiz.rglob("*.cs"):
-        if ruta.is_file():
+def _extensiones_declaradas(catalogo: Catalogo, solo_reglas: Optional[frozenset] = None) -> frozenset:
+    """Extensiones que alguna regla del catalogo declara analizar.
+
+    Con ``solo_reglas`` se consideran unicamente las reglas seleccionadas, de
+    modo que el barrido no recorra extensiones que no va a inspeccionar.
+    """
+    reglas = [r for r in catalogo.reglas if solo_reglas is None or r.id in solo_reglas]
+    extensiones = {ext for regla in reglas for ext in regla.extensiones}
+    return frozenset(extensiones) or frozenset({".cs"})
+
+
+def _iterar_fuentes(raiz: Path, extensiones: frozenset) -> Iterator[Path]:
+    """Itera los ficheros de ``raiz`` cuya extension esta entre las declaradas."""
+    for ruta in raiz.rglob("*"):
+        if ruta.is_file() and ruta.suffix.lower() in extensiones:
             yield ruta
 
 
@@ -270,6 +309,6 @@ def resumen(hallazgos: List[HallazgoCalidad]) -> dict:
 
 __all__ = [
     "analizar_fichero", "escanear_arbol", "resumen",
-    "escanear_httpclient", "escanear_catch_vacio", "escanear_async_void",
-    "escanear_tunel_fuera_motor", "DIRS_IGNORADOS", "LIMITE_BYTES",
+    "escanear_patron", "escanear_catch_vacio", "escanear_async_void",
+    "DIRS_IGNORADOS", "LIMITE_BYTES", "LIMITE_FICHEROS",
 ]
