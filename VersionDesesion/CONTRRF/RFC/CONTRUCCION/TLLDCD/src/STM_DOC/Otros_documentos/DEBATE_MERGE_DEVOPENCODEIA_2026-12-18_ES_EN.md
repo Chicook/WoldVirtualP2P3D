@@ -496,19 +496,31 @@ That is: **the only code left in the tree is `InteriorDAO.gd` + docs**; the meas
 
 ---
 
-## 6. How to reproduce the preparation (in case the rehearsal must be repeated)
+## 6. How to reproduce the preparation
+
+Canonical method applied (rebase, without merging):
 
 ```bash
-# 1) See conflicts without touching anything
-git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA | wc -l
+# 1) See conflicts beforehand, without touching anything (pre-rebase)
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA
 
-# 2) Rehearse the merge in an isolated worktree
+# 2) Rebase onto: replay DevTraeIA's commits onto DevOpenCodeIA
+git rebase --onto origin/DevOpenCodeIA e0699bc3 DevTraeIA -X theirs
+#    modify/delete conflicts are resolved with:  git rm -- <file> ; git rebase --continue
+
+# 3) Verify: DevOpenCodeIA becomes an ancestor and there are no conflicts
+git merge-base --is-ancestor origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA   # -> exit 0
+
+# 4) Publish (rewrites history -> requires force). Backup already created beforehand.
+git push --force-with-lease=refs/heads/DevTraeIA:<previous_sha> origin DevTraeIA
+```
+
+Alternate merge rehearsal (historical):
+
+```bash
 git worktree add "$TMP" -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
 git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
-
-# 3) Check nothing is left unresolved
 git -C "$TMP" diff --name-only --diff-filter=U    # -> empty
-
-# 4) Clean up the rehearsal (when decided)
 git worktree remove "$TMP"
 ```
