@@ -321,6 +321,7 @@ git count-objects -vH                      # estado "después"
 
 | Fase | Bloque | Recuperable | Riesgo |
 |---|---|---:|---|
+| F0 | Respaldo recuperable en la release `v2.9.12.2` (ZIP + bundle + manifiesto) | (—) | Nulo (prerrequisito) |
 | F1 | `.dev/build`, `.dev/.dev`, `.dev/.python`, `.dev/WoldVirtualP2P3D`, `_tmp_*` | ≈73,8 GiB | Nulo |
 | F2 | `.dev/rebuild287`, `.dev/codex`, `.dev/CS` | ≈37,9 GiB | Bajo |
 | F3 | `TLLDCD/CopiaDeSeguridad/src.zip`, `.dev/CopiaDeReferencia` | ≈18,8 GiB | Medio |
@@ -394,6 +395,9 @@ renunciar a recompilar el visor o tocar `PRY`, ambas cosas fuera del alcance seg
 
 | Riesgo | Mitigación |
 |---|---|
+| Error durante el borrado con necesidad de volver atrás | Respaldo en la release `v2.9.12.2` (ZIP + bundle + manifiesto) permite restaurar |
+| El respaldo no cabe en la release (≤2 GiB por asset) | Verificar redundancia, dividir en volúmenes 7-Zip o mover a almacenamiento externo |
+| Se borra antes de confirmar el respaldo | Regla de oro Fase 0: sin respaldo verificado (asset + `sha256`), no se borra nada |
 | Borrar un asset que solo existía en `rebuild287` | Comparar hashes contra `src/MTBGT` antes de borrar |
 | `src.zip` era la única copia de algo | Inspeccionar el ZIP antes de borrarlo; conservar hasta validar |
 | `gc --prune=now` elimina el commit huérfano | `git bundle` previo si se quiere preservar |
