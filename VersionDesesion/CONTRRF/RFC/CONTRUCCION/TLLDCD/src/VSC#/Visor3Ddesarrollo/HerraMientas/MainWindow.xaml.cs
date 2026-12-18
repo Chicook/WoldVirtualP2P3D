@@ -1803,9 +1803,9 @@ namespace Visor3D
                         projectDir = srcProjectDir;
                         mainPack   = "";   // nunca cargar el PCK empaquetado en versiones anteriores
                         // Buscar el Godot del árbol de desarrollo (si está disponible)
-                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (!System.IO.File.Exists(godotSrc))
-                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (System.IO.File.Exists(godotSrc ?? ""))
                             godotExe = godotSrc!;
                         string? envGodot = System.Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
@@ -1827,7 +1827,7 @@ namespace Visor3D
                     {
                         string godotFuente = Path.Combine(
                             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                            "Desktop", "AreaDeTrabajo", "Godot_v4.7.2-stable_win64.exe");
+                            "Desktop", "AreaDeTrabajo", AppExtractor.NombreMotorWin);
                         if (File.Exists(godotFuente)) godotExe = godotFuente;
                     }
 #endif
