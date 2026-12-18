@@ -372,11 +372,21 @@ renunciar a recompilar el visor o tocar `PRY`, ambas cosas fuera del alcance seg
 **Insumos de build intactos:** `wvp3d.pck` (493,1 MB), `godot_linux.zip` (74,3 MB),
 `godot_exe.zip` (82,2 MB) en `src/VSC#/`.
 
-**Pendiente de verificación (compilación de humo):** la build de `HerraMientas/Visor3D.csproj`
-**falla por un error de sintaxis preexistente** en `AppExtractor.cs` (línea 64: segunda línea
-`Path.Combine` suelta tras la propiedad `GodotExePath => …`), resto de un merge anterior
-(`e0699bc3`). El fichero está limpio en git y el error ya está en `HEAD`, por lo que **no lo causa
-la limpieza**. Mientras no se corrija, no puede completarse la compilación de humo descrita en §5.
+**Verificación (compilación de humo):** la build de `HerraMientas/Visor3D.csproj` fallaba por un
+defecto de merge **preexistente** en `AppExtractor.cs` (dos líneas `Path.Combine` sueltas tras
+`GodotExePath => …`), ajeno a la limpieza. Se corrigió con una **refactorización respaldada**: el
+nombre del motor Godot deriva ahora de un único punto de verdad (`NombreMotorWin` ↔
+`WoldInfoVersion.Motor`) y se eliminó la declaración duplicada de `found`. Al reparar la sintaxis
+afloraron otros defectos de merge preexistentes, resueltos también:
+
+| Defecto (preexistente) | Causa | Corrección |
+|---|---|---|
+| `AppExtractor.cs` · `WoldInfoVersion` no existe (CS0103) | `Directory.Build.targets` genera la clase, pero ningún proyecto la compilaba | Cableado explícito en `HerraMientas/Visor3D.csproj`: `<Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />` |
+| `MainWindow.xaml.cs` · `BtnChat`/`BtnDiagnostico` no existen (CS0103) | El merge movió Chat y Diagnóstico al menú «☰ Secciones» y olvidó los botones ocultos que el code-behind sigue enlazando | Restaurados como botones ocultos (`Visibility="Collapsed"`), igual que `BtnVolverLucia`/`BtnConstruir` |
+| `SeccionesMenu.cs` · `ReiniciarConexionAsync` no existe (CS0103) | El ítem «⟳ Reiniciar conexión» del menú llamaba a un método nunca portado | Implementado: derriba el túnel (`DetenerTunelWebNodo`), lo vuelve a levantar (`EstablecerTunelEfimeroAsync`) y copia la invitación nueva al portapapeles |
+
+**Resultado:** `dotnet build … -p:SkipGodotAssets=true` → **0 errores** (queda 1 warning CS4014
+preexistente, ajeno). Compilación de humo de §5 **completada**.
 
 ---
 
@@ -394,7 +404,7 @@ la limpieza**. Mientras no se corrija, no puede completarse la compilación de h
 3. **Compilación de humo obligatoria** al terminar los borrados, con salidas fuera del repo:
 
    ```powershell
-   dotnet build "VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\VSC#\Visor3Ddesarrollo\Visor3D.csproj" -p:SkipGodotAssets=true -p:BaseIntermediateOutputPath=$env:TEMP\wvp_obj\ -p:BaseOutputPath=$env:TEMP\wvp_bin\
+   dotnet build "VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src\VSC#\Visor3Ddesarrollo\HerraMientas\Visor3D.csproj" -p:SkipGodotAssets=true -p:BaseIntermediateOutputPath=$env:TEMP\wvp_obj\ -p:BaseOutputPath=$env:TEMP\wvp_bin\
    ```
    Resultado esperado: **0 errores**. Si falla, revertir la fase correspondiente.
 4. **`git status` limpio** (salvo el propio plan y el commit de saneamiento).
@@ -428,7 +438,7 @@ la limpieza**. Mientras no se corrija, no puede completarse la compilación de h
 - [x] F4 · No necesaria: los entornos borrados no estaban rastreados (`git status` limpio sin `git rm --cached`)
 - [x] F5 · `git gc --prune=now` (con bundle de seguridad previo) — objetos sueltos 9.942 → 1; `git fsck --full` OK
 - [ ] F6 · Auditoría (solo lectura) de `SistemaPrincipal/PRY` — no ejecutada (decide el dueño)
-- [~] Verificación · medición antes/después hecha; **compilación de humo bloqueada por error preexistente en `AppExtractor.cs`** (§4.1)
+- [x] Verificación · medición antes/después hecha; **compilación de humo completada: 0 errores** tras refactorizar los defectos de merge preexistentes (§4.1)
 - [x] Registrar resultados en §4 y cerrar la jornada
 
 ---
