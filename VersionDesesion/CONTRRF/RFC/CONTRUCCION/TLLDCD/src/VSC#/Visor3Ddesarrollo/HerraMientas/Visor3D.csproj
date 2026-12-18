@@ -91,13 +91,19 @@
     <Compile Include="..\Seguridad\**\*.cs" Link="Seguridad\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\STM_actualizar\**\*.cs" Link="STM_actualizar\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Remove="..\**\bin\**\*.cs" />
+    <Compile Remove="..\**\obj\**\*.cs" />
     <!-- Clase WoldInfoVersion (Version + Motor) que genera Directory.Build.targets
          a partir de src/VERSION.json. Vive en obj/ y por eso queda fuera de los
          globs por defecto: se compila explícitamente para que AppExtractor.cs
-         pueda derivar el nombre del motor Godot de un único punto de verdad. -->
+         pueda derivar el nombre del motor Godot de un único punto de verdad.
+
+         El Include va DESPUES de los Remove a proposito: MSBuild canonicaliza
+         rutas y el patron «..\**\obj\**\*.cs» alcanza «obj\...\WoldInfoVersion.g.cs»
+         y lo borraria de la lista de compilacion (sintoma: CS0103 en
+         AppExtractor.cs). Al incluir despues del Remove, el fichero generado
+         sobrevive. -->
     <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
-    <Compile Remove="..\**\bin\**\*.cs" />
-    <Compile Remove="..\**\obj\**\*.cs" />
   </ItemGroup>
 
   <!-- El servicio blockchain Python debe viajar junto al visor publicado para
