@@ -757,7 +757,7 @@ WoldVirtual3DP2P.tscn
 | D5 | **Versión desfasada** | `src/VERSION.json` = `2.9.5` / pck `9c943921…` (509.257.972 B), no la release publicada | No (build); sí a la trazabilidad |
 | D6 | **Script muerto** | `gdscrip/ApplyMaterial.gd`: todo comentado, `_apply_to_all` es `pass` | No |
 | D7 | **División frágil escena/código** | Colisiones de rampas en `.tscn`, geometría en `InteriorDAO.gd`; `configurar_asamblea()` busca `CarruselDAO`/`PortalDAO`/`ZonaPersonalizacion` no declarados | Latente |
-| D8 | **Referencias rotas legado · 2.º cluster** | `SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/**` — 24 escenas `AV*Ch3D.tscn` → `.glb` en `res://AreaDeTrabajo/GTLF_GODOT/GltfIMP/AVATARES/` (**`res://AreaDeTrabajo/` no existe**). `avatar_paths` de `SLAV.tscn` ya apunta a `res://gltfimport/avatares/*.gltf`, y `SLAV.gd::_cargar_variantes()` es un no-op (`_variantes.clear()`, "ya no se ofrecen"). Solo las cargan `tools/e2e_demo.gd:14`, `tools/debug_load.gd:7` y `tests/test_avatares.gd:16-23` | No en runtime; sí en herramientas/tests. `SLAV.tscn`/`CUPULA.tscn` (vecinos) sí se referencian (`registro.tscn:5`, `tools/e2e_carrusel.gd:8`) |
+| D8 | **Referencias rotas legado · 2.º cluster** | `SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/**` — 24 escenas `AV*Ch3D.tscn` → `.glb` en `res://AreaDeTrabajo/GTLF_GODOT/GltfIMP/AVATARES/` (**`res://AreaDeTrabajo/` no existe**). `SLAV.gd::_cargar_variantes()` es un no-op (`_variantes.clear()`, "ya no se ofrecen"), pero `SLAV.tscn:41` `playable_scenes` sí apuntaba a las Ch3D y `SLAV.gd:591-596` **lo emite/carga** (`avatar_confirmed` → `change_scene_to_file`). También las citan `tools/e2e_demo.gd:14`, `tools/debug_load.gd:7`, `tests/test_avatares.gd:16-23` | **Sí (carrusel: avatar sin malla)**. Resuelto en R1b: subárbol retirado y `playable_scenes` + `tools/`+`tests/` repuntados a `res://avatares/AV*.tscn`. `SLAV.tscn`/`CUPULA.tscn` (vecinos) se conservan |
 
 > Verificado como **NO defecto** (descartado): `LuciaTexturas.gd:8` apunta a
 > `res://lucia3D/textures/Image_0.png`, que **sí existe**. No se toca.
@@ -802,9 +802,10 @@ Ojo: **R5 y R6 son los de mayor riesgo**; se abordan solo con R0–R4 en verde y
 - [x] R1a · D1 (2 UIDs) + D2 (`avtrnCRS` + ref muerta de `tools/`) + D6 (`ApplyMaterial.gd`) saneados
       → humo verde: **0 warnings de UID**, exit 0, marcadores R0 intactos (respaldo previo en la
       release `v2.9.12.2`: `Respaldo_MTBGT_WoldVirtualP2P3D_2026-12-18_v2.9.12.2.zip`)
-- [ ] R1b · **D8** · Cluster `SLCAV/**/*Ch3D.tscn` (24 escenas, refs rotas a `res://AreaDeTrabajo`),
-      fuera del flujo de runtime pero citado por `tools/` y `tests/` → pendiente de decisión
-      (retirar el subárbol `USERBS/sceneuserBS/**` y limpiar esas refs, o dejar como legado)
+- [x] R1b · **D8** · Subárbol `SLCAV/.../USERBS/sceneuserBS/**` retirado (38 archivos: 24 `AV*Ch3D.tscn`
+      + `gdscripuser/` + 12 `.import`), todos respaldados en el ZIP de R1a. `SLAV.tscn:41` `playable_scenes`
+      y las refs de `tools/e2e_demo.gd`, `tools/debug_load.gd`, `tests/test_avatares.gd` repuntadas a
+      `res://avatares/AV*.tscn` → **0 refs `res://AreaDeTrabajo`**; humo de arranque verde (0 UID)
 - [ ] R2 · Alinear `VERSION.json` y reconciliar el PCK con el canonizado (`pckof` B1EEDACC)
 - [ ] R3 · Materiales reutilizados + `MultiMesh` en `InteriorDAO.gd` (sin cambio visual)
 - [ ] R4 · Coherencia escena/código en `InteriorDAO.gd`
