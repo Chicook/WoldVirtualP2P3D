@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -21,9 +22,15 @@ namespace Visor3D.Services
     /// </summary>
     public static class DescubrimientoP2P
     {
-        public const int PuertoBeacon = ConfigRed.PuertoBalizaUdp;
-        public const int PuertoGodot = ConfigRed.PuertoMotorWs;
+        // Puertos leídos de la tabla única (ConfigRed) en vez de repetir el
+        // literal: si un lado cambia 8911/8912, el otro lo sigue y test_config_red
+        // lo verifica (aportacion 6 de la hoja de ruta: un contrato de red C#).
+        public const int PuertoBeacon = Visor3D.RedP2P.ConfigRed.PuertoBalizaUdp;
+        public const int PuertoGodot = Visor3D.RedP2P.ConfigRed.PuertoMotorWs;
         private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
+
+        /// <summary>Cota de bytes leídos del portal: su presencia es un JSON diminuto.</summary>
+        private const int MaxBytesCuerpo = 64 * 1024;
 
         public sealed class ResultadoLan
         {
