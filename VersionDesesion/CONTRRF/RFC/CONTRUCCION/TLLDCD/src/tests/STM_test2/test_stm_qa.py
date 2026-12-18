@@ -127,6 +127,8 @@ def test_marcador_de_conflicto_delata_en_codigo(tmp_path):
         "internal sealed class Conflicto\n"
         "<<<<<<< HEAD\n"
         "{\n"
+        "=======\n"
+        "}\n"
         ">>>>>>> DevTraeIA\n",
         encoding="utf-8",
     )
@@ -134,8 +136,9 @@ def test_marcador_de_conflicto_delata_en_codigo(tmp_path):
     assert [(h.id, h.severidad) for h in hallazgos] == [
         ("QA-MARCADOR-CONFLICTO", "ALTA"),
         ("QA-MARCADOR-CONFLICTO", "ALTA"),
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
     ]
-    assert [h.linea for h in hallazgos] == [2, 4]
+    assert [h.linea for h in hallazgos] == [2, 4, 6]
 
 
 def test_marcador_de_conflicto_cubre_formatos_no_cs(tmp_path):
@@ -147,15 +150,24 @@ def test_marcador_de_conflicto_cubre_formatos_no_cs(tmp_path):
 
 
 def test_separador_aislado_no_es_marcador(tmp_path):
-    # Los 48 falsos positivos medidos el 2026-12-18 eran cabeceras '====' de
-    # docstrings Python. El separador aislado NO debe delatarse: la senal fiable
-    # es '<<<<<<<' / '>>>>>>>' a principio de linea.
+    # Los 48 falsos positivos medidos el 2026-12-18 eran cabeceras decorativas
+    # '====' de docstrings Python. El patron exige el marcador exacto de Git (7
+    # caracteres) con frontera, asi que una linea de 19 '=' NO se delata.
     docstring = tmp_path / "modulo.py"
     docstring.write_text(
         '"""Modulo.\n\n===================\nSeccion\n===================\n"""\n',
         encoding="utf-8",
     )
     assert escaneo.analizar_fichero(docstring) == []
+
+
+def test_marcador_en_python_se_clasifica_como_info(tmp_path):
+    # En .py un marcador real no rompe build: se clasifica (INFO), no bloquea.
+    py = tmp_path / "modulo.py"
+    py.write_text("<<<<<<< HEAD\nx = 1\n=======\n", encoding="utf-8")
+    hallazgos = escaneo.analizar_fichero(py)
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO-DOC"}
+    assert all(h.severidad == "INFO" for h in hallazgos)
 
 
 def test_marcador_en_documentacion_es_info_y_no_bloquea(tmp_path):
