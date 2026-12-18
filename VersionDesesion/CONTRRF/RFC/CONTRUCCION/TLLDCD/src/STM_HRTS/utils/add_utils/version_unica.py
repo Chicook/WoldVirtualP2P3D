@@ -19,10 +19,10 @@ from typing import Any, Dict, Tuple
 SRC_DIR: Path = Path(__file__).resolve().parents[3]
 VERSION_JSON: Path = SRC_DIR / "VERSION.json"
 VSC_DIR: Path = SRC_DIR / "VSC#"
-PCK: Path = VSC_DIR / "wvp3d.pck"
+PCK: Path = VSC_DIR / "Visor3Ddesarrollo" / "Actualizaciones" / "WoldVirtual3DP2P_pckof.pck"
 
 CAMPOS_OBLIGATORIOS = ("version", "motor", "pck_sha256", "pck_bytes", "fecha")
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:\.\d+)?$")
 HEX_SHA = re.compile(r"^[0-9a-f]{64}$")
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -142,9 +142,11 @@ def registrar_pck() -> Dict[str, Any]:
     return datos
 
 
-def _clave(version: str) -> Tuple[int, int, int]:
-    mayor, menor, parche = version.split(".")
-    return int(mayor), int(menor), int(parche)
+def _clave(version: str) -> Tuple[int, int, int, int]:
+    partes = [int(p) for p in version.split(".")]
+    while len(partes) < 4:
+        partes.append(0)
+    return partes[0], partes[1], partes[2], partes[3]
 
 
 def fijar(nueva: str, motor: str = "") -> Dict[str, Any]:
