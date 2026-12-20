@@ -18,17 +18,6 @@ namespace Visor3D.RedP2P
     /// Servidor HTTP embebido que actúa como plano de control P2P del visor.
     /// Además del descubrimiento de pares mantiene presencia (usuarios activos)
     /// y una caché de réplicas del estado del mundo, ordenada por propietario.
-    ///
-    /// Postura de seguridad:
-    ///   · Escucha EXCLUSIVAMENTE en loopback (localhost + 127.0.0.1): el acceso
-    ///     externo lo hace el proxy /p2p del portal WebNodo, que exige la
-    ///     invitación de sesión antes de reenviar nada.
-    ///   · Todas las rutas exigen la credencial de sesión (<see cref="TokenSesion"/>),
-    ///     comparada en tiempo constante y fail-closed. No hay ruta anónimo.
-    ///   · Los cuerpos se leen con cota estricta (<see cref="LimitesEntrada"/>)
-    ///     y las URLs de par se validan contra SSRF (<see cref="UrlSegura"/>).
-    ///   · La lista de pares, la presencia y la caché de réplicas tienen topes
-    ///     máximos, de modo que un par hostil no puede agotar la memoria.
     /// </summary>
     /// <remarks>
     /// Spanish: Servidor HTTP embebido que actúa como plano de control P2P del visor.
@@ -60,41 +49,11 @@ namespace Visor3D.RedP2P
         private readonly Dictionary<string, PresenciaPar> _presencia = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ReplicaEstadoMundo> _replicas = new(StringComparer.OrdinalIgnoreCase);
         private string _urlPropia = "";
-        private string _tokenSesion = CriptoSegura.NuevoTokenHex();
 
         public int Puerto { get; }
 
         /// <summary>Lista de URLs base de pares descubiertos remotamente.</summary>
         public List<string> Pares { get; } = new();
-
-        /// <summary>
-        /// Credencial de sesión exigida por la API local. Nunca queda vacía y solo
-        /// admite el formato canónico (32 hexadecimales): una credencial débil o
-        /// mal formada se rechaza y se conserva la anterior, que ya era válida.
-        /// </summary>
-        /// <remarks>
-        /// Spanish: Credencial de sesión exigida por la API local. Nunca queda vacía y
-        /// solo admite el formato canónico (32 hexadecimales).
-        /// 
-        /// English: Session credential required by the local API. Never empty and only
-        /// accepts the canonical format (32 hexadecimal characters).
-        /// </remarks>
-        public string TokenSesion
-        {
-            get { lock (_sync) return _tokenSesion; }
-            set
-            {
-                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
-                if (normalizado == null)
-                {
-                    // Fail-closed: se conserva la credencial válida previa.
-                    SesionSegura.AuditarCredencialInvalida(
-                        "P2PNodo", "token_sesion_mal_formado", $"longitud={value?.Length ?? 0}");
-                    return;
-                }
-                lock (_sync) _tokenSesion = normalizado;
-            }
-        }
 
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
@@ -266,6 +225,127 @@ namespace Visor3D.RedP2P
             return true;
         }
 
+        public int UsuariosActivos
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    DepurarPresenciaBloqueado();
+                    return 1 + _presencia.Count;
+                }
+            }
+        }
+
+        public string HuellaEstado
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    string texto = string.Join("\n", _replicas.Values
+                        .OrderBy(r => r.Origen, StringComparer.OrdinalIgnoreCase)
+                        .Select(r => $"{r.Origen}|{r.Version}|{r.Huella}"));
+                    return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(texto))).ToLowerInvariant();
+                }
+            }
+        }
+
+        public void EstablecerUrlPropia(string url)
+        {
+            lock (_sync) _urlPropia = NormalizarUrl(url);
+        }
+
+        public List<string> ObtenerPares()
+        {
+            lock (_sync) return Pares.ToList();
+        }
+
+        public List<ReplicaEstadoMundo> ObtenerReplicas()
+        {
+            lock (_sync) return _replicas.Values.Select(r => r.Clonar()).ToList();
+        }
+
+        public static string NormalizarUrl(string url) => (url ?? "").Trim().TrimEnd('/');
+
+        public bool RegistrarPar(string url, string usuario = "")
+        {
+            url = NormalizarUrl(url);
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            bool nuevo = false;
+            int activos;
+            lock (_sync)
+            {
+                if (!string.IsNullOrWhiteSpace(_urlPropia) &&
+                    url.Equals(_urlPropia, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!Pares.Contains(url, StringComparer.OrdinalIgnoreCase))
+                {
+                    Pares.Add(url);
+                    nuevo = true;
+                }
+
+                _presencia[url] = new PresenciaPar
+                {
+                    Url = url,
+                    Usuario = usuario ?? "",
+                    UltimoLatidoUtc = DateTime.UtcNow
+                };
+                DepurarPresenciaBloqueado();
+                activos = 1 + _presencia.Count;
+            }
+            if (nuevo) NuevoPar?.Invoke(url);
+            UsuariosActivosCambiado?.Invoke(activos);
+            return nuevo;
+        }
+
+        public void RegistrarSalida(string url)
+        {
+            url = NormalizarUrl(url);
+            int activos;
+            lock (_sync)
+            {
+                _presencia.Remove(url);
+                activos = 1 + _presencia.Count;
+            }
+            UsuariosActivosCambiado?.Invoke(activos);
+        }
+
+        /// <summary>Publica/actualiza la réplica local en la caché del nodo.</summary>
+        public bool PublicarReplica(ReplicaEstadoMundo replica)
+        {
+            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            lock (_sync)
+            {
+                if (_replicas.TryGetValue(replica.Origen, out var actual) &&
+                    actual.Huella == replica.Huella && actual.Version >= replica.Version)
+                    return false;
+                _replicas[replica.Origen] = replica.Clonar();
+            }
+            ReplicaNueva?.Invoke(replica.Clonar());
+            return true;
+        }
+
+        /// <summary>Mezcla una réplica remota si es más reciente que la conocida.</summary>
+        public bool ImportarReplica(ReplicaEstadoMundo replica)
+        {
+            if (string.IsNullOrWhiteSpace(replica.Origen) || string.IsNullOrWhiteSpace(replica.Json)) return false;
+            bool aceptada = false;
+            lock (_sync)
+            {
+                if (!_replicas.TryGetValue(replica.Origen, out var actual) ||
+                    replica.Version > actual.Version ||
+                    (replica.Version == actual.Version && replica.Huella != actual.Huella))
+                {
+                    _replicas[replica.Origen] = replica.Clonar();
+                    aceptada = true;
+                }
+            }
+            if (aceptada) ReplicaNueva?.Invoke(replica.Clonar());
+            return aceptada;
+        }
+
         public Task IniciarAsync()
         {
             _cts = new CancellationTokenSource();
@@ -318,6 +398,19 @@ namespace Visor3D.RedP2P
                     return;
                 }
 
+            if (ruta == "/ping")
+            {
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    status = "pong",
+                    usuarios_activos = UsuariosActivos
+                }));
+            }
+            else if (ruta == "/info")
+            {
+                ctx.Response.StatusCode = 200;
+                var info = new
                 if (!CabecerasSeguras.TokenValido(req, TokenSesion, "invitacion"))
                 {
                     AuditoriaBlindaje.Amenaza("P2PNodo", "token_invalido", $"{req.RemoteEndPoint} {ruta}");
@@ -352,6 +445,65 @@ namespace Visor3D.RedP2P
                     usuarios_activos = UsuariosActivos
                 }));
             }
+            else if (ruta == "/presencia" && ctx.Request.HttpMethod == "POST")
+            {
+                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
+                RegistrarPar(LeerCadenaJson(body, "url"), LeerCadenaJson(body, "usuario"));
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    status = "ok",
+                    usuarios_activos = UsuariosActivos,
+                    estado_huella = HuellaEstado
+                }));
+            }
+            else if (ruta == "/salida" && ctx.Request.HttpMethod == "POST")
+            {
+                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
+                RegistrarSalida(LeerCadenaJson(body, "url"));
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+            }
+            else if (ruta == "/estado" && ctx.Request.HttpMethod == "GET")
+            {
+                ctx.Response.StatusCode = 200;
+                respuesta = JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    formato = 1,
+                    estado_huella = HuellaEstado,
+                    replicas = ObtenerReplicas()
+                });
+            }
+            else if (ruta == "/estado" && ctx.Request.HttpMethod == "POST")
+            {
+                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
+                bool ok = false;
+                try
+                {
+                    var replica = JsonSerializer.Deserialize<ReplicaEstadoMundo>(body);
+                    ok = replica != null && ImportarReplica(replica);
+                }
+                catch { }
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { status = ok ? "updated" : "ok" }));
+            }
+            else
+            }
+            else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
+            {
+                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
+                string url = LeerCadenaJson(body, "url");
+                string usuario = LeerCadenaJson(body, "usuario");
+                RegistrarPar(url, usuario);
+
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    status = "ok",
+                    pares = ObtenerPares(),
+                    usuarios_activos = UsuariosActivos
+                }));
+            }
             finally
             {
                 try { res.Close(); }
@@ -359,24 +511,18 @@ namespace Visor3D.RedP2P
             }
         }
 
-        private static async Task ResponderAsync(HttpListenerResponse res, int codigo, object payload)
+        private static async Task<string> LeerCuerpo(HttpListenerContext ctx)
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-            res.StatusCode = codigo;
-            res.ContentType = "application/json; charset=utf-8";
-            res.ContentLength64 = bytes.Length;
-            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+            using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+            return await reader.ReadToEndAsync().ConfigureAwait(false);
         }
 
         private static string LeerCadenaJson(string body, string propiedad)
         {
             try
             {
-                using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
-                if (!LimitesEntrada.EsObjetoJson(doc.RootElement)) return "";
-                return doc.RootElement.TryGetProperty(propiedad, out var prop) && prop.ValueKind == JsonValueKind.String
-                    ? prop.GetString() ?? ""
-                    : "";
+                using var doc = JsonDocument.Parse(body);
+                return doc.RootElement.TryGetProperty(propiedad, out var prop) ? prop.GetString() ?? "" : "";
             }
             catch { return ""; }
         }
@@ -393,22 +539,27 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                urlPar = NormalizarUrl(urlPar);
-                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return;
-                if (!UrlSegura.EsUrlParPermitida(NormalizarUrl(miUrlPublica), out _)) return;
-                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{urlPar}/peer");
-                string credencial = !string.IsNullOrWhiteSpace(invitacion) ? invitacion : TokenSesion;
-                if (!string.IsNullOrWhiteSpace(credencial))
-                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, credencial);
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{NormalizarUrl(urlPar)}/peer");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
                 mensaje.Content = new StringContent(
-                    JsonSerializer.Serialize(new
-                    {
-                        url = NormalizarUrl(miUrlPublica),
-                        usuario = _nombreUsuario
-                    }),
+                    JsonSerializer.Serialize(new { url = NormalizarUrl(miUrlPublica), usuario = _nombreUsuario }),
                     Encoding.UTF8, "application/json");
-                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
+                using var respuesta = await http.SendAsync(mensaje).ConfigureAwait(false);
+                if (respuesta.IsSuccessStatusCode)
+                {
+                    string body = await respuesta.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("pares", out var pares) && pares.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in pares.EnumerateArray())
+                        {
+                            string? url = item.GetString();
+                            if (!string.IsNullOrWhiteSpace(url)) RegistrarPar(url);
+                        }
+                    }
+                }
             }
             catch { /* el par puede no estar disponible aún */ }
         }
@@ -418,14 +569,14 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                urlPar = NormalizarUrl(urlPar);
-                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return false;
-                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(5));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{urlPar}/ping");
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{NormalizarUrl(urlPar)}/ping");
                 if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, invitacion);
-                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
-                return resp.IsSuccessStatusCode;
+                    mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", invitacion);
+                var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return false;
+                string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                return body.Contains("\"pong\"", StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }
         }
