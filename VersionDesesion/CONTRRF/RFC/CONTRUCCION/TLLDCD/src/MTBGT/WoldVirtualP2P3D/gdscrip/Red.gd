@@ -17,36 +17,17 @@ const PUERTO_PORTAL_MAX := 3040
 const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
 const BALIZA_MAX_BYTES := 128
 
+# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
+static var _objetivo_validado: Dictionary = {}
 
-## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
-static func indice_instancia() -> int:
-	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
-	if raw.is_valid_int():
-		var val := int(raw)
-		if val > 0 and val <= 50:
-			return val
-	return 0
+static func guardar_validacion(objetivo: Dictionary) -> void:
+	_objetivo_validado = objetivo.duplicate(true)
 
+static func sesion_validada() -> bool:
+	return not _objetivo_validado.is_empty()
 
-## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
-static func puerto_ws_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
-
-
-## Puerto HTTP de la API P2P local (señal/DAO), desplazado igual que el mundo.
-static func puerto_api_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_API_P2P + idx * 20 if idx > 0 else PUERTO_API_P2P
-
-
-## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
-## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
-static func puerto_api_desde_ws(puerto_ws: int) -> int:
-	var desplazamiento := puerto_ws - PUERTO_WS
-	if desplazamiento >= 0 and desplazamiento <= 50 * 20 and desplazamiento % 20 == 0:
-		return PUERTO_API_P2P + desplazamiento
-	return PUERTO_API_P2P
+static func limpiar_validacion() -> void:
+	_objetivo_validado.clear()
 
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
@@ -225,20 +206,34 @@ static func resolver_objetivo() -> Dictionary:
 ## En los túneles se añade ?invitacion=... porque el WebNodo del anfitrión
 ## rechaza el handshake sin la credencial de la sesión.
 static func resolver_url_ws(host: String, port: int, invitacion: String = "") -> String:
-	var h := host.strip_edges()
+	var h := host.strip_edges().replace("\"", "").replace("'", "")
 	var final_port := port if (port > 0 and port <= 65535) else PUERTO_WS
+	var token_efectivo := invitacion.strip_edges()
+	var bajo := h.to_lower()
 	var url := ""
-	if h.begins_with("ws://") or h.begins_with("wss://"):
+	if bajo.begins_with("ws://") or bajo.begins_with("wss://"):
 		url = h
+	elif bajo.begins_with("http://") or bajo.begins_with("https://") or bajo.begins_with("woldvirtual://"):
+		if token_efectivo.is_empty():
+			token_efectivo = token_de_url(h)
+		var parsed := parsear_url_host_puerto(h)
+		var host_limpio := str(parsed.get("host", "")).strip_edges()
+		var puerto_limpio := int(parsed.get("port", final_port))
+		if parece_dominio_publico(host_limpio):
+			url = "wss://%s" % host_limpio
+		else:
+			url = "ws://%s:%d" % [host_limpio, puerto_limpio]
 	elif parece_dominio_publico(h):
 		url = "wss://%s" % h
 	else:
 		url = "ws://%s:%d" % [h, final_port]
 
-	if invitacion.is_empty() or not token_de_url(url).is_empty():
+	if token_efectivo.is_empty() or not token_de_url(url).is_empty():
 		return url
-	var sep := "&" if url.contains("?") else ("?" if url.ends_with("/") else "/?")
-	return "%s%sinvitacion=%s" % [url, sep, invitacion.uri_encode()]
+	var pos_esquema := url.find("://")
+	var tiene_ruta := pos_esquema >= 0 and url.find("/", pos_esquema + 3) >= 0
+	var sep := "&" if url.contains("?") else ("?" if tiene_ruta else "/?")
+	return "%s%sinvitacion=%s" % [url, sep, token_efectivo.uri_encode()]
 
 
 ## Extrae ?invitacion=<token> de un enlace de sesión (vacío si no hay).

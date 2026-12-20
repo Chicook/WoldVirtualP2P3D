@@ -275,6 +275,18 @@ namespace Visor3D
 
         private async Task CargarVentanaPrincipalAsync()
         {
+            try
+            {
+                await CargarVentanaPrincipalAsync();
+            }
+            catch (Exception ex)
+            {
+                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
+            }
+        }
+
+        private async Task CargarVentanaPrincipalAsync()
+        {
             // Lo primero: quitar la pantalla antigua antes de cualquier await.
             PanelBienvenida.Visibility = Visibility.Collapsed;
             BarraInferiorLogin.Visibility = Visibility.Collapsed;
