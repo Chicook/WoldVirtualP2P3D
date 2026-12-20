@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;

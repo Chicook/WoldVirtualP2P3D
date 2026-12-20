@@ -56,6 +56,16 @@ jobs:
       - name: Suite STM_DEF (estricta)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
+          python -m pytest tests/STM_test1/test_h1_contencion.py -v \
+            --rootdir . \
+            --timeout=30 \
+            --tb=short \
+            -p no:cacheprovider \
+            -c STM_HRTS/utils/add_utils/pytest.ini
+
+      - name: Suite STM_DEF (estricta)
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
           python -m pytest tests/STM_test3/test_stm_def.py -q \
             --rootdir . \
             --timeout=60 \
@@ -103,6 +113,11 @@ jobs:
       - name: OTA Update SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --update-selftest
+
+      - name: Red LAN P2P SelfTest
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet run --project Visor3D.csproj --no-build -- --red-selftest
+
 
       - name: Red LAN P2P SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas

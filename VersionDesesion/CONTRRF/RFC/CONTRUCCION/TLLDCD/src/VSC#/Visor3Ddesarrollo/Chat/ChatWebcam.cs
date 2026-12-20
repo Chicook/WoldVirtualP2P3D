@@ -95,7 +95,8 @@ namespace Visor3D.Chat
                     lista.Add((i, coleccion[i].Name, coleccion[i].MonikerString));
                 LastEnumerationError = null;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 LastEnumerationError = $"{ex.GetType().Name}: {ex.Message}";
                 VisorLog.Error("[Webcam] la enumeración DirectShow falló", ex);
             }
@@ -177,7 +178,8 @@ namespace Visor3D.Chat
                 ArrancarVigia(candidato.Name);
                 return true;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 fallo = $"{ex.GetType().Name}: {ex.Message}";
                 if (dispositivo != null) DetenerDispositivo(dispositivo);
                 return false;
@@ -289,7 +291,8 @@ namespace Visor3D.Chat
 
                 FrameJpeg?.Invoke(ms.ToArray());
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 LastError = $"Webcam: {ex.Message}";
                 Error?.Invoke(LastError);
             }
@@ -363,7 +366,10 @@ namespace Visor3D.Chat
                 using var clave = Registry.LocalMachine.OpenSubKey(InterfazCamara);
                 return clave?.GetSubKeyNames().Count(n => !n.Equals("Properties", StringComparison.OrdinalIgnoreCase)) ?? 0;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
+            catch
+            {
+                return 0;
+            }
         }
 
         public void Stop()

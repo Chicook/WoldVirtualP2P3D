@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -145,14 +144,17 @@ namespace Visor3D.Chat
             if (ws == null || ws.State != WebSocketState.Open) return;
 
             try { await _envio.WaitAsync(ct); }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }
+            catch { return; }
 
             try
             {
                 if (ws.State != WebSocketState.Open) return;
                 await ws.SendAsync(new ArraySegment<byte>(datos), tipo, true, ct);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch
+            {
+                // La caída se notifica desde el bucle de recepción.
+            }
             finally
             {
                 try { _envio.Release(); } catch { /* intencional: liberación del semáforo; defensivo ante doble release */ }
@@ -174,8 +176,8 @@ namespace Visor3D.Chat
                     {
                         resultado = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
                     }
-                    catch(OperationCanceledException){ motivo = "Conexión cerrada"; break; }
-                    catch(Exception ex){ motivo = ex.Message; break; }
+                    catch (OperationCanceledException) { motivo = "Conexión cerrada"; break; }
+                    catch (Exception ex) { motivo = ex.Message; break; }
 
                     if (resultado.MessageType == WebSocketMessageType.Close)
                     {

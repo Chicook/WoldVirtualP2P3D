@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -330,12 +329,14 @@ namespace Visor3D
                         proceso.Kill();
                         huerfanos.Add(proceso);
                     }
-                    catch(Exception ex){
+                    catch (Exception ex)
+                    {
                         Debug.WriteLine($"[GodotHwndHost] No se pudo terminar el motor huérfano {pid}: {ex.Message}");
                     }
                 }
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[GodotHwndHost] Limpieza de motores huérfanos: {ex.Message}");
             }
 
@@ -398,11 +399,7 @@ namespace Visor3D
                         FileName         = _godotExePath,
                         Arguments        = args,
                         UseShellExecute  = false,
-                        // Godot se integra dentro del visor; no debe abrir otra
-                        // ventana de consola encima del mundo 3D.
-                        CreateNoWindow   = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
+                        CreateNoWindow   = false
                     };
 
                     bool esParcheDao = !_editorMode &&
@@ -469,13 +466,6 @@ namespace Visor3D
                         return;
                     }
 
-                    // Mantener los diagnósticos de Godot en el log persistente
-                    // del visor, aunque su consola no se muestre al usuario.
-                    _godotProcess.OutputDataReceived += (_, e) => RegistrarLogGodot(e.Data, esError: false);
-                    _godotProcess.ErrorDataReceived += (_, e) => RegistrarLogGodot(e.Data, esError: true);
-                    _godotProcess.BeginOutputReadLine();
-                    _godotProcess.BeginErrorReadLine();
-
                     try
                     {
                         _godotProcess.EnableRaisingEvents = true;
@@ -485,7 +475,7 @@ namespace Visor3D
                             try { GodotExited?.Invoke(this, EventArgs.Empty); } catch { /* intencional: notificar salida del motor; best-effort */ }
                         };
                     }
-                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    catch { /* si no se puede observar el proceso, seguimos igual */ }
 
                     // Polling: esperar hasta 12 s a que Godot cree su ventana
                     IntPtr hwnd = IntPtr.Zero;
@@ -521,30 +511,11 @@ namespace Visor3D
                         }
                     });
                 }
-                catch (OperationCanceledException)
-                {
-                    // Cierre normal: el token se canceló mientras se sondeaba la ventana.
-                }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"[GodotHwndHost] Error: {ex.Message}");
                 }
             }, token);
-        }
-
-        private static void RegistrarLogGodot(string? linea, bool esError)
-        {
-            if (string.IsNullOrWhiteSpace(linea)) return;
-            string texto = linea.Trim();
-            if (esError || texto.Contains("ERROR", StringComparison.OrdinalIgnoreCase))
-                Visor3D.Services.VisorLog.Error($"[Godot] {texto}");
-            else if (texto.Contains("WARNING", StringComparison.OrdinalIgnoreCase) || texto.Contains("WARN", StringComparison.OrdinalIgnoreCase))
-                Visor3D.Services.VisorLog.Warn($"[Godot] {texto}");
-            else if (texto.Contains("tunel", StringComparison.OrdinalIgnoreCase) ||
-                     texto.Contains("cloudflare", StringComparison.OrdinalIgnoreCase) ||
-                     texto.Contains("websocket", StringComparison.OrdinalIgnoreCase) ||
-                     texto.Contains("[DAO modular]", StringComparison.OrdinalIgnoreCase))
-                Visor3D.Services.VisorLog.Info($"[Godot] {texto}");
         }
 
         private static IntPtr FindGodotWindow(int pid)

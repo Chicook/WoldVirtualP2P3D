@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -64,7 +63,8 @@ namespace Visor3D.Update
                 Directory.CreateDirectory(testDir);
                 Task.Run(() => EjecutarAsync(testDir, Check)).GetAwaiter().GetResult();
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Check("Ejecución general de UpdateSelfTest", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally

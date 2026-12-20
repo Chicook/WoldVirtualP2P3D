@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -133,7 +132,8 @@ namespace Visor3D
                     $"Copia de «La Llave» guardada correctamente en:\n{dialog.FileName}",
                     "Llave Exportada", MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"Error al exportar la llave:\n{ex.Message}",
                                 "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }

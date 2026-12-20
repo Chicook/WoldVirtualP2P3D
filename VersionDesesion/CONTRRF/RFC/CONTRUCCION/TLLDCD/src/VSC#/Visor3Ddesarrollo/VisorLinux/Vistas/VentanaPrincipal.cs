@@ -264,7 +264,8 @@ namespace Visor3D.Linux.Vistas
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Estado($"No se pudo abrir el navegador: {ex.Message}", error: true);
             }
         }

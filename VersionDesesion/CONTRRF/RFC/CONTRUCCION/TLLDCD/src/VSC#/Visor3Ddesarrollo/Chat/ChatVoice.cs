@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -31,7 +30,7 @@ namespace Visor3D.Chat
             get
             {
                 try { return WaveIn.DeviceCount; }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
+                catch { return 0; }
             }
         }
 
@@ -51,7 +50,8 @@ namespace Visor3D.Chat
                     LastError = null;
                     return true;
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     LastError = $"Audio de salida no disponible: {ex.Message}";
                     _salida?.Dispose();
                     _salida = null;
@@ -85,7 +85,8 @@ namespace Visor3D.Chat
                     LastError = null;
                     return true;
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     LastError = $"Micrófono no disponible: {ex.Message}";
                     DetenerMicroLocked();
                     return false;

@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 
@@ -108,7 +107,7 @@ namespace Visor3D.RedP2P
 
                 Process viejo;
                 try { viejo = Process.GetProcessById(pid); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }   // el proceso ya no existe
+                catch { return; }   // el proceso ya no existe
 
                 string nombre = viejo.ProcessName.ToLowerInvariant();
                 bool esTunel = nombre.Contains("ssh") || nombre.Contains("cloudflared");

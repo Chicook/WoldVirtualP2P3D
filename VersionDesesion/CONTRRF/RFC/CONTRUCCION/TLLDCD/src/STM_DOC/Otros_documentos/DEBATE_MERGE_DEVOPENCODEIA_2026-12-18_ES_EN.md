@@ -8,6 +8,13 @@
 **Estado:** conflictos **eliminados por rebase**; la comparación `base DevOpenCodeIA ← compare DevTraeIA` ya **no muestra "Can't automatically merge"** (`merge-tree` exit 0).
 
 > Este documento es el material de debate. **No se ha ejecutado ningún merge sobre `DevOpenCodeIA`.** `DevTraeIA` se **rebasó** sobre `DevOpenCodeIA` (sin fusionar) para dejar la comparación limpia y lista para el debate.
+**Rama de trabajo (compare):** `DevTraeIA` @ `96240503`
+**Rama destino (base):** `DevOpenCodeIA` @ `2be83b32`
+**Ancestro común (merge-base):** `e0699bc3` (2026-12-09)
+**Rama de ensayo creada (no fusionada):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
+**Estado:** conflictos **resueltos en un ensayo aislado**, merge **preparado y NO ejecutado**.
+
+> Este documento es el material de debate. No se ha realizado ningún merge sobre `DevTraeIA` ni sobre `DevOpenCodeIA`.
 
 ---
 
@@ -59,6 +66,32 @@ Conflictos originales detectados (sin tocar el árbol de trabajo, pre-rebase):
 git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
 -> 39 ficheros en conflicto · 145 hunks
 ```
+
+## 2. Estado de las ramas y preparación del merge
+
+```
+merge-base ............... e0699bc3  (2026-12-09 14:30)
+DevOpenCodeIA ............ 2be83b32  (2026-12-15 20:32)   <- base  / monitoreo
+DevTraeIA ................ 96240503  (2026-12-18 14:17)   <- compare / trabajo de hoy
+DevTraeIA_merge_... ...... ca599eb5  (merge de ensayo, 2 padres: 96240503 + 2be83b32)
+```
+
+### Conflictos detectados (sin tocar el árbol de trabajo)
+
+```
+git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
+-> 39 ficheros en conflicto · 145 hunks
+```
+
+El merge de ensayo se preparó en un **worktree temporal aislado** con resolución automática a favor de la línea de trabajo de hoy:
+
+```
+git worktree add <TMP> -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
+git merge --no-ff -X ours -m "merge(prep): integrar DevOpenCodeIA en DevTraeIA ..." DevOpenCodeIA
+# MERGE_EXIT = 0  ·  git diff --diff-filter=U  ->  (vacío, 0 conflictos residuales)
+```
+
+**Resultado:** `-X ours` conserva del lado `DevTraeIA` los hunks en conflicto y **absorbe sin conflicto** todo lo demás que aporta `DevOpenCodeIA` (297 ficheros, +32.586 líneas). La rama queda **lista para confirmar el merge**, pero **no confirmada**.
 
 ---
 
@@ -257,6 +290,24 @@ Ensayo alternativo por merge (histórico):
 git worktree add "$TMP" -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
 git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
 git -C "$TMP" diff --name-only --diff-filter=U    # -> vacío
+7. **Confirmar (o descartar) el merge preparado** `DevTraeIA_merge_DevOpenCodeIA` — **decisión humana**, no automática.
+
+---
+
+## 6. Cómo reproducir la preparación (por si se quiere repetir el ensayo)
+
+```bash
+# 1) Ver conflictos sin tocar nada
+git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA | wc -l
+
+# 2) Ensayar el merge en un worktree aislado
+git worktree add "$TMP" -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
+git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
+
+# 3) Comprobar que no queda nada sin resolver
+git -C "$TMP" diff --name-only --diff-filter=U    # -> vacío
+
+# 4) Limpieza del ensayo (cuando se decida)
 git worktree remove "$TMP"
 ```
 
@@ -308,6 +359,13 @@ El error masivo en `P2PWebNode.cs` (CS0106/CS0116/CS1022 etc.) es el patrón tí
 **Status:** conflicts **removed by rebase**; the `base DevOpenCodeIA ← compare DevTraeIA` comparison **no longer shows "Can't automatically merge"** (`merge-tree` exit 0).
 
 > This document is the debate material. **No merge has been performed on `DevOpenCodeIA`.** `DevTraeIA` was **rebased** onto `DevOpenCodeIA` (without merging) so the comparison is clean and ready for the debate.
+**Working branch (compare):** `DevTraeIA` @ `96240503`
+**Target branch (base):** `DevOpenCodeIA` @ `2be83b32`
+**Common ancestor (merge-base):** `e0699bc3` (2026-12-09)
+**Rehearsal branch created (not merged):** `DevTraeIA_merge_DevOpenCodeIA` @ `ca599eb5`
+**Status:** conflicts **resolved in an isolated rehearsal**, merge **prepared but NOT executed**.
+
+> This document is the debate material. No merge has been performed on `DevTraeIA` or `DevOpenCodeIA`.
 
 ---
 
@@ -359,6 +417,32 @@ Original conflicts detected (without touching the working tree, pre-rebase):
 git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
 -> 39 files in conflict · 145 hunks
 ```
+
+## 2. Branch state and merge preparation
+
+```
+merge-base ............... e0699bc3  (2026-12-09 14:30)
+DevOpenCodeIA ............ 2be83b32  (2026-12-15 20:32)   <- base  / monitoring
+DevTraeIA ................ 96240503  (2026-12-18 14:17)   <- compare / today's work
+DevTraeIA_merge_... ...... ca599eb5  (rehearsal merge, 2 parents: 96240503 + 2be83b32)
+```
+
+### Conflicts detected (without touching the working tree)
+
+```
+git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA
+-> 39 files in conflict · 145 hunks
+```
+
+The rehearsal merge was prepared in an **isolated temporary worktree**, auto-resolving in favor of today's line:
+
+```
+git worktree add <TMP> -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
+git merge --no-ff -X ours -m "merge(prep): integrate DevOpenCodeIA into DevTraeIA ..." DevOpenCodeIA
+# MERGE_EXIT = 0  ·  git diff --diff-filter=U  ->  (empty, 0 residual conflicts)
+```
+
+**Result:** `-X ours` keeps `DevTraeIA`'s side on the conflicting hunks and **cleanly absorbs** everything else `DevOpenCodeIA` brings (297 files, +32,586 lines). The branch is **ready to confirm the merge**, but **not committed**.
 
 ---
 
@@ -594,3 +678,23 @@ The IDE reports **81 "Error" severity diagnostics** on C# files of the viewer (`
 - `MainWindow.xaml.cs` (~1204-1218): the `#endregion` is correct.
 
 The mass error in `P2PWebNode.cs` (CS0106/CS0116/CS1022, etc.) is the typical pattern of a **file analysed outside its project context**. The definitive validation is a `dotnet build` on `Visor3D.sln`; if the real build returns **0 errors**, the false positive is confirmed and no code action is needed.
+7. **Confirm (or discard) the prepared merge** `DevTraeIA_merge_DevOpenCodeIA` — a **human decision**, not automatic.
+
+---
+
+## 6. How to reproduce the preparation (in case the rehearsal must be repeated)
+
+```bash
+# 1) See conflicts without touching anything
+git merge-tree --write-tree --name-only DevOpenCodeIA DevTraeIA | wc -l
+
+# 2) Rehearse the merge in an isolated worktree
+git worktree add "$TMP" -b DevTraeIA_merge_DevOpenCodeIA DevTraeIA
+git -C "$TMP" merge --no-ff -X ours -m "merge(prep): ..." DevOpenCodeIA
+
+# 3) Check nothing is left unresolved
+git -C "$TMP" diff --name-only --diff-filter=U    # -> empty
+
+# 4) Clean up the rehearsal (when decided)
+git worktree remove "$TMP"
+```

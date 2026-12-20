@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -142,7 +141,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 AlmacenSeguro.RegistrarUltimoContadorRegistro(nuevoValor);
                 return true;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 motivoFallo = ex.Message;
                 return false;
             }

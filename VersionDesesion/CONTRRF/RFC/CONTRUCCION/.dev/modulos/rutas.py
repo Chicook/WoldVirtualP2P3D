@@ -88,9 +88,6 @@ LANZAR_BAT: Path = VISOR_HERRAMIENTAS_DIR / "Lanzar.bat"
 # Motor y Proyecto Godot
 GODOT_PROY_DIR: Path = TLLDCD_SRC / "MTBGT" / "WoldVirtualP2P3D"
 GODOT_PROJECT_FILE: Path = GODOT_PROY_DIR / "project.godot"
-ESCENA_CANONICA_VISOR: Path = GODOT_PROY_DIR / "WoldVirtual3DP2P.tscn"
-ESCENA_CANONICA_RES: str = "res://WoldVirtual3DP2P.tscn"
-ESCENA_CANONICA_UID: str = "uid://5bh8su08n101"
 
 
 # --- Localización de Herramientas del Sistema ---

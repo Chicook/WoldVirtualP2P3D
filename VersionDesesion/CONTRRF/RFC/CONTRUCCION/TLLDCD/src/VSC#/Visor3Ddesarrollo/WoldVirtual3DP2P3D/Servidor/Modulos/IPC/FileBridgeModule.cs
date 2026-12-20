@@ -80,9 +80,8 @@ public sealed class FileBridgeModule(BlockchainModule blockchain, DaoModule dao,
             {
                 File.Move(tempPath, responsePath, overwrite: true);
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"[ipc] catch mover respuesta: {ex.GetType().Name}: {ex.Message}");
                 File.Copy(tempPath, responsePath, overwrite: true);
                 try { File.Delete(tempPath); } catch { /* intencional: borrado del temporal tras copia; best-effort */ }
             }

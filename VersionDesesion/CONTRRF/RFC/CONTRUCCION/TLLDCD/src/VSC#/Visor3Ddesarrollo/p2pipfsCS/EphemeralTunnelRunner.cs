@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -129,7 +128,8 @@ namespace Visor3D.Services.P2PIPFS
                 try { onDiagnostic?.Invoke(detail); } catch { /* intencional: callback de diagnostico best-effort */ }
                 if (exited) StopProcess(process);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[EphemeralTunnelRunner] {exe}: {ex.Message}");
                 try { onDiagnostic?.Invoke($"{Path.GetFileName(exe)}: {ex.Message}"); } catch { /* intencional: callback de diagnostico best-effort */ }
                 StopProcess(process);

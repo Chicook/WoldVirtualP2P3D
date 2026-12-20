@@ -167,7 +167,8 @@ namespace Visor3D.Services
                       estadoCompleto.Necesario["motor"],
                       $"{estadoCompleto.Equipo}/{estadoCompleto.Accion}");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Check("Prueba de arranque de cuenta", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally

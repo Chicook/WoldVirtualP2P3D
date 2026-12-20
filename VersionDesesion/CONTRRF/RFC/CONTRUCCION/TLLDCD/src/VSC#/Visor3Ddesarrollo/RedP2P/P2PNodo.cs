@@ -411,6 +411,14 @@ namespace Visor3D.RedP2P
             {
                 ctx.Response.StatusCode = 200;
                 var info = new
+                if (!CabecerasSeguras.TokenValido(req, TokenSesion, "invitacion"))
+                {
+                    AuditoriaBlindaje.Amenaza("P2PNodo", "token_invalido", $"{req.RemoteEndPoint} {ruta}");
+                    await ResponderAsync(res, 403, new { error = "forbidden" }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (ruta == "/ping")
                 {
                     nodo = _nombreUsuario,
                     version = "0.2.0",
@@ -480,10 +488,21 @@ namespace Visor3D.RedP2P
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { status = ok ? "updated" : "ok" }));
             }
             else
+            }
+            else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
             {
-                VisorLog.Error("P2PNodo: error procesando petición", ex);
-                try { res.StatusCode = 500; }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
+                string url = LeerCadenaJson(body, "url");
+                string usuario = LeerCadenaJson(body, "usuario");
+                RegistrarPar(url, usuario);
+
+                ctx.Response.StatusCode = 200;
+                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    status = "ok",
+                    pares = ObtenerPares(),
+                    usuarios_activos = UsuariosActivos
+                }));
             }
             finally
             {

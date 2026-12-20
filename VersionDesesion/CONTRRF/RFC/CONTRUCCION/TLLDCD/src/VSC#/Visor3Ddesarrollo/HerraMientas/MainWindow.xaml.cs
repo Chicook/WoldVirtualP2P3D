@@ -196,6 +196,7 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
+            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -208,6 +209,9 @@ namespace Visor3D
 
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
+
+            // Copiar diagnóstico al portapapeles
+            BtnDiagnostico.Click += OnDiagnosticoClicked;
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
@@ -257,44 +261,19 @@ namespace Visor3D
             _timerLucia.Start();
         }
 
-        public void AbrirInvitacion(string enlace)
+        private async void OnLoaded(object sender, RoutedEventArgs e)
         {
-            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
-            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            try
             {
-                MessageBox.Show(
-                    "El enlace no contiene una invitación válida de Wold Virtual.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                await CargarVentanaPrincipalAsync();
             }
-
-            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
-            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
-                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            catch (Exception ex)
             {
-                MessageBox.Show(
-                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
             }
-
-            DetenerChatSesion();
-            _chatActivo = false;
-            _hostSesionUrl = hostSesion.TrimEnd('/');
-            _hostInicial = _hostSesionUrl;
-            _urlAmigoPendiente = _hostSesionUrl;
-            AdoptarTokenInvitacion(token);
-            TxtUrlAmigo.Text = _urlAmigoPendiente;
-            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
-            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
-
-            if (_godotHostMain != null)
-                ReiniciarMotor3D();
-            else
-                EntrarAlMetaverso();
         }
 
-        private async void OnLoaded(object sender, RoutedEventArgs e)
+        private async Task CargarVentanaPrincipalAsync()
         {
             try
             {
@@ -472,14 +451,189 @@ namespace Visor3D
                 if (sincronizar != null)
                     Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Error crítico: {ex.Message}");
+                Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
+            }
+        }
 
 #if !GODOT_SOURCE_PREVIEW
             if (_sesionSemilla.SesionActiva)
             {
-                bool finalizada = _sesionSemilla.FinalizarSesion();
-                if (!finalizada)
-                    Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
+                AutoReverse = true,
+                RepeatBehavior = new RepeatBehavior(3)
+            };
+            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, pulso);
+        }
+
+        private void MostrarActualizadorBuscando()
+        {
+            PararPulso();
+            BtnActualizar.IsEnabled = false;
+            BtnActualizar.Cursor = System.Windows.Input.Cursors.Wait;
+            BtnActualizar.Background = Pincel(0x0F, 0x27, 0x44);
+            BtnActualizar.BorderBrush = Pincel(0x1D, 0x3A, 0x5C);
+            BtnActualizar.Foreground = Pincel(0x7E, 0xCF, 0xFF);
+            IconoDescarga.Visibility = Visibility.Visible;
+            IconoAlDia.Visibility = Visibility.Collapsed;
+            TxtEtiquetaActualizar.Text = "Buscando…";
+            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
+            BarProgreso.Visibility = Visibility.Collapsed;
+            BtnActualizar.ToolTip = "Buscando actualizaciones…";
+        }
+
+        private void MostrarActualizadorDisponible(ReleaseInfo info)
+        {
+            BtnActualizar.IsEnabled = true;
+            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
+            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
+            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
+            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
+            IconoDescarga.Visibility = Visibility.Visible;
+            IconoAlDia.Visibility = Visibility.Collapsed;
+            TxtEtiquetaActualizar.Text = $"Actualizar v{info.Version}";
+            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
+            BarProgreso.Visibility = Visibility.Collapsed;
+            BtnActualizar.ToolTip =
+                $"Nueva versión {info.Version} disponible.\n" +
+                $"Tamaño: {info.AssetSize / 1048576.0:0} MB\n" +
+                "Haz clic para descargar e instalar.";
+            IniciarPulso();
+        }
+
+        private void MostrarActualizadorAlDia()
+        {
+            PararPulso();
+            _updateInfo = null;
+            BtnActualizar.IsEnabled = true;
+            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
+            BtnActualizar.Background = Pincel(0x0F, 0x1F, 0x1A);
+            BtnActualizar.BorderBrush = Pincel(0x22, 0xC5, 0x5E);
+            BtnActualizar.Foreground = Pincel(0x94, 0xA3, 0xB8);
+            IconoDescarga.Visibility = Visibility.Collapsed;
+            IconoAlDia.Visibility = Visibility.Visible;
+            TxtEtiquetaActualizar.Text = "Al día";
+            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
+            BarProgreso.Visibility = Visibility.Collapsed;
+            BtnActualizar.ToolTip = $"Sistema al día (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
+        }
+
+        private void MostrarActualizadorDescargando()
+        {
+            PararPulso();
+            BtnActualizar.IsEnabled = true;              // clic = cancelar
+            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
+            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
+            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
+            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
+            IconoDescarga.Visibility = Visibility.Visible;
+            IconoAlDia.Visibility = Visibility.Collapsed;
+            TxtEtiquetaActualizar.Text = "Descargando…";
+            TxtProgresoPorcentaje.Text = "0 %";
+            TxtProgresoPorcentaje.Visibility = Visibility.Visible;
+            FijarProgreso(0);
+            BarProgreso.Visibility = Visibility.Visible;
+            BtnActualizar.ToolTip = "Descargando la actualización…\nHaz clic para cancelar.";
+        }
+
+        private void FijarProgreso(double porcentaje)
+        {
+            double pct = Math.Clamp(porcentaje, 0, 100);
+            ColProgreso.Width = new GridLength(pct, GridUnitType.Star);
+            ColResto.Width = new GridLength(Math.Max(0.001, 100 - pct), GridUnitType.Star);
+        }
+
+        private void MostrarActualizadorError(string mensaje)
+        {
+            PararPulso();
+            _descargandoActualizacion = false;
+            BtnActualizar.IsEnabled = true;
+            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
+            BtnActualizar.Background = Pincel(0x2A, 0x12, 0x15);
+            BtnActualizar.BorderBrush = Pincel(0xF8, 0x71, 0x71);
+            BtnActualizar.Foreground = Pincel(0xFC, 0xA5, 0xA5);
+            IconoDescarga.Visibility = Visibility.Visible;
+            IconoAlDia.Visibility = Visibility.Collapsed;
+            TxtEtiquetaActualizar.Text = "Reintentar";
+            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
+            BarProgreso.Visibility = Visibility.Collapsed;
+            BtnActualizar.ToolTip = mensaje;
+            Log($"[Error updater] {mensaje}");
+        }
+
+        private async void OnActualizarClicked(object sender, RoutedEventArgs e)
+        {
+            // Durante la descarga, el clic cancela (el .part se conserva para reanudar).
+            if (_descargandoActualizacion)
+            {
+                _ctsDescarga?.Cancel();
+                return;
+            }
+
+            // Sin actualización pendiente, el clic sirve para volver a comprobar.
+            if (_updateInfo == null)
+            {
+                _ = CheckUpdatesAsync();
+                return;
+            }
+
+            var info = _updateInfo;
+
+            try
+            {
+                _descargandoActualizacion = true;
+                MostrarActualizadorDescargando();
+
+                // Progreso: barra de 2 px en el borde inferior de la barra + % en el pill.
+                var progreso = new Progress<DownloadProgress>(p =>
+                {
+                    FijarProgreso(p.Percentage);
+                    TxtProgresoPorcentaje.Text = $"{p.Percentage:0} %";
+                });
+
+                _ctsDescarga?.Dispose();
+                _ctsDescarga = new CancellationTokenSource();
+
+                var downloader = new UpdateDownloader();
+                bool success = await downloader.DownloadAsync(info, progreso, _ctsDescarga.Token);
+
+                if (_ctsDescarga.IsCancellationRequested)
+                {
+                    _descargandoActualizacion = false;
+                    MostrarActualizadorDisponible(info);
+                    return;
+                }
+
+                if (!success)
+                {
+                    MostrarActualizadorError(downloader.LastError ??
+                        "No se pudo descargar la actualización. Pulsa «Reintentar».");
+                    return;
+                }
+
+                FijarProgreso(100);
+                TxtProgresoPorcentaje.Text = "100 %";
+                TxtEtiquetaActualizar.Text = "Reiniciando…";
+                BtnActualizar.IsEnabled = false;
+                _descargandoActualizacion = false;
+
+                // Delegar el reemplazo del .exe en el script externo y cerrar limpiamente.
+                string exeActual = Environment.ProcessPath
+                                   ?? Process.GetCurrentProcess().MainModule?.FileName
+                                   ?? "";
+                bool lanzado = UpdateApplier.ApplyPendingUpdate(exeActual);
+                if (!lanzado)
+                {
+                    MostrarActualizadorError("La actualización se descargó pero no pudo aplicarse automáticamente.");
+                    return;
+                }
+
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
             }
 #endif
 #if GODOT_SOURCE_PREVIEW

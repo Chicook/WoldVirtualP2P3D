@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -31,7 +30,7 @@ namespace Visor3D
                 if (string.IsNullOrWhiteSpace(inicio)) continue;
                 DirectoryInfo? dir;
                 try { dir = new DirectoryInfo(inicio); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); continue; }
+                catch { continue; }
 
                 while (dir != null)
                 {
@@ -107,7 +106,7 @@ namespace Visor3D
                         if (!Directory.Exists(src)) continue;
                         DateTime fecha;
                         try { fecha = Directory.GetLastWriteTimeUtc(anterior); }
-                        catch{ fecha = DateTime.MinValue; }
+                        catch { fecha = DateTime.MinValue; }
                         encontrados.Add((fecha, src));
                     }
                 }
@@ -137,11 +136,8 @@ namespace Visor3D
         /// <summary>Python autónomo de LucIA o, en desarrollo, el del entorno/repositorio.</summary>
         public static string? GetPythonExePath()
         {
-            // La distribución prioriza su runtime embebido. En una vista previa
-            // desde el checkout puede no existir aún; en ese caso continuar con
-            // WVP_PYTHON y las rutas de desarrollo conocidas.
-            if (AppExtractor.EmbebeLucia && File.Exists(AppExtractor.LuciaPythonPath))
-                return AppExtractor.LuciaPythonPath;
+            if (AppExtractor.EmbebeLucia)
+                return File.Exists(AppExtractor.LuciaPythonPath) ? AppExtractor.LuciaPythonPath : null;
 
             string? envPython = Environment.GetEnvironmentVariable("WVP_PYTHON");
             if (!string.IsNullOrWhiteSpace(envPython) && File.Exists(envPython)) return envPython;

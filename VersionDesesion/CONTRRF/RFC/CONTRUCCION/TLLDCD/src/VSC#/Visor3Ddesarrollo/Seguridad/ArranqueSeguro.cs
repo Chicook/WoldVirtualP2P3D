@@ -116,7 +116,7 @@ namespace Visor3D.Seguridad
             {
                 DirectoryInfo? dir;
                 try { dir = new DirectoryInfo(inicio); }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); continue; }
+                catch { continue; }
 
                 while (dir is not null)
                 {
@@ -172,7 +172,10 @@ namespace Visor3D.Seguridad
                     if (proceso.ExitCode == 0)
                         return candidato;
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                catch
+                {
+                    // Intérprete inexistente: se prueba el siguiente.
+                }
             }
             return null;
         }

@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -276,7 +275,10 @@ namespace Visor3D.Update
                 using var fs = File.OpenRead(path);
                 return Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
             }
-            catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <summary>Marca el estado para que el aplicador externo sepa qué reemplazar (escritura atómica).</summary>

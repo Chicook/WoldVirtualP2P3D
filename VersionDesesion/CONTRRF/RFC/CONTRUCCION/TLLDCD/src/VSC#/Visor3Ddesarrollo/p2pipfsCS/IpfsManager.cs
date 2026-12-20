@@ -133,11 +133,13 @@ namespace Visor3D.Services.P2PIPFS
 
                 return true;
             }
-            catch(OperationCanceledException){
+            catch (OperationCanceledException)
+            {
                 LogStatus("ÔÅ╣ Inicializaci├│n IPFS cancelada.");
                 return false;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 LogStatus($"ÔÜá´©Å Error iniciando IPFS: {ex.Message}");
                 return false;
             }
@@ -196,7 +198,8 @@ namespace Visor3D.Services.P2PIPFS
                 _daemon = null;
                 LogStatus("ÔÅ╣ Daemon IPFS detenido.");
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 LogStatus($"ÔÜá´©Å Error al detener daemon IPFS: {ex.Message}");
             }
         }
@@ -375,7 +378,8 @@ namespace Visor3D.Services.P2PIPFS
                 // Esto acelera que las pasarelas p├║blicas encuentren el contenido en el DHT
                 await RunCliAsync("config --json Routing.Type \"\\\"dhtserver\\\"\"", token);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[ConfigureApi] Advertencia de configuraci├│n: {ex.Message}");
             }
         }
@@ -408,7 +412,7 @@ namespace Visor3D.Services.P2PIPFS
                     var resp = await http.PostAsync(ApiUrl + "/api/v0/id", null, token);
                     if (resp.IsSuccessStatusCode) return true;
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch { /* Esperando arranque... */ }
 
                 await Task.Delay(1000, token);
             }

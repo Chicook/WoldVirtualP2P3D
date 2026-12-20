@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -98,7 +97,10 @@ namespace Visor3D.Chat
                 File.Move(temporal, _ruta, true);
                 return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         public FriendRecord? BuscarAmigo(string uid)

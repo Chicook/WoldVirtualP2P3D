@@ -5,7 +5,6 @@
 // =============================================================================
 
 using System;
-using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -62,7 +61,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         if (secretoExistente.Length == 32)
                             return secretoExistente;
                     }
-                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    catch
+                    {
+                        // Si falla la desprotección DPAPI, se regenerará
+                    }
                 }
 
                 byte[] nuevoSecreto = new byte[32];
@@ -263,7 +265,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     return File.ReadAllText(RutaArchivoSello, Encoding.UTF8);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+                catch
+                {
+                    return null;
+                }
             }
         }
 
@@ -282,7 +287,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     byte[] desprotegido = DesprotegerDpapi(blob, EntropiaDpapi);
                     return Encoding.UTF8.GetString(desprotegido);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
+                catch
+                {
+                    return null;
+                }
             }
         }
 
@@ -296,7 +304,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     object? val = key?.GetValue(ValorContadorMonotonico);
                     return val is long l ? l : (val is int i ? i : 0);
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); return 0; }
+                catch { return 0; }
             }
         }
 
