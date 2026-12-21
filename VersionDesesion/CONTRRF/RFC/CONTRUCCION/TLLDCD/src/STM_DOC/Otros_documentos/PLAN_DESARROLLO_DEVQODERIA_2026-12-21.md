@@ -1,0 +1,230 @@
+# Plan de desarrollo · `DevQoderIA` · jornada 2026-12-21
+
+**Fecha de jornada:** 21 de diciembre de 2026
+**Rama de trabajo:** `DevQoderIA` (`6ae62b6e`, al día con `origin/DevQoderIA`) — todo commit de esta jornada va solo a `DevQoderIA`; push tras verificación local en verde.
+**Materia analizada:**
+- Issue [#252](https://github.com/Chicook/WoldVirtualP2P3D/issues/252) — deuda técnica del 2026-12-18 (`DevTraeIA`). Estado: `OPEN`, 0 comentarios, etiquetas `DeudaTegnica`, `seguridad`, `godot`.
+- PR [#254](https://github.com/Chicook/WoldVirtualP2P3D/pull/254) — debate de merge `DevTraeIA` → `DevOpenCodeIA`. Estado: `OPEN`, `MERGEABLE`, `mergeStateStatus: CLEAN`, base `DevOpenCodeIA`, cabeza `DevTraeIA`, `updatedAt 2026-12-20T19:29:12Z`.
+- Discussion [#253](https://github.com/Chicook/WoldVirtualP2P3D/discussions/253) — cierre de jornada `DevTraeIA` del 2026-12-18 (0 comentarios).
+- Commits del viernes 18-12 en `DevTraeIA` (78 commits, 10:22 → 14:17) y commits posteriores hasta la punta actual `origin/DevTraeIA` = `172e66b0` (20-12).
+- Documentos de referencia del propio `DevTraeIA`: `PLAN_DESARROLLO_DEVTRAEIA_2026-12-18.md` (§9 y §10) y `DEBATE_MERGE_DEVOPENCODEIA_2026-12-18_ES_EN.md`.
+
+> **Este plan no ejecuta merges, no reescribe historial ni toca `DevTraeIA`/`DevOpenCodeIA`.** Las lecturas sobre `DevTraeIA` son solo de lectura (`git show/grep/log origin/DevTraeIA`). Cada fase requiere aprobación antes de ejecutarse.
+> Anclaje: toda cifra de este documento está **medida hoy sobre el árbol real**, no copiada de los documentos del viernes (§0 del plan 18-12: la deuda declarada puede estar ya resuelta o ser falsa).
+
+---
+
+## 1. Resumen ejecutivo del análisis
+
+1. **El trabajo del viernes es real y verificable.** 78 commits; código neto = `InteriorDAO.gd` (R3: `_mat_cache` + `MultiMeshInstance3D`, 92+/27− en `73b544fc`); R1–R4 cerrados en el checklist; los commits temporales R3/R4 se añadieron y retiraron en el mismo día.
+2. **La deuda de #252 está parcialmente desactualizada contra la punta actual** (como advierte §9.0 del plan del viernes):
+   - **SSRF (`DescubrimientoP2P.cs`) ya está endurecido** (PR-A): `HttpClientFactory.CrearSinRedireccion`, `ResponseHeadersRead`, cuerpo acotado (`LeerCuerpoAcotadoAsync`), cancelación. → **no aplica como deuda P1 abierta; queda verificar pruebas negativas**.
+   - **SSH parcialmente resuelto**: `RedP2P/P2PTunnelManager.cs:34,37` ya usa `StrictHostKeyChecking=accept-new`; **sigue habiendo `=no` en fuentes activas**: `HerraMientas/MainWindow.Red.cs:1158-1159` y `WoldVirtual3DP2P3D/Servidor/Modulos/Tuneles/TunnelModule.cs:125`, más copias legado en `WoldVirtual3DP2P3D/Desarrollo/**`.
+   - **Baliza UDP parcialmente endurecida** (`Red.gd:17-18,298-321`: cota `BALIZA_MAX_BYTES=128`, prefijo exacto `WOLDVIRTUAL_HOST`, separador `_WS_`, descarte de IP propia): sigue siendo **sugerencia no autenticada**; la identidad queda pendiente del handshake WS.
+   - **Versión/PCK ya no divergen**: `VERSION.json` es idéntico en `origin/DevOpenCodeIA` y `origin/DevTraeIA` (`2.9.12.3`, `pck_sha256 b1eedacc…`, `517088196` B). La fila del debate «2.9.12 vs 2.9.12.3» **ha quedado superada** por los merges del 18–20/12.
+3. **El estado del PR #254 ya no es el que describe el debate**:
+   - `origin/DevOpenCodeIA` avanzó a `6558555a` (Merge PR #258, `DevDevinIA`); `origin/DevTraeIA` avanzó a `172e66b0` (Merge `DevDevinIA`), con los PRs #255, #256, #257 intermediados. El merge-base pasa a ser `a49fc794` (Merge PR #257).
+   - **`DevOpenCodeIA` ya NO es ancestro de `DevTraeIA`** (`git merge-base --is-ancestor` → exit 1). La verificación del debate («exit 0, ancestro») está obsoleta. `a97a4b33` sí sigue siendo ancestro de `DevTraeIA`.
+   - El PR sigue **sin conflictos** (`merge-tree` exit 0; `MERGEABLE/CLEAN`).
+   - **El diff real (three-dot local) del PR hoy es 2.023 ficheros / +955.650 / −609** — y **1.998 ficheros / +954.761 líneas** son el commit **`dd7ab05f` («ADDE», 19-12 01:09)** que **versionó el runtime Python** `VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/WoldVirtualP2P3D/runtime/2.9.12.3/**` (1.997 ficheros) + `.arranque_ok`. El código real del diff son **20 ficheros de código (`+625/−276`)** + 1 doc + 2 borrados.
+   - La UI/API de GitHub reporta `changedFiles 6.488`, `+30.778 / −2.003.438` — **no coincide con el cálculo local actual**; hay que verificarlo en la UI antes de citar cifras en el debate.
+4. **Contaminación nueva del PR (no estaba en #252):** `dd7ab05f` reintroduce basura rastreada (runtime completo) en la rama que se preparó como «limpieza ~74 GiB». Es el **bloqueante B1** antes de cualquier decisión de merge.
+5. **El borrado del dropper viaja en el PR**: el diff actual de `TLLDCD/src` incluye la **eliminación de `STM_HRTS/STM_DEF/utils/session.py`** y `tests/STM_test3/test_stm_def.py` (presentes aún en `origin/DevOpenCodeIA`, ausentes en `origin/DevTraeIA`). Es un punto **a favor** del PR que el debate no destaca.
+6. **Documentación con hashes mezclados (pre/post-rebase):** el issue/discussion citan hashes originales (`12d084e8`, `ecd0313a`, `3607bcc1`, `e15b6e2b`, `96240503`, `6d59bdc6`) y rebasados (`a97a4b33`, `73b544fc`, `f1ec4311`…) indistintamente; ambos existen, pero la ambigüedad dificulta reproducir evidencia. Falta fijar los hashes canónicos (post-rebase).
+7. **Los 81 diagnósticos C# del §7 del debate son falsos positivos del IDE — pendientes de `dotnet build` real** (confirmación §10.8).
+
+---
+
+## 2. Estado medido de las ramas (2026-12-21)
+
+| Ref | SHA | Fecha | Nota |
+|---|---|---|---|
+| `origin/DevQoderIA` (= rama activa) | `6ae62b6e` | 2026-12-15 | 47 delante / 164 detrás de `origin/DevOpenCodeIA`; merge-base `74503cc1` (12-12) |
+| `origin/DevTraeIA` | `172e66b0` | 2026-12-20 20:29 | Merge `DevDevinIA`; incluye `dd7ab05f` (runtime) |
+| `origin/DevOpenCodeIA` | `6558555a` | 2026-12-18 | Merge PR #258 (`DevDevinIA`) |
+| merge-base `OpenCodeIA ↔ TraeIA` | `a49fc794` | 2026-12-18 | Merge PR #257 (`DevCursorIA`) |
+| PR #254 | `OPEN` · `MERGEABLE` · `CLEAN` | — | base `DevOpenCodeIA` ← cabeza `DevTraeIA` |
+
+Diferencias verificadas hoy:
+
+```
+git diff --shortstat origin/DevOpenCodeIA...origin/DevTraeIA
+  => 2023 files changed, 955650 insertions(+), 609 deletions(-)
+git diff --shortstat a49fc794 origin/DevTraeIA -- .../TLLDCD/src
+  => 23 files changed, 835 insertions(+), 588 deletions(-)
+     (20 de código: 7 .gd + 13 .cs = +625/−276; 1 doc de debate; 2 borrados)
+git diff --shortstat a49fc794 origin/DevTraeIA -- .../CONTRUCCION/.dev
+  => 2000 files changed, 954815 insertions(+), 21 deletions(-)   (1998 A, 2 D, 23 M en total)
+git show --numstat --format="" dd7ab05f | tot: files=1998 added=954761 deleted=0
+```
+
+Ficheros de `TLLDCD/src` que difieren (`M`/`D`):
+
+- `MTBGT`: `ChunkManager.gd`, `Construccion.gd`, `LuciaMovimiento.gd`, `Red.gd`, `TeleportManager.gd`, `OnboardingDAO.gd`, `VozLucIA.gd` (7 M)
+- `VSC#/Visor3Ddesarrollo`: `MainWindow.xaml.cs`, `MigracionCuentaWindow.xaml.cs`, `RedP2P/P2PNodo.cs`, `RedP2P/RedP2PServicio.cs`, `STM_actualizar/UpdateChecker.cs`, `Seguridad/SMTPLC/LocationFingerprinter.cs`, `VpnDetector.cs`, `Services/WebNodoService.cs`, `Tests/IpcCanalSeguroTests.cs`, `VisorLinux/Linux/ComprobacionLocal.cs`, `VisorLinux/VisorLinux.csproj`, `VisorLinux/Vistas/VentanaPrincipal.Cuenta.cs`, `VentanaPrincipal.Mundo.cs` (13 M)
+- `STM_HRTS/STM_DEF/utils/session.py` (D) · `tests/STM_test3/test_stm_def.py` (D) · `STM_DOC/Otros_documentos/DEBATE_MERGE_DEVOPENCODEIA_2026-12-18_ES_EN.md` (M)
+
+---
+
+## 3. Análisis 1 — Deuda técnica del viernes (issue #252) contra el árbol real de hoy
+
+| # | Deuda declarada (18-12) | Medido hoy (21-12) en `origin/DevTraeIA` | Veredicto | Acción en este plan |
+|---|---|---|---|---|
+| 1 | Convenciones enfrentadas con `DevOpenCodeIA` (HTTP y `catch`) | **Sin conflicto de git** (`merge-tree` exit 0; PR `CLEAN`). Pero `VERSION.json` ya es igual en ambas ramas; quedan como convenciones a ratificar: cliente HTTP y `catch` | **Abierta como decisión, no como conflicto** | F1 (dictamen + recomendación; decide el dueño) |
+| 2 | R5 · Modularizar gigantes (`LuciaRecepcion.gd`, `OnboardingDAO.gd`, `Construccion.gd`, `ChunkManager.gd`) | Pendiente. Líneas hoy: `Construccion.gd` 2.220 · `OnboardingDAO.gd` 1.639 · `ChunkManager.gd` 1.410 · `LuciaRecepcion.gd` 1.076 | **Pendiente real** | F4 (fuera de hoy; tras §10.8 en verde) |
+| 3 | R6 · UI prehecha (opcional) | Pendiente | **Pendiente, opcional** | F4 (no hoy) |
+| 4 | Verificación §10.8 (arranque limpio + 0 UID + build C# 0 errores) | Sin evidencia nueva desde el viernes; los 81 diagnósticos C# son del IDE, sin `dotnet build` que los descarte | **Pendiente (P0 de verificación)** | F3 |
+| 5 | Deuda §9 seguridad: SSH, SSRF, baliza UDP | **SSRF endurecido** (PR-A, `DescubrimientoP2P.cs:110-135`); **SSH parcial** (`accept-new` en `P2PTunnelManager.cs`, `=no` persiste en `MainWindow.Red.cs:1158-1159`, `TunnelModule.cs:125`, copias legado `WoldVirtual3DP2P3D/Desarrollo/**`); **baliza validada pero no autenticada** (`Red.gd:17-18,298-321`) | **Parcial: 1 resuelto, 2 parciales** | F4 (PR A separado) |
+| 6 | Merge a debate (rebase sin conflictos) | `a97a4b33` es ancestro, pero **`DevOpenCodeIA` ya no es ancestro** (`merge-base` `a49fc794`); sigue sin conflictos; **el PR arrastra `dd7ab05f` (runtime, +954.761 líneas)** | **Parcial: sin conflictos, pero estado del PR desactualizado + contaminado** | F1 + F2 |
+| 7 | Restore drill del respaldo 18-12 (SHA-256) | Pendiente | **Pendiente real** | F4 (PR D separado) |
+
+**Deuda NO listada en #252 (surgida después):**
+
+| # | Deuda | Evidencia | Gravedad |
+|---|---|---|---|
+| 8 | **Runtime Python versionado en `DevTraeIA`** | `dd7ab05f` (19-12 01:09, «ADDE»): 1.998 ficheros, +954.761 líneas bajo `.dev/WoldVirtualP2P3D/runtime/2.9.12.3/**` + `.arranque_ok`; no está en `.gitignore` | **Bloqueante B1 del PR #254** |
+| 9 | **Descripción del debate/PR obsoleta** (ancestro, cifras, versión) | §2 de este plan: `is-ancestor` exit 1; GH 6.488 ficheros vs local 2.023 | Alta (documentación/evidencia) |
+| 10 | **Hashes pre/post-rebase mezclados en los materiales** | Existen ambas versiones (`12d084e8` y `73b544fc`; `ecd0313a` y `f1ec4311`; …) | Media (reproducibilidad) |
+| 11 | **Mensajes de commit «addev»** en ~70 de los 78 commits del viernes (incluido el endurecimiento SSH/SSRF/baliza) | `git log` 18-12: sólo 6 commits descriptivos | Media (auditoría) |
+
+---
+
+## 4. Análisis 2 — PR #254 en profundidad (qué propone y qué propone hoy de facto)
+
+**Lo que propone el documento de debate (18-12):** integrar en `DevOpenCodeIA` la jornada de `DevTraeIA` — limpieza masiva (~74 GiB), endurecimiento R0–R4, código R3 (`InteriorDAO.gd`) y documentación — habiendo eliminado los 39 ficheros / 145 hunks en conflicto mediante rebase `--onto origin/DevOpenCodeIA -X theirs`, sin crear commit de merge, y dejar a la decisión humana la convención canónica (cliente HTTP, `catch`, versión/PCK) y la forma del merge (`--ff-only` o `--no-ff`).
+
+**Verificación de sus afirmaciones de código (hecha hoy sobre el diff real):**
+
+- **R3 `InteriorDAO.gd` — verificado real** (`73b544fc`, 92+/27−): `_mat_cache` por combinación (`color|roughness|metal|emision|energia`), fábricas `_malla_caja`/`_malla_cilindro`, `_multimesh(...)` con `MultiMesh.TRANSFORM_3D` + `material_override` + `cast_shadow` condicional; mismas `Transform3D/Basis` que `_caja(...)` previas; colisiones no se instancian (siguen siendo cuerpos independientes). Sin cambio visual esperado.
+- **Diagnósticos C# (81)**: sin `dotnet build` adjunto → **no confirmado**; el análisis del debate concluye falso positivo por `OmniSharpMiscellaneousFiles.csproj`. Confirmación en F3.
+- **Estado del PR**: sin conflictos, pero **merge-base desplazado** y **diff real muy distinto** al del debate (§2): 1.998 de los 2.023 ficheros son runtime (`A`), y el código real es 20 ficheros (+625/−276), con 2 borrados (dropper `session.py` + su test) y `VERSION.json` ya alineado.
+- **Números de GitHub**: la API del PR da `changedFiles 6.488`, `+30.778/−2.003.438`; el cálculo local `git diff origin/DevOpenCodeIA...origin/DevTraeIA` da 2.023 / +955.650 / −609. Discrepancia **a verificar en la UI de GitHub** antes de citar cifras.
+
+**Bloqueantes y riesgos identificados para el debate:**
+
+| ID | Bloqueante/riesgo | Evidencia | Cómo se cierra |
+|---|---|---|---|
+| **B1** | El PR añade ~955.650 líneas de runtime Python versionado | `dd7ab05f` (1.998 ficheros) | F2: `git rm -r --cached` de `.dev/WoldVirtualP2P3D/runtime/2.9.12.3` + `.arranque_ok` + regla `.gitignore` + commit en `DevTraeIA` (requiere orden del dueño) |
+| **B2** | Documento de debate y descripción del PR desfasados (ancestro, cifras, versión/PCK, hashes) | §2 y §3 de este plan | F1: actualizar doc/PR con estado real; fijar hashes post-rebase |
+| **B3** | §10.8 sin verificación fresca (build C# real, humo Godot, 0 UID) | Sin evidencia en el debate | F3 |
+| **B4** | Merge solicitado sin decisión humana explícita sobre `--ff-only` vs `--no-ff` y sobre convenciones | PR `OPEN`, sin reviews | F1 (dictamen); decide el dueño |
+| **R-riesgo** | `DevTraeIA` arrastra merges de otras ramas (`#255`, `#256`, `#257`, `DevDevinIA`) mezclados con el rebase: la comparación visual del PR ya no cuenta solo la jornada del 18-12 | `git log a97a4b33..origin/DevTraeIA` | Explicitar en el dictamen qué se integra de verdad |
+
+---
+
+## 5. Análisis 3 — Discussion #253 (cierre de jornada 18-12)
+
+- **Ficha**: entrada 10:22 (`a7ab1a79`), salida 14:17 (`96240503`), 78 commits (**verificado**: `git rev-list --count a7ab1a79^..96240503` = 78), rama `DevTraeIA @ a97a4b33`, salida de trabajo confinada a `.../TLLDCD/src`, sin merge.
+- **Fases**: R1 limpieza (~74 GiB) · R2 versión única `2.9.12.3`/PCK `b1eedacc…`/`517.088.196` B · R3 perf `InteriorDAO.gd` · R4 test temporal (retirado) · preparación de merge por rebase (`a97a4b33`) y ensayo por merge histórico (`ca599eb5`).
+- **Pendientes declarados** (los asumo como checklist base de hoy): decidir convención canónica; R5; R6 (opcional); verificación §10.8; deuda §9 (SSH/SSRF/baliza); restore drill; decidir el merge (`--ff-only`/`--no-ff`).
+- **Entregables**: issue #252, `DEBATE_MERGE_DEVOPENCODEIA_2026-12-18_ES_EN.md`, `PLAN_DESARROLLO_DEVTRAEIA_2026-12-18.md` (§9–§10), rama `DevTraeIA_merge_DevOpenCodeIA` (`ca599eb5`).
+- **Observación**: 0 comentarios en la discusión; las decisiones ⚑ siguen pendientes de respuesta.
+
+---
+
+## 6. Análisis 4 — Commits del viernes y posteriores (`DevTraeIA`)
+
+**Viernes 18-12 (78 commits, 10:22 → 14:17).** Los 6 commits descriptivos, con su doble hash (pre-rebase → post-rebase; **canónicos = post-rebase**, en `a97a4b33`):
+
+| Hora | Pre-rebase | Post-rebase (canónico) | Qué |
+|---|---|---|---|
+| 11:26 | `6d59bdc6` | `f00b4add` | chore: retira temporales de `rebuild287` |
+| 14:12 | `d46a66d1` | `33982906` | docs: cierra R2 en el plan |
+| 14:14 | `12d084e8` | `73b544fc` | **perf: caché de materiales + `MultiMesh` en `InteriorDAO.gd`** (92+/27−) |
+| 14:15 | `ecd0313a` → `3607bcc1` | `f1ec4311` → `aaa28d35` | script temporal métricas R3 (añadido y retirado) |
+| 14:17 | `e15b6e2b` → `96240503` | `2dd0c328` → `0f8243d0` | test temporal carga DAO R4 (añadido y retirado) |
+
+Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que incluyen el endurecimiento SSH (`4bc50e28` en `P2PTunnelManager.cs`), SSRF (`4995d53f`/`299f1024` en `DescubrimientoP2P.cs`) y baliza (`d597ccd8`/`587ee476` en `Red.gd`) — **deuda #11**: no auditables por mensaje, hay que auditarlos por diff.
+
+**Después del viernes, antes de la punta `172e66b0`:**
+
+| Fecha | Commit | Qué |
+|---|---|---|
+| 18-12 14:28–14:51 | `a97a4b33`, `832e7c2c` (PR #255 respaldo pre-rebase), `789c492b` (PR #256 ensayo merge), `a49fc794` (PR #257 `DevCursorIA`) | merges de los respaldos/ensayos y de `DevCursorIA` sobre la línea de `DevTraeIA` |
+| 19-12 01:09 | **`dd7ab05f`** «ADDE» | **añade 1.998 ficheros (954.761 líneas) del runtime `.dev/WoldVirtualP2P3D/runtime/2.9.12.3` + `.arranque_ok`** → bloqueante B1 |
+| 20-12 20:29 | `172e66b0` | Merge `DevDevinIA` en `DevTraeIA` (53 ficheros, +827/−945) |
+
+---
+
+## 7. Plan por fases — jornada de hoy (2026-12-21, rama `DevQoderIA`)
+
+### F0 · Evidencia congelada (solo lectura) — 0,5 h
+- **Objetivo:** dejar la línea base reproducible de §2/§3/§4 en un anexo de evidencia dentro de `Otros_documentos` (commit solo en `DevQoderIA`).
+- **Acciones:** `git fetch origin --prune`; medir merge-base, `diff --shortstat` three-dot, `name-status`, `merge-tree --write-tree`, `numstat` de `dd7ab05f`, ancestro de `a97a4b33`/`DevOpenCodeIA`, `VERSION.json` por rama, `git rev-list --count` del viernes; comprobar los residuos SSH/SSRF/baliza en fuentes activas.
+- **Criterio de aceptación:** cada cifra del informe reproducida por un comando pegado en el anexo; `git status` limpio salvo el/los documentos nuevos; sin tocar refs remotas ni ramas ajenas.
+
+### F1 · Dictamen técnico del debate PR #254 — 2,5 h
+- **Objetivo:** responder al debate #252/#254 con análisis propio y una **recomendación explícita** (la decisión es humana).
+- **Acciones:**
+  1. **Convención HTTP:** comparar `Visor3D.Services.HttpClientFactory.Crear(...)` (existe variante `CrearSinRedireccion`) frente a `HttpClientesVisor.Obtener(...)` — sitios de uso, handler compartido, política de redirecciones/timeouts — y recomendar una.
+  2. **Convención `catch`:** `catch { /* intencional: ... */ }` documentado vs `catch (Exception ex) { VisorLog.Error(...); }` — criterio: trazabilidad sin ruido; recomendar una y enumerar excepciones legítimas.
+  3. **Versión/PCK:** dejar constancia de que **ya coinciden** (2.9.12.3 / `B1EEDACC…` / 517.088.196 B); retirar la fila obsoleta del debate.
+  4. **Bloqueantes B1–B4** (§4) con evidencia y el plan de cierre; explicitar el alcance real del PR tras los merges (#255/#256/#257/`DevDevinIA`).
+  5. Verificar en la UI de GitHub la discrepancia de cifras (6.488 vs 2.023 ficheros).
+- **Entregable:** `DEBATE_MERGE_DEVOPENCODEIA_RESPUESTA_DEVQODERIA_2026-12-21_ES_EN.md` en `Otros_documentos` (bilingüe, como el debate original), commit solo en `DevQoderIA`.
+- **Criterio de aceptación:** una recomendación por convención con evidencia de código citada (ruta:línea); tabla B1–B4 con evidencia y responsable; sin publicar nada en GitHub sin orden del dueño.
+
+### F2 · Propuesta de saneo de la contaminación (condicionada a orden del dueño) — 1 h
+- **Objetivo:** devolver el PR #254 a un diff de código + docs.
+- **Acciones (sobre `DevTraeIA`, solo si el dueño lo ordena):** `git rm -r --cached` de `.dev/WoldVirtualP2P3D/runtime/2.9.12.3` y `.arranque_ok`; añadir regla `.gitignore` que cubra el runtime; commit descriptivo; re-verificar `merge-tree` con `origin/DevOpenCodeIA` (exit 0); actualizar cuerpo del PR #254 y doc de debate con cifras y ancestros reales.
+- **Criterio de aceptación:** el diff del PR queda en los ~25 ficheros de `TLLDCD/src` + docs; sin force-push, sin rebase, sin borrar del disco.
+- **Frontera:** hoy **no** se ejecuta; queda como propuesta en el dictamen (F1).
+
+### F3 · Verificación §10.8 (no-regresión) — 1 h
+- **Acciones:** `dotnet build` real del proyecto visor (`Visor3D.sln` / `Visor3D.csproj`, `-p:SkipGodotAssets=true` si aplica) → **0 errores** (descarta los 81 falsos positivos); arranque headless de `WoldVirtual3DP2P.tscn` con Godot 4.7.2 → comparar con `tools/referencia_arranque_R0.txt`; **0 warnings de UID**; señales `onboarding_completado`, `avatar_confirmed`, `aspecto_confirmado`, `mi_isla_lista` conectadas; `version_unica.py --comprobar` OK.
+- **Criterio de aceptación:** evidencias (salida de build, log de humo) en el anexo; si el entorno bloquea la build, se documenta el bloqueo — no se tapa.
+- **Frontera:** la verificación se hace sobre el árbol de `DevTraeIA` en worktree temporal de lectura o lo ejecuta quien tenga la rama activa; no se modifica `DevTraeIA`.
+
+### F4 · Backlog priorizado para los días siguientes (no hoy)
+| Prioridad | Frente | Detalle | PR §9.4 |
+|---|---|---|---|
+| **P0** | Saneo del PR #254 | F2 + B2 + B3 | — |
+| **P1** | SSH residual | `MainWindow.Red.cs:1158-1159`, `TunnelModule.cs:125` (`=no` → `accept-new`/host key pinneada); retirar/actualizar copias legado `WoldVirtual3DP2P3D/Desarrollo/**`; prueba de cierre sin procesos huérfanos | A |
+| **P1** | SSRF: pruebas negativas | URLs loopback/LAN sin tráfico externo → `false`; cota de bytes/tiempo; `CrearSinRedireccion` | A |
+| **P1** | Baliza LAN | contrato compartido `ConfigRed.cs ↔ Red.gd` con prueba de paridad; ligar descubrimiento a invitación/confirmación; autenticar handshake WS | A |
+| **P1** | Restore drill | bajar respaldo `v2.9.12.2` a staging, extraer con bloqueo zip-slip, comparar SHA-256 contra `MANIFIESTO_BORRADO_DEVTRAEIA_2026-12-18.csv` | D |
+| **P2** | R5 modularización | empezar por `LuciaRecepcion.gd` (1.076 líneas) preservando `nick_cuenta()` y señal `recepcion_completada(modo)`; luego `OnboardingDAO.gd` (1.639), `Construccion.gd` (2.220), `ChunkManager.gd` (1.410). **Solo con R0–R4 en verde y §10.8 superado** | — |
+| **P2** | R6 UI prehecha (opcional) | `Boot`, `ConstructorPanel`, `TeleportPanel` | — |
+| **P2** | Higiene documental | fijar hashes canónicos post-rebase en #252/#253/debate; mensajes de commit descriptivos | — |
+
+---
+
+## 8. Qué NO hace este plan
+
+- **No** hace merge de `DevTraeIA` en `DevOpenCodeIA` ni viceversa; **no** hace `rebase`, **no** hace force-push, **no** reescribe historial.
+- **No** cambia de rama ni modifica `DevTraeIA`/`DevOpenCodeIA`: las lecturas son con `git show/grep/log origin/DevTraeIA`.
+- **No** borra ficheros del disco ni toca `SistemaPrincipal/PRY/` (protegida).
+- **No** publica comentarios/reviews en GitHub sin orden explícita del dueño.
+- **No** da por cerradas deudas sin evidencia medida ni copia conclusiones del 18-12 sin re-verificar (§9.0).
+- **No** adelanta R5/R6 antes de tener §10.8 en verde.
+
+## 9. Evidencia reproducible (comandos y salida medida hoy)
+
+```bash
+git fetch origin --prune
+git log -1 --oneline origin/DevTraeIA                 # 172e66b0 Merge branch 'DevDevinIA' into DevTraeIA
+git log -1 --oneline origin/DevOpenCodeIA             # 6558555a Merge pull request #258 from Chicook/DevDevinIA
+git merge-base origin/DevOpenCodeIA origin/DevTraeIA  # a49fc794
+git merge-base --is-ancestor origin/DevOpenCodeIA origin/DevTraeIA ; echo $?   # 1 (ya no es ancestro)
+git merge-base --is-ancestor a97a4b33 origin/DevTraeIA ; echo $?               # 0
+git diff --shortstat origin/DevOpenCodeIA...origin/DevTraeIA                   # 2023 files, +955650, -609
+git diff --shortstat a49fc794 origin/DevTraeIA -- ".../TLLDCD/src"             # 23 files, +835, -588
+git diff --shortstat a49fc794 origin/DevTraeIA -- ".../TLLDCD/src/MTBGT" ".../TLLDCD/src/VSC#"  # 20 files, +625, -276
+git show --numstat --format="" dd7ab05f | awk '{f++;a+=$1;d+=$2} END{print f,a,d}'  # 1998 954761 0
+git merge-tree --write-tree --name-only origin/DevOpenCodeIA origin/DevTraeIA ; echo $?  # 0 (sin conflictos)
+git rev-list --count a7ab1a79^..96240503               # 78
+git show origin/DevOpenCodeIA:.../TLLDCD/src/VERSION.json   # 2.9.12.3 / b1eedacc… / 517088196
+git show origin/DevTraeIA:.../TLLDCD/src/VERSION.json       # idéntico
+```
+
+Residuos de seguridad medidos en fuentes activas de `origin/DevTraeIA`:
+
+- `Visor3Ddesarrollo/RedP2P/P2PTunnelManager.cs:34,37` → `StrictHostKeyChecking=accept-new`
+- `Visor3Ddesarrollo/HerraMientas/MainWindow.Red.cs:1158-1159` → `StrictHostKeyChecking=no` (pendiente)
+- `Visor3Ddesarrollo/WoldVirtual3DP2P3D/Servidor/Modulos/Tuneles/TunnelModule.cs:125` → `StrictHostKeyChecking=no` (pendiente)
+- `Visor3Ddesarrollo/Services/DescubrimientoP2P.cs:110-135` → endurecido SSRF (`CrearSinRedireccion`, `ResponseHeadersRead`, `LeerCuerpoAcotadoAsync`, `ct`)
+- `gdscrip/Red.gd:17-18,298-321` → baliza validada por tamaño/prefijo `_WS_`/IP propia; identidad en handshake WS
+
+---
+
+*Documento de planificación. Ninguna acción de las fases está ejecutada salvo el análisis de solo lectura descrito. Cada fase requiere aprobación explícita del responsable.*
