@@ -64,5 +64,68 @@ namespace Visor3D.Tests
             Assert.Equal(8911, res.Puertos["127.0.0.1"]);
             Assert.False(res.PuertosApi.ContainsKey("127.0.0.1"));
         }
+
+        [Theory]
+        [InlineData("WOLDVIRTUAL_HOST_WS_8911", 8911, null)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_8931_API_7910", 8931, 7910)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_0", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_70000", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_abc", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_8911_X", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOST_WS_8911_API_abc", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOSTILE_WS_8911", 0, null)]
+        [InlineData("WOLDVIRTUAL_HOST_8911", 0, null)]
+        [InlineData("BASURA", 0, null)]
+        public void Parsear_baliza_exige_forma_exacta_y_puertos_en_rango(
+            string mensaje, int esperadoMundo, int? esperadoApi)
+        {
+            bool valida = DescubrimientoP2P.TryParsearBaliza(mensaje, out int mundo, out int? api);
+            Assert.Equal(esperadoMundo > 0, valida);
+            if (!valida) return;
+            Assert.Equal(esperadoMundo, mundo);
+            Assert.Equal(esperadoApi, api);
+        }
+
+        [Fact]
+        public async Task Baliza_lan_descarta_ruido_malformado_y_sobredimensionado()
+        {
+            var tarea = DescubrimientoP2P.BuscarEnLanAsync(1200, default, incluirPropio: true);
+            await Task.Delay(250);
+            using var emisor = new UdpClient(AddressFamily.InterNetwork);
+            string[] basura =
+            {
+                "WOLDVIRTUAL_HOSTILE_WS_8911",
+                "WOLDVIRTUAL_HOST_WS_8911_X",
+                "WOLDVIRTUAL_HOST_WS_0",
+                "WOLDVIRTUAL_HOST_WS_8911" + new string('_', 200)
+            };
+            foreach (string texto in basura)
+            {
+                byte[] datos = Encoding.UTF8.GetBytes(texto);
+                emisor.Send(datos, datos.Length,
+                    new IPEndPoint(IPAddress.Loopback, DescubrimientoP2P.PuertoBeacon));
+            }
+
+            var res = await tarea;
+            Assert.Empty(res.Nodos);
+            Assert.Empty(res.Puertos);
+            Assert.Empty(res.PuertosApi);
+        }
+
+        [Theory]
+        [InlineData("127.0.0.1", true)]
+        [InlineData("192.168.1.20", true)]
+        [InlineData("10.0.0.5", true)]
+        [InlineData("172.16.0.1", true)]
+        [InlineData("172.31.255.254", true)]
+        [InlineData("169.254.1.2", true)]
+        [InlineData("172.32.0.1", false)]
+        [InlineData("8.8.8.8", false)]
+        [InlineData("224.0.0.1", false)]
+        [InlineData("0.0.0.0", false)]
+        public void Baliza_solo_acepta_origen_en_red_local(string ip, bool permitida)
+        {
+            Assert.Equal(permitida, DescubrimientoP2P.EsIpLanPermitida(IPAddress.Parse(ip)));
+        }
     }
 }
