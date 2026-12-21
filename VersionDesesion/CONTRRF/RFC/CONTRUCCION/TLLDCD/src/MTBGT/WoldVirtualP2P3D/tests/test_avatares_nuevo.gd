@@ -3,8 +3,34 @@ extends Node
 ##   godot --headless --path <proyecto> res://tests/test_avatares_nuevo.tscn
 
 const Catalogo = preload("res://avatares/CatalogoAvatares.gd")
+const PERFIL_AVATAR := ["user://avatar_jugador.cfg", "user://registro.cfg"]
 
 var _fallos: Array[String] = []
+var _respaldo_perfil: Dictionary = {}
+
+
+func _respaldar_perfil() -> void:
+	for ruta in PERFIL_AVATAR:
+		if FileAccess.file_exists(ruta):
+			_respaldo_perfil[ruta] = FileAccess.get_file_as_bytes(ruta)
+		else:
+			_respaldo_perfil[ruta] = null
+
+
+## La prueba confirma el carrusel real, que guarda la elección en el perfil
+## del jugador. Se restaura para no pisar el avatar real del usuario.
+func _restaurar_perfil() -> void:
+	for ruta in PERFIL_AVATAR:
+		var datos = _respaldo_perfil.get(ruta)
+		if datos == null:
+			if FileAccess.file_exists(ruta):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(ruta))
+		else:
+			var archivo := FileAccess.open(ruta, FileAccess.WRITE)
+			if archivo != null:
+				archivo.store_buffer(datos)
+				archivo.close()
+	Avatares.cargar()
 
 
 func _ready() -> void:
@@ -77,6 +103,7 @@ func _probar_escenas() -> void:
 
 func _probar_carrusel() -> void:
 	print("\n[3] Carrusel")
+	_respaldar_perfil()
 	var packed := load("res://avatares/CarruselAvatares.tscn") as PackedScene
 	_comprobar(packed != null, "carrusel carga")
 	if packed == null:
@@ -104,3 +131,4 @@ func _probar_carrusel() -> void:
 		_comprobar(ruta == str(Catalogo.por_indice(3)["escena"]), "registro apunta al avatar elegido")
 	carrusel.queue_free()
 	await get_tree().process_frame
+	_restaurar_perfil()
