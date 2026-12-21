@@ -95,6 +95,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
+        private System.Windows.Threading.DispatcherTimer? _timerBlockchain;
+        private bool _iniciandoBlockchain;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -161,6 +163,7 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
+                _timerBlockchain?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
@@ -260,6 +263,35 @@ namespace Visor3D
                 finally { _iniciandoLucia = false; }
             };
             _timerLucia.Start();
+
+            // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
+            // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
+            _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(10)
+            };
+            _timerBlockchain.Tick += async (s, e) =>
+            {
+                if (_iniciandoBlockchain) return;
+                _iniciandoBlockchain = true;
+                try { await VigilarBlockchainAsync(); }
+                finally { _iniciandoBlockchain = false; }
+            };
+            _timerBlockchain.Start();
+        }
+
+        private async Task VigilarBlockchainAsync()
+        {
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
+                return;
+            lock (_candadoBlockchain)
+            {
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
+            }
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -565,7 +597,8 @@ namespace Visor3D
             lock (_candadoBlockchain)
             {
                 if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
-                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result
+                    && _servidorBlockchain.EstaEnLinea) return t;
                 _tareaBlockchain = IniciarServidorBlockchainAsync();
                 return _tareaBlockchain;
             }
@@ -667,7 +700,8 @@ namespace Visor3D
         {
             try
             {
-                if (!_servidorBlockchain.EstaEnLinea)
+                if (!_servidorBlockchain.EstaEnLinea
+                    || !(await _servidorBlockchain.ConsultarSaludAsync()))
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
                     await IniciarBlockchainUnaVezAsync();
