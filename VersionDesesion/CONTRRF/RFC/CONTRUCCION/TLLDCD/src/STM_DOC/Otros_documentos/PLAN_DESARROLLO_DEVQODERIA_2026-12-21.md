@@ -307,4 +307,39 @@ Residuos de seguridad medidos en fuentes activas de `origin/DevTraeIA`:
 
 ---
 
-*Documento de planificación. Ninguna acción de las fases está ejecutada salvo el análisis de solo lectura descrito. Cada fase requiere aprobación explícita del responsable.*
+## 10. Estado de ejecución (cierre de jornada, 2026-12-21)
+
+Todo lo ejecutado se commiteó solo en `DevQoderIA`; sin push, sin merge, sin rebase y sin publicar en GitHub.
+
+| Fase | Estado | Entregable / commit | Observación |
+|---|---|---|---|
+| F0 · Evidencia congelada | **Hecha** | `ANEXO_EVIDENCIAS_VERIFICACION_DEVQODERIA_2026-12-21.md` (§2) | Cifras reproducidas por comando; discrepancia GitHub 6 488 vs local 2 023 queda pendiente de UI (B2) |
+| F1 · Dictamen PR #254 | **Hecha** | `DEBATE_MERGE_DEVOPENCODEIA_RESPUESTA_DEVQODERIA_2026-12-21_ES_EN.md` | Recomendaciones y B1–B4; decisión del dueño |
+| F2 · Saneo PR #254 | **No ejecutada** (condicionada a orden del dueño) | — | Requiere escribir en `DevTraeIA` |
+| F3 · Verificación §10.8 | **Hecha (ROJO)** | Anexo §3 | `dotnet build` 191 errores en `172e66b0` (187 en `6558555a`, 80 en `a97a4b33`); humo Godot falla por `Red.gd` sin `puerto_ws_local()`; `version_unica.py --comprobar` no ejecutado (falta PCK) |
+| F4 · Backlog | **Diferida** (no hoy) | §7 F4 | P0 depende de F2/B2/B3; R5/R6 esperan §10.8 en verde |
+| F5 · Observadores IA | **Hecha** | `RESPUESTA_OBSERVADORES_DEBATE_INVITACION_2026-12-17_ES_EN.md` (`690ea8ec`) | O1–O8, G1–G5, C1–C5 y C-notas respondidos con estado y comando |
+| F5-b · Reviews PR #174 | **Hecha** | `RESPUESTA_REVIEWS_PR174_DEVCHATGPTIA_A_DEVDAO_2026-12-21_ES_EN.md` (`1036962c`) | R1–R6 verificados; PR `OPEN`/`CONFLICTING`/`APPROVED`, 21 rutas en conflicto, sin checks |
+| F6 · Saneo PR #173 | **Parcial** | `NOTA_EVIDENCIA_F6_SANEO_PR173_2026-12-21_ES_EN.md` (`977f9b17`) | T1 y T2 resueltos y re-verificados en `DevQoderIA`; T3/T4/T5 pendientes de decisión |
+
+Re-medición de F6 al cierre (solo lectura, HEAD `977f9b17`):
+
+```
+git merge-tree --write-tree --name-only origin/DevChatGPTIA origin/DevAntigravityIDEIA ; echo $?   # 0 (sin conflictos; cabezas sin cambios: c8d5ce2d / 0fff14e0)
+git ls-files | awk 'length($0)>260' | wc -l                                                         # 0 (antes 49; máx. 287 -> 189)
+git diff origin/DevChatGPTIA -- .../STM_HRTS/utils/add_utils/pyproject.toml                         # +[tool.setuptools] py-modules = [herramientas, registro_hrts, rutas, sincronizar_rutas, version_unica]
+```
+
+**Decisiones pendientes del dueño (ninguna se toma por cuenta propia):**
+
+1. F2: ordenar (o no) el saneo del runtime en `DevTraeIA` y la actualización del PR #254.
+2. F6-T3: qué workflows quedan en la raíz de la cabeza del PR #173 y cuáles solo en `.dev/.github/workflows/`.
+3. F6-T4: alcance del PR #173 (226 ficheros / +23 193 / −1 869) y posible división en PRs.
+4. F6-T5: cuándo portar los cambios de `DevQoderIA` a la rama del PR #173 y lanzar CI real; push solo tras verificación local en verde.
+5. F5/F5-b: si se publican las respuestas en GitHub, qué ramas ajenas se tocan (P0/marcadores, `session.py`, `opencode/init`) y cómo se registran D1–D7 e issues de seguimiento R5.
+6. F3: quién asume el arreglo de los defectos C#/GDScript medidos (tres ficheros por concatenación de versiones; `Red.gd` sin `puerto_ws_local()`).
+7. F4: priorización de backlog (restore drill, paridad Python/C#, diff de los 7 `.py` de LcshLucIA, localizar informe de 284 borrados).
+
+---
+
+*Documento de planificación. Las fases ejecutadas figuran en §10 con su commit y evidencia; el resto requiere orden o decisión explícita del responsable.*
