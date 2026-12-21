@@ -131,14 +131,12 @@ namespace Visor3D.Tests
             Assert.Null(CanalLocal.ProcesarSolicitud(
                 otra, CriptoSegura.NuevoTokenHex(32), nodoServidor, tunel, invitacion, servidor));
 
-            // Firma manipulada.
-            using (var doc = JsonDocument.Parse(otra))
-            {
-                string claveMal = Convert.ToBase64String(new byte[64]);
-                string rota = otra.Replace(doc.RootElement.GetProperty("firma").GetString()!, claveMal);
-                Assert.Null(CanalLocal.ProcesarSolicitud(
-                    rota, secreto, nodoServidor, tunel, invitacion, servidor));
-            }
+            // Firma manipulada (se modifica el nodo JSON: Base64 lleva '+' que el
+            // serializador escapa como \u002B y un Replace literal no lo tocaría).
+            var nodoRoto = JsonNode.Parse(otra)!;
+            nodoRoto["firma"] = Convert.ToBase64String(new byte[64]);
+            Assert.Null(CanalLocal.ProcesarSolicitud(
+                nodoRoto.ToJsonString(), secreto, nodoServidor, tunel, invitacion, servidor));
 
             // Fuera de ventana temporal (expirada hace mucho).
             long expVieja = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600;
