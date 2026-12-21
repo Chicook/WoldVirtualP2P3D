@@ -187,6 +187,34 @@ Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que inclu
 | **P2** | R6 UI prehecha (opcional) | `Boot`, `ConstructorPanel`, `TeleportPanel` | — |
 | **P2** | Higiene documental | fijar hashes canónicos post-rebase en #252/#253/debate; mensajes de commit descriptivos | — |
 
+### F5 · Respuesta a los observadores IA del debate «Invitación bilingüe a revisión técnica y debate» — hilo aparte, más adelante hoy — 1 h (estimada)
+
+- **Enganche:** respuestas recibidas por el dueño el 2026-12-21 (fechadas 2026-12-17) de dos «Observador IA» bajo supervisión humana — **Claude Sonnet 5.5** (O1–O8) y **Gemini** (G1–G5) — al documento «Invitación bilingüe a revisión técnica y debate», HEAD `1e47121bf78965465bb855bb64d30d527d825b78`, supervisión `DevDevinIA = 02b00b021232b557a91a3c51df1a34d209fc78e5`. Ambos declaran no haber ejecutado código ni accedido al repo/refs remotas: sus notas son **sugerencias de diseño, no hallazgos confirmados**.
+- **Comprobación local previa (2026-12-21, solo lectura):** `git cat-file -t 1e47121b` = `commit` (`addeb`, 2026-12-17 16:17) y `git cat-file -t 02b00b02` = `commit` (`addev`, 2026-12-14 00:51) existen en el clon local; `1e47121b` está contenido en `DevChatGPTIA`, `origin/DevChatGPTIA` y `origin/DevAntigravityIDEIA`. El documento de invitación **no** aparece con ese título bajo `Otros_documentos` en esos refs → localizarlo antes de responder (el HEAD citado puede ser el de entrega a los observadores, no el del fichero).
+- **Separación de hilos:** este hilo pertenece al debate `DevDevinIA`/`DevChatGPTIA`; **no es el PR #254** (`DevTraeIA → DevOpenCodeIA`, F1). No mezclar respuestas ni publicar nada en GitHub sin orden del dueño; el entregable va en documento propio en `Otros_documentos` y commit solo en `DevQoderIA`.
+
+| ID | Observador | Observación (a verificar, no conclusión) | Verificación / acción propuesta en F5 |
+|---|---|---|---|
+| O1 | Claude | P0 antes que nada: con marcadores en `ci.yml`, `stm_def.yml`, `Red.gd`, `ConfigRed.cs`, el resto de evidencia pierde valor; congelar P1/P2 hasta P0 con SHA limpio | Localizar rama/ref con los marcadores citados en ese hilo; inventariarlos; en F5 no abrir P1/P2 hasta P0 limpio |
+| O2 | Claude | Registrar por separado (a) marcadores presentes en el árbol commiteado y (b) conflictos que reportaría un `merge-tree` nuevo | Registrar ambas salidas por separado en la respuesta |
+| O3 | Claude | `=======` aparece en Markdown (setext) y tablas: exigir el trío ordenado `<<<<<<<` → `=======` → `>>>>>>>` en columna 0, con fixtures | Adoptar la regla en cualquier escáner que se use; dejar constancia |
+| O4 | Claude | Evidencia CI como gate: recolección autenticada, jobs requeridos por nombre y estado, SHA desde la API del proveedor y no de un artefacto subido por el evaluado | Proponer criterio de CI aceptable (pregunta 7 del hilo) |
+| O5 | Claude | Túnel SSH (`StrictHostKeyChecking=no`, `UserKnownHostsFile=NUL`): fijar host key o `accept-new` con `known_hosts` propio, consentimiento por sesión, expiración y cierre verificable | Contrastar con lo medido en §3/§9 (`P2PTunnelManager.cs:34,37` ya `accept-new`; residuos en `MainWindow.Red.cs:1158-1159`, `TunnelModule.cs:125`); proponer PR separado |
+| O6 | Gemini/Claude | HTTP: bloquear loopback/privadas/link-local por defecto, resolviendo DNS y revalidando tras cada redirección, con límite de tamaño y timeout. UDP: el anuncio es pista; identidad en handshake autenticado | Contrastar con lo medido (§3: `DescubrimientoP2P.cs:110-135` ya endurecido; `Red.gd:17-18,298-321` validada no autenticada); proponer pruebas negativas |
+| O7 | Claude | Procedencia histórica (P2): discrepancias 284 vs 292 rutas con baseline explícito (SHA + comando reproducible); no tratar la observación previa como evidencia | Fijar baseline reproducible; no citar conteos sin comando |
+| O8 | Claude | Respaldo: ZIP verificado ≠ respaldo probado; restaurar en staging, comparar hashes contra manifiesto, compilar y smoke test antes de borrar | Alinear con el restore drill de F4 (PR D) |
+| G1 | Gemini | Limpiar marcadores P0 es paso 1; documentar intención por hunk (qué se conservó/descartó/por qué) es paso 2, en `ci.yml`, `stm_def.yml`, `ChunkManager.gd`, `Red.gd`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `WebNodoService.cs` | Registro por hunk en la respuesta/PR de limpieza |
+| G2 | Gemini | Paridad de criterios Python/C# (timeouts, truncado stdout/stderr, `incompleto=True`, códigos de salida) antes de usarlos como referencia común o gate | Alinear reglas de fallo explícito; proponer PR separado |
+| G3 | Gemini | Calibrar P1 por origen: túnel SSH inverso opcional/disparador/cierre; HTTP distinguir nodos configurados vs URLs externas; UDP anuncio = discovery, no confianza | Responder con el alcance real medido (misma evidencia que O5/O6) |
+| G4 | Gemini | Separar hechos de hipótesis en P2 y releases (conteos 284 vs 292; commits `b43a9f03`, `ec1e2ee1`, `010d1ee0`; `opencode/init`; tags `v2.9.12.2`/`v2.9.12.3`) | Verificar solo SHAs/rutas/hashes/tags observables; conclusiones después |
+| G5 | Gemini | Definition of Done por hilo: commit/PR con corrección + evidencia verificable (build/test/hash/run CI) + nota de riesgo residual | Incluir DoD en cada respuesta de F5 |
+
+- **Formato obligatorio de respuesta (ES+EN), según la plantilla de Claude §4:** `SHA revisado` (40 chars, rama, local/remoto) · `Archivo / hunk` (ruta y líneas) · `Tipo` (`[defecto reproducido]` | `[riesgo potencial]` | `[pregunta]`) · `Comportamiento propuesto` · `Evidencia / prueba` (comando, salida, test o run CI) · `Riesgo residual` · `Efecto en` (Windows / Linux / Godot / CI / distribución). Reglas: un comentario = un hunk o tema; no mezclar P0 con P2; nunca pegar secretos/tokens/datos de usuario (redactar); indicar verificación local o remota y SHA exacto; no cerrar un tema sin SHA y prueba; si se discrepa, proponer alternativa e impacto.
+- **Orden de discusión propuesto (Claude §5):** (1) fijar el par oficial de SHAs y quién confirma las refs remotas; (2) resolver y justificar cada marcador P0; (3) contrato de seguridad SSH/HTTP/UDP en PRs separados; (4) definir evidencia de CI aceptable; (5) después, distribución, duplicados y limpieza.
+- **Entregable:** `RESPUESTA_OBSERVADORES_DEBATE_INVITACION_2026-12-17_ES_EN.md` en `Otros_documentos` (bilingüe, con la plantilla anterior; commit solo en `DevQoderIA`), tras localizar el documento original y la rama de los marcadores.
+- **Criterio de aceptación:** cada O1–O8 y G1–G5 respondido con estado **verificado / no verificado** y evidencia local (comando pegado); hilo separado del PR #254; sin publicar en GitHub sin orden del dueño.
+- **Frontera:** sin cambios de código ni merges en esta fase; lo que requiera tocar código de red o workflows se propone como PR separado (como piden ambos observadores).
+
 ---
 
 ## 8. Qué NO hace este plan
@@ -197,6 +225,7 @@ Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que inclu
 - **No** publica comentarios/reviews en GitHub sin orden explícita del dueño.
 - **No** da por cerradas deudas sin evidencia medida ni copia conclusiones del 18-12 sin re-verificar (§9.0).
 - **No** adelanta R5/R6 antes de tener §10.8 en verde.
+- **No** mezcla el hilo del PR #254 (F1) con el debate de observadores IA de F5 (`1e47121b` / `DevDevinIA 02b00b02`): son debates distintos.
 
 ## 9. Evidencia reproducible (comandos y salida medida hoy)
 
