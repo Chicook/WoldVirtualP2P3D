@@ -1394,5 +1394,5 @@ func _iniciar_lan_beacon() -> void:
 
 func _emitir_beacon_lan() -> void:
 	if _beacon_udp and multiplayer.is_server():
-		var msg := ("WOLDVIRTUAL_HOST_WS_%d" % PUERTO_WS).to_utf8_buffer()
+		var msg := ("WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]).to_utf8_buffer()
 		_beacon_udp.put_packet(msg)

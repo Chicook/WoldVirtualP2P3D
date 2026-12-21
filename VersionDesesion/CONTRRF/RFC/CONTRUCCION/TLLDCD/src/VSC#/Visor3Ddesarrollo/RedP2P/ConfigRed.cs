@@ -66,11 +66,24 @@ namespace Visor3D.RedP2P
         /// </summary>
         public static int PuertoChatDesdePuertoMundo(int puertoMundo)
         {
+            int desplazamiento = DesplazamientoDesdePuertoMundo(puertoMundo);
+            return PuertoChat + desplazamiento;
+        }
+
+        /// <summary>
+        /// Puerto HTTP de la API P2P (control/señal) de un anfitrión LAN a partir del
+        /// puerto de su mundo (baliza <c>_WS_</c>), con el mismo desplazamiento de instancia.
+        /// </summary>
+        public static int PuertoApiDesdePuertoMundo(int puertoMundo)
+            => PuertoApiP2P + DesplazamientoDesdePuertoMundo(puertoMundo);
+
+        private static int DesplazamientoDesdePuertoMundo(int puertoMundo)
+        {
             int desplazamiento = puertoMundo - PuertoMotorWs;
             bool valido = desplazamiento >= 0
                           && desplazamiento <= MaxInstanciasLocales * PasoInstancia
                           && desplazamiento % PasoInstancia == 0;
-            return PuertoChat + (valido ? desplazamiento : 0);
+            return valido ? desplazamiento : 0;
         }
 
         /// <summary>

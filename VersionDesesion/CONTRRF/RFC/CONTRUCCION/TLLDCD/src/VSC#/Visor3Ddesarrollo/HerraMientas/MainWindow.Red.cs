@@ -93,6 +93,7 @@ namespace Visor3D
                 var lan = await DescubrimientoP2P.BuscarEnLanAsync(incluirPropio: true);
                 _nodosRedLan = lan.Nodos;
                 _puertosRedLan = lan.Puertos;
+                _puertosApiRedLan = lan.PuertosApi;
                 _indiceNodoSeleccionado = 0;
                 errorLan = lan.Error;
 
@@ -277,6 +278,23 @@ namespace Visor3D
             string baseUrl = url.TrimEnd('/');
             string sep = baseUrl.Contains('?') ? "&" : "/?";
             return $"{baseUrl}{sep}invitacion={Uri.EscapeDataString(token)}";
+        }
+
+        /// <summary>
+        /// Destino HTTP de la señal/control para un destino de sesión. Un destino LAN
+        /// (<c>ip:puerto</c> de la baliza) apunta al WebSocket del mundo: la señal y el
+        /// control se piden por HTTP a la API P2P del anfitrión (puerto <c>_API_</c> de
+        /// la baliza, o el desplazado desde el puerto del mundo si no lo anuncia).
+        /// </summary>
+        private string UrlSenalDeDestino(string destino)
+        {
+            if (string.IsNullOrWhiteSpace(destino)) return destino;
+            if (destino.Contains("://")) return destino;
+            if (!TryParseConnectionTarget(destino, out string host, out int puertoMundo)) return destino;
+            int puertoApi = _puertosApiRedLan.TryGetValue(host, out int pa)
+                ? pa
+                : ConfigRed.PuertoApiDesdePuertoMundo(puertoMundo);
+            return $"http://{host}:{puertoApi}";
         }
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
@@ -637,7 +655,7 @@ namespace Visor3D
                 // Si había URL de amigo ingresada en el login, conectarse automáticamente
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
-                    bool ok = await _p2pServicio.ConectarConParAsync(_urlAmigoPendiente);
+                    bool ok = await _p2pServicio.ConectarConParAsync(UrlSenalDeDestino(_urlAmigoPendiente));
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)

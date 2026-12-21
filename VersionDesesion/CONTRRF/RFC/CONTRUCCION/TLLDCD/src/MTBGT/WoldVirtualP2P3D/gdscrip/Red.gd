@@ -9,6 +9,39 @@ const PUERTO_BEACON := 8912
 const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
+const PASO_INSTANCIA := 20
+const MAX_INSTANCIAS_LOCALES := 50
+
+
+## Índice de la instancia local (WVP_INSTANCE_ID, 1..50) o 0 en modo normal.
+static func indice_instancia() -> int:
+	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
+	if raw.is_valid_int():
+		var idx := int(raw)
+		if idx > 0 and idx <= MAX_INSTANCIAS_LOCALES:
+			return idx
+	return 0
+
+
+## Puerto WebSocket del mundo para esta instancia local.
+static func puerto_ws_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_WS + idx * PASO_INSTANCIA if idx > 0 else PUERTO_WS
+
+
+## Puerto HTTP de la API P2P local (señal/control), desplazado igual que el mundo.
+static func puerto_api_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_API_P2P + idx * PASO_INSTANCIA if idx > 0 else PUERTO_API_P2P
+
+
+## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
+## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
+static func puerto_api_desde_ws(puerto_ws: int) -> int:
+	var desplazamiento := puerto_ws - PUERTO_WS
+	if desplazamiento >= 0 and desplazamiento <= MAX_INSTANCIAS_LOCALES * PASO_INSTANCIA and desplazamiento % PASO_INSTANCIA == 0:
+		return PUERTO_API_P2P + desplazamiento
+	return PUERTO_API_P2P
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}
@@ -295,7 +328,11 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 					var beacon_port := PUERTO_WS
 					var idx_ws := msg.find("_WS_")
 					if idx_ws >= 0:
-						var p_sub := int(msg.substr(idx_ws + 4).strip_edges())
+						var resto := msg.substr(idx_ws + 4)
+						var corte := resto.find("_")
+						if corte >= 0:
+							resto = resto.substr(0, corte)
+						var p_sub := int(resto.strip_edges())
 						if p_sub > 0 and p_sub <= 65535:
 							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)
