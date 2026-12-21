@@ -763,7 +763,7 @@ namespace Visor3D
                         }
                     }
 
-                    bool ok = await _p2pServicio.ConectarConParAsync(destinoSenal);
+                    bool ok = await _p2pServicio.ConectarConParAsync(UrlSenalDeDestino(_urlAmigoPendiente));
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
