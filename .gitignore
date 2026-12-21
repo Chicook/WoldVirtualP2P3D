@@ -310,6 +310,7 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
 # Artefactos de trabajo que viven solo en .dev (no versionar)
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/disc/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
