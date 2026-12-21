@@ -61,6 +61,7 @@ namespace Visor3D
         private string _hostSesionUrl = "";
         private List<string> _nodosRedLan = new();
         private Dictionary<string, int> _puertosRedLan = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _puertosApiRedLan = new(StringComparer.OrdinalIgnoreCase);
         private int _indiceNodoSeleccionado = 0;
         private bool _consultaRedEnCurso;
         private string _hostInicial = "";
@@ -94,8 +95,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
-        private System.Windows.Threading.DispatcherTimer? _timerBloquesDao;
-        private int _bloquesDaoMostrados = -1;
+        private System.Windows.Threading.DispatcherTimer? _timerBlockchain;
+        private bool _iniciandoBlockchain;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -156,14 +157,13 @@ namespace Visor3D
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
-                _sesionP2P?.Dispose();
-                _sesionP2P = null;
+                try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
-                _timerBloquesDao?.Stop();
+                _timerBlockchain?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
@@ -200,6 +200,7 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
+            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -213,9 +214,8 @@ namespace Visor3D
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
 
-            // El buzón IPC del DAO no debe depender de que el proceso Godot pueda
-            // crear subdirectorios bajo AppData. Ambos lados comparten WVP_IPC_DIR.
-            PrepararDirectorioIpc();
+            // Copiar diagnóstico al portapapeles
+            BtnDiagnostico.Click += OnDiagnosticoClicked;
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
@@ -264,114 +264,34 @@ namespace Visor3D
             };
             _timerLucia.Start();
 
-            // Determinar ruta de datos de Godot (user://)
-            _rutaDatosGodot = Directory.Exists(PerfilUsuario.GodotUserDataDir)
-                ? PerfilUsuario.GodotUserDataDir
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Godot", "app_userdata", "WoldVirtualP2P3D"
-                );
-
-            // La cadena local que ve el usuario son los bloques de las cuatro
-            // estaciones DAO que el onboarding escribe en user://cuenta.json.
-            // Godot termina ese registro después de cargar esta ventana, así que
-            // el contador se refresca mientras la ventana está abierta.
-            _timerBloquesDao = new System.Windows.Threading.DispatcherTimer
+            // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
+            // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
+            _timerBlockchain = new System.Windows.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(1)
+                Interval = TimeSpan.FromSeconds(10)
             };
-            _timerBloquesDao.Tick += (s, e) => ActualizarContadorBloquesDao();
-            _timerBloquesDao.Start();
-            ActualizarContadorBloquesDao();
-
-            IniciarBucleIpcDao();
+            _timerBlockchain.Tick += async (s, e) =>
+            {
+                if (_iniciandoBlockchain) return;
+                _iniciandoBlockchain = true;
+                try { await VigilarBlockchainAsync(); }
+                finally { _iniciandoBlockchain = false; }
+            };
+            _timerBlockchain.Start();
         }
 
-        /// <summary>
-        /// Prepara el buzón de archivos que comparten Godot y el servidor modular DAO.
-        /// Se prefiere <c>WVP_IPC_DIR</c> ya configurado; si no existe, se usa una
-        /// carpeta escribible del runtime y, como último recurso, una temporal.
-        /// </summary>
-        private static string? PrepararDirectorioIpc()
+        private async Task VigilarBlockchainAsync()
         {
-            string? configurado = Environment.GetEnvironmentVariable("WVP_IPC_DIR");
-            if (!string.IsNullOrWhiteSpace(configurado))
-            {
-                try
-                {
-                    Directory.CreateDirectory(configurado);
-                    Directory.CreateDirectory(Path.Combine(configurado, "requests"));
-                    Directory.CreateDirectory(Path.Combine(configurado, "responses"));
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Info($"[IPC] No se pudo preparar WVP_IPC_DIR='{configurado}': {ex.Message}");
-                }
-                return configurado;
-            }
-
-            string[] candidatos =
-            {
-                Path.Combine(AppExtractor.RuntimeDir, "ipc"),
-                Path.Combine(Path.GetTempPath(), "WoldVirtualP2P3D", "ipc")
-            };
-
-            foreach (string candidato in candidatos)
-            {
-                try
-                {
-                    Directory.CreateDirectory(candidato);
-                    Directory.CreateDirectory(Path.Combine(candidato, "requests"));
-                    Directory.CreateDirectory(Path.Combine(candidato, "responses"));
-                    Environment.SetEnvironmentVariable("WVP_IPC_DIR", candidato);
-                    VisorLog.Info($"[IPC] Buzón DAO preparado en {candidato}");
-                    return candidato;
-                }
-                catch (Exception ex)
-                {
-                    VisorLog.Info($"[IPC] No se pudo preparar el buzón '{candidato}': {ex.Message}");
-                }
-            }
-
-            VisorLog.Info("[IPC] No se encontró una carpeta escribible para el buzón DAO.");
-            return null;
-        }
-
-        public void AbrirInvitacion(string enlace)
-        {
-            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
-            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
-            {
-                MessageBox.Show(
-                    "El enlace no contiene una invitación válida de Wold Virtual.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
                 return;
-            }
-
-            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
-            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
-                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            lock (_candadoBlockchain)
             {
-                MessageBox.Show(
-                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
             }
-
-            DetenerChatSesion();
-            _chatActivo = false;
-            _hostSesionUrl = hostSesion.TrimEnd('/');
-            _hostInicial = _hostSesionUrl;
-            _urlAmigoPendiente = _hostSesionUrl;
-            AdoptarTokenInvitacion(token);
-            TxtUrlAmigo.Text = _urlAmigoPendiente;
-            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
-            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
-
-            if (_godotHostMain != null)
-                ReiniciarMotor3D();
-            else
-                EntrarAlMetaverso();
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -540,23 +460,57 @@ namespace Visor3D
                 if (sincronizar != null)
                     Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
             }
-            catch { }
-
-#if !GODOT_SOURCE_PREVIEW
-            if (_sesionSemilla.SesionActiva)
+            catch (Exception ex)
             {
-                bool finalizada = _sesionSemilla.FinalizarSesion();
-                if (!finalizada)
-                    Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
+                VisorLog.Warn("[Semilla] No se pudo sincronizar réplicas al cerrar: " + ex.Message);
             }
-#endif
-#if GODOT_SOURCE_PREVIEW
-            _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
-#else
-            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
-#endif
-            _huellaReplicaPublicada = "";
+            try
+            {
+                if (_sesionSemilla.SesionActiva && !_sesionSemilla.FinalizarSesion())
+                    VisorLog.Warn("[Semilla] No se pudo regenerar la carpeta semilla: " +
+                                  (_sesionSemilla.UltimoError ?? "error desconocido"));
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Warn("[Semilla] Error al finalizar la sesión: " + ex.Message);
+            }
+        }
+
+        public void AbrirInvitacion(string enlace)
+        {
+            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
+            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            {
+                MessageBox.Show(
+                    "El enlace no contiene una invitación válida de Wold Virtual.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
+            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
+                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show(
+                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DetenerChatSesion();
+            _chatActivo = false;
+            _hostSesionUrl = hostSesion.TrimEnd('/');
+            _hostInicial = _hostSesionUrl;
+            _urlAmigoPendiente = _hostSesionUrl;
+            AdoptarTokenInvitacion(token);
+            TxtUrlAmigo.Text = _urlAmigoPendiente;
+            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
+            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
+
+            if (_godotHostMain != null)
+                ReiniciarMotor3D();
+            else
+                EntrarAlMetaverso();
         }
 
         public void MostrarPantallaBienvenida()
@@ -664,16 +618,18 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
-                    // El contador de la barra superior es el de las estaciones DAO
-                    // (cuenta.json). Este aviso solo describe el servicio oficial.
-                    TxtEstadoServidorBlockchain.Text = "⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO";
+                    TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                    TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
+                    BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(6, 78, 59));
                 }
                 else
                 {
                     string err = _servidorBlockchain.UltimoError ?? "Desconectado";
                     TxtEstadoServidorBlockchain.Text = $"⚠️ Servidor Blockchain Oficial: {err}";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                    TxtEstadoBlockchainTop.Text = "⚠️ Blockchain: Offline";
+                    BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(127, 29, 29));
                 }
                 return ok;
             }
@@ -682,65 +638,6 @@ namespace Visor3D
                 Log($"[Blockchain] Error en IniciarServidorBlockchainAsync: {ex.Message}");
                 return false;
             }
-        }
-
-        private int ContarBloquesDaoLocales()
-        {
-            foreach (string ruta in RutasCuentaDaoCandidatas())
-            {
-                try
-                {
-                    if (!File.Exists(ruta)) continue;
-                    using var flujo = new FileStream(
-                        ruta, FileMode.Open, FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete);
-                    using var documento = JsonDocument.Parse(flujo);
-                    if (documento.RootElement.TryGetProperty("bloques_dao", out var bloques)
-                        && bloques.ValueKind == JsonValueKind.Array)
-                    {
-                        return bloques.GetArrayLength();
-                    }
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-                catch (JsonException) { }
-            }
-            return 0;
-        }
-
-        private IEnumerable<string> RutasCuentaDaoCandidatas()
-        {
-            var rutas = new List<string>();
-            void Agregar(string? ruta)
-            {
-                if (string.IsNullOrWhiteSpace(ruta)) return;
-                string completa = Path.GetFullPath(ruta);
-                if (!rutas.Contains(completa, StringComparer.OrdinalIgnoreCase))
-                    rutas.Add(completa);
-            }
-
-            if (!string.IsNullOrWhiteSpace(_rutaDatosGodot))
-                Agregar(Path.Combine(_rutaDatosGodot, "cuenta.json"));
-            Agregar(PerfilUsuario.CuentaJsonPath);
-            Agregar(Path.Combine(_sesionSemilla.UserDataActiva, "cuenta.json"));
-            Agregar(Path.Combine(PerfilUsuario.BaseDir, "cuenta.json"));
-            return rutas;
-        }
-
-        /// <summary>
-        /// Refleja en la barra superior el registro DAO: 0 bloques antes del
-        /// onboarding y 4 cuando se sellan las cuatro estaciones. El servidor
-        /// 8545 sigue siendo el servicio oficial de cuentas y su cadena no se
-        /// muestra aquí para no mezclar ambos contadores.
-        /// </summary>
-        private void ActualizarContadorBloquesDao()
-        {
-            int bloques = ContarBloquesDaoLocales();
-            if (bloques == _bloquesDaoMostrados) return;
-            _bloquesDaoMostrados = bloques;
-            TxtEstadoBlockchainTop.Text = $"⛓ Blockchain local: {bloques} bloques";
-            BordeEstadoBlockchainTop.Background = new SolidColorBrush(
-                bloques > 0 ? Color.FromRgb(6, 78, 59) : Color.FromRgb(30, 58, 138));
         }
 
         private async Task IniciarServidorLuciaAsync()

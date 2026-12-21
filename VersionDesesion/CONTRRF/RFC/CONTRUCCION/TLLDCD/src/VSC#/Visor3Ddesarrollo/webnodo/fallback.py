@@ -65,6 +65,13 @@ def main() -> int:
     exe = Path(args.exe).resolve() if args.exe else None
     release_path = Path(args.release).resolve() if args.release else None
     sesion_path = Path(args.sesion).resolve() if args.sesion else None
+    if sesion_path is None:
+        # El visor C# escribe la sesión (con la señal firmada del túnel) en el
+        # directorio de usuario del motor; se usa como fuente si existe.
+        appdata = os.environ.get("APPDATA", "")
+        candidata = Path(appdata) / "Godot" / "app_userdata" / "WoldVirtualP2P3D" / "p2p_session.json" if appdata else None
+        if candidata is not None and candidata.is_file():
+            sesion_path = candidata
     relay_path = Path(args.relay).resolve() if args.relay else None
     token_independiente = secrets.token_hex(16) if release_path is None else ""
 
@@ -91,6 +98,12 @@ def main() -> int:
             self.send_header("Content-Type", tipo)
             self.send_header("Content-Length", str(len(cuerpo)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-WVP-Servicio", "WoldVirtualP2P3D")
+            self.send_header("X-WVP-Senal", "WVP-TUNEL-V1")
+            sesion = leer_json(sesion_path)
+            nodo_id = sesion.get("nodoId")
+            if isinstance(nodo_id, str) and re.fullmatch(r"[0-9a-f]{64}", nodo_id):
+                self.send_header("X-WVP-Nodo", nodo_id)
             self.end_headers()
             self.wfile.write(cuerpo)
 
@@ -263,15 +276,26 @@ def main() -> int:
                     "url_descarga": "/descargar",
                 })
             elif ruta == "/api/p2p-status":
-                tunnel = url_http(leer_json(sesion_path).get("myTunnelUrl"))
+                sesion = leer_json(sesion_path)
+                tunnel = url_http(sesion.get("myTunnelUrl"))
                 if any(clave.lower() in ("invitacion", "tokenp2p")
                        for clave in parse_qs(urlparse(tunnel).query, keep_blank_values=True)):
                     tunnel = ""
-                self._json(200, {
+                estado = {
                     "online": bool(tunnel),
                     "tunnel_url": tunnel,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
-                })
+                }
+                # Señal identificada del nodo (WVP-TUNEL-V1) firmada por el visor C#:
+                # este portal solo la relega tal cual; el cliente verifica la firma.
+                if sesion.get("servicio") == "WoldVirtualP2P3D":
+                    estado["servicio"] = sesion["servicio"]
+                    estado["protocolo"] = sesion.get("protocolo", 1)
+                    if isinstance(sesion.get("nodoId"), str):
+                        estado["nodo_id"] = sesion["nodoId"]
+                    if isinstance(sesion.get("senal"), dict):
+                        estado["senal"] = sesion["senal"]
+                self._json(200, estado)
             elif ruta == "/descargar" or ruta.startswith("/descargar/"):
                 if local:
                     self._archivo(exe, "application/octet-stream", datos["nombre"])

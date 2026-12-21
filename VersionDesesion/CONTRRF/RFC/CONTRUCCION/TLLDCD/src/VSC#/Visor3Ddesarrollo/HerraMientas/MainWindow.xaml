@@ -303,7 +303,7 @@
                             <TextBlock x:Name="TxtEstadoP2P" Text="⏳ Red P2P: iniciando..." Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
                         </Border>
                         <Border x:Name="BordeEstadoBlockchainTop" Background="#064E3B" CornerRadius="4" Padding="7,3" Margin="0,0,6,0">
-                            <TextBlock x:Name="TxtEstadoBlockchainTop" Text="⛓ Blockchain local: 0 bloques" Foreground="#6EE7B7" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtEstadoBlockchainTop" Text="⚡ Blockchain: 8545" Foreground="#6EE7B7" FontSize="11" FontWeight="SemiBold"/>
                         </Border>
                         <Border x:Name="BordeEstadoLuciaTop" Background="#3B0764" CornerRadius="4" Padding="7,3" Margin="0,0,6,0">
                             <TextBlock x:Name="TxtEstadoLuciaTop" Text="🧠 LucIA: iniciando" Foreground="#F5D0FE" FontSize="11" FontWeight="SemiBold"/>
@@ -633,6 +633,42 @@
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="4"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <!-- Chat del metaverso: acceso movido al menú "☰ Secciones",
+                             pero el botón se conserva oculto porque el code-behind
+                             enlaza su Click y actualiza su contenido con el contador
+                             de mensajes no leídos. -->
+                        <Button x:Name="BtnChat"
+                                Content="💬 Chat"
+                                Visibility="Collapsed"
+                                Height="24" Padding="8,1"
+                                FontSize="10" FontWeight="SemiBold"
+                                Foreground="#7CE7C0" Background="#0F2A24"
+                                BorderBrush="#2DD4BF" BorderThickness="1"
+                                Cursor="Hand" Margin="6,0,0,0"
+                                ToolTip="Abrir el chat del metaverso (texto, voz y webcam)">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="3"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <!-- Diagnóstico: acceso movido al menú "☰ Secciones"; el botón
+                             se conserva oculto porque el code-behind enlaza su Click. -->
+                        <Button x:Name="BtnDiagnostico"
+                                Content="ⓘ"
+                                Visibility="Collapsed"
+                                Width="24" Height="24" Padding="0"
+                                FontSize="12" FontWeight="Bold"
+                                Foreground="#94A3B8" Background="Transparent"
+                                BorderBrush="#1D3A5C" BorderThickness="1"
+                                Cursor="Hand" Margin="8,0,0,0"
+                                ToolTip="Copiar diagnóstico (versión, estado y últimas líneas del log)">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="12"/>
                                 </Style>
                             </Button.Resources>
                         </Button>
@@ -1213,16 +1249,6 @@
                            FontStyle="Italic"
                            VerticalAlignment="Center"
                            Margin="0,0,5,0"/>
-                <ComboBox x:Name="CmbSesionesP2P"
-                          Width="190" Height="24"
-                          FontSize="10.5"
-                          Background="#0D1520"
-                          Foreground="#7ECFFF"
-                          BorderBrush="#1D3A5C"
-                          VerticalContentAlignment="Center"
-                          Margin="0,0,6,0"
-                          ToolTip="Sesiones P2P vivas en el registro de LucIA. Al elegir una, el visor solicita su invitación y entra."
-                          SelectionChanged="OnSesionP2PSeleccionada"/>
                 <TextBox x:Name="TxtUrlAmigo"
                          Width="250" Height="24"
                          FontSize="10.5"

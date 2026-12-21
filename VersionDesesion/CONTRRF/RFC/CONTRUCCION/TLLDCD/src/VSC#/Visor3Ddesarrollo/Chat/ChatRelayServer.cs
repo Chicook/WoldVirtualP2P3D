@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Chat
 {
@@ -20,7 +21,31 @@ namespace Visor3D.Chat
     /// que el anfitrión pueda atender tanto al túnel público como a la LAN.
     /// El servidor implementa el handshake y las tramas básicas de RFC 6455 para no
     /// depender de HttpListener (que exigiría reservar la URL con permisos de admin).
+    ///
+    /// Postura de seguridad:
+    ///   · Con invitación de sesión, escucha en todas las interfaces y EXIGE la
+    ///     credencial en el handshake; sin ella, escucha solo en loopback (modo
+    ///     autoprueba) y no acepta credenciales de red.
+    ///   · El handshake RFC 6455 se valida sin tocar la red: versión 13, clave de
+    ///     16 bytes, <c>Connection: upgrade</c> y ruta exacta <c>/chat</c>.
+    ///   · Se rechaza cualquier handshake con cabecera <c>Origin</c>: solo entran
+    ///     clientes nativos, nunca un navegador desde un origen arbitrario.
+    ///   · La comparación del token es en tiempo constante y fail-closed
+    ///     (<see cref="SesionSegura"/>).
+    ///   · Tope de clientes simultáneos, tasa de mensajes por cliente y tamaño
+    ///     máximo de trama: un cliente hostil no puede monopolizar el relay.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Relay del chat del metaverso. Con invitación escucha en todas las
+    /// interfaces y exige la credencial en el handshake; sin ella, solo en loopback.
+    /// Rejects any handshake carrying an <c>Origin</c> header, bounds clients,
+    /// message rate and frame size.
+    /// 
+    /// English: Metaverse chat relay. With a session invitation it listens on all
+    /// interfaces and requires the credential in the handshake; without one, it
+    /// listens on loopback only. It rejects any handshake carrying an <c>Origin</c>
+    /// header and bounds clients, message rate and frame size.
+    /// </remarks>
     public sealed class ChatRelayServer : IDisposable
     {
         private const string WsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -31,11 +56,50 @@ namespace Visor3D.Chat
         private TcpListener? _listener;
         private CancellationTokenSource? _cts;
         private int _siguienteId = 1;
+        private int _atendiendo;
         private bool _disposed;
+        private string _tokenSesion = "";
 
         public int Port { get; private set; }
         public bool IsRunning { get { lock (_gate) return _listener != null; } }
         public int ClientCount { get { lock (_gate) return _clientes.Count; } }
+
+        /// <summary>
+        /// Invitación exigida en el handshake. Si está vacía el relay solo escucha
+        /// en loopback (modo selftest/pruebas locales); con token escucha en todas
+        /// las interfaces y exige la credencial de sesión.
+        ///
+        /// Solo admite el formato canónico (32 hexadecimales). Una credencial
+        /// mal formada se rechaza y se conserva la anterior: el relay nunca
+        /// queda esperando una credencial que nadie pueda presentar.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Invitación exigida en el handshake. Solo admite el formato
+        /// canónico (32 hexadecimales); una credencial mal formada se rechaza y
+        /// se conserva la anterior (fail-closed).
+        /// 
+        /// English: Invitation required in the handshake. Only accepts the
+        /// canonical format (32 hex chars); a malformed credential is rejected
+        /// and the previous one is kept (fail-closed).
+        /// </remarks>
+        public string TokenSesion
+        {
+            get { lock (_gate) return _tokenSesion; }
+            set
+            {
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    // Un token vacío (modo loopback) no es una amenaza; uno mal
+                    // formado sí lo es, porque abriría el relay a cualquier cosa.
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "Chat", "token_sesion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                lock (_gate) _tokenSesion = normalizado;
+            }
+        }
 
         public event Action<string>? Log;
 
@@ -45,17 +109,20 @@ namespace Visor3D.Chat
             {
                 if (_disposed || _listener != null) return _listener != null;
 
+                bool exigirToken = !string.IsNullOrWhiteSpace(_tokenSesion);
+                IPAddress bind = exigirToken ? IPAddress.Any : IPAddress.Loopback;
                 for (int p = puertoPreferido; p < puertoPreferido + intentos; p++)
                 {
                     try
                     {
-                        var listener = new TcpListener(IPAddress.Any, p);
+                        var listener = new TcpListener(bind, p);
                         listener.Start(32);
                         _listener = listener;
                         Port = p;
                         _cts = new CancellationTokenSource();
                         _ = Task.Run(() => BucleAceptacionAsync(listener, _cts.Token));
-                        Log?.Invoke($"Chat: relay escuchando en 0.0.0.0:{p}");
+                        Log?.Invoke($"Chat: relay escuchando en {bind}:{p}" +
+                                    (exigirToken ? " (invitación obligatoria)" : " (solo loopback)"));
                         return true;
                     }
                     catch(SocketException){ }
@@ -101,6 +168,17 @@ namespace Visor3D.Chat
                 catch(SocketException){ break; }
                 catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); continue; }
 
+                bool aceptar;
+                lock (_gate)
+                {
+                    aceptar = _clientes.Count + _atendiendo < ChatProtocol.MaxClients;
+                    if (aceptar) _atendiendo++;
+                }
+                if (!aceptar)
+                {
+                    try { tcp.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                    continue;
+                }
                 _ = Task.Run(() => AtenderClienteAsync(tcp, ct), ct);
             }
         }
@@ -114,20 +192,29 @@ namespace Visor3D.Chat
                 using (tcp)
                 using (var stream = tcp.GetStream())
                 {
-                    string? cabecera = await LeerCabeceraHttpAsync(stream, ct);
+                    using var ctsHandshake = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    ctsHandshake.CancelAfter(TimeSpan.FromSeconds(10));
+                    CancellationToken ctHandshake = ctsHandshake.Token;
+
+                    string? cabecera = await LeerCabeceraHttpAsync(stream, ctHandshake);
                     if (cabecera == null) return;
 
-                    if (!Handshake(stream, cabecera, out string? error))
+                    string tokenEsperado = TokenSesion;
+                    if (!ValidarHandshake(cabecera, tokenEsperado, out string? error, out string? clave))
                     {
-                        await ResponderHttpAsync(stream, error ?? "400 Bad Request", ct);
+                        AuditoriaBlindaje.Amenaza("Chat", "handshake_rechazado", error ?? "desconocido");
+                        await ResponderHttpAsync(stream, error ?? "400 Bad Request", ctHandshake);
                         return;
                     }
 
-                    bool saturado;
+                    if (!await EscribirHandshakeAsync(stream, clave!, ctHandshake))
+                        return;
+
+                    bool lleno;
                     lock (_gate)
                     {
-                        saturado = _clientes.Count >= ChatProtocol.MaxClients;
-                        if (!saturado)
+                        lleno = _clientes.Count >= ChatProtocol.MaxClients;
+                        if (!lleno)
                         {
                             cliente = new Cliente
                             {
@@ -138,7 +225,7 @@ namespace Visor3D.Chat
                             _clientes.Add(cliente);
                         }
                     }
-                    if (saturado)
+                    if (lleno)
                     {
                         await ResponderHttpAsync(stream, "503 Service Unavailable", ct);
                         return;
@@ -154,6 +241,10 @@ namespace Visor3D.Chat
             {
                 if (cliente != null)
                     await QuitarClienteAsync(cliente, ct);
+                lock (_gate)
+                {
+                    if (_atendiendo > 0) _atendiendo--;
+                }
             }
         }
 
@@ -161,7 +252,8 @@ namespace Visor3D.Chat
         {
             MemoryStream? fragmentado = null;
             int opcodeFragmentado = 0;
-
+            try
+            {
             while (!ct.IsCancellationRequested)
             {
                 Marco? marco = await LeerMarcoAsync(c.Stream, ct);
@@ -170,7 +262,8 @@ namespace Visor3D.Chat
                 switch (marco.Opcode)
                 {
                     case 0x8: // close
-                        await EnviarFrameAsync(c, 0x8, ReadOnlyMemory<byte>.Empty, ct);
+                        if (marco.Payload.Length == 1) return;
+                        await EnviarFrameAsync(c, 0x8, marco.Payload, ct);
                         return;
 
                     case 0x9: // ping
@@ -181,7 +274,7 @@ namespace Visor3D.Chat
                         continue;
 
                     case 0x0: // continuación
-                        if (fragmentado == null || opcodeFragmentado == 0) continue;
+                        if (fragmentado == null || opcodeFragmentado == 0) return;
                         fragmentado.Write(marco.Payload, 0, marco.Payload.Length);
                         if (fragmentado.Length > ChatProtocol.MaxFrameBytes) return;
                         if (marco.Fin)
@@ -197,9 +290,9 @@ namespace Visor3D.Chat
 
                     case 0x1:
                     case 0x2:
+                        if (fragmentado != null) return; // nueva trama de datos sin cerrar la anterior
                         if (!marco.Fin)
                         {
-                            fragmentado?.Dispose();
                             fragmentado = new MemoryStream();
                             opcodeFragmentado = marco.Opcode;
                             fragmentado.Write(marco.Payload, 0, marco.Payload.Length);
@@ -214,6 +307,11 @@ namespace Visor3D.Chat
                     default:
                         return;
                 }
+            }
+            }
+            finally
+            {
+                fragmentado?.Dispose();
             }
         }
 
@@ -233,12 +331,14 @@ namespace Visor3D.Chat
             if (!Permitir(c, binario: false)) return true;
 
             JsonDocument doc;
-            try { doc = JsonDocument.Parse(payload); }
+            try { doc = JsonDocument.Parse(payload, LimitesEntrada.OpcionesJson); }
             catch{ return true; }
 
             using (doc)
             {
-                if (!doc.RootElement.TryGetProperty("t", out var tipoProp)) return true;
+                if (!LimitesEntrada.EsObjetoJson(doc.RootElement)) return true;
+                if (!doc.RootElement.TryGetProperty("t", out var tipoProp) ||
+                    tipoProp.ValueKind != JsonValueKind.String) return true;
                 string tipo = tipoProp.GetString() ?? "";
 
                 if (tipo == "hello")
@@ -619,12 +719,16 @@ namespace Visor3D.Chat
             Cliente[] copia;
             lock (_gate) copia = _clientes.ToArray();
 
+            // Envío en paralelo: un cliente lento no bloquea al resto de la sala.
+            var envios = new List<Task>(copia.Length);
             foreach (var destino in copia)
             {
                 if (excepto.HasValue && destino.Id == excepto.Value) continue;
                 if (!destino.Anunciado) continue;
-                await EnviarFrameAsync(destino, opcode, frame, ct);
+                envios.Add(EnviarFrameAsync(destino, opcode, frame, ct));
             }
+            if (envios.Count > 0)
+                await Task.WhenAll(envios);
         }
 
         private static async Task EnviarFrameAsync(Cliente c, int opcode, ReadOnlyMemory<byte> payload, CancellationToken ct)
@@ -688,81 +792,181 @@ namespace Visor3D.Chat
 
         private static async Task<string?> LeerCabeceraHttpAsync(NetworkStream stream, CancellationToken ct)
         {
-            var ms = new MemoryStream();
-            byte[] buffer = new byte[512];
-            while (ms.Length < MaxCabeceraHttp)
+            using var ms = new MemoryStream();
+            byte[] buffer = new byte[1024];
+            int buscadoDesde = 0;
+            while (ms.Length <= MaxCabeceraHttp)
             {
                 int n = await stream.ReadAsync(buffer, ct);
                 if (n <= 0) return null;
                 ms.Write(buffer, 0, n);
 
-                byte[] datos = ms.ToArray();
-                if (ContieneFinCabecera(datos))
-                    return Encoding.UTF8.GetString(datos);
+                byte[] datos = ms.GetBuffer();
+                int largo = (int)ms.Length;
+                int inicio = Math.Max(0, buscadoDesde - 3);
+                for (int i = inicio; i <= largo - 4; i++)
+                {
+                    if (datos[i] == 13 && datos[i + 1] == 10 && datos[i + 2] == 13 && datos[i + 3] == 10)
+                    {
+                        string cabecera = Encoding.UTF8.GetString(datos, 0, i + 4);
+                        return cabecera.IndexOf('\0') >= 0 ? null : cabecera;
+                    }
+                }
+                buscadoDesde = largo;
             }
             return null;
         }
 
-        private static bool ContieneFinCabecera(byte[] datos)
+        /// <summary>
+        /// Valida la petición de handshake RFC 6455 sin tocar la red. Rechaza
+        /// navegadores (cabecera Origin), rutas distintas de /chat, versiones o
+        /// claves no válidas y, si hay token de sesión, exige que coincida en
+        /// tiempo constante.
+        /// </summary>
+        internal static bool ValidarHandshake(string? cabecera, string? tokenEsperado, out string? error, out string? clave)
         {
-            for (int i = 0; i <= datos.Length - 4; i++)
-            {
-                if (datos[i] == 13 && datos[i + 1] == 10 && datos[i + 2] == 13 && datos[i + 3] == 10)
-                    return true;
-            }
-            return false;
-        }
+            error = "400 Bad Request";
+            clave = null;
+            if (string.IsNullOrEmpty(cabecera) || cabecera.Length > MaxCabeceraHttp) return false;
 
-        private static bool Handshake(NetworkStream stream, string cabecera, out string? error)
-        {
-            error = null;
             string[] lineas = cabecera.Split("\r\n");
-            if (lineas.Length == 0) { error = "400 Bad Request"; return false; }
+            if (lineas.Length < 2) return false;
 
             string[] peticion = lineas[0].Split(' ');
-            if (peticion.Length < 2 || peticion[0] != "GET") { error = "400 Bad Request"; return false; }
+            if (peticion.Length != 3 || peticion[0] != "GET" ||
+                !peticion[2].StartsWith("HTTP/1.1", StringComparison.OrdinalIgnoreCase))
+                return false;
 
-            string ruta = peticion[1];
-            if (!ruta.StartsWith("/chat", StringComparison.OrdinalIgnoreCase)) { error = "404 Not Found"; return false; }
+            string objetivo = peticion[1];
+            if (objetivo.Length > LimitesEntrada.MaxUrl) return false;
+            int q = objetivo.IndexOf('?');
+            string ruta = q >= 0 ? objetivo[..q] : objetivo;
+            string consulta = q >= 0 ? objetivo[q..] : "";
+            if (!UrlSegura.EsRutaWebPermitida(ruta))
+            {
+                return false;
+            }
+            if (!ruta.Equals("/chat", StringComparison.Ordinal))
+            {
+                error = "404 Not Found";
+                return false;
+            }
 
             string? upgrade = null;
             string? connection = null;
             string? key = null;
+            string? version = null;
+            string? origin = null;
+            string? tokenCabecera = null;
             for (int i = 1; i < lineas.Length; i++)
             {
+                if (string.IsNullOrEmpty(lineas[i])) continue;
                 int sep = lineas[i].IndexOf(':');
-                if (sep <= 0) continue;
+                if (sep <= 0 || sep > 200) return false;
                 string nombre = lineas[i][..sep].Trim();
                 string valor = lineas[i][(sep + 1)..].Trim();
                 if (nombre.Equals("Upgrade", StringComparison.OrdinalIgnoreCase)) upgrade = valor;
                 else if (nombre.Equals("Connection", StringComparison.OrdinalIgnoreCase)) connection = valor;
                 else if (nombre.Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase)) key = valor;
+                else if (nombre.Equals("Sec-WebSocket-Version", StringComparison.OrdinalIgnoreCase)) version = valor;
+                else if (nombre.Equals("Origin", StringComparison.OrdinalIgnoreCase)) origin = valor;
+                else if (nombre.Equals(UrlSegura.CabeceraInvitacion, StringComparison.OrdinalIgnoreCase)) tokenCabecera = valor;
+                else if (nombre.Equals("Authorization", StringComparison.OrdinalIgnoreCase) &&
+                         valor.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    tokenCabecera = valor[7..].Trim();
             }
 
-            if (upgrade == null || !upgrade.Equals("websocket", StringComparison.OrdinalIgnoreCase) ||
-                connection == null || !connection.Contains("Upgrade", StringComparison.OrdinalIgnoreCase) ||
-                string.IsNullOrWhiteSpace(key))
+            // Un navegador siempre envía Origin; el chat solo lo usan clientes nativos.
+            if (origin != null)
             {
-                error = "400 Bad Request";
+                error = "403 Forbidden";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(key)) return false;
+            string claveLimpia = key.Trim();
+            try
+            {
+                byte[] bytesClave = Convert.FromBase64String(claveLimpia);
+                if (bytesClave.Length != 16) return false;
+            }
+            catch
+            {
+                return false;
+            }
+            if (upgrade == null || !upgrade.Equals("websocket", StringComparison.OrdinalIgnoreCase)) return false;
+            if (connection == null) return false;
+            bool tieneUpgrade = false;
+            foreach (string parte in connection.Split(','))
+            {
+                if (parte.Trim().Equals("upgrade", StringComparison.OrdinalIgnoreCase))
+                {
+                    tieneUpgrade = true;
+                    break;
+                }
+            }
+            if (!tieneUpgrade) return false;
+            if (version == null || !version.Trim().Equals("13", StringComparison.Ordinal))
+            {
+                error = "426 Upgrade Required";
                 return false;
             }
 
-            string aceptado = Convert.ToBase64String(
-                SHA1.HashData(Encoding.ASCII.GetBytes(key.Trim() + WsGuid)));
-            string respuesta =
-                "HTTP/1.1 101 Switching Protocols\r\n" +
-                "Upgrade: websocket\r\n" +
-                "Connection: Upgrade\r\n" +
-                $"Sec-WebSocket-Accept: {aceptado}\r\n\r\n";
-            byte[] bytes = Encoding.ASCII.GetBytes(respuesta);
+            if (!string.IsNullOrWhiteSpace(tokenEsperado))
+            {
+                string? tokenQuery = null;
+                if (consulta.Length > 0)
+                {
+                    string nombreQuery = "invitacion";
+                    foreach (string parte in consulta.TrimStart('?').Split('&'))
+                    {
+                        if (parte.Length == 0) continue;
+                        int igual = parte.IndexOf('=');
+                        string nombre = igual >= 0 ? parte[..igual] : parte;
+                        string valor = igual >= 0 ? parte[(igual + 1)..] : "";
+                        if (Uri.UnescapeDataString(nombre).Equals(nombreQuery, StringComparison.OrdinalIgnoreCase))
+                        {
+                            tokenQuery = Uri.UnescapeDataString(valor);
+                            break;
+                        }
+                    }
+                }
+                string? recibido = !string.IsNullOrEmpty(tokenQuery) ? tokenQuery : tokenCabecera;
+                // Fail-closed: si el token esperado de la sesión está vacío o mal
+                // formado, la comparación se deniega (nunca «coincide» con vacío).
+                if (recibido == null || recibido.Length > LimitesEntrada.MaxToken ||
+                    !SesionSegura.CredencialCoincide(tokenEsperado, recibido))
+                {
+                    error = "403 Forbidden";
+                    return false;
+                }
+            }
+
+            clave = claveLimpia;
+            error = null;
+            return true;
+        }
+
+        internal static string CalcularAceptado(string clave) =>
+            Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(clave + WsGuid)));
+
+        private static async Task<bool> EscribirHandshakeAsync(NetworkStream stream, string clave, CancellationToken ct)
+        {
             try
             {
-                stream.Write(bytes, 0, bytes.Length);
-                stream.Flush();
+                string respuesta =
+                    "HTTP/1.1 101 Switching Protocols\r\n" +
+                    "Upgrade: websocket\r\n" +
+                    "Connection: Upgrade\r\n" +
+                    $"Sec-WebSocket-Accept: {CalcularAceptado(clave)}\r\n\r\n";
+                byte[] bytes = Encoding.ASCII.GetBytes(respuesta);
+                await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
+                return true;
             }
-            catch{ error = "400 Bad Request"; return false; }
-
-            return true;
+            catch
+            {
+                return false;
+            }
         }
 
         private static async Task ResponderHttpAsync(NetworkStream stream, string estado, CancellationToken ct)
@@ -789,27 +993,42 @@ namespace Visor3D.Chat
             byte[] cabecera = new byte[2];
             if (!await LeerExactoAsync(stream, cabecera, 2, ct)) return null;
 
+            // RSV1/RSV2/RSV3 deben ser 0 sin extensiones negociadas.
+            if ((cabecera[0] & 0x70) != 0) return null;
             bool fin = (cabecera[0] & 0x80) != 0;
             int opcode = cabecera[0] & 0x0F;
+            bool esControl = (opcode & 0x08) != 0;
+            bool opcodeValido = opcode is 0x0 or 0x1 or 0x2 or 0x8 or 0x9 or 0xA;
+            if (!opcodeValido) return null;
+
             bool enmascarado = (cabecera[1] & 0x80) != 0;
             long longitud = cabecera[1] & 0x7F;
+            if (esControl)
+            {
+                // RFC 6455: las tramas de control van completas y en <=125 bytes.
+                if (!fin || longitud > 125) return null;
+            }
 
             if (longitud == 126)
             {
                 byte[] ext = new byte[2];
                 if (!await LeerExactoAsync(stream, ext, 2, ct)) return null;
                 longitud = BinaryPrimitives.ReadUInt16BigEndian(ext);
+                if (longitud < 126) return null; // longitud mínima no canónica
             }
             else if (longitud == 127)
             {
                 byte[] ext = new byte[8];
                 if (!await LeerExactoAsync(stream, ext, 8, ct)) return null;
                 ulong valor = BinaryPrimitives.ReadUInt64BigEndian(ext);
+                if ((valor & 0x8000_0000_0000_0000UL) != 0) return null; // MSB prohibido por RFC 6455
                 if (valor > (ulong)ChatProtocol.MaxFrameBytes) return null;
+                if (valor < 65536) return null; // longitud mínima no canónica
                 longitud = (long)valor;
             }
 
             if (longitud < 0 || longitud > ChatProtocol.MaxFrameBytes) return null;
+            if (esControl && longitud > 125) return null;
             if (!enmascarado) return null; // RFC 6455: el cliente siempre enmascara.
 
             byte[] mascara = new byte[4];

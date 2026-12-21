@@ -1,14 +1,11 @@
 <Project>
   <!--
-    Materializa WoldInfoVersion en $(IntermediateOutputPath), fuera del
-    arbol fuente. Version y Motor salen de VERSION.json (U5.1).
-    Se usa una tarea inline (Roslyn) y no WriteLinesToFile, porque este
-    recorta los ";" al interpretarlos como separadores de lista de items.
+    Materializa la tabla en una clase C# (U5.1): de WoldInfoVersion salen
+    RutasLinux.Version y el nombre del motor Godot. El fichero se genera en
+    obj/ ($(IntermediateOutputPath)) para no ensuciar el arbol fuente.
+    Se escribe con una tarea inline (Roslyn) y no con WriteLinesToFile, porque
+    este recorta los ";" al interpretarlos como separadores de lista de items.
   -->
-  <PropertyGroup>
-    <WoldInfoCs>$(IntermediateOutputPath)WoldInfoVersion.g.cs</WoldInfoCs>
-  </PropertyGroup>
-
   <UsingTask TaskName="WoldEscribirInfoVersion"
              TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -34,9 +31,11 @@
     </Task>
   </UsingTask>
 
-  <Target Name="WoldGenerarInfoVersion" BeforeTargets="BeforeCompile;CoreCompile"
-          Inputs="$(MSBuildThisFileDirectory)..\VERSION.json"
-          Outputs="$(IntermediateOutputPath)WoldInfoVersion.g.cs">
+  <!-- Sin Inputs/Outputs: se ejecuta en cada compilacion para que el elemento
+       Compile quede siempre presente (si el destino se saltara por incremental,
+       el tipo WoldInfoVersion no llegaria al compilador). -->
+  <Target Name="WoldGenerarInfoVersion" BeforeTargets="CoreCompile"
+          Condition="'$(WoldGenerarInfoVersion)' != 'false' and '$(WoldVersion)' != ''">
     <WoldEscribirInfoVersion Version="$(WoldVersion)" Motor="$(WoldMotor)"
                              Salida="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
     <ItemGroup>

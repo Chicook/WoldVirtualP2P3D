@@ -407,13 +407,13 @@ namespace Visor3D
             return esenciales.Count == 0;
         }
 
-        private static string CalcularSha256(Stream stream)
+        internal static string CalcularSha256(Stream stream)
         {
             using var sha = System.Security.Cryptography.SHA256.Create();
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        private static string? CalcularSha256(string path)
+        internal static string? CalcularSha256(string path)
         {
             try
             {
@@ -424,7 +424,7 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName) =>
+        internal static string ResolverRutaEntrada(string destDir, string entryName) =>
             RutasSeguras.ResolverEntradaZip(destDir, entryName);
 
         private static bool ExtractResource(Assembly asm, string resourceName, string destDir)

@@ -102,6 +102,9 @@ namespace Visor3D.RedP2P
             _bucleSync = Task.Run(() => BucleSincronizacionAsync(_ctsSync.Token));
         }
 
+        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
+        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
+
         /// <summary>
         /// Acepta tanto una URL directa del API P2P como la URL del portal WebNodo.
         /// En el portal el plano de control está detrás del prefijo /p2p.
@@ -142,9 +145,6 @@ namespace Visor3D.RedP2P
             }
             return null;
         }
-
-        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
-        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
 
         public void PublicarReplicaLocal(ReplicaEstadoMundo replica) => Nodo.PublicarReplica(replica);
 

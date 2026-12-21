@@ -432,6 +432,47 @@ namespace Visor3D
                     string scenePath  = GodotConfig.GetScenePath();
                     string mainPack   = GodotConfig.GetMainPackPath();
 
+                    // ── v2.9.4: si el árbol de desarrollo activo existe, cargamos SIEMPRE desde fuente
+                    // para que los cambios en los scripts GDScript surtan efecto (nunca el wvp3d.pck viejo).
+                    string? srcActivo = GodotConfig.SrcActivo();
+                    string srcProjectDir = string.IsNullOrWhiteSpace(srcActivo)
+                        ? ""
+                        : System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
+                    if (!string.IsNullOrWhiteSpace(srcProjectDir)
+                        && System.IO.File.Exists(System.IO.Path.Combine(srcProjectDir, "project.godot")))
+                    {
+                        projectDir = srcProjectDir;
+                        mainPack   = "";   // nunca cargar el PCK empaquetado en versiones anteriores
+                        // Buscar el Godot del árbol de desarrollo (si está disponible)
+                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", AppExtractor.NombreMotorWin);
+                        if (!System.IO.File.Exists(godotSrc))
+                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", AppExtractor.NombreMotorWin);
+                        if (System.IO.File.Exists(godotSrc ?? ""))
+                            godotExe = godotSrc!;
+                        string? envGodot = System.Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
+                        if (!string.IsNullOrWhiteSpace(envGodot) && System.IO.File.Exists(envGodot))
+                            godotExe = envGodot;
+                    }
+
+#if GODOT_SOURCE_PREVIEW
+                    // Esta configuración solo se usa en la vista previa de
+                    // desarrollo. Carga el árbol Godot activo, nunca un PCK
+                    // antiguo empacado dentro de una actualización publicada.
+                    if (!string.IsNullOrWhiteSpace(srcActivo))
+                        projectDir = System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
+                    mainPack = "";
+                    string? godotPreview = Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
+                    if (!string.IsNullOrWhiteSpace(godotPreview) && File.Exists(godotPreview))
+                        godotExe = godotPreview;
+                    else
+                    {
+                        string godotFuente = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                            "Desktop", "AreaDeTrabajo", AppExtractor.NombreMotorWin);
+                        if (File.Exists(godotFuente)) godotExe = godotFuente;
+                    }
+#endif
+
                     // Guardar p2p_session.json para que Godot siempre lo tenga accesible
                     GuardarP2PSessionConfig();
 
@@ -439,7 +480,16 @@ namespace Visor3D
                     // de que Godot arranque, para que su recepción la envíe en el alta.
                     await GuardarUbicacionSmtplcAsync();
 
-                    string userArgs = "";
+                    // La escena principal SIEMPRE es res://WoldVirtual3DP2P.tscn.
+                    // Esta escena ya integra la Sede de la DAO (IslaUnicaLucIA) y el mundo P2P
+                    // (ISLA3Dblock / ChunkManager). En ella todos los vecinos se ven en la DAO
+                    // y pueden moverse entre la DAO y sus islas sin desconexión.
+                    scenePath = GodotConfig.GetScenePath();
+
+                    string userArgs = "--dao-lobby";
+#if GODOT_SOURCE_PREVIEW
+                    userArgs += " --dao-preview";
+#endif
                     string rolLog = "";
                     if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                     {
@@ -455,14 +505,14 @@ namespace Visor3D
                         if (TryParseConnectionTarget(destino, out string targetHost, out int targetPort))
                         {
                             // Inyectar rol explícito de cliente hacia el destino remoto
-                            userArgs = $"--client --ip={targetHost} --port={targetPort} --peer-url=\"{peerUrl}\"";
-                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={peerUrl})";
+                            userArgs += $" --client --ip={targetHost} --port={targetPort} --peer-url=\"{peerUrl}\"";
+                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})";
                             if (!destino.Equals(_urlAmigoPendiente, StringComparison.OrdinalIgnoreCase))
                             {
-                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {_urlAmigoPendiente}";
+                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(_urlAmigoPendiente)}";
                             }
-                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
-                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
+                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
+                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
 
                             if (!EsIpLiteral(targetHost))
                             {
@@ -474,10 +524,10 @@ namespace Visor3D
                         }
                         else
                         {
-                            userArgs = $"--peer-url=\"{peerUrl}\"";
-                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO (URL sin parsear: {peerUrl})";
-                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
-                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
+                            userArgs += $" --peer-url=\"{peerUrl}\"";
+                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO (URL sin parsear: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})";
+                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
+                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
                         }
                     }
                     else
@@ -486,8 +536,9 @@ namespace Visor3D
                         Console.WriteLine("[Visor3D -> Godot] Sin destino remoto previo. Modo autónomo/local por defecto.");
                         System.Diagnostics.Debug.WriteLine("[Visor3D -> Godot] Sin destino remoto previo. Modo autónomo/local por defecto.");
 
-                        // Somos el anfitrión: mostrar la IP LAN + WebSocket 8911 como alternativa local.
+                        // Somos el anfitrión (LucIA): mostrar IP LAN y levantar túnel efímero público automáticamente
                         MostrarDireccionAnfitrion();
+                        _ = EstablecerTunelEfimeroAsync();
                     }
                     Console.WriteLine(rolLog);
                     System.Diagnostics.Debug.WriteLine(rolLog);
@@ -526,6 +577,7 @@ namespace Visor3D
             _godotHostMain = null;
             BtnReiniciar3D.Visibility = Visibility.Collapsed;
             TxtEstadoP2P.Text = "🔄 Reiniciando motor 3D…";
+            _ = EstablecerTunelEfimeroAsync();
             IniciarGodotMain();
         }
 
