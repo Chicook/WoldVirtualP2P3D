@@ -241,7 +241,7 @@ Ver O7. Reproducido 292→241→234/7/0; falta el informe origen del 284 y el di
   → 50265243095 .github/workflows/stm_def.yml failure 2026-12-18T09:20:38Z
   → 50090156692 CI – WoldVirtualP2P3D failure 2026-12-17T15:35:03Z
   ```
-  Los dos últimos fallan por «workflow file issue» (marcadores en los workflows raíz). Además el PR #174 es `CONFLICTING` (merge-tree `origin/DevDAO` vs `origin/DevChatGPTIA`: 22 rutas, medido en la investigación previa; incluye workflows, `.dev/modulos/*`, `STM_HRTS/.../pyproject.toml`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `SeguridadSelfTest.cs`, `WebNodoService.cs`).
+  Los dos últimos fallan por «workflow file issue» (marcadores en los workflows raíz). Además el PR #174 es `CONFLICTING` (merge-tree `origin/DevDAO` vs `origin/DevChatGPTIA`: 21 rutas, medido hoy; incluye workflows, `.dev/modulos/*`, `STM_HRTS/.../pyproject.toml`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `SeguridadSelfTest.cs`, `WebNodoService.cs`).
 - Propuesta: tras P0, re-ejecutar CI con jobs reales en Ubuntu y Windows, con log ligado al SHA y sin fallback a compilación vacía; enlazar el run al PR.
 
 #### C5 — Dividir alcance — `[verificado]`, aceptado
@@ -498,7 +498,7 @@ See O7. Reproduced 292→241→234/7/0; missing the source report for 284 and th
   → 50265243095 .github/workflows/stm_def.yml failure 2026-12-18T09:20:38Z
   → 50090156692 CI – WoldVirtualP2P3D failure 2026-12-17T15:35:03Z
   ```
-  The last two fail with "workflow file issue" (markers in root workflows). Also PR #174 is `CONFLICTING` (merge-tree `origin/DevDAO` vs `origin/DevChatGPTIA`: 22 paths, measured in earlier research; includes workflows, `.dev/modulos/*`, `STM_HRTS/.../pyproject.toml`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `SeguridadSelfTest.cs`, `WebNodoService.cs`).
+  The last two fail with "workflow file issue" (markers in root workflows). Also PR #174 is `CONFLICTING` (merge-tree `origin/DevDAO` vs `origin/DevChatGPTIA`: 21 paths, measured today; includes workflows, `.dev/modulos/*`, `STM_HRTS/.../pyproject.toml`, `MainWindow.xaml.cs`, `ConfigRed.cs`, `RedP2PServicio.cs`, `SeguridadSelfTest.cs`, `WebNodoService.cs`).
 - Proposal: after P0, re-run CI with real jobs on Ubuntu and Windows, with the log tied to the SHA and no fallback to an empty build; link the run to the PR.
 
 #### C5 — Split scope — `[verified]`, accepted
