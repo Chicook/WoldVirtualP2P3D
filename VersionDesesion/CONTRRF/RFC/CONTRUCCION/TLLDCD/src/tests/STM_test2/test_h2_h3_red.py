@@ -37,9 +37,10 @@ def test_app_extractor_valida_hashes_e_impide_zip_slip():
     assert extractor_cs.is_file(), "AppExtractor.cs no encontrado"
     contenido = extractor_cs.read_text(encoding="utf-8")
 
-    # Protección contra Zip Slip mediante separador de directorio
-    assert "destDirWithSep" in contenido
-    assert "!targetPath.StartsWith(destDirWithSep" in contenido
+    # Protección contra Zip Slip mediante el confinamiento centralizado de rutas
+    assert "RutasSeguras.ResolverEntradaZip" in contenido
+    rutas = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Seguridad" / "Blindaje" / "RutasSeguras.cs"
+    assert "CombinarBajoRaiz" in rutas.read_text(encoding="utf-8")
 
     # Validación de hash SHA-256 en lugar de solo existencia
     assert "CalcularSha256" in contenido
@@ -75,3 +76,27 @@ def test_descubrimiento_p2p_captura_puerto_baliza():
     assert "public Dictionary<string, int> Puertos" in contenido
     assert 'mensaje.IndexOf("_WS_"' in contenido
     assert "res.Puertos[ip] = puerto;" in contenido
+
+
+def test_token_invitacion_no_se_imprime_en_logs():
+    """Los logs del visor y del motor redactan ?invitacion= antes de imprimir (F2)."""
+    visor = SRC_DIR / "VSC#" / "Visor3Ddesarrollo"
+    url_sesion = (visor / "RedP2P" / "UrlSesion.cs").read_text(encoding="utf-8")
+    assert "public static string RedactarInvitacion(string? url)" in url_sesion
+
+    mundo = (visor / "HerraMientas" / "MainWindow.Mundo.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(peerUrl)" in mundo
+    assert "UrlSesion.RedactarInvitacion(userArgs)" in mundo
+    assert "(peer-url={peerUrl})" not in mundo
+    assert "inyectados: {userArgs}" not in mundo
+
+    hwnd = (visor / "HerraMientas" / "GodotHwndHost.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(args)" in hwnd
+    assert "UrlSesion.RedactarInvitacion(_userArgs)" in hwnd
+
+    lanzador = (visor / "VisorLinux" / "Linux" / "LanzadorMundo.cs").read_text(encoding="utf-8")
+    assert "UrlSesion.RedactarInvitacion(peerUrl)" in lanzador
+
+    red_gd = (SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "Red.gd").read_text(encoding="utf-8")
+    assert 's.to_lower().find("invitacion=")' in red_gd
+    assert 'print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)' in red_gd
