@@ -341,6 +341,7 @@ Thumbs.db
 
 # Codex temp builds
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/codex/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
 
 # Caches y artefactos internos en .dev
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/.dotnet/
