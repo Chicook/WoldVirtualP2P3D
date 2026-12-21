@@ -389,7 +389,7 @@ git show origin/DevTraeIA:.../MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd | grep -n "B
 
 ## 12. Puntos de desarrollo y fases 3D (F7–F13)
 
-**Ninguna de estas fases está ejecutada.** Se añaden al plan como propuestas; requieren orden explícita del dueño y, salvo F7, no deben adelantarse antes de que el proyecto Godot arranque limpio (equivalente 3D del gate §10.8). Orden recomendado: F7 → F8 → F13(a) → F9 → F10 → F11 → F12, ajustando con las decisiones del dueño.
+**Ninguna de estas fases está ejecutada, salvo F7 (ejecutada el 2026-12-21; ver §13.6).** Se añaden al plan como propuestas; requieren orden explícita del dueño y, salvo F7, no deben adelantarse antes de que el proyecto Godot arranque limpio (equivalente 3D del gate §10.8). Orden recomendado: F7 → F8 → F13(a) → F9 → F10 → F11 → F12, ajustando con las decisiones del dueño.
 
 | Fase | Prioridad | Objetivo | Puntos de desarrollo | Criterio de aceptación |
 |---|---|---|---|---|
@@ -405,4 +405,101 @@ git show origin/DevTraeIA:.../MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd | grep -n "B
 
 ---
 
-*Documento de planificación. Las fases ejecutadas figuran en §10 con su commit y evidencia; el resto (incluidas F7–F13 de §12) requiere orden o decisión explícita del responsable.*
+## 13. Análisis 6 — commits de la semana 2026-12-14..20 y arquitectura robusta continuadora (F14–F19)
+
+**Fecha del análisis:** 21 de diciembre de 2026 · **Rama:** `DevQoderIA` · **Método:** solo lectura sobre las 13 refs remotas tras `git fetch origin --prune`, planes de la semana y medición de los estado actuales (`git merge-base --is-ancestor`, `dotnet build`, Godot `--check-only`).
+
+La semana del 14 al 20 de diciembre dejó **560 commits únicos no-merge** repartidos en 13 ramas remotas (363 con mensaje `addev`/`adDEV`/variantes, más los commits descriptivos citados abajo). El objetivo común fue claro: **que la conexión P2P automática sea fiable y que el artefacto 3D sea reproducible**, con tres carriles:
+
+### 13.1 Balance medido de la semana y brecha con `DevQoderIA`
+
+| Carril | Evidencia (commits/refs) | Objetivo logrado | Estado medido en `DevQoderIA` hoy |
+|---|---|---|---|
+| **Red y confianza** | `DevDAO`: `55fe00ff` (destino API/WS de la cadena LAN), `b8867b46` (admisión de presencia fail-closed), `7b9baa1e` (redacción de `invitacion=` en logs), `08d57c9e` (429 nunca es salud OK: cuarentena `Retry-After` + rotación), `c53fa3a2` (supervisor fachada único sobre `P2PTunnelManager`, `ConfigRed`, bandera de canario) | Cadena de invitación LAN con destinos separados, presencia fail-closed, sin fuga de token, cuarentena ante 429 y un solo motor de túneles | **Ninguno es ancestro de HEAD** (`merge-base --is-ancestor` devuelve 1 para los cinco). `SshTunnelWatchdog.cs` (582 L) sigue presente; `P2PTunnelSupervisor.cs` mide 646 L frente a 416 L en `DevDAO` y `P2PTunnelManager.cs`/`ConfigRed.cs` divergen (+431/−479 en el conjunto). `HttpClientFactory.cs` existe, pero solo 1 fichero lo referencia en `VSC#` frente a 19 en `DevDAO`. |
+| **3D, artefacto y versión** | `DevTraeIA`: `73b544fc`/`12d084e8` (caché de materiales + `MultiMesh` en `InteriorDAO.gd`), `70a8eacf`/`d61621ac` (release v2.9.12.2 y paquete Linux), `92b740ed` (README ES/EN); versión declarada `2.9.12.3`, PCK fresco 8/8 avatares | R2/R3 de rendimiento 3D, versión única y distribución reanclada | `VERSION.json` sigue en `2.9.12` (PCK `6ad8f0e6…`, 517 086 644 B). `Red.gd` tenía el bloque duplicado (3D-P0) que **se corrigió en esta jornada**; `InteriorDAO.gd` sin `_mat_cache`/`MultiMesh`; ninguno de los commits es ancestro de HEAD. |
+| **Refactor, limpieza de conflictos y gates** | `DevChatGPTIA`/`DevDeepSeekHarnessIA`: `3fed0cde`/`71a1bb54` y `cb5b1a9f` (resolver conflictos sin fusionar, quitar marcadores residuales), planes 16–17 dic (fuente vs runtime/artefacto/estado, separación STM_DEF/sesión, tests de seguridad mantenibles, CI espejo en `.dev`, fronteras de dominio, higiene del repo); `DevTraeIA`: `ca599eb5` (merge de preparación que **concatenó** versiones en `MainWindow.xaml.cs`, `P2PNodo.cs`, `IpfsManager.cs`), `587ee476` (borra 31 L de `Red.gd`), `6ae62b6e` (resolución de conflictos) | Propuestas de arquitectura y limpieza de marcadores en otras ramas | En `DevQoderIA` no son ancestros. El mismo patrón de concatenación estaba presente: `Directory.Build.props` y `Directory.Build.targets` tenían XML inválido (`MSB4024`), faltaba `Seguridad/Blindaje/` (8 ficheros) y el build C# caía en cadena. **Parches de esta jornada:** XML canónico de `DevDAO`, restauración de `Blindaje/` desde `DevTraeIA` y `Red.gd` sin duplicado (ver §13.6). |
+| **Documentación y distribución** | `WoldVirtualP2P3D`: PR #249/#250 (`c7f73e01`) con ediciones de README de `DevGithubCopilot`/`DevFreebuff`; `d61621ac`/`70a8eacf`/`92b740ed` | README y notas de release al día | Fuera del alcance de esta rama; no se modifican sin orden. |
+
+**Conclusión de la semana:** los carriles resolvieron problemas reales, pero **la integración entre ramas es el eslabón frágil**. La semana produjo a la vez las soluciones (supervisor único, cuarentena 429, señal fail-closed, redacción de token, rendimiento R3) y las regresiones que anularon parte del avance (declaraciones y XML concatenados, `Red.gd` mutilado, 191/187/80 errores C# en los árboles medidos en el anexo §3, 16 errores C# aún en `DevQoderIA` tras los parches de hoy). Una arquitectura más robusta no puede limitarse a repetir arreglos: debe **hacer difícil que un merge produzca código inválido y hacer visible la deriva entre ramas antes de integrar**.
+
+### 13.2 Arquitectura objetivo (capas e invariantes)
+
+```mermaid
+flowchart TD
+  L0["L0 Fuente versionada<br/>src / gdscrip / VSC# / tools"]
+  G["Gate de integridad F14<br/>XML + GDScript + conflictos + versión"]
+  L1["L1 Contratos<br/>VERSION.json · endpoints ConfigRed/Red.gd · esquema señal v+TTL"]
+  L2["L2 Confianza<br/>Ed25519 · presencia fail-closed · redacción de token"]
+  L3["L3 Transporte<br/>P2PTunnelSupervisor (fachada única) → P2PTunnelManager<br/>salud: OK / Cuarentena(Retry-After) / Caído + rotación"]
+  L4["L4 Admisión y anfitrión<br/>WebNodo: API 7890 (HTTP) y mundo 8911 (WS) separados"]
+  L5["L5 Mundo 3D Godot<br/>Boot → Red puro · baliza acotada · assets canónicos"]
+  L6["L6 Artefacto y estado<br/>PCK + VERSION.json (sha/bytes) fuera de fuente · user:// runtime"]
+  OBS["L7 Observabilidad y gates<br/>logs redactados · check-only GDScript · dotnet build · pytest"]
+
+  L0 --> G --> L1 --> L2 --> L3 --> L4 --> L5 --> L6
+  L2 --> L7
+  L3 --> L7
+  L5 --> L7
+  L6 --> L7
+```
+
+| Capa | Responsabilidad única | Piezas canónicas existentes / a converger | Invariante que la puerta debe poder comprobar |
+|---|---|---|---|
+| **L0 Fuente, artefacto y estado** | Separar lo versionado de lo generado y de lo persistente | `TLLDCD/src/VSC#` (C#), `MTBGT/WoldVirtualP2P3D` (Godot), `tools/` (gates), `VERSION.json`; `.dev/`, `obj/`, `bin/`, `.godot/`, PCK exportado y `user://` fuera de git | Un fichero de estado/artefacto no se versiona; el árbol fuente se reconstruye y compila sin copias manuales (`DT-23/24/25` del plan de deuda). |
+| **L1 Contratos** | Una sola definición de versión, puertos, rutas de sesión y esquema de señal | `VERSION.json` → `Directory.Build.props/.targets`; `ConfigRed.cs` y `Red.gd` (`PUERTO_WS=8911`, `PUERTO_BEACON=8912`, `PUERTO_API_P2P=7890`, portal 3030–3040); contrato de señal de invitación versionado (`v`, `node_id`, `host`, `api_port`, `ws_port`, `invitacion`, `epoch`, `issued_at`, `ttl`, `firma`) | C# y GDScript aceptan el mismo contrato; cambiar un puerto o un campo rompe una prueba de contrato, no un merge silencioso. |
+| **L2 Confianza** | Verificar antes de admitir; nunca filtrar secretos | `Seguridad/Presencia/{ProofOfPresence,PresenceLedger}.cs`, `Seguridad/Blindaje/*` (restaurado), `SeguridadSesionUnica/FronteraSeguraZeroTrust.cs`; `Red.gd` (validación acotada de baliza y redacción de `invitacion=`) | Firma Ed25519 inválida/ausente ⇒ rechazo (fail-closed); token de invitación nunca aparece en logs ni en `print` de argumentos; señal caducada o replay ⇒ rechazo. |
+| **L3 Transporte** | Un único dueño del túnel por nodo y una máquina de estados de salud observable | `P2PTunnelSupervisor` como **fachada pública única**; `P2PTunnelManager` como motor; `ConfigRed` para puertos; `SshTunnelWatchdog` eliminado o sin ruta de ejecución; instancia y puertos por proceso (`WVP_INSTANCE_ID` / `indice_instancia`) | `429` jamás cuenta como salud OK: entra en cuarentena inmediata con `Retry-After` y rotación de proveedor; dos instancias no pisan puertos; no hay dos motores compitiendo. |
+| **L4 Admisión y anfitrión** | Separar plano de control (API) de plano de mundo (WS) y cerrar el acceso | `WebNodoService`, `P2PWebNode`, `P2PNodo`; API HTTP en 7890; WebSocket del mundo en 8911 con `?invitacion=`; cadena de señal por API y por WS (F2) | El cliente pide la señal a la API y entra al mundo por WS; una invitación sin firma/vigente no obtiene señal ni handshake; `onboarding_completado`, `avatar_confirmed`, `aspecto_confirmado`, `mi_isla_lista` siguen siendo las cuatro señales de entrada. |
+| **L5 Mundo 3D** | Arranque determinista, red sin efectos laterales y assets resueltos | `gdscrip/Boot.gd`, `Red.gd` (resolución de objetivo + `--check-only`), `ChunkManager.gd`, `Sonda.gd`, `indice_instancia()`/`puerto_ws_local()`/`puerto_api_local()`/`puerto_api_desde_ws()`; `InteriorDAO.gd` con `_mat_cache` + `MultiMesh` (R3); `avatares/CatalogoAvatares.gd` y `gltfimport/avatares` | `Red.gd` parsea aislado; el humo headless de `WoldVirtual3DP2P.tscn` no da `Parse Error` ni `Could not preload`; la baliza descarta paquetes >128 B o con prefijo falso; un gltf canónico por avatar. |
+| **L6 Observabilidad y gates** | Detectar el fallo antes de commit/merge y dejar rastro sin secretos | `tools/verificar_integridad.py` (F14), `godot --headless --check-only`, `dotnet build -p:SkipGodotAssets=true`, `pytest` con `-p no:cacheprovider`, logs con redacción | Gate local y CI fallan ante: marcadores de conflicto, XML de proyecto inválido, declaración GDScript duplicada, `VERSION.json` duplicado, error de parseo GDScript, error de compilación C#, prueba de seguridad/contrato en rojo. |
+
+**Invariantes de la arquitectura (resumen operativo):**
+
+1. **Una fuente de verdad por concepto**: versión (`VERSION.json`), puertos (`ConfigRed`/`Red.gd` alineados), contrato de señal (un documento) y estado de salud (solo el supervisor). Prohibido concatenar dos versiones de un fichero para “resolver” un conflicto.
+2. **Un solo dueño del túnel por proceso**: `P2PTunnelSupervisor` es la única entrada; cualquier watchdog paralelo es deuda a eliminar, no una segunda fuente de verdad.
+3. **Fail-closed en confianza y en 429**: ante duda de firma, vigencia, replay o saturación, se deniega; un 429 nunca se interpreta como salud OK.
+4. **Planos separados**: API HTTP (señal/control) ≠ WebSocket (mundo) ≠ DAO local (8545/8765/7892); cada cruce pasa por un adaptador explícito y probado.
+5. **Secretos solo en memoria**: el token de invitación no se imprime, no se registra y no se copia a logs de error; la redacción se aplica en el borde de cada logger.
+6. **Fuente ≠ artefacto ≠ estado**: lo generado (PCK, `obj/`, `.godot/`, `.dev/`, `user://`) se reconstruye y se verifica por huella; no se versiona ni se edita a mano.
+7. **Gate antes de integrar**: ningún merge/rebase se considera bueno sin `tools/verificar_integridad.py` + parseo GDScript + `dotnet build` + pruebas focalizadas en verde local.
+8. **Cambio pequeño y verificable**: cada consolidación entra en commits pequeños con evidencia antes/después y sin tocar ramas ajenas.
+
+### 13.3 Reglas de integración anti-concatenación
+
+- Antes de resolver un conflicto en un fichero con dos versiones estructurales (XML de proyecto, parciales C#, `Red.gd`, `P2PNodo.cs`), comparar los **blobs de ambos padres** y elegir una versión completa o fusionar hunk a hunk con revisión; nunca pegar dos mitades.
+- Ejecutar `tools/verificar_integridad.py` y el parseo `--check-only` **antes** de commitear; si falla, no se commitea como “resuelto”.
+- No reutilizar un merge de preparación como fuente de verdad sin pasar el gate; los auto-commits `adDEV` no sustituyen la verificación ni se interpretan como integración validada.
+- Las dependencias entre ramas se trasladan como **ports pequeños y trazables** (commit origen citado en el mensaje/propuesta), no como merges implícitos ni force-push.
+
+### 13.4 Fases de la arquitectura robusta (F14–F19)
+
+| Fase | Prioridad | Depende de | Objetivo | Puntos de desarrollo | Criterio de aceptación |
+|---|---|---|---|---|---|
+| **F14 · Gate de integridad y fuentes mínimas** | **P0** | — | Evitar que vuelvan a versionarse concatenaciones y dejar el árbol compilable en su primer tramo | `tools/verificar_integridad.py` (conflictos, XML de proyecto, declaraciones GDScript duplicadas, `VERSION.json` único) + pruebas; corregir `gdscrip/Red.gd` duplicado; restaurar `Directory.Build.props/.targets` canónicos y `Seguridad/Blindaje/`; cablear tool a CI cuando el dueño lo ordene | **Parcialmente ejecutada hoy (§13.6):** tool OK, 6 tests verdes, `--check-only` de Red/Sonda/ChunkManager exit 0, build pasa de `MSB4024` a 16 errores CS. Pendiente: cablear CI y extender el gate al parseo completo. |
+| **F15 · Convergencia C# y build verde** | **P0** | F14 | Llevar `DevQoderIA` al estado de la semana pasada en red y dejar `dotnet build` en 0 errores | Portar manualmente `c53fa3a2` (supervisor único), `08d57c9e` (429/cuarentena), `55fe00ff` (destinos API/WS), `7b9baa1e` (redacción), `b8867b46` (presencia fail-closed); retirar `SshTunnelWatchdog` de la ruta activa; corregir los 16 errores CS restantes (`GodotConfig.cs:209` `godotName` duplicado; `MainWindow.Red.cs` sin `_cerrandoVentana`, `_reiniciandoConexion`, `ReiniciarTunelAsync`; `MainWindow.xaml.cs` sin `FinalizarSesionSemillaYReplicas`, `BtnChat`, `BtnDiagnostico`, `AbrirInvitacion`); ejecutar selftests C# | `dotnet build -p:SkipGodotAssets=true` exit 0 y 0 errores; un solo supervisor en la ruta de arranque; prueba 429 → cuarentena `Retry-After`/rotación; logs sin token; sin tocar ramas ajenas |
+| **F16 · Cadena de invitación firmada y presencia fail-closed** | **P0** | F15 | Cerrar el objetivo de conexión automática de la semana con contrato explícito | Documento de contrato v1 de señal (campos, `epoch`, `issued_at`, `ttl`, firma Ed25519, `node_id`, `api_port`/`ws_port`); emisión en anfitrión y verificación en invitado; regeneración por latido y poda por TTL; rechazo de replay/no firmada/caducada; separación API 7890 ↔ WS 8911; redacción en todos los logs; pruebas de integración de dos instancias o harness sin servicios externos | Contrato con vectores de prueba; firma inválida/caducada/replay rechazadas; 429 en cuarentena; invitación LAN obtiene señal por API y entra por WS; token ausente en logs; pruebas verdes en local |
+| **F17 · Mundo 3D canónico y arranque limpio** | **P1** | F14 (y F15 para red C#) | Alinear `MTBGT/WoldVirtualP2P3D` con la versión endurecida y dejar el humo headless reproducible | Portar a `Red.gd` `BALIZA_MARCA`, `BALIZA_MAX_BYTES`, validación `_WS_`, `bind(PUERTO_BEACON)`, redacción de `invitacion=`, `indice_instancia()` y `puerto_ws_local()/puerto_api_local()/puerto_api_desde_ws()` (F8); comprobar paridad con `DescubrimientoP2P.cs`; añadir herramienta de humo headless (`WoldVirtual3DP2P.tscn`) con marcadores de Boot; portar R3 `InteriorDAO.gd` (`_mat_cache` + `MultiMesh`) con captura antes/después; eliminar URL fija de `Boot.gd:26` vía configuración de entorno | `--check-only` de los cinco scripts consumidores sin `Parse Error`; humo headless con marcadores de arranque; baliza >128 B/prefijo falso descartada; log sin token; R3 visible y FPS anotado; URL configurable |
+| **F18 · Separación fuente/artefacto/estado y distribución** | **P1** | F14, F17 | Hacer reproducible el artefacto y reducir el peso/inconsistencia del repo | Dejar `.dev/` fuera de git (inventario previo y retirada con confirmación del dueño); un solo `VERSION.json` y PCK anclado por `pck_sha256`/`pck_bytes`; `export_presets.cfg` con `exclude_filter` para `.blend`, `lucia3D/_pruebas`, `lucia3D/LcshLucIA`, `tests/` y legacy; deduplicar los 8 `.gltf` canónicos; revisar copia `avatares/AVATARES/...`; documentar manifiesto de exportación | `git ls-files .dev` sin artefactos de ejecución; `VERSION.json` único con PCK que coincide en sha/bytes; PCK exportado sin errores y con tamaño comparado; una copia canónica por `.gltf`; sin borrar ficheros del disco sin orden |
+| **F19 · Calidad continua, fronteras de dominio y modularización** | **P1/P2** | F14–F18 | Evitar regresiones y ordenar los límites entre subsistemas | Integrar `verificar_integridad.py`, parseo GDScript y `dotnet build` en CI (cuando el dueño lo autorice); convertir `tests/` 3D en suite headless no destructiva; pruebas de seguridad sin cadenas reales ni payloads; fronteras explícitas DAO local (8765/7892) vs API 8545 vs P2P 7890/8911; después R5 (modularizar `Construccion.gd`, `OnboardingDAO.gd`, `ChunkManager.gd`, `LuciaRecepcion.gd`, `Personalizacion.gd`, `SLAV.gd`) preservando señales/API | Gate y suite verdes en local y en CI; 0 referencias `res://` rotas en escenas activas; pruebas de contrato de fronteras; módulos divididos sin cambiar señales ni rutas canónicas |
+
+**Frontera de estas fases:** igual que en §12: commits solo en `DevQoderIA` (o rama derivada autorizada), sin merges/rebase/force-push sobre ramas ajenas, sin publicación en GitHub sin orden, sin borrar del disco archivos del usuario, sin tocar `SistemaPrincipal/PRY/`. Las fases F14 y F7 son las únicas con ejecución parcial en esta jornada; F15–F19 quedan propuestas a la espera de orden o decisión del dueño, salvo la continuación explícita que este plan recibe.
+
+### 13.5 Contraste con las fases F7–F13 de §12
+
+F14–F19 no sustituyen a F7–F13: las ordenan y les añaden la capa que faltaba (gate de integridad, convergencia C#, contrato de señal y separación de artefactos). Correspondencias: F14 prepara F7/F8; F15 ejecuta el equivalente C# del objetivo F2/F3/F12 de la semana; F16 cierra el contrato que F8 y F12 asumen; F17 = F7+F8+F9 (parte 3D); F18 = F9+parte de F13; F19 = F13(a)/(b). El orden recomendado pasa a ser **F14 → F15 → F16 → F17 → F18 → F19**, manteniendo F10–F12 (mundo, avatares, LucIA) como trabajo funcional posterior una vez el gate y la red estén verdes.
+
+### 13.6 Primera tajada ejecutada hoy (2026-12-21)
+
+| Cambio | Evidencia local | Resultado |
+|---|---|---|
+| Eliminado el bloque duplicado `_objetivo_validado`/`guardar_validacion`/`sesion_validada`/`limpiar_validacion` en `MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd` (quedan una sola vez) | Godot 4.7.2 `--headless --path . --check-only --script` sobre `gdscrip/Red.gd`, `gdscrip/ChunkManager.gd`, `gdscrip/Sonda.gd` → exit 0; `Boot.gd`/`OnboardingDAO.gd` solo muestran el falso positivo de autoload `Avatares` (sin `Parse Error`) | **3D-P0/F7 desbloqueado** |
+| `Directory.Build.props` y `Directory.Build.targets` restaurados desde la versión canónica de `DevDAO` (XML válido, `WoldInfoVersion` incluido en compilación) | `dotnet build ... -c Debug -p:SkipGodotAssets=true` pasa de `MSB4024` (XML inválido) a compilación C# real | Se elimina el fallo estructural de XML |
+| Restaurados 8 ficheros de `VSC#/Visor3Ddesarrollo/Seguridad/Blindaje/` (1 232 líneas) desde `origin/DevTraeIA` (idénticos en `DevOpenCodeIA`, `DevDevinIA`, `DevCursorIA`); no existían en el historial de `DevQoderIA` | `ls` de la carpeta y `git grep` de `using Visor3D.Seguridad.Blindaje` | Se eliminan los 7 errores `CS0234` por namespace ausente |
+| Creada la puerta `tools/verificar_integridad.py` + `tests/STM_test3/test_integridad_arquitectura.py` (5 pruebas: árbol actual, GDScript duplicado, locales indentadas, conflicto, XML concatenado, `VERSION.json` duplicado) | `python tools/verificar_integridad.py` → `RESULTADO: OK` (0 conflictos, 0 XML inválidos, 0 declaraciones GDScript duplicadas, versión única); `pytest ... test_integridad_arquitectura.py` → **6 passed** | Gate F14 operativo en local |
+| Build C# tras los parches | `dotnet build ...` → exit 1 con **16 errores CS** únicos (antes `MSB4024` impedía llegar al compilador): `GodotConfig.cs:209` `godotName` duplicado; `MainWindow.Red.cs` `_cerrandoVentana`/`_reiniciandoConexion`/`ReiniciarTunelAsync`; `MainWindow.xaml.cs` `FinalizarSesionSemillaYReplicas`/`BtnChat`/`BtnDiagnostico`/`AbrirInvitacion` | Estado real medido; se registra como pendiente de F15, no se tapa |
+
+No se ha hecho merge, rebase, push ni publicación alguna; no se ha borrado ningún fichero del disco; los worktrees temporales no se usaron en esta jornada. Los auto-commits externos `adDEV` de la jornada (`eac7969a`, `6813ac63`, `e587bff8`, `48563ee9`, `d95518e9`, `37fe3b1b`) recogieron los cambios de esta tajada antes de este cierre documental.
+
+---
+
+*Documento de planificación. Las fases ejecutadas figuran en §10, §12 (F7) y §13.6 con su evidencia; el resto (incluidas F7–F13 y F14–F19) requiere orden o decisión explícita del responsable.*
