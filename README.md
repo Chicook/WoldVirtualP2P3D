@@ -4,15 +4,17 @@
 
 ### Metaverso 3D P2P descentralizado · visor autónomo C# / WPF con Godot 4.7.2 incrustado
 
-[![Release](https://img.shields.io/badge/release-v2.8.1-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)
+[![Release](https://img.shields.io/badge/release-v2.9.6-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)
 [![.NET 8 WPF](https://img.shields.io/badge/.NET-8.0%20WPF-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Windows x64 · Linux](https://img.shields.io/badge/Windows%20x64%20%C2%B7%20Linux-0078d6?style=for-the-badge&logo=windows&logoColor=white)](#5-descarga-y-primer-arranque)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-yellow?style=for-the-badge)](LICENSE)
 
-**[⬇ Descargar la v2.8.1](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Documentación](#19-documentación-interna)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)**
+**[⬇ Descargar la v2.9.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/latest)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Documentación](#19-documentación-interna)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)**
 
 </div>
+
+> **Vigencia de esta rama (30-11-2026):** la última release publicada consultada es la **v2.9.6** (20-11-2026). `DevChatGPTIA` está en `7c19644e`, fuera de la ascendencia del commit de esa release (`5cac5e9`), así que el código de esta rama no debe presentarse como el código publicado. La guía técnica que sigue conserva secciones históricas v2.8.1 y se está actualizando por partes. El mapa de los proyectos activos y el entorno aislado está en [MAPA_LINEA_BASE_DEVCHATGPTIA.md](VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_DOC/Desarrollo/MAPA_LINEA_BASE_DEVCHATGPTIA.md).
 
 <p align="center">
   <img src="VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_bfef2dea/src/STM_DOC/docs/img/04_metaverso_isla_p2p.png" alt="Isla procedural con nodos P2P" width="100%">
@@ -33,7 +35,7 @@ Nuevo canal de Telegram: https://t.me/WoldVirtualP2P3D
 <img width="814" height="878" alt="Screenshot_2026-11-22-02-53-00-313-edit_org telegram messenger" src="https://github.com/user-attachments/assets/64b8cea3-921d-4526-8c4b-7e070a9227fd" />
 
 
-> **Fase actual: prueba de conexión P2P 3D (v2.8.1, 2026-11-10).** El objetivo es validar que varias personas se encuentren en el mundo, elijan avatar, lo personalicen y compartan sesión por túnel o LAN. **No es todavía un metaverso completo:** no hay economía ni blockchain, y LucIA no está integrada. La serie **2.6.x** consolidó chat de texto, voz y webcam, amigos, perfil persistente por PC, identidad con SMTPLC y actualizador OTA con verificación SHA-256. La **2.7.0** rehízo el selector de avatares (ratón, rueda, teclado), añadió siete *shape keys* analíticas y compartió las animaciones del avatar principal con las 24 plazas. La **2.7.1** trajo la construcción modular. La **2.7.2** reempaquetó el mundo a **1K** (PCK de 114,6 MB, −89 %). La **2.7.3** respeta el avatar elegido y retira las islas fantasma. La **2.7.4** arregló el **404 del portal en Linux** y publicó el visor nativo para Linux. La **2.7.8** añade el **subsistema defensivo `STM_DEF`** (escaneo estático e historial, entropía de Shannon, integridad HMAC, cuarentena firmada, arranque *fail-closed* y firma Ed25519) y retira el vector R-01.b. La **2.8.1** introduce el **empaquetado volátil**: el mundo 3D, los modelos de Lucía y la configuración viajan dentro de un único `.zip` embebido en el `.exe`, y la configuración de cuenta/sesión se carga **solo en RAM** (ver [§11.1](#111-empaquetado-vol%C3%A1til-v281)). La sincronización entre dos máquinas sigue **sin prueba real**. Todo lo demás está en la hoja de ruta como **Planificado** (ver [§3](#3-visi%C3%B3n-del-metaverso-alcance-planificado)).
+> **Línea publicada:** la release v2.9.6 se publicó para probar la conexión DAO entre usuarios y declara como pendiente la validación entre dos equipos distintos. **Línea de esta rama:** `DevChatGPTIA` contiene módulos del visor y el proyecto de mundo Godot, además de una vista previa DAO 2.9.3 separada. Son fuentes distintas; consulta el [mapa de línea base](VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_DOC/Desarrollo/MAPA_LINEA_BASE_DEVCHATGPTIA.md) antes de compilar o corregir una ruta. La información detallada de versiones anteriores en esta guía es histórica y no certifica el estado de `DevChatGPTIA`.
 
 ## Índice
 

@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_file_location(
 _muestras = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(_muestras)
-MUESTRA_EN_DISCO = _muestras.MUESTRA_EN_DISCO
+MUESTRA_EN_DISCO = _muestras.MUESTRA_JS
 CODIGO_LIMPIO = _muestras.CODIGO_LIMPIO
 
 from STM_HRTS.STM_DEF import (  # noqa: E402

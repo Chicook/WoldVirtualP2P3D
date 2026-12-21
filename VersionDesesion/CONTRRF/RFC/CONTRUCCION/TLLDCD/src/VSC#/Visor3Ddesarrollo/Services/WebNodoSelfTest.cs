@@ -146,9 +146,16 @@ namespace Visor3D.Services
                 check("/api/info distingue la versión instalada",
                       raiz.GetProperty("version_instalada").GetString() == WebNodoService.VersionInstalada,
                       raiz.GetProperty("version_instalada").GetString() ?? "");
+                // El endpoint mide el binario en ejecución, no la release sembrada:
+                // una build completa (PCK + LucIA embebidos) pesa cientos de MB.
+                string exeActual = Environment.ProcessPath ?? "";
+                string tamanoEsperado = File.Exists(exeActual)
+                    ? (new FileInfo(exeActual).Length / 1048576.0)
+                        .ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                    : "";
                 check("/api/info anuncia el tamaño",
-                      raiz.GetProperty("tamano_mb").GetString() == "11.8",
-                      raiz.GetProperty("tamano_mb").GetString() ?? "");
+                      raiz.GetProperty("tamano_mb").GetString() == tamanoEsperado,
+                      $"{raiz.GetProperty("tamano_mb").GetString()} vs {tamanoEsperado}");
 
                 // /descargar debe entregar el binario local (200) bajo el nombre
                 // anunciado, no redirigir a GitHub (301/302).

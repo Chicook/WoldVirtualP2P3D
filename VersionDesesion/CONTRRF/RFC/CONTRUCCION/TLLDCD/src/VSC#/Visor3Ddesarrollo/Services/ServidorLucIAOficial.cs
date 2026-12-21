@@ -20,6 +20,8 @@ namespace Visor3D.Services
         private readonly SemaphoreSlim _inicio = new(1, 1);
         private readonly StringBuilder _salida = new();
         private bool _detenido;
+        private string? _appDataLuciaAlternativa;
+        private bool _fallbackLuciaIntentado;
 
         public bool EstaEnLinea { get; private set; }
         public string? UltimoError { get; private set; }
@@ -98,6 +100,8 @@ namespace Visor3D.Services
                     psi.Environment["PYTHONIOENCODING"] = "utf-8";
                     psi.Environment["PYTHONUTF8"] = "1";
                     psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+                    if (!string.IsNullOrWhiteSpace(_appDataLuciaAlternativa))
+                        psi.Environment["APPDATA"] = _appDataLuciaAlternativa;
                     lock (_salida) _salida.Clear();
                     _proceso = new Process { StartInfo = psi };
                     _proceso.OutputDataReceived += (_, e) => RegistrarSalida(e.Data);
@@ -122,6 +126,12 @@ namespace Visor3D.Services
                         _proceso.WaitForExit();
                         string detalle;
                         lock (_salida) detalle = _salida.ToString().Trim();
+                        if (EsErrorDePermisos(detalle) && _appDataLuciaAlternativa == null)
+                        {
+                            string? alternativa = PrepararAppDataLuciaAlternativa();
+                            if (!string.IsNullOrWhiteSpace(alternativa))
+                                detalle += " (se reintentará con una carpeta de datos alternativa)";
+                        }
                         return Fallar($"LucIA terminó (código {_proceso.ExitCode}). {detalle}");
                     }
                 }
@@ -199,6 +209,71 @@ namespace Visor3D.Services
             EstaEnLinea = false;
             VisorLog.Error("[LucIA] " + mensaje);
             return false;
+        }
+
+        /// <summary>
+        /// El runtime de LucIA escribe su memoria y sus pesos bajo APPDATA. Si el
+        /// arranque falla al crear <c>...\Godot\app_userdata\WoldVirtualP2P3D\lucia</c>
+        /// (PermissionError / WinError 5), se usa una base alternativa dentro del
+        /// propio runtime, que el proceso Python sí puede escribir. Es un fallback
+        /// de arranque: no borra ni modifica la carpeta original de AppData.
+        /// </summary>
+        private string? PrepararAppDataLuciaAlternativa()
+        {
+            if (_fallbackLuciaIntentado) return _appDataLuciaAlternativa;
+            _fallbackLuciaIntentado = true;
+
+            string[] candidatas =
+            {
+                Path.Combine(AppExtractor.RuntimeDir, "lucia_userdata"),
+                Path.Combine(Path.GetTempPath(), "WoldVirtualP2P3D", "lucia_userdata")
+            };
+
+            foreach (string baseDir in candidatas)
+            {
+                try
+                {
+                    Directory.CreateDirectory(baseDir);
+                    CopiarDatosLuciaSiSePuede(baseDir);
+                    _appDataLuciaAlternativa = baseDir;
+                    VisorLog.Info($"[LucIA] APPDATA de AppData no escribible; usando carpeta alternativa: {baseDir}");
+                    return baseDir;
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Info($"[LucIA] No se pudo preparar la carpeta alternativa '{baseDir}': {ex.Message}");
+                }
+            }
+
+            VisorLog.Error("[LucIA] No se pudo preparar ninguna carpeta de datos alternativa.");
+            return null;
+        }
+
+        private static void CopiarDatosLuciaSiSePuede(string nuevaBase)
+        {
+            try
+            {
+                string origen = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Godot", "app_userdata", "WoldVirtualP2P3D", "lucia");
+                string destino = Path.Combine(
+                    nuevaBase, "Godot", "app_userdata", "WoldVirtualP2P3D", "lucia");
+                if (Directory.Exists(origen) && !Directory.Exists(destino))
+                    SesionSemillaManager.CopiarArbol(origen, destino);
+            }
+            catch (Exception ex)
+            {
+                // La memoria de LucIA se regenera; no se bloquea el arranque por no poder copiarla.
+                VisorLog.Info($"[LucIA] No se pudieron copiar datos previos de LucIA: {ex.Message}");
+            }
+        }
+
+        private static bool EsErrorDePermisos(string detalle)
+        {
+            return detalle.Contains("Acceso denegado", StringComparison.OrdinalIgnoreCase)
+                || detalle.Contains("PermissionError", StringComparison.OrdinalIgnoreCase)
+                || detalle.Contains("WinError 5", StringComparison.OrdinalIgnoreCase)
+                || detalle.Contains("Permission denied", StringComparison.OrdinalIgnoreCase);
         }
 
         private bool PuertoAbierto()

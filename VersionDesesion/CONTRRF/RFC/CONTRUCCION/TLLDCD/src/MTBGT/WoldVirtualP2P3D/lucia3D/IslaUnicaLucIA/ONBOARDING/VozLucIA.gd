@@ -43,7 +43,10 @@ func decir(texto: String) -> bool:
 		return false
 	callar()
 	var ruta := _ruta_wav(texto)
+	print("[VozLucIA] decir hash=%s wav=%s python=%s guion=%s" % [
+		texto.sha256_text().substr(0, 12), ruta.get_file(), _python.get_file(), _guion.get_file()])
 	if ruta.is_empty():
+		print("[VozLucIA] sin wav pregrabado; sintetizando en segundo plano")
 		if not _python.is_empty() and not _guion.is_empty():
 			_texto_pendiente = texto
 			_limite_voz = Time.get_ticks_msec() + 30_000
@@ -157,6 +160,13 @@ func _buscar_guion() -> String:
 		if padre == cursor:
 			break
 		cursor = padre
+	# Respaldo: guion dentro del runtime LucIA embebido junto al motor Godot.
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for relativa in ["../LucIA/celebro_3D/puente_3D/voz_lucia.py",
+			"../../LucIA/celebro_3D/puente_3D/voz_lucia.py"]:
+		var guion_runtime := exe_dir.path_join(relativa).simplify_path()
+		if FileAccess.file_exists(guion_runtime):
+			return guion_runtime
 	return ""
 
 
@@ -175,12 +185,20 @@ func _buscar_python() -> String:
 			if padre == cursor:
 				break
 			cursor = padre
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for relativa in ["../LucIA/python/python.exe", "../../LucIA/python/python.exe",
+			"../LucIA/python/pythonw.exe", "../../LucIA/python/pythonw.exe"]:
+		var candidato_exe := exe_dir.path_join(relativa).simplify_path()
+		if FileAccess.file_exists(candidato_exe):
+			return candidato_exe
 	var raiz := ProjectSettings.globalize_path("res://")
 	for relativa in [
 		"../../../../.dev/.python/python.exe",
 		"../../../../.dev/venv/Scripts/python.exe",
 		"LC_STM/python/python.exe",
 		"LC_STM/python/pythonw.exe",
+		"../LucIA/python/python.exe",
+		"../../LucIA/python/python.exe",
 	]:
 		var ruta := raiz.path_join(relativa).simplify_path()
 		if FileAccess.file_exists(ruta):

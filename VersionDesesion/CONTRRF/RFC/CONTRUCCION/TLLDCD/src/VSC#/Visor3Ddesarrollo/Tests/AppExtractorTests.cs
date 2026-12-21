@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using Visor3D;
 using Xunit;
 
@@ -40,7 +41,7 @@ namespace Visor3D.Tests
         public void ResolverRutaEntrada_PermiteRutasRelativas(string entrada)
         {
             string destino = RuntimeEnv.Root;
-            string ruta = AppExtractor.ResolverRutaEntrada(destino, entrada);
+            string ruta = ResolverRutaEntrada(destino, entrada);
 
             Assert.StartsWith(Path.GetFullPath(destino), Path.GetFullPath(ruta));
         }
@@ -53,7 +54,7 @@ namespace Visor3D.Tests
         public void ResolverRutaEntrada_RechazaEscapeDelDirectorio(string entrada)
         {
             Assert.Throws<InvalidDataException>(
-                () => AppExtractor.ResolverRutaEntrada(RuntimeEnv.Root, entrada));
+                () => ResolverRutaEntrada(RuntimeEnv.Root, entrada));
         }
 
         [Fact]
@@ -64,13 +65,13 @@ namespace Visor3D.Tests
 
             Assert.Equal(
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-                AppExtractor.CalcularSha256(archivo));
+                CalcularSha256(archivo));
         }
 
         [Fact]
         public void CalcularSha256_DeArchivoAusente_DevuelveNull()
         {
-            Assert.Null(AppExtractor.CalcularSha256(Path.Combine(RuntimeEnv.Root, "no-existe.bin")));
+            Assert.Null(CalcularSha256(Path.Combine(RuntimeEnv.Root, "no-existe.bin")));
         }
 
         [Fact]
@@ -93,6 +94,34 @@ namespace Visor3D.Tests
             Assert.True(Directory.Exists(AppExtractor.RuntimeDir));
         }
 
+        private static string ResolverRutaEntrada(string destDir, string entryName)
+        {
+            var metodo = typeof(AppExtractor).GetMethod(
+                "ResolverRutaEntrada",
+                BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new InvalidOperationException("AppExtractor.ResolverRutaEntrada no encontrado");
+            try
+            {
+                return (string)metodo.Invoke(null, new object[] { destDir, entryName })!;
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException != null)
+            {
+                throw ex.InnerException;
+            }
+        }
+
+        private static string? CalcularSha256(string path)
+        {
+            var metodo = typeof(AppExtractor).GetMethod(
+                "CalcularSha256",
+                BindingFlags.NonPublic | BindingFlags.Static,
+                binder: null,
+                types: new[] { typeof(string) },
+                modifiers: null)
+                ?? throw new InvalidOperationException("AppExtractor.CalcularSha256(string) no encontrado");
+            return (string?)metodo.Invoke(null, new object[] { path });
+        }
+
         private static void EscribirMarcadorValido()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(AppExtractor.GodotExePath)!);
@@ -100,7 +129,7 @@ namespace Visor3D.Tests
             File.WriteAllText(AppExtractor.GodotExePath, "motor-falso");
 
             string buildId = typeof(AppExtractor).Assembly.ManifestModule.ModuleVersionId.ToString();
-            string godotHash = AppExtractor.CalcularSha256(AppExtractor.GodotExePath) ?? "";
+            string godotHash = CalcularSha256(AppExtractor.GodotExePath) ?? "";
             File.WriteAllLines(Marker, new[]
             {
                 AppExtractor.Version,

@@ -1,9 +1,17 @@
 extends CanvasLayer
-## TeleportPanel: UI lateral colapsable (tecla T o boton). Solo usa TeleportManager.
+class_name TeleportPanel
+## [ES] Interfaz del explorador de islas. Depende solo de TeleportManager, con
+##      ruta inyectable y señales tipadas; no busca ni modifica otros paneles.
+## [EN] Island explorer UI. It depends only on TeleportManager through an
+##      injectable path and typed signals; it does not search or mutate other panels.
 
-const INDICE_DAO := -1
+const INDICE_DAO: int = -1
 
-var manager: Node = null
+## [ES] Ruta al TeleportManager; se puede sobrescribir desde la escena.
+## [EN] Path to TeleportManager; it can be overridden from the scene.
+@export var manager_path: NodePath = ^"../TeleportManager"
+
+var manager: TeleportManager = null
 var panel: PanelContainer = null
 var list_box: VBoxContainer = null
 var toggle_btn: Button = null
@@ -29,17 +37,14 @@ func _ready() -> void:
 	call_deferred("_late_connect")
 
 func _late_connect() -> void:
-	manager = get_parent().get_node_or_null("TeleportManager")
+	manager = get_node_or_null(manager_path) as TeleportManager
 	if manager != null:
-		if manager.has_signal("islands_updated"):
-			if not Signal(manager, "islands_updated").is_connected(_on_islands_updated):
-				manager.connect("islands_updated", _on_islands_updated)
-		if manager.has_signal("isla_registrada"):
-			if not Signal(manager, "isla_registrada").is_connected(_on_isla_registrada):
-				manager.connect("isla_registrada", _on_isla_registrada)
-		if manager.has_method("get_islands"):
-			_on_islands_updated(manager.call("get_islands"))
-			return
+		if not manager.islands_updated.is_connected(_on_islands_updated):
+			manager.islands_updated.connect(_on_islands_updated)
+		if not manager.isla_registrada.is_connected(_on_isla_registrada):
+			manager.isla_registrada.connect(_on_isla_registrada)
+		_on_islands_updated(manager.get_islands())
+		return
 	# Si aun no hay manager, mostrar algo igualmente para verificar visibilidad
 	_show_debug()
 
@@ -78,21 +83,43 @@ func _build_ui() -> void:
 	location_lbl = Label.new()
 	location_lbl.text = "Isla ?"
 	location_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	location_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	location_lbl.clip_text = true
+	location_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	location_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	location_lbl.add_theme_font_size_override("font_size", 20)
-	barra.add_child(location_lbl)
+	location_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	location_lbl.add_theme_font_size_override("font_size", 16)
+
+	# Letrero de la isla: recuadro bajo la barra, con letra menor y recorte.
+	var letrero := PanelContainer.new()
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.03, 0.06, 0.10, 0.82)
+	estilo.border_color = Color(0.18, 0.72, 0.85, 0.85)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(6)
+	estilo.content_margin_left = 10.0
+	estilo.content_margin_right = 10.0
+	estilo.content_margin_top = 2.0
+	estilo.content_margin_bottom = 2.0
+	letrero.add_theme_stylebox_override("panel", estilo)
+	letrero.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	letrero.offset_left = 110
+	letrero.offset_top = 54
+	letrero.offset_right = 630
+	letrero.offset_bottom = 88
+	letrero.add_child(location_lbl)
+	add_child(letrero)
 
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.position = Vector2(10, 54)
-	panel.size = Vector2(300, 320)
-	panel.custom_minimum_size = Vector2(300, 320)
-	panel.visible = true
+	panel.position = Vector2(110, 96)
+	panel.size = Vector2(420, 320)
+	panel.custom_minimum_size = Vector2(420, 320)
+	panel.visible = false
 	add_child(panel)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(300, 320)
+	scroll.custom_minimum_size = Vector2(420, 320)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(scroll)
@@ -149,13 +176,13 @@ func _process(delta: float) -> void:
 func _refresh_location() -> void:
 	if _status_timer > 0.0:
 		return
-	if manager == null or not manager.has_method("current_island_index"):
+	if manager == null:
 		return
 	if _userbase == null or not is_instance_valid(_userbase):
 		_userbase = get_parent().get_node_or_null("USERBASE") as Node3D
 		if _userbase == null:
 			return
-	var idx: int = int(manager.call("current_island_index", _userbase.position))
+	var idx: int = manager.current_island_index(_userbase.position)
 	if idx == _current_island:
 		return
 	var anterior := _current_island
@@ -181,16 +208,15 @@ func _refresh_location() -> void:
 	# Etiqueta y botón con la isla, su dueño y si la propiedad está registrada.
 	# La DAO también es una entrada válida (índice negativo reservado).
 	var txt := "Mar"
-	if manager.has_method("get_islands"):
-		for entry in manager.call("get_islands"):
-			if int(entry["index"]) == idx:
-				txt = _texto_isla(idx, str(entry.get("nombre", "—")),
-						str(entry.get("uuid", "------")), bool(entry.get("offline", false)),
-						bool(entry.get("propia", false)), bool(entry.get("registrada", false)),
-						bool(entry.get("dao", false)))
-				break
-		if txt == "Mar" and idx >= 0:
-			txt = "Isla %d" % idx
+	for entry in manager.get_islands():
+		if int(entry["index"]) == idx:
+			txt = _texto_isla(idx, str(entry.get("nombre", "—")),
+					str(entry.get("uuid", "------")), bool(entry.get("offline", false)),
+					bool(entry.get("propia", false)), bool(entry.get("registrada", false)),
+					bool(entry.get("dao", false)))
+			break
+	if txt == "Mar" and idx >= 0:
+		txt = "Isla %d" % idx
 	location_lbl.text = txt
 	_mark_current_button(idx)
 
@@ -262,7 +288,7 @@ func _on_goto(index: int) -> void:
 	if _cooldown > 0.0 or manager == null:
 		return
 	_cooldown = 0.5
-	manager.call("teleport_to", index)
+	manager.teleport_to(index)
 
 
 func _on_register_island_pressed() -> void:
@@ -271,7 +297,7 @@ func _on_register_island_pressed() -> void:
 	if _current_island == INDICE_DAO:
 		_on_conectar_dao_pressed()
 		return
-	if manager == null or not manager.has_method("registrar_mi_isla"):
+	if manager == null:
 		_show_status("El gestor de islas todavía no está disponible.", 4.0)
 		return
 	_register_pending = true
@@ -279,7 +305,7 @@ func _on_register_island_pressed() -> void:
 	if register_btn != null:
 		register_btn.disabled = true
 	_show_status("Registrando tu isla...", 4.0)
-	manager.call("registrar_mi_isla")
+	manager.registrar_mi_isla()
 
 
 func _on_conectar_dao_pressed() -> void:
@@ -329,8 +355,8 @@ func _on_isla_registrada(exito: bool, mensaje: String) -> void:
 	if register_btn != null:
 		register_btn.disabled = false
 	_show_status(("Registro correcto: " if exito else "Error: ") + mensaje, 6.0)
-	if exito and manager != null and manager.has_method("get_islands"):
-		_on_islands_updated(manager.call("get_islands"))
+	if exito and manager != null:
+		_on_islands_updated(manager.get_islands())
 
 
 func _show_status(texto: String, duracion: float) -> void:

@@ -1,15 +1,18 @@
 extends Node3D
-## TeleportManager: NO modifica ChunkManager ni userbase.
-## Observa islas generadas y guarda historial persistente (aunque el peer se vaya).
-## Teleporte solo local; deja stub para futura sincronizacion P2P.
-## Anadir como nodo hijo de IslaFinal (ver ISLA_FINAL.tscn).
+class_name TeleportManager
+## [ES] Observador del ciclo de vida de islas y controlador de teletransporte
+##      local. No modifica ChunkManager ni userbase: consume su API tipada y
+##      sus señales de ciclo de vida.
+## [EN] Island lifecycle observer and local teleport controller. It does not
+##      modify ChunkManager or userbase; it consumes their typed API and
+##      lifecycle signals.
 
 signal islands_updated(islands: Array)
 ## Reemite el resultado del registro de isla que realiza ChunkManager.
 signal isla_registrada(exito: bool, mensaje: String)
 
-const SPAWN_HEIGHT := 45.0
-const POLL_INTERVAL := 1.0
+const SPAWN_HEIGHT: float = 45.0
+const POLL_INTERVAL: float = 2.0
 ## Índice reservado para la Isla Única LucIA (sede de LucIA y DAO). Nunca
 ## colisiona con las islas de jugador, que se numeran desde 0.
 const INDICE_DAO := -1
@@ -20,19 +23,25 @@ const RADIO_SEDE_DAO := 48.0
 var island_history: Dictionary = {} # index(int) -> Vector3 (centro isla)
 var owner_offline: Dictionary = {} # index(int) -> bool
 var _timer := 0.0
-var _chunk_manager: Node = null
+var _chunk_manager: ChunkManager = null
 var _userbase: CharacterBody3D = null
 
 func _ready() -> void:
-	_chunk_manager = get_parent()
+	_chunk_manager = get_parent() as ChunkManager
 	_userbase = get_parent().get_node_or_null("USERBASE") as CharacterBody3D
-	if _chunk_manager != null and _chunk_manager.has_signal("isla_registrada"):
-		_chunk_manager.connect("isla_registrada", _on_isla_registrada)
+	if _chunk_manager != null:
+		if not _chunk_manager.isla_registrada.is_connected(_on_isla_registrada):
+			_chunk_manager.isla_registrada.connect(_on_isla_registrada)
+		if not _chunk_manager.isla_actualizada.is_connected(_on_isla_actualizada):
+			_chunk_manager.isla_actualizada.connect(_on_isla_actualizada)
+		if not _chunk_manager.isla_retirada.is_connected(_on_isla_retirada):
+			_chunk_manager.isla_retirada.connect(_on_isla_retirada)
 	set_process(true)
-	# Escaneo inmediato + segundo escaneo tardio (los RPC de islas llegan con retardo en clientes)
+	# Escaneo inmediato + reconciliacion tardia para RPC que llegan con retardo.
 	call_deferred("_scan_islands")
 	await get_tree().create_timer(3.0).timeout
-	_scan_islands()
+	if is_inside_tree():
+		_scan_islands()
 
 func _process(delta: float) -> void:
 	_timer += delta
@@ -44,33 +53,27 @@ func _process(delta: float) -> void:
 func _scan_islands() -> void:
 	if _chunk_manager == null:
 		return
-	var changed := false
-	var chunk_size: float = 300.0
-	if _chunk_manager.get("chunk_size") != null:
-		chunk_size = float(_chunk_manager.get("chunk_size"))
+	var changed: bool = false
+	var chunk_size: float = _chunk_manager.obtener_tamano_chunk()
 	# Solo cuentan las islas que ChunkManager tiene instanciadas (`island_nodes`,
 	# que el RPC de creación mantiene también en los clientes) y las reservas del
 	# anfitrión (`active_islands`). Antes se escaneaba cualquier hijo Node3D y se
 	# le inventaba una celda: el nodo `Constructor`, situado en el origen, salía
 	# en el explorador como una isla que no existía en el mundo.
-	var nodos: Dictionary = {}
-	if _chunk_manager.get("island_nodes") != null:
-		nodos = _chunk_manager.get("island_nodes")
+	var nodos: Dictionary = _chunk_manager.obtener_nodos_isla()
 	for idx in nodos.keys():
-		var i := int(idx)
+		var i: int = int(idx)
 		if island_history.has(i):
 			continue
 		island_history[i] = _centro_isla(nodos[idx], i, chunk_size)
 		owner_offline[i] = false
 		changed = true
-	var active: Dictionary = {}
-	if _chunk_manager.get("active_islands") != null:
-		active = _chunk_manager.get("active_islands")
+	var active: Dictionary = _chunk_manager.obtener_islas_activas()
 	for p_id in active.keys():
-		var j := int(active[p_id])
+		var j: int = int(active[p_id])
 		if island_history.has(j):
 			continue
-		island_history[j] = _grid_pos(j, chunk_size)
+		island_history[j] = IslandGrid.centro_mundo(j, chunk_size)
 		owner_offline[j] = false
 		changed = true
 	# La Isla Única LucIA no tiene dueño ni índice de jugador: se publica una
@@ -92,23 +95,7 @@ func _centro_isla(nodos: Array, index: int, chunk_size: float) -> Vector3:
 	if nodos.size() > 0 and is_instance_valid(nodos[0]) and nodos[0] is Node3D:
 		var p: Vector3 = (nodos[0] as Node3D).position
 		return Vector3(p.x, 0, p.z)
-	return _grid_pos(index, chunk_size)
-
-## Misma cruz cardinal que ChunkManager (la Isla Única LucIA ocupa el origen):
-## 0 al norte, 1 al este, 2 al oeste y 3 al sur; después, anillos hacia afuera.
-func _grid_pos(index: int, chunk_size: float) -> Vector3:
-	var anillo: int = int(index / 4.0)
-	var slot: int = index % 4
-	var dist := float(anillo + 1) * chunk_size
-	match slot:
-		0:
-			return Vector3(0.0, 0.0, -dist)
-		1:
-			return Vector3(dist, 0.0, 0.0)
-		2:
-			return Vector3(-dist, 0.0, 0.0)
-		_:
-			return Vector3(0.0, 0.0, dist)
+	return IslandGrid.centro_mundo(index, chunk_size)
 
 func get_islands() -> Array:
 	var out: Array = [{
@@ -124,14 +111,11 @@ func get_islands() -> Array:
 	# Dueño de cada isla (solo el servidor conoce active_islands/owner_names).
 	var active: Dictionary = {}
 	var names: Dictionary = {}
+	var mi_isla: int = -1
 	if _chunk_manager != null:
-		if _chunk_manager.get("active_islands") != null:
-			active = _chunk_manager.get("active_islands")
-		if _chunk_manager.get("owner_names") != null:
-			names = _chunk_manager.get("owner_names")
-	var mi_isla := -1
-	if _chunk_manager != null and _chunk_manager.get("my_own_index") != null:
-		mi_isla = int(_chunk_manager.get("my_own_index"))
+		active = _chunk_manager.obtener_islas_activas()
+		names = _chunk_manager.obtener_nombres_propietario()
+		mi_isla = _chunk_manager.obtener_mi_indice_isla()
 	for idx in island_history.keys():
 		if int(idx) == INDICE_DAO:
 			continue # La DAO ya se añadió una sola vez al inicio de la lista.
@@ -152,9 +136,9 @@ func get_islands() -> Array:
 
 ## UUID estable del dueño, o "" si el dueño no está registrado.
 func _uuid_dueno(idx: int) -> String:
-	if _chunk_manager == null or _chunk_manager.get("island_owners") == null:
+	if _chunk_manager == null:
 		return ""
-	var owners: Dictionary = _chunk_manager.get("island_owners")
+	var owners: Dictionary = _chunk_manager.obtener_propietarios_isla()
 	if not owners.has(idx):
 		return ""
 	var dato: Array = owners[idx]
@@ -166,8 +150,8 @@ func _nombre_dueno(idx: int, active: Dictionary, names: Dictionary) -> String:
 	# Fuera del arbol (pruebas) no hay MultiplayerAPI: nadie es el jugador local.
 	var mi_id := multiplayer.get_unique_id() if multiplayer != null else -1
 	# 1) Mapa isla->dueño: vive en TODOS los peers (los clientes no ven active_islands).
-	if _chunk_manager != null and _chunk_manager.get("island_owners") != null:
-		var owners: Dictionary = _chunk_manager.get("island_owners")
+	if _chunk_manager != null:
+		var owners: Dictionary = _chunk_manager.obtener_propietarios_isla()
 		if owners.has(idx):
 			var dato: Array = owners[idx]
 			var oid := int(dato[0])
@@ -229,9 +213,9 @@ func current_island_index(pos: Vector3) -> int:
 		return INDICE_DAO
 	if island_history.is_empty():
 		return SIN_ISLA
-	var chunk_size := 199.5
-	if _chunk_manager != null and _chunk_manager.get("chunk_size") != null:
-		chunk_size = float(_chunk_manager.get("chunk_size"))
+	var chunk_size: float = 199.5
+	if _chunk_manager != null:
+		chunk_size = _chunk_manager.obtener_tamano_chunk()
 	var best := SIN_ISLA
 	var best_d := chunk_size * 0.5
 	for idx in island_history.keys():
@@ -259,9 +243,9 @@ func _posicion_dao() -> Vector3:
 ## Una isla está offline si su dueño estable ya no es un peer vivo. Las claves
 ## ficticias negativas representan reservas de islas cuyo creador se desconectó.
 func _owner_is_offline(idx: int) -> bool:
-	if _chunk_manager == null or _chunk_manager.get("island_owners") == null:
+	if _chunk_manager == null:
 		return false
-	var owners: Dictionary = _chunk_manager.get("island_owners")
+	var owners: Dictionary = _chunk_manager.obtener_propietarios_isla()
 	if not owners.has(idx):
 		return false
 	var dato: Array = owners[idx]
@@ -288,10 +272,19 @@ func forget_island(index: int) -> void:
 
 ## API que usa el panel; el registro real vive en ChunkManager.
 func registrar_mi_isla() -> void:
-	if _chunk_manager != null and _chunk_manager.has_method("registrar_mi_isla"):
-		_chunk_manager.call("registrar_mi_isla")
+	if _chunk_manager != null:
+		_chunk_manager.registrar_mi_isla()
 		return
 	isla_registrada.emit(false, "El mundo todavía no está listo para registrar la isla.")
+
+
+func _on_isla_actualizada(_index: int) -> void:
+	if is_inside_tree():
+		call_deferred("_scan_islands")
+
+
+func _on_isla_retirada(index: int) -> void:
+	forget_island(index)
 
 
 func _on_isla_registrada(exito: bool, mensaje: String) -> void:

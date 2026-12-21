@@ -26,7 +26,6 @@ from .entorno import (
     limpiar_cache_raiz,
     obtener_python_activo,
     obtener_pythonw_activo,
-    sincronizar_github_workflows,
     traer_pytest_ini,
 )
 from .lucia_mgr import (
@@ -220,4 +219,98 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Extensiones propias de DevDeepSeekHarnessIA.
+# Se importan al final para no alterar el orden canónico de la rama base y
+# mantener el merge de texto libre de conflictos.
+# ─────────────────────────────────────────────────────────────────────────────
+from .artefactos import PCK, VERSION_JSON, verificar_pck
+from .bootstrap import bootstrap, estado_bootstrap
+from .cobertura import (
+    ejecutar_suite,
+    formatear_cobertura,
+    guardar_baseline,
+    resumen_por_paquete,
+    verificar_cobertura,
+)
+from .compilacion import (
+    BUILD_ARTIFACTS_DIR,
+    BUILD_DIR,
+    BUILD_RUNTIME_DIR,
+    SERVIDOR_CSPROJ,
+    SERVIDOR_TESTS_CSPROJ,
+    asegurar_build,
+    compilar,
+    entorno_servidor,
+    estado_compilacion,
+    probar,
+)
+from .dependencias import instalar_requirements, verificar_requirements
+from .deuda import (
+    construir_registro,
+    informe as informe_deuda,
+    verificar_todo as verificar_deuda,
+)
+from .github_actions import (
+    centralizar_workflows_github,
+    desplegar_github_workflows,
+    estado_github,
+    sincronizar_github_workflows,
+)
+from .higiene import formatear_higiene, revisar_raiz
+from .merge_gate import formatear as formatear_merge, revisar_arbol as revisar_merge
+from .precommit import ejecutar as ejecutar_precommit, instalar as instalar_precommit
+from .rutas import (
+    DEPENDENCIAS_JSON,
+    GESTOR_ENTORNO_PY,
+    PIP_CACHE_DIR,
+    REQUIREMENTS_TXT,
+    RUTAS,
+    GestorRutas,
+)
+
+__all__ += [
+    "GestorRutas",
+    "RUTAS",
+    "GESTOR_ENTORNO_PY",
+    "REQUIREMENTS_TXT",
+    "DEPENDENCIAS_JSON",
+    "PIP_CACHE_DIR",
+    "verificar_requirements",
+    "instalar_requirements",
+    "centralizar_workflows_github",
+    "sincronizar_github_workflows",
+    "desplegar_github_workflows",
+    "estado_github",
+    "construir_registro",
+    "informe_deuda",
+    "verificar_deuda",
+    "BUILD_DIR",
+    "BUILD_ARTIFACTS_DIR",
+    "BUILD_RUNTIME_DIR",
+    "SERVIDOR_CSPROJ",
+    "SERVIDOR_TESTS_CSPROJ",
+    "asegurar_build",
+    "entorno_servidor",
+    "compilar",
+    "probar",
+    "estado_compilacion",
+    "PCK",
+    "VERSION_JSON",
+    "verificar_pck",
+    "bootstrap",
+    "estado_bootstrap",
+    "revisar_raiz",
+    "formatear_higiene",
+    "revisar_merge",
+    "formatear_merge",
+    "resumen_por_paquete",
+    "formatear_cobertura",
+    "guardar_baseline",
+    "verificar_cobertura",
+    "ejecutar_suite",
+    "ejecutar_precommit",
+    "instalar_precommit",
 ]
