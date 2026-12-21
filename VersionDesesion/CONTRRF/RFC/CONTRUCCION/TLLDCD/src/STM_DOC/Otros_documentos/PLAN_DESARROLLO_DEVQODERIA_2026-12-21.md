@@ -243,6 +243,29 @@ Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que inclu
 - **Criterio de aceptación:** cada R1–R6 con estado verificado/no verificado y evidencia local (comando pegado); separado de F1 y F5; sin merge, sin push y sin publicar.
 - **Frontera:** esta fase solo toma nota y prepara la verificación; no ejecuta build, tests, issues ni merge del PR #174 salvo orden explícita.
 
+### F6 · Saneo del PR #173 (`DevAntigravityIDEIA → DevChatGPTIA`) para que se pueda mergear — desde `DevQoderIA`, más adelante hoy — 1 h (estimada)
+
+- **Contexto (el dueño pidió atender el PR #173 «sin hacer merge»; medido el 2026-12-21, solo lectura):**
+  - PR #173: base `DevChatGPTIA` (`3b95644e`), cabeza `DevAntigravityIDEIA` (`0fff14e0`), `OPEN`, **`mergeable=MERGEABLE` / `mergeStateStatus=UNSTABLE`**, **0 conflictos** de git (la página muestra «0 conflictos»; `git merge-tree --write-tree origin/DevChatGPTIA origin/DevAntigravityIDEIA` → exit 0). Los conflictos que existían ya se resolvieron el 18-12 con el PR #251 (`3ff3138f`, merge `0fff14e0`).
+  - **Lo que bloquea no son conflictos sino 6 checks en rojo** (2 runs de `CI – WoldVirtualP2P3D`, runs `50263986114` y `50264015716`, 2026-12-18), con dos causas raíz:
+    1. **Python y STM_DEF (4 fallos):** `pip install -e` de `VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/utils/add_utils` falla con `error: Multiple top-level modules discovered in a flat-layout: ['rutas', 'version_unica', 'sincronizar_rutas', 'registro_hrts', 'herramientas']` → falta configurar el discovery (`[tool.setuptools]`/`packages`/`py-modules`) en el `pyproject.toml` de `add_utils`.
+    2. **C# Visor3D (2 fallos):** el checkout en Windows falla con `Filename too long` al crear ficheros rastreados de `.dev/codex/builds/DAOLCDMWoldVirtualP2P3Dv2.8.7/Local/NuGet/...`, `.dev/codex/builds/.../dotnet-home/...` y `.dev/rebuild287/.../shader_cache/...` (presentes ya en `origin/DevChatGPTIA`, no solo en la cabeza del PR).
+  - **Observación de política (detectada al medir):** la cabeza del PR #173 tiene workflows en la raíz (`.github/workflows/ci.yml`, `stm_def.yml`) **y** en `.dev/.github/workflows/` (`ci.yml`, `stm_def.yml`, `stm_qa.yml`); la base `DevChatGPTIA` también tiene ambos (raíz: `ci`, `stm_def`, `stm_qa`). El PR #251 reintrodujo en la cabeza los de la raíz. Alinear con la política `.dev`-céntrica (R1 de F5-b).
+  - El PR #173 toca 226 ficheros (`+23193/−1869` vs `origin/DevChatGPTIA`) e incluye dotnet-home/NuGet caches y runtime; además es el mismo eje temático que las reviews del PR #174 (F5-b: OTA, NDJSON, `utils.session`, D1–D7, hygiene `.dev`).
+
+| ID | Bloqueo | Causa medida | Acción propuesta desde `DevQoderIA` |
+|---|---|---|---|
+| T1 | Python tests (x2) + STM_DEF (x2) en rojo | `add_utils/pyproject.toml` con layout plano y varios módulos top-level | Corregir discovery en `pyproject.toml` (declarar `py-modules = ["rutas", "version_unica", "sincronizar_rutas", "registro_hrts", "herramientas"]` o equivalente) y verificar `pip install -e` en entorno `.dev` |
+| T2 | C# Visor3D (x2) sin arrancar (falla el checkout) | Ficheros rastreados con rutas > 260 chars en `.dev/codex/builds/**` y `.dev/rebuild287/**` | Destrackear del índice (sin borrar del disco) y añadir reglas `.gitignore`; verificar que no queden rutas > 260 en el árbol rastreado |
+| T3 | Workflows duplicados raíz + `.dev/.github` | PR #251 reintrodujo `.github/workflows/*` en la cabeza | Decidir con el dueño si se eliminan de la raíz en la cabeza del PR #173 (o se separa en PR aparte) siguiendo la política `.dev` |
+| T4 | Alcance del PR #173 sobredimensionado (226 ficheros, 23 k líneas, caches/runtime) | Ver `git diff --stat origin/DevChatGPTIA...origin/DevAntigravityIDEIA` | Proponer en la respuesta alcance/PRs separados si el dueño lo pide; no reescribir la rama hoy |
+| T5 | Verificación tras saneo | Sin run verde desde 2026-12-18 | Cuando los cambios estén hechos y el dueño lo ordene: nuevo run de CI y re-medir `merge-tree` contra la punta vigente de `DevChatGPTIA` |
+
+- **Cómo se trabaja «desde esta rama»:** las correcciones se preparan en `DevQoderIA` (o rama derivada de ella) y solo pasan a la rama cabeza del PR #173 (`DevAntigravityIDEIA`) o a la base si el dueño lo ordena; **prohibido** mergear, rebasear o force-pushear ajenas sin orden explícita. Push solo tras verificación local en verde.
+- **Entregable:** parche reproducible + nota de evidencia en `Otros_documentos` (o ampliación del anexo) con el antes/después de T1–T2 y el estado de CI; commit solo en `DevQoderIA`.
+- **Criterio de aceptación:** `pip install -e` de `add_utils` exitoso en entorno `.dev`; ninguna ruta rastreada > 260 chars en `git ls-files`; re-medición de `merge-tree` exit 0; sin merge ni publicación.
+- **Frontera:** sin cambios en ramas ajenas, sin borrar ficheros del disco y sin merge en esta jornada salvo orden explícita del dueño.
+
 ---
 
 ## 8. Qué NO hace este plan
