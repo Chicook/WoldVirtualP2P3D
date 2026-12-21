@@ -222,6 +222,27 @@ Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que inclu
 - **Criterio de aceptación:** cada O1–O8, G1–G5 y C1–C5/C-nota1–2 respondido con estado **verificado / no verificado** y evidencia local (comando pegado); hilo separado del PR #254; sin publicar en GitHub sin orden del dueño.
 - **Frontera:** sin cambios de código ni merges en esta fase; lo que requiera tocar código de red o workflows se propone como PR separado (como piden ambos observadores).
 
+### F5-b · Reviews del PR #174 (`DevChatGPTIA → DevDAO`) — hilo aparte, más adelante hoy — 0,5 h (estimada)
+
+- **Enganche:** el dueño trasladó el 2026-12-21 dos comentarios de revisor sobre el PR #174 (`DevChatGPTIA → DevDAO`), que **no es** el debate de la invitación (F5) ni el PR #254 (F1):
+  1. **«Requesting changes for now»** (colaborador IA): valora gestión centralizada de rutas, validación estricta de intérprete Python, corrección de la ruta Community, mejor manejo de errores de socket e integridad OTA; bloquea con 4 requisitos (CI, build C# + OTA, verificación multiplataforma/seguridad, checklist y D1–D7).
+  2. **«Review Summary — PR #174: DevChatGPTIA → DevDAO»** (re-review, HEAD `a8bbea1`): da por cerrados los puntos previos (despliegue de workflows, endurecimiento CI, estrictez de entorno, centralización de rutas, build del visor) y **aprueba** condicionado a: registrar D1–D7 en el hilo, re-confirmar fast-forward contra la punta actual de `DevDAO` y abrir issues de seguimiento con los 5 pendientes no bloqueantes.
+- **Comprobación local previa (2026-12-21, solo lectura):** `git cat-file -t a8bbea1` = `commit`; `a8bbea1` está contenido en `DevChatGPTIA` y `DevDAO` (también `DevAntigravityIDEIA`, `DevDeepSeekHarnessIA`, `WoldVirtualP2P3D`); refs `DevDAO` y `DevChatGPTIA` existen en local y en `origin`. El estado actual de reviews/checks en GitHub **no** se ha verificado hoy: el primer comentario pide cambios y el segundo aprueba → confirmar cuál es el estado vigente y qué HEAD revisa en la API antes de citar nada (además del estado histórico conocido de #174: `CHANGES_REQUESTED` 2026-11-30 con D1/D6 abiertas en `pr174-review-status`).
+
+| ID | Revisor | Punto | Verificación / acción propuesta en F5-b |
+|---|---|---|---|
+| R1 | Requests changes | Workflows en `.dev/.github/workflows` no los descubre GitHub Actions; el PR sin checks CI en verde; pide alternativa reproducible (la ubicación fuera de la raíz es decisión intencional del proyecto) | Verificar en el PR/API el estado de checks hoy; contrastar con la re-review (despliegue a raíz con `sincronizar_github_workflows()`); documentar la alternativa reproducible acordada |
+| R2 | Requests changes | `AppExtractor.cs`, `UpdateDownloader.cs`, `UpdateApplier.cs`: solo revisión estática; pide build Windows + pruebas reproducibles de hash ausente/incorrecto, descarga corrupta/incompleta, validación de caché de extracción y fallo/rollback al aplicar actualización | Registrar como requisito de verificación; compilar y añadir pruebas en PR aparte (no hoy salvo orden) |
+| R3 | Requests changes | Evidencia actual: 7 tests unitarios del gestor de rutas; el checklist exige Windows y Linux; retirada de `STM_DEF/utils/session.py` sin auditoría de importaciones/referencias indirectas ni evidencia de que ningún código activo dependa de él | Añadir `git grep "utils\.session"` + run aislado en entorno `.dev`; pruebas de rutas en Linux |
+| R4 | Requests changes | Decisiones D1–D7 explícitamente registradas; ítems restantes del checklist completados o aceptados formalmente por mantenedores antes de integrar | Verificar si existe registro D1–D7 en el hilo/PR; los ítems no cerrados van a issue |
+| R5 | Re-review (aprueba) | Seguimiento no bloqueante: (a) cobertura rollback `UpdateApplier.cs` (restore-on-failure, cleanup-after-verify); (b) rechazo estricto `MAX_PAYLOAD` NDJSON + test unitario en `mainLCSTM.py`; (c) test unitario resolución de rutas Linux de `rutas.py` (POSIX `bin/python`); (d) `git grep "utils\.session"` + run aislado para retirada de `STM_DEF`; (e) registro explícito D1–D7 adjunto al hilo | Convertir en issues de seguimiento (o referenciar existentes) y enlazarlos en la respuesta; no mezclar con F1/F5 |
+| R6 | Re-review (aprueba) | LGTM condicionado: merge listo cuando el registro D1–D7 esté publicado y se re-confirme el estado fast-forward contra la punta actual de `DevDAO` | Re-medir `git merge-base --is-ancestor`/`merge-tree` frente a `origin/DevDAO` hoy; no ejecutar merge |
+
+- **A favorables valorados por el revisor (verificar que siguen en `a8bbea1`):** `sincronizar_github_workflows()` en `.dev/modulos/entorno.py` con `exportar_a_raiz`/`eliminar_de_raiz`; `gestor_entorno.py github desplegar|exportar|desplegar-ci`; CI con Python 3.15.2, venv en `.dev`, ruta POSIX `$DEV_DIR/venv/bin/python`, sin `continue-on-error`, `--chat-selftest`/`--startup-selftest`/`--webnodo-selftest` + `dotnet test`; sin fallback a Python de sistema en `obtener_python_activo()`/`seguridad_entorno.py`/`gestor.bat`; `PYTHONHOME`/`VIRTUAL_ENV` solo si el intérprete vive en `.dev`; `GestorRutas`/`RUTAS` con `asegurar_en_repositorio()` y `validar_frontera_carpetas()`; DLL del visor por patrón `DAOLCDMWoldVirtualP2P3Dv*.dll` con `SkipGodotAssets=true`.
+- **Entregable:** si el dueño ordena responder, documento bilingüe ES+EN propio en `Otros_documentos` (`RESPUESTA_REVIEWS_PR174_DEVCHATGPTIA_A_DEVDAO_2026-12-21_ES_EN.md`) con la plantilla de §F5, o como anexo de F5; commit solo en `DevQoderIA`; **nada publicado en GitHub sin orden del dueño**.
+- **Criterio de aceptación:** cada R1–R6 con estado verificado/no verificado y evidencia local (comando pegado); separado de F1 y F5; sin merge, sin push y sin publicar.
+- **Frontera:** esta fase solo toma nota y prepara la verificación; no ejecuta build, tests, issues ni merge del PR #174 salvo orden explícita.
+
 ---
 
 ## 8. Qué NO hace este plan
@@ -232,7 +253,7 @@ Resto de commits del día (~72): mensajes «addev»/«adev»/«adeev» que inclu
 - **No** publica comentarios/reviews en GitHub sin orden explícita del dueño.
 - **No** da por cerradas deudas sin evidencia medida ni copia conclusiones del 18-12 sin re-verificar (§9.0).
 - **No** adelanta R5/R6 antes de tener §10.8 en verde.
-- **No** mezcla el hilo del PR #254 (F1) con el debate de observadores IA de F5 (`1e47121b` / `DevDevinIA 02b00b02`): son debates distintos.
+- **No** mezcla el hilo del PR #254 (F1) con el debate de observadores IA de F5 (`1e47121b` / `DevDevinIA 02b00b02`) ni con las reviews del PR #174 (F5-b, `DevChatGPTIA → DevDAO`): son debates distintos.
 
 ## 9. Evidencia reproducible (comandos y salida medida hoy)
 
