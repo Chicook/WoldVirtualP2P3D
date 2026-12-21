@@ -607,4 +607,31 @@ Los volcados de trabajo de las Discussions usados como evidencia se guardaron en
 
 ---
 
-*Documento de planificación. Las fases ejecutadas figuran en §10, §12 (F7), §13.6 (F14/F15, incluida la convergencia de túneles de F15), §14.5 (F20) y §15 (endurecimiento de red por Discussions); el resto (incluidas F7–F13, F14–F19 y F21–F24) requiere orden o decisión explícita del responsable.*
+## 16. Robustez de túneles y release v2.9.12.4 (2026-12-21)
+
+Continuación directa de §15: se endurece el ciclo de vida de los túneles efímeros y se publica `v2.9.12.4` con el PCK oficial del metaverso (`WoldVirtual3DP2P_pckof.pck`, SHA-256 `b1eedacc…`).
+
+| Área | Cambio aplicado | Evidencia local | Resultado |
+|---|---|---|---|
+| Renovación proactiva de sesión (`RedP2P/P2PTunnelManager.cs`) | `VigilarSaludAsync` consulta `RotadorTuneles.DebeRenovar` contra la hora de inicio de sesión y devuelve `limite-tiempo`; el bucle fuerza el mismo proveedor (`forzarClave`) sin ponerlo en cuarentena ni contarle fallo, reiniciando el intento | Harness: `TunelTests` / `RotacionTunelesTests` en verde; aserciones estáticas en `test_h2_h3_red.py` | Proveedores con `VidaMaxima` (Pinggy, 60 min) renuevan antes de morir sin degradar el turno |
+| Descarga atómica de `cloudflared` (`RedP2P/P2PTunnelManager.cs`) | Se reutiliza el binario solo si pesa > 0 bytes; la descarga escribe en `*.tmp` único, valida tamaño y confirma con `File.Move(..., overwrite: true)` limpio en `finally` | Aserción estática `File.Move(temporal, target, overwrite: true)` en `test_h2_h3_red.py` | Sin binarios truncados ni carreras entre descargas concurrentes |
+| Vigilancia de salud del túnel WebNodo (`HerraMientas/MainWindow.Red.cs`) | Watchdog cada 20 s con `VerificadorSalud` (8 s): 3 fallos consecutivos matan el proceso y reconectan; un `limite-429` aplica cuarentena con `Retry-After`; cancelación limpia del watchdog al detener/reiniciar; backoff exponencial acotado 2–30 s con jitter (`EsperaReconexionTunelWebNodo`) | `Tests/F2RedLanTests.cs` (`Backoff_reconexion_tunel_webnodo_es_acotado`, 3 casos) → PASS; aserciones en `test_h2_h3_red.py`; WPF `dotnet build` y Release publish → 0 errores | Caída silenciosa del portal detectada y recuperada sin esperar al fallo del sistema operativo |
+| Cuarentena de proveedores en WebNodo | `RotadorTuneles` de la ventana registra fallos/éxitos y consulta `EnCuarentena` antes de reintentar Cloudflare o cada candidato SSH; si todos fallan se limpia el activo | Aserciones estáticas en `test_h2_h3_red.py` | Evita martillear proveedores caídos o limitados (p. ej. localhost.run 1 túnel/IP) |
+| Herramienta de versión única | Corregida línea duplicada que dejaba `version_unica.py` y `test_version_unica.py` con `IndentationError` | `version_unica.py --comprobar` → **OK**; `pytest test_version_unica.py test_integridad_arquitectura.py test_h2_h3_red.py` → **30 passed, 2 xpassed**; `tools/verificar_integridad.py` → **OK** | La puerta de versión vuelve a ejecutarse y el árbol pasa integridad |
+
+**Artefacto `v2.9.12.4`:** publicado en `Release` `win-x64` self-contained single-file desde `DevQoderIA` (sin merges de ramas ajenas), con `WoldVersion=2.9.12` (semver de 3 partes que exige `VERSION.json`) y `AssemblyVersion`/`FileVersion`/`InformationalVersion=2.9.12.4`, omitiendo el paquete volátil antiguo (`OmitirPaqueteVolatil=true`) y embebiendo el PCK oficial (`MundoPckPath=…/Actualizaciones/WoldVirtual3DP2P_pckof.pck`). Recursos heredados del exe oficial `2.9.12.3` verificados por hash: `godot_exe.zip` `ef472613…` y `constructor_godot.zip` `dff13c89…` coinciden con `CopiaDeSeguridad`; `lucia_runtime.zip` `703d112f…` extraído íntegro (2160 entradas, `testzip` OK) y embebido.
+
+| Comprobación del exe publicado | Resultado |
+|---|---|
+| Nombre público del asset | `WoldVirtualP2P3Dv2.9.12.4.exe` (827 145 632 B) |
+| SHA-256 | `76f2d586755aeef1b8d7972cb101cb5df8b2e42e88bc36f22a0982a328f03184` |
+| Metadatos PE | `FileVersion 2.9.12.4`, `ProductVersion 2.9.12.4`, compañía `WoldVirtualP2P3D` |
+| Recursos embebidos | `Visor3D.wvp3d.pck`, `Visor3D.godot_exe.zip`, `Visor3D.lucia_runtime.zip`, `Visor3D.constructor_godot.zip`; sin `actualizacion_volatil.zip` |
+| PCK embebido | SHA-256 del bloque embebido (517 088 196 B) = `b1eedaccbca78a4bfbd0e654e244c055901a0c58ca371a054b1148359e096c6e` = PCK oficial |
+| Sanidad del PCK | Godot 4.7.2 headless `--main-pack … --quit-after 900 res://tests/test_avatares_nuevo.tscn` → `RESULTADO: OK`, exit 0 |
+
+**Verificación local completa:** harness aislado `.dev/_tmp_f15_tests` → **108 superadas, 2 fallidas ambientales** (`QA_TUNEL_MOTOR_UNICO` por `RaizVisor()` nulo al vivir el harness en `.dev`, y `WebNodoReleaseTests.Sonda_portal_distingue_portal_sano_de_respuesta_erronea` por `HttpListener`/`http.sys` no disponible; la misma lógica queda cubierta por la prueba TCP directa verde). `dotnet publish -c Release -r win-x64` → exit 0, 0 errores (18 advertencias preexistentes). No se tocó `SistemaPrincipal/PRY/`, no se mergearon ni rebasearon ramas ajenas y no se borraron ficheros de usuario.
+
+---
+
+*Documento de planificación. Las fases ejecutadas figuran en §10, §12 (F7), §13.6 (F14/F15, incluida la convergencia de túneles de F15), §14.5 (F20), §15 (endurecimiento de red por Discussions) y §16 (robustez de túneles y release v2.9.12.4); el resto (incluidas F7–F13, F14–F19 y F21–F24) requiere orden o decisión explícita del responsable.*
