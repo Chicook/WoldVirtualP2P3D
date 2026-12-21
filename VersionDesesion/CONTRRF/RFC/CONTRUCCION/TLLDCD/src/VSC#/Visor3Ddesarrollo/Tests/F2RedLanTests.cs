@@ -167,5 +167,15 @@ namespace Visor3D.Tests
             await servidor;
             listener.Stop();
         }
+
+        [Theory]
+        [InlineData(1, 2, 2.4)]
+        [InlineData(3, 8, 9.6)]
+        [InlineData(10, 30, 36)]
+        public void Backoff_reconexion_tunel_webnodo_es_acotado(int intento, double minSeg, double maxSeg)
+        {
+            TimeSpan espera = MainWindow.EsperaReconexionTunelWebNodo(intento);
+            Assert.InRange(espera.TotalSeconds, minSeg - 0.01, maxSeg + 0.01);
+        }
     }
 }
