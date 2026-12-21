@@ -175,7 +175,7 @@ namespace Visor3D.Tests
             probe.Stop();
 
             using var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{puerto}/");
+            listener.Prefixes.Add($"http://localhost:{puerto}/");
             listener.Start();
 
             int codigoRespuesta = 200;
@@ -194,12 +194,12 @@ namespace Visor3D.Tests
             });
 
             Assert.True(await MainWindow.RespondePortalHttpAsync(
-                $"http://127.0.0.1:{puerto}/api/p2p-status", CancellationToken.None));
+                $"http://localhost:{puerto}/api/p2p-status", CancellationToken.None));
 
             codigoRespuesta = 502;
             cuerpoRespuesta = "Bad Gateway";
             Assert.False(await MainWindow.RespondePortalHttpAsync(
-                $"http://127.0.0.1:{puerto}/api/p2p-status", CancellationToken.None));
+                $"http://localhost:{puerto}/api/p2p-status", CancellationToken.None));
 
             await servidor;
         }

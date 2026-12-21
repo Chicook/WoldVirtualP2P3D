@@ -80,7 +80,7 @@ def test_descubrimiento_p2p_captura_puerto_baliza():
     contenido = desc_cs.read_text(encoding="utf-8")
 
     assert "public Dictionary<string, int> Puertos" in contenido
-    assert 'mensaje.IndexOf("_WS_"' in contenido
+    assert "TryParsearBaliza" in contenido
     assert "res.Puertos[ip] = puerto;" in contenido
 
 
@@ -175,9 +175,9 @@ def test_ssh_endurecido_y_sin_known_hosts_descartable():
     assert "UserKnownHostsFile=/dev/null" not in catalogo
     assert "PoliticaHostKeySsh = \"accept-new\"" in catalogo
     assert "RutaKnownHostsSsh" in catalogo
-    assert "-R 80:127.0.0.1:{0}" in catalogo
-    assert "-R0:127.0.0.1:{0}" in catalogo
-    assert "localhost:{0}" not in catalogo
+    assert "-R 80:127.0.0.1:{{0}}" in catalogo
+    assert "-R0:127.0.0.1:{{0}}" in catalogo
+    assert "localhost:{{0}}" not in catalogo
 
 
 def test_portal_publico_se_valida_antes_de_activarlo():

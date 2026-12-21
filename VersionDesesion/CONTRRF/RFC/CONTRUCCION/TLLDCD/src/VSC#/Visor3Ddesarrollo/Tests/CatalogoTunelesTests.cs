@@ -35,8 +35,8 @@ namespace Visor3D.Tests
         {
             string ruta = CatalogoProveedoresTunel.RutaKnownHostsSsh();
             Assert.False(string.IsNullOrWhiteSpace(ruta));
-            Assert.NotEqual("NUL", ruta, ignoreCase: true);
-            Assert.NotEqual("/dev/null", ruta, ignoreCase: true);
+            Assert.False(ruta.Equals("NUL", StringComparison.OrdinalIgnoreCase));
+            Assert.False(ruta.Equals("/dev/null", StringComparison.OrdinalIgnoreCase));
             Assert.EndsWith(CatalogoProveedoresTunel.ArchivoKnownHostsSsh, ruta, StringComparison.OrdinalIgnoreCase);
         }
 
