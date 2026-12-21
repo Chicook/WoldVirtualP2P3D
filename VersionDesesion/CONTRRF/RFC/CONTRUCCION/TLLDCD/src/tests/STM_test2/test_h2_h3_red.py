@@ -194,3 +194,20 @@ def test_portal_publico_se_valida_antes_de_activarlo():
     assert "internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)" in red_cs
     assert "internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(" in red_cs
     assert "internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)" in red_cs
+
+
+def test_tuneles_estables_renovacion_y_vigilancia_de_salud():
+    """Estabilidad: renovación por vida máxima, watchdog de salud, backoff y cuarentena."""
+    base = SRC_DIR / "VSC#" / "Visor3Ddesarrollo"
+    manager = (base / "RedP2P" / "P2PTunnelManager.cs").read_text(encoding="utf-8")
+    assert 'Motivo: "limite-tiempo"' in manager
+    assert "_rotador.DebeRenovar(cand.Clave, inicioSesion)" in manager
+    assert "forzarClave = cand.Clave" in manager
+    assert "File.Move(temporal, target, overwrite: true)" in manager
+    red_cs = (base / "HerraMientas" / "MainWindow.Red.cs").read_text(encoding="utf-8")
+    assert "VigilarSaludTunelWebNodoAsync" in red_cs
+    assert "SaludTunelIntervaloSeg = 20" in red_cs
+    assert "EsperaReconexionTunelWebNodo" in red_cs
+    assert "_rotadorTunelWebNodo.EnCuarentena" in red_cs
+    assert "_rotadorTunelWebNodo.PonerEnCuarentena" in red_cs
+    assert "CancelarVigilanciaSaludTunelWebNodo" in red_cs
