@@ -189,7 +189,7 @@ def test_portal_publico_se_valida_antes_de_activarlo():
     assert 'html.Contains("Wold Virtual", StringComparison.OrdinalIgnoreCase)' in red_cs
     assert "if (await UrlPublicaSirvePortalAsync(res.Url))" in red_cs
     assert "if (await UrlPublicaSirvePortalAsync(resSsh.Url))" in red_cs
-    assert "ActivarTunelWebNodo(res, \"Cloudflare\")" in red_cs
+    assert 'ActivarTunelWebNodo(res, "Cloudflare"' in red_cs
     assert "DetenerProcesoTunel(res.Process)" in red_cs
     assert "internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)" in red_cs
     assert "internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(" in red_cs
