@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -126,6 +127,45 @@ namespace Visor3D.Tests
         public void Baliza_solo_acepta_origen_en_red_local(string ip, bool permitida)
         {
             Assert.Equal(permitida, DescubrimientoP2P.EsIpLanPermitida(IPAddress.Parse(ip)));
+        }
+
+        [Fact]
+        public async Task Sonda_portal_http_acepta_online_y_rechaza_502()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int puerto = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            async Task ServirAsync(int codigo, string cuerpo)
+            {
+                using TcpClient cliente = await listener.AcceptTcpClientAsync();
+                using NetworkStream flujo = cliente.GetStream();
+                var buffer = new byte[2048];
+                _ = await flujo.ReadAsync(buffer, 0, buffer.Length);
+                byte[] body = Encoding.UTF8.GetBytes(cuerpo);
+                string cabecera = $"HTTP/1.1 {codigo} {(codigo == 200 ? "OK" : "Bad Gateway")}\r\n" +
+                                  "Content-Type: application/json\r\n" +
+                                  $"Content-Length: {body.Length}\r\n" +
+                                  "Connection: close\r\n\r\n";
+                byte[] head = Encoding.ASCII.GetBytes(cabecera);
+                await flujo.WriteAsync(head, 0, head.Length);
+                await flujo.WriteAsync(body, 0, body.Length);
+                await flujo.FlushAsync();
+            }
+
+            Task servidor = Task.Run(async () =>
+            {
+                await ServirAsync(200, "{\"online\":true}");
+                await ServirAsync(502, "Bad Gateway");
+            });
+
+            Assert.True(await MainWindow.RespondePortalHttpAsync(
+                $"http://127.0.0.1:{puerto}/api/p2p-status", default));
+            Assert.False(await MainWindow.RespondePortalHttpAsync(
+                $"http://127.0.0.1:{puerto}/api/p2p-status", default));
+
+            await servidor;
+            listener.Stop();
         }
     }
 }
