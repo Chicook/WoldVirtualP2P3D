@@ -1,2 +1,7 @@
 DIFF GLTF_lucIA/celebro_3D/CONTRUCCION/EN1_RN.py
 DIFF GLTF_lucIA/celebro_3D/CONTRUCCION/EN1_RN_p2.py
+DIFF GLTF_lucIA/celebro_3D/red_neuronal3D/red_neuronal/ENRN/__init__.py
+DIFF GLTF_lucIA/celebro_3D/red_neuronal3D/red_neuronal/RF_SL/RFSL1/RF_SL1_5.py
+DIFF GLTF_lucIA/celebro_3D/red_neuronal3D/red_neuronal/SLRN/_sl_math.py
+DIFF GLTF_lucIA/celebro_3D/sub_sistemas/comandos.py
+DIFF GLTF_lucIA/celebro_3D/sub_sistemas/selector_modelos.py
