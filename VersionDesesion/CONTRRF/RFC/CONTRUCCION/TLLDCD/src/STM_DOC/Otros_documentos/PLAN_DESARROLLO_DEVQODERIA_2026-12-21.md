@@ -506,4 +506,86 @@ No se ha hecho merge, rebase, push ni publicación alguna; no se ha borrado ning
 
 ---
 
-*Documento de planificación. Las fases ejecutadas figuran en §10, §12 (F7) y §13.6 con su evidencia; el resto (incluidas F7–F13 y F14–F19) requiere orden o decisión explícita del responsable.*
+## 14. Gobierno de integración: diagnóstico de los PRs abiertos y sistema robusto (2026-12-21)
+
+### 14.1 Inventario medido de los 12 PRs abiertos
+
+Consultado con `gh api` y medido localmente contra las referencias `origin/*` recién descargadas (`git merge-tree --write-tree --name-only`, sin tocar el árbol ni ramas ajenas):
+
+| PR | Cabeza → Base | Mergeable GitHub | Merge-base | Adelante / detrás | Conflicto local (rutas) |
+|---|---|---|---|---|---|
+| #254 | `DevTraeIA` → `DevOpenCodeIA` | `clean` | 2026-12-18 | 111 / 1 | **0 (limpio)** |
+| #247 | `DevChatGPTIA` → `DevDevinIA` | `dirty` | 2026-12-14 | 223 / 183 | **16** |
+| #242 | `DevOpenCodeIA` → `DevQoderIA` | `dirty` | 2026-12-12 | 164 / 78 | **20** |
+| #213 | `DevDeepSeekHarnessIA` → `DevChatGPTIA` | `dirty` | 2026-12-12 | 196 / 224 | **16** |
+| #210 | `DevDeepSeekHarnessIA` → `DevAntigravityIDEIA` | `dirty` | 2026-12-12 | 196 / 243 | **16** |
+| #207 | `DevDAO` → `DevCursorIA` | `dirty` | 2026-12-14 | 272 / 178 | **51** |
+| #203 | `DevTraeIA` → `DevCursorIA` | `clean` | 2026-12-18 | 113 / 0 | **0 (limpio)** |
+| #196 | `DevTraeIA` → `DevDevinIA` | `clean` | 2026-12-18 | 111 / 0 | **0 (limpio)** |
+| #190 | `DevQoderIA` → `DevOpenCodeIA` | `dirty` | 2026-12-12 | 79 / 164 | **20** |
+| #182 | `DevDeepSeekHarnessIA` → `DevQoderIA` | `unknown` | 2026-12-12 | 130 / 34 | **6** |
+| #174 | `DevChatGPTIA` → `DevDAO` | `dirty` | 2026-12-14 | 223 / 275 | **21** |
+| #173 | `DevAntigravityIDEIA` → `DevChatGPTIA` | `unstable` (checks) | 2026-12-17 | 20 / 1 | **0 (limpio)** |
+
+Resumen: **4 PRs limpios** (#254, #203, #196, #173; #173 no obstante tiene checks inestables) y **8 PRs con conflictos locales** que suman **166 rutas en conflicto** (contando duplicados entre PRs). #242 y #190 son un **par cruzado inverso** entre las mismas dos ramas (`DevOpenCodeIA` ↔ `DevQoderIA`), ambos abiertos y con el mismo perfil de 20 conflictos.
+
+### 14.2 Causas raíz cuantificadas
+
+| Causa | Evidencia medida | PRs afectados |
+|---|---|---|
+| **1. Deriva larga y PRs encadenados/cruzados** | 6 PRs tienen merge-base del 12-dic con 130–272 commits adelante y 34–275 detrás; los 4 limpios parten de bases del 17–18-dic y solo 0–1 commits detrás. #242/#190 son direcciones opuestas entre sí. | #247, #242, #213, #210, #207, #190, #182, #174 |
+| **2. Estado y artefactos versionados en `.dev`** | `git ls-files` cuenta **352 ficheros y 56,5 MB** en `.dev`; **288** están ignorados por `.gitignore` pero siguen rastreados (282 `CopiaDeReferencia`, 5 scripts `.dev/CS`, 1 informe). `.gitignore:331-336` re-incluye explícitamente `.dev/.github/**`. Aparecen conflictos modify/delete y rename/delete sobre `rebuild287/crear_paquete_lucia.py`, `.dev/_mw_mergebase.cs`, runtime `.arranque_ok`/`.extracted`, `blocks.json`. | #242, #190, #182, #207, #213, #210, #174 |
+| **3. Workflows CI duplicados y borrados en direcciones opuestas** | `.github/workflows/{ci,stm_def}.yml` solo existen en `DevQoderIA` y `DevChatGPTIA`; en `DevOpenCodeIA`, `DevTraeIA`, `DevDevinIA`, `DevDeepSeekHarnessIA` y `DevDAO` están borrados → conflictos modify/delete. Además hay copias espejo en `.dev/.github/workflows/`, `.dev/SubSistemaRTS/.github/workflows/` y `STM_HRTS/.../.github/workflows/`, divergentes entre ramas. `.dev/.github/workflows/ci.yml` aparece en **7 PRs**, `.dev/gestor_entorno.py` en **7**, workflows raíz en **4**. | #247, #242, #213, #210, #207, #190, #174 |
+| **4. `VERSION.json` no es fuente de verdad efectiva** | Aparece en 3 PRs con cuatro estados distintos entre ramas: `DevQoderIA` 2.9.12 (PCK `6ad8f0e6…`), `DevOpenCodeIA`/`DevTraeIA` 2.9.12.3 (`b1eedacc…`), `DevDAO` 2.9.11 (`5d1ddef9…`), `DevChatGPTIA` 2.9.5 (`5d1ddef9…`). 11 commits lo tocaron en la semana; cada rama lo modifica junto con el PCK. | #242, #190, #207 |
+| **5. Hotspots monolíticos con evolución paralela** | `MainWindow.xaml.cs`: **35 commits** en la semana y tamaños por rama 748 líneas (`DevQoderIA`), 5257 (`DevOpenCodeIA`/`DevDevinIA`), 5269 (`DevTraeIA`), 894 (`DevDAO`), 5333 (`DevChatGPTIA`, monolítico). `WebNodoService.cs` 17 commits/1483 líneas; `Red.gd` 16 commits y 304–328 líneas con bloque duplicado y cambios divergentes; `SeguridadSelfTest.cs` 8 commits/664 líneas; `Directory.Build.props` 7 commits. Frecuencia en conflictos: `MainWindow.xaml.cs` 7 PRs, `SeguridadSelfTest.cs` 5, `WebNodoService.cs` 5, `Red.gd` 4, `Directory.Build.props` y `.targets` 4, `GodotConfig.cs` 4. | #242, #247, #207, #190, #174, #213, #210, #182 |
+| **6. Remediaciones que se vuelven conflictos** | Renombrado/borrado de `_mw_mergebase.cs` (rename/delete), borrado de `rebuild287/crear_paquete_lucia.py` en `DevQoderIA` frente a modificación en `DevDeepSeekHarnessIA` (modify/delete), y workflows movidos/eliminados de forma distinta por rama. | #242, #190, #182, #247, #213, #210, #174 |
+
+**Conclusión:** los conflictos no son un accidente de un archivo concreto; son estructurales. Las ramas editan a la vez **estado generado**, **copias duplicadas de CI**, **versión/PCK**, **propiedades MSBuild** y **archivos monolíticos** durante días o semanas, con PRs cruzados y sin una puerta previa que mida el merge antes de abrirlo.
+
+### 14.3 Sistema robusto propuesto: Protocolo de Integración Limpia (PIL)
+
+Cuatro invariantes no negociables:
+
+1. **Una sola copia canónica por concepto.** Workflows ejecutables solo en `.github/workflows/` (raíz); versión y PCK solo en `TLLDCD/src/VERSION.json`; configuración MSBuild solo en `VSC#/Directory.Build.props/.targets`. Cualquier espejo se elimina o se genera/verifica, nunca se edita a mano en paralelo.
+2. **La fuente no se mezcla con estado.** `.dev` deja de versionar runtime, copias de referencia, builds, temporales y artefactos renombrados. El índice de git solo contiene fuentes y configuración; la puerta rechaza artefactos nuevos (`tools/preflight_integracion.py --auditar --estricto` tras la limpieza).
+3. **Cambios pequeños, de un dominio, con base al día.** PR corto (idealmente ≤ 3 días y acotado a un dominio), rebasado sobre su base antes de pedir revisión; sin PRs cruzados invertidos (#242/#190 se resuelven en una sola dirección); un solo escritor por hotspot o división previa del archivo.
+4. **Verificación reproducible antes de integrar.** Todo merge candidato se simula y se mide antes de tocar la rama base: `verificar_integridad.py` + `preflight_integracion.py --base/--head` + build C# (WPF y Linux) + selftests + `pytest` acotado + `--check-only` de GDScript. La evidencia se registra en el plan; el cableado a CI se hace cuando el dueño lo autorice.
+
+Matriz de propiedad canónica (propuesta para adoptar en esta rama):
+
+| Superficie | Fuente canónica | Regla de cambio |
+|---|---|---|
+| CI/CD | `.github/workflows/*.yml` | Solo raíz; espejos prohibidos o generados y verificados por igualdad; no borrar workflows en ramas de trabajo |
+| Versión/PCK | `TLLDCD/src/VERSION.json` | Solo lo cambia el procedimiento de release (`version_unica.py --fijar`); los PR de desarrollo no lo tocan |
+| Build MSBuild | `VSC#/Directory.Build.props/.targets` | Escritor único (sistema de build); validación XML y semver en gate; prohibido concatenar |
+| Estado/temporales | `VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/` (ignorado) | No se versiona; sin `git add -f`; retirada del índice con inventario y confirmación del dueño |
+| Red P2P C#/GD | `RedP2P/**`, `gdscrip/Red.gd` | Cambios por dominio (supervisor, cuarentena, destinos, invitación); preflight obligatorio |
+| UI C# | `MainWindow.*.cs` parciales | Una clase parcial por dominio; prohibido volver al monolito de 5k líneas |
+| Tests/seguridad | `SeguridadSelfTest.cs`, tests por dominio | Dividir por bloque; cambios de test con vector de fallo/regresión |
+
+### 14.4 Fases F20–F24 del sistema de integración
+
+| Fase | Prioridad | Depende de | Objetivo | Puntos de desarrollo | Criterio de aceptación |
+|---|---|---|---|---|---|
+| **F20 · Preflight y auditoría de integración** | **P0** | F14 | Hacer medible y reproducible cualquier merge antes de abrirlo | `tools/preflight_integracion.py` (`--base/--head` con `git merge-tree`, tipos, zonas, ahead/behind; `--auditar` artefactos `.dev` y workflows espejo; `--json`; `--solo-informe`), pruebas en `test_preflight_integracion.py`; línea base de deuda registrada; cablear a flujo local/CI cuando el dueño lo ordene | **Parcialmente ejecutada hoy (§14.5):** tool y 6 tests verdes, 12 passed con integridad; auditoría actual 289 hallazgos (283 artefactos + 6 espejos, 5 divergentes); pendiente cableado a CI |
+| **F21 · Higiene de estado y CI única** | **P0** | F20 | Eliminar la mayor fuente de conflictos modify/delete y duplicación | Inventario de artefactos rastreados en `.dev` y retirada del índice con confirmación del dueño (sin borrar del disco local); quitar negaciones `.dev/.github/**` de `.gitignore`; dejar solo `.github/workflows` como fuente ejecutable y retirar espejos `.dev/.github`, `.dev/SubSistemaRTS/.github`, `STM_HRTS/.../.github` (o generarlos y verificarlos); añadir comprobación bloqueante de artefactos/workflows al gate | `preflight_integracion.py --auditar --estricto` → 0 artefactos y 0 espejos; `git ls-files .dev` sin estado de ejecución; workflows solo raíz; integridad OK; sin borrar archivos del usuario sin orden |
+| **F22 · Versión y build de escritor único** | **P1** | F20, F21 | Sacar `VERSION.json` y MSBuild del conflicto recurrente | Política: PRs de desarrollo no modifican `VERSION.json`; release único con `version_unica.py --fijar` y verificación de `pck_sha256`/`pck_bytes`; `Directory.Build.*` con plantilla canónica y validación XML/schema; comprobación de diferencia contra rama base en preflight para marcar cambios no-release | Simulaciones de integración sin conflictos en `VERSION.json` ni `Directory.Build.*`; release reproducido localmente; gate valida semver y XML |
+| **F23 · Convergencia modular de hotspots** | **P1** | F15, F16, F17, F20 | Reducir la superficie de conflicto de los archivos grandes | Fijar `MainWindow.*.cs` parciales de `DevQoderIA` como estructura de referencia y portar por dominio lo que falta de otras ramas; dividir `WebNodoService.cs` (1483 líneas) y `SeguridadSelfTest.cs` (664 líneas); extraer helpers de `Red.gd` (baliza, URL, sesión) preservando API/señales; portar `c53fa3a2`, `08d57c9e`, `55fe00ff`, `b8867b46` por hunks con build/tests verdes | Preflight de las ramas candidatas baja de conflictos y los que quedan son de dominio explícito; WPF+Linux 0 errores; pytest y Godot verdes; ningún hotspot monolítico recibe cambios cruzados sin dividir |
+| **F24 · Gobernanza de PRs y verificación de integración** | **P1/P2** | F20–F23 | Evitar que la deriva vuelva a acumularse | Política de ramas cortas y rebase sobre base; resolver el par cruzado #242/#190 en una sola dirección; plantilla de PR con salida de preflight/integridad y evidencia de build/tests; matriz de propiedad/CODEOWNERS para hotspots cuando el dueño lo autorice; protocolo de merge: simular en rama/worktree temporal, ejecutar matriz de gates, registrar evidencia ES+EN, mergea el dueño; retirar merges manuales y concatenaciones | Todo PR abierto está limpio o tiene plan de conflicto documentado y base actualizada; par inverso retirado; preflight en CI verde; ningún merge sin evidencia |
+
+**Frontera:** las fases F20–F24 se ejecutan solo en `DevQoderIA`, sin merges/rebase/force-push sobre ramas ajenas, sin comentarios/cierres/merges en GitHub sin orden explícita, sin borrar archivos del disco y sin tocar `SistemaPrincipal/PRY/`. La retirada del índice de artefactos (F21) y el cableado de CI (F20/F24) requieren confirmación del dueño por su impacto en el repositorio compartido.
+
+### 14.5 Evidencia ejecutada hoy (2026-12-21)
+
+| Acción | Evidencia local | Resultado |
+|---|---|---|
+| Creado `tools/preflight_integracion.py` con simulación de merge (`git merge-tree --write-tree --name-only`), clasificación por tipo/zona, deriva ahead/behind, auditoría de artefactos `.dev` y workflows espejo, salida `--json` y códigos de salida 0/1/2 | `pytest tests/STM_test3/test_preflight_integracion.py tests/STM_test3/test_integridad_arquitectura.py` → **12 passed** (6 pruebas nuevas: zonas, merge limpio, conflicto de contenido en fuente, modify/delete, auditoría de artefactos/workflows, referencia inválida) | F20 operativo en local |
+| Auditoría del árbol actual | `preflight_integracion.py --auditar --solo-informe` → **283 artefactos rastreados** (282 `CopiaDeReferencia` + `_mw_mergebase.cs`), **6 workflows espejo** (5 divergentes, 1 sin canónico), **289 hallazgos**; 0 borrados | Línea base de deuda F21 registrada |
+| Preflight de PR #242 contra el `HEAD` local | `preflight_integracion.py --base HEAD --head origin/DevOpenCodeIA` → **20 conflictos** (content=18, modify/delete=2, rename/delete=2; zonas VSC#=12, `.dev`=4, MTBGT=2, CI=1, VERSION.json=1), ahead=164/behind=79, merge-base 2026-12-12 | Evidencia reproducida de los conflictos reportados por GitHub |
+| Preflight de PR #174 | `preflight_integracion.py --base origin/DevDAO --head origin/DevChatGPTIA` → **21 conflictos** (content=12, modify/delete=7, rename/delete=2), ahead=223/behind=275 | Confirma deriva como causa dominante |
+
+No se ha hecho merge, rebase, push, comentario ni cierre de PR alguno; no se ha borrado ningún fichero del disco. Los hallazgos de auditoría (F21) y el cableado CI (F20/F24) quedan para decisión expresa del dueño.
+
+---
+
+*Documento de planificación. Las fases ejecutadas figuran en §10, §12 (F7), §13.6 (F14/F15) y §14.5 (F20); el resto (incluidas F7–F13, F14–F19 y F21–F24) requiere orden o decisión explícita del responsable.*
