@@ -73,7 +73,7 @@ def test_detecta_xml_de_proyecto_concatenado(tmp_path: Path):
     props = tmp_path / "VSC#" / "Directory.Build.props"
     props.parent.mkdir(parents=True)
     props.write_text(
-        "<Project>\n  <Target Name=\"A\">\n    texto suelto\n  -->\n  </Target>\n</Project>\n",
+        "<Project>\n  <Target Name=\"A\">\n    <ItemGroup />\n</Project>\n",
         encoding="utf-8",
     )
     problemas = integridad.buscar_xml_proyecto_invalido(tmp_path, [Path("VSC#")])
