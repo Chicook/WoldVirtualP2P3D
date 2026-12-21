@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P.Tuneles;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -135,7 +136,7 @@ namespace Visor3D.RedP2P
                 if (!string.Equals(_slot, SlotHeredado, StringComparison.Ordinal))
                     TunnelProcessRegistry.BarrerHuerfano(SlotHeredado);
 
-                if (_bucle != null) return Task.CompletedTask;
+                if (_bucle is { IsCompleted: false }) return Task.CompletedTask;
 
                 _deseaActivo = true;
                 _cts = new CancellationTokenSource();
@@ -431,7 +432,7 @@ namespace Visor3D.RedP2P
                 if (File.Exists(target)) return target;
 
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
+                using var dl = HttpClientesVisor.Obtener(TimeSpan.FromMinutes(3));
                 using var dlReq = new HttpRequestMessage(HttpMethod.Get, cfUrl);
                 dlReq.Headers.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
                 using var resp = await dl.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -464,8 +465,15 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
-            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error matando proceso", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error disposing proceso", ex);
+            }
         }
 
         private bool QuiereActivo()
@@ -473,14 +481,31 @@ namespace Visor3D.RedP2P
             lock (_sync) return _deseaActivo && !_disposeado;
         }
 
-        /// <summary>
-        /// Reinicia solo el túnel público: cierra el proceso actual y vuelve a arrancar
-        /// el bucle de vigilancia. El nodo local sigue atendiendo.
-        /// </summary>
-        public Task ReiniciarAsync()
+        /// <summary>Reinicia el administrador del túnel auxiliar y espera el cierre del bucle anterior.</summary>
+        public async Task ReiniciarAsync()
         {
+            Task? bucleAnterior;
+            lock (_sync) bucleAnterior = _bucle;
             Detener();
-            return IniciarAsync();
+
+            if (bucleAnterior != null)
+            {
+                try { await bucleAnterior.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                catch (TimeoutException)
+                {
+                    // El bucle anterior sigue vivo: conservar la referencia impide
+                    // que IniciarAsync cree un segundo vigilante antes de que cierre.
+                    lock (_sync)
+                    {
+                        if (_bucle is null) _bucle = bucleAnterior;
+                    }
+                    RegistrarFallo("El bucle anterior del túnel no se cerró en 5 s; no se reinicia.");
+                    return;
+                }
+            }
+
+            await IniciarAsync().ConfigureAwait(false);
         }
 
         /// <summary>
@@ -500,9 +525,11 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error cancelando CTS", ex); }
             MatarProceso(proc);
-            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error disposing CTS", ex); }
             TunnelProcessRegistry.Olvidar(_slot);
         }
 
