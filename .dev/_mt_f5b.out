@@ -1,0 +1,53 @@
+177f729dbee14940f27a984627797ce627085100
+.github/workflows/ci.yml
+.github/workflows/stm_def.yml
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/ci.yml
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/stm_def.yml
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/gestor_entorno.py
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/__init__.py
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/entorno.py
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/rutas.py
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/.github/workflows/stm_def.yml
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/__main__.py
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas/AppExtractor.cs
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateApplier.cs
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateDownloader.cs
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Seguridad/SeguridadSesionUnica/SeguridadSelfTest.cs
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Services/WebNodoService.cs
+
+CONFLICT (modify/delete): .github/workflows/ci.yml deleted in origin/DevDevinIA and modified in origin/DevChatGPTIA.  Version origin/DevChatGPTIA of .github/workflows/ci.yml left in tree.
+CONFLICT (modify/delete): .github/workflows/stm_def.yml deleted in origin/DevDevinIA and modified in origin/DevChatGPTIA.  Version origin/DevChatGPTIA of .github/workflows/stm_def.yml left in tree.
+Auto-merging .gitignore
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/ci.yml
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/ci.yml
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/stm_def.yml
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.github/workflows/stm_def.yml
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/gestor_entorno.py
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/gestor_entorno.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/__init__.py
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/__init__.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/entorno.py
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/entorno.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/rutas.py
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/rutas.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/modulos/visor_mgr.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/MTBGT/WoldVirtualP2P3D/gdscrip/ChunkManager.gd
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd
+CONFLICT (modify/delete): VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/.github/workflows/stm_def.yml deleted in origin/DevChatGPTIA and modified in origin/DevDevinIA.  Version origin/DevDevinIA of VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/.github/workflows/stm_def.yml left in tree.
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/__main__.py
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/__main__.py
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas/AppExtractor.cs
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas/AppExtractor.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas/MainWindow.xaml.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/RedP2P/RedP2PServicio.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateApplier.cs
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateApplier.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateDownloader.cs
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/STM_actualizar/UpdateDownloader.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Seguridad/SeguridadSesionUnica/SeguridadSelfTest.cs
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Seguridad/SeguridadSesionUnica/SeguridadSelfTest.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Services/WebNodoService.cs
+CONFLICT (content): Merge conflict in VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Services/WebNodoService.cs
+Auto-merging VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/VisorLinux/Vistas/VentanaPrincipal.Chat.cs
