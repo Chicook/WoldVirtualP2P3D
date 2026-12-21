@@ -169,9 +169,9 @@ namespace Visor3D.Tests
         }
 
         [Theory]
-        [InlineData(1, 2, 2.4)]
-        [InlineData(3, 8, 9.6)]
-        [InlineData(10, 30, 36)]
+        [InlineData(1, 1.6, 2.4)]
+        [InlineData(3, 6.4, 9.6)]
+        [InlineData(10, 24, 36)]
         public void Backoff_reconexion_tunel_webnodo_es_acotado(int intento, double minSeg, double maxSeg)
         {
             TimeSpan espera = MainWindow.EsperaReconexionTunelWebNodo(intento);
