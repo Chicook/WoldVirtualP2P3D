@@ -27,6 +27,9 @@ lucia = "STMGNRL.mainLCSTM:main"
 hrts = "STM_HRTS.__main__:main"
 stm-qa = "STM_HRTS.STM_QA.__main__:main"
 
+[tool.setuptools]
+py-modules = ["herramientas", "registro_hrts", "rutas", "sincronizar_rutas", "version_unica"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py315"
