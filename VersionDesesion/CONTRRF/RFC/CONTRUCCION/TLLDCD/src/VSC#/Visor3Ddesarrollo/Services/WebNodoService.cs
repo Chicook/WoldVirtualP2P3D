@@ -89,7 +89,6 @@ namespace Visor3D.Services
             _externo = true;
             ActivePort = puerto;
             _startError = null;
-            PublicarCanalLocal();
         }
 
         public int ActivePort { get; private set; } = ConfigRed.PuertoPortal;
@@ -449,6 +448,9 @@ namespace Visor3D.Services
 
         private void PublicarCanalLocal()
         {
+            // Con portal externo (p. ej. fallback.py) el dueño del listener es otro
+            // proceso: su propio canal local manda y este no debe sobrescribirlo.
+            if (_externo) return;
             try
             {
                 CanalLocal.Publicar(new CanalLocalInfo
