@@ -465,6 +465,9 @@ namespace Visor3D
             // la sesión: sin ese token el proxy WebSocket del anfitrión no admite.
             _enlaceCompartible = EnlaceInvitacion(url);
 
+            if (BannerP2P != null)
+                BannerP2P.Visibility = Visibility.Visible;
+
             AjustarBarraResponsive();
             TxtUrlP2P.ToolTip =
                 $"Enlace de la sesión:\n{_enlaceCompartible}\n\n" +
@@ -576,6 +579,15 @@ namespace Visor3D
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
                     myTunnelUrl = App.WebNodo.PublicTunnelUrl ?? "",
+                    // Identidad de nodo y señal firmada del túnel (WVP-TUNEL-V1):
+                    // el motor la lee junto con la invitación para anunciarse con
+                    // la misma identidad verificable que publica el portal.
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodoId = App.WebNodo.NodoId,
+                    nodoIdCorto = App.WebNodo.NodoIdCorto,
+                    tunelId = App.WebNodo.TunelId,
+                    senal = App.WebNodo.ObtenerSenalActual()?.AObjetoPublico(),
                     puertoLocal = 7890,
                     puertoGodot = 8911,
                     esPrimerUsuario = !hasTarget,
@@ -730,7 +742,28 @@ namespace Visor3D
                 // Si había URL de amigo ingresada en el login, conectarse automáticamente
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
-                    bool ok = await _p2pServicio.ConectarConParAsync(UrlSenalDeDestino(_urlAmigoPendiente));
+                    string destinoSenal = UrlSenalDeDestino(_urlAmigoPendiente);
+                    // En la misma máquina el portal exige el token de invitación: si
+                    // aún no lo tenemos, se pide por el apretón de manos local firmado
+                    // (secreto local + firma ECDSA del servidor) en lugar de copiar enlaces.
+                    if (string.IsNullOrWhiteSpace(_tokenInvitacion))
+                    {
+                        var adoptado = await CanalLocal.AutenticarAsync(destinoSenal);
+                        if (adoptado != null)
+                        {
+                            // AutenticarAsync ya verificó que el servidor presenta el
+                            // nodo_id y tunel_id del canal local; se confirma que la
+                            // invitación servida es válida antes de adoptarla.
+                            if (SesionSegura.EsTokenSesionValido(adoptado.Invitacion))
+                                Dispatcher.Invoke(() =>
+                                {
+                                    AdoptarTokenInvitacion(adoptado.Invitacion);
+                                    GuardarP2PSessionConfig();
+                                });
+                        }
+                    }
+
+                    bool ok = await _p2pServicio.ConectarConParAsync(destinoSenal);
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
@@ -2108,6 +2141,11 @@ namespace Visor3D
                     // El enlace no se muestra ni se copia; peerUrl y token viajan
                     // al proceso Godot local por este IPC para su recepción.
                     enlace = "",
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodo_id = App.WebNodo.NodoId,
+                    nodo_id_corto = App.WebNodo.NodoIdCorto,
+                    tunel_id = App.WebNodo.TunelId,
                     tunnel_only = tunnelOnly,
                     transporte = new
                     {
@@ -2146,6 +2184,11 @@ namespace Visor3D
                     exito = exito,
                     url = pubUrl,
                     mensaje = mensaje,
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodo_id = App.WebNodo.NodoId,
+                    nodo_id_corto = App.WebNodo.NodoIdCorto,
+                    tunel_id = App.WebNodo.TunelId,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
                 var jsonTunel = System.Text.Json.JsonSerializer.Serialize(datosTunel, new System.Text.Json.JsonSerializerOptions

@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -34,6 +35,8 @@ namespace Visor3D.Services
             public Dictionary<string, int> Puertos { get; } = new(StringComparer.OrdinalIgnoreCase);
             /// <summary>Puerto HTTP de la API P2P por IP (baliza <c>_API_</c>): señal y control, no el mundo.</summary>
             public Dictionary<string, int> PuertosApi { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Prefijo de identidad del nodo anunciado (<c>_N_</c>); se contrasta con la señal firmada.</summary>
+            public Dictionary<string, string> NodoIds { get; } = new(StringComparer.OrdinalIgnoreCase);
             public string? Error { get; set; }
         }
 
@@ -77,12 +80,13 @@ namespace Visor3D.Services
                     if (datos.Length > LongitudMaximaBeacon) continue;
                     if (!EsIpLanPermitida(origen.Address)) continue;
                     string mensaje = Encoding.UTF8.GetString(datos);
-                    if (!TryParsearBaliza(mensaje, out int puerto, out int? puertoApi)) continue;
+                    if (!TryParsearBaliza(mensaje, out int puerto, out int? puertoApi, out string? nodoIdCorto)) continue;
                     string ip = origen.Address.ToString();
                     if (!incluirPropio && propias.Contains(ip)) continue;
 
                     res.Puertos[ip] = puerto;
                     if (puertoApi.HasValue) res.PuertosApi[ip] = puertoApi.Value;
+                    if (!string.IsNullOrWhiteSpace(nodoIdCorto)) res.NodoIds[ip] = nodoIdCorto!;
                     if (!res.Nodos.Contains(ip)) res.Nodos.Add(ip);
                 }
                 catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut)
@@ -97,14 +101,21 @@ namespace Visor3D.Services
         }
 
         /// <summary>
-        /// Forma exacta de la baliza: <c>WOLDVIRTUAL_HOST_WS_&lt;puerto&gt;</c> con sufijo
-        /// opcional <c>_API_&lt;puerto&gt;</c>. Cualquier otro texto o puerto fuera de rango
-        /// se descarta; la baliza es una sugerencia de descubrimiento, no una identidad.
+        /// Forma de la baliza: <c>WOLDVIRTUAL_HOST_WS_&lt;puerto&gt;</c> con sufijo
+        /// opcional <c>_API_&lt;puerto&gt;</c> y huella opcional <c>_N_&lt;16 hex&gt;</c>
+        /// del nodo emisor. Cualquier otro texto o puerto fuera de rango se descarta;
+        /// la huella de la baliza es una sugerencia que se contrasta con la señal
+        /// firmada de <c>/api/p2p-status</c>.
         /// </summary>
         public static bool TryParsearBaliza(string mensaje, out int puertoMundo, out int? puertoApi)
+            => TryParsearBaliza(mensaje, out puertoMundo, out puertoApi, out _);
+
+        public static bool TryParsearBaliza(
+            string mensaje, out int puertoMundo, out int? puertoApi, out string? nodoIdCorto)
         {
             puertoMundo = PuertoGodot;
             puertoApi = null;
+            nodoIdCorto = null;
             if (string.IsNullOrEmpty(mensaje)) return false;
 
             string prefijo = MarcaBeacon + "_WS_";
@@ -119,9 +130,31 @@ namespace Visor3D.Services
             if (corte < 0) return true;
             string cola = resto[corte..];
             const string sufijoApi = "_API_";
-            if (!cola.StartsWith(sufijoApi, StringComparison.Ordinal)) return false;
-            return TryPuerto(cola[sufijoApi.Length..], out int puertoApiLeido)
-                   && (puertoApi = puertoApiLeido) > 0;
+            if (!cola.StartsWith(sufijoApi, StringComparison.Ordinal))
+                return TryNodoIdCola(cola, out nodoIdCorto);
+
+            string restoApi = cola[sufijoApi.Length..];
+            int corteNodo = restoApi.IndexOf("_N_", StringComparison.Ordinal);
+            string tokenApi = corteNodo >= 0 ? restoApi[..corteNodo] : restoApi;
+            if (!TryPuerto(tokenApi, out int puertoApiLeido) || puertoApiLeido <= 0) return false;
+            puertoApi = puertoApiLeido;
+            return corteNodo < 0 || TryNodoIdCola(restoApi[corteNodo..], out nodoIdCorto);
+        }
+
+        private static bool TryNodoIdCola(string cola, out string? nodoIdCorto)
+        {
+            nodoIdCorto = null;
+            const string prefijoNodo = "_N_";
+            if (!cola.StartsWith(prefijoNodo, StringComparison.Ordinal)) return false;
+            string id = cola[prefijoNodo.Length..];
+            if (id.Length != SenalTunel.LongitudNodoIdBaliza) return false;
+            foreach (char c in id)
+            {
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                if (!hex) return false;
+            }
+            nodoIdCorto = id;
+            return true;
         }
 
         private static bool TryPuerto(string texto, out int puerto)
@@ -171,21 +204,92 @@ namespace Visor3D.Services
         /// </summary>
         public static async Task<bool> ConsultarNodoAsync(string url, CancellationToken ct = default)
         {
-            if (!TryConstruirEndpoint(url, out string endpoint)) return false;
+            string? json = await ObtenerCuerpoEstadoAsync(url, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(json, LimitesEntrada.OpcionesJson);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return false;
+                if (!root.TryGetProperty("online", out var online) || online.ValueKind != JsonValueKind.True)
+                    return false;
+
+                // Si el nodo declara la señal identificada (servicio WoldVirtualP2P3D),
+                // la firma ECDSA y la coherencia deben verificar; un texto que dice ser
+                // WoldVirtual sin firma válida se rechaza. Sin marcador se acepta como
+                // nodo legado (solo presencia) para no romper versiones anteriores.
+                bool declaraServicio = root.TryGetProperty("servicio", out _);
+                bool declaraSenal = root.TryGetProperty("senal", out _);
+                if (declaraServicio || declaraSenal)
+                    return await VerificarEstadoIdentificadoAsync(root).ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+        }
+
+        /// <summary>
+        /// Consulta la señal de túnel firmada del nodo. Devuelve null si el nodo no
+        /// está en línea, no declara ser WoldVirtualP2P3D o la firma no verifica.
+        /// </summary>
+        public static async Task<SenalTunelPublicada?> ConsultarSenalAsync(string url, CancellationToken ct = default)
+        {
+            string? json = await ObtenerCuerpoEstadoAsync(url, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json, LimitesEntrada.OpcionesJson);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return null;
+                if (!root.TryGetProperty("online", out var online) || online.ValueKind != JsonValueKind.True)
+                    return null;
+                return await VerificarEstadoIdentificadoAsync(root, exigirSenal: true).ConfigureAwait(false)
+                    ? LeerSenal(root)
+                    : null;
+            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
+        }
+
+        private static Task<bool> VerificarEstadoIdentificadoAsync(JsonElement root, bool exigirSenal = false)
+        {
+            if (!root.TryGetProperty("servicio", out var servicio) ||
+                servicio.ValueKind != JsonValueKind.String ||
+                servicio.GetString() != SenalTunel.Servicio)
+                return Task.FromResult(false);
+            if (!root.TryGetProperty("protocolo", out var protocolo) ||
+                protocolo.ValueKind != JsonValueKind.Number ||
+                !protocolo.TryGetInt32(out int numero) || numero != SenalTunel.Protocolo)
+                return Task.FromResult(false);
+            if (!root.TryGetProperty("senal", out var senalEl) ||
+                !SenalTunelPublicada.TryParse(senalEl, out SenalTunelPublicada? senal) ||
+                senal == null)
+                return Task.FromResult(false);
+            if (!root.TryGetProperty("nodo_id", out var nodoId) ||
+                nodoId.ValueKind != JsonValueKind.String ||
+                nodoId.GetString() != senal.NodoId)
+                return Task.FromResult(false);
+            if (root.TryGetProperty("online", out var online) && online.ValueKind != JsonValueKind.True)
+                return Task.FromResult(false);
+            return Task.FromResult(!exigirSenal || senal.EsValida(out _));
+        }
+
+        private static SenalTunelPublicada? LeerSenal(JsonElement root)
+            => root.TryGetProperty("senal", out var senalEl) &&
+               SenalTunelPublicada.TryParse(senalEl, out SenalTunelPublicada? senal)
+                ? senal : null;
+
+        private static async Task<string?> ObtenerCuerpoEstadoAsync(string url, CancellationToken ct)
+        {
+            if (!TryConstruirEndpoint(url, out string endpoint)) return null;
             try
             {
                 using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(6));
                 using var respuesta = await http
                     .GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead, ct)
                     .ConfigureAwait(false);
-                if (!respuesta.IsSuccessStatusCode) return false;
-
-                string json = await LeerCuerpoAcotadoAsync(respuesta, ct).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
-                return doc.RootElement.TryGetProperty("online", out var online)
-                       && online.ValueKind == JsonValueKind.True;
+                if (!respuesta.IsSuccessStatusCode) return null;
+                return await LeerCuerpoAcotadoAsync(respuesta, ct).ConfigureAwait(false);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
         /// <summary>

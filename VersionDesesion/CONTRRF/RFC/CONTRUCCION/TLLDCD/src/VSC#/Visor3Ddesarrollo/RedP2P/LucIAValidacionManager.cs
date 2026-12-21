@@ -1,5 +1,6 @@
 using System;
 using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -182,6 +183,7 @@ namespace Visor3D.RedP2P
                     Mensaje = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES: Escritura atómica: archivo temporal + renombrar, para que Godot
                 //     nunca lea un archivo a medio escribir.
@@ -221,6 +223,7 @@ namespace Visor3D.RedP2P
                     Mensaje   = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES/EN: Escritura atómica / Atomic write (temp + move).
                 string temporal = _rutaTunelDaoUrl + ".tmp";
@@ -405,6 +408,42 @@ namespace Visor3D.RedP2P
             public string Url       { get; set; } = "";    // ES: URL pública / EN: public URL
             public string Mensaje   { get; set; } = "";    // ES: texto para la UI / EN: UI text
             public long   Timestamp { get; set; }          // ES: segundos UNIX (UTC) / EN: UNIX seconds (UTC)
+            public string Servicio  { get; set; } = "";    // ES: identidad WoldVirtual / EN: WoldVirtual identity
+            public int    Protocolo { get; set; }
+            public string NodoId    { get; set; } = "";
+            public string TunelId   { get; set; } = "";
+            public object? Senal    { get; set; }          // ES: señal firmada WVP-TUNEL-V1 / EN: signed WVP-TUNEL-V1 signal
+        }
+
+        /// <summary>
+        /// ES: Añade la identidad del servicio y la señal firmada del túnel al JSON.
+        ///     Si la URL no es válida o no hay identidad, solo se identifica el servicio.
+        /// EN: Adds the service identity and the tunnel's signed signal to the JSON.
+        /// </summary>
+        private static void FirmarSenal(TunelLuciaUrl dto)
+        {
+            dto.Servicio = SenalTunel.Servicio;
+            dto.Protocolo = SenalTunel.Protocolo;
+            try
+            {
+                var identidad = IdentidadNodo.Compartida;
+                dto.NodoId = identidad.NodoId;
+                if (!string.IsNullOrWhiteSpace(dto.Url) &&
+                    SenalTunel.EsUrlTunelValida(dto.Url, out _))
+                {
+                    var senal = SenalTunelPublicada.Crear(
+                        dto.Url, CriptoSegura.NuevoTokenHex(), identidad);
+                    if (senal != null)
+                    {
+                        dto.TunelId = senal.TunelId;
+                        dto.Senal = senal.AObjetoPublico();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
         }
 
         /// <summary>
