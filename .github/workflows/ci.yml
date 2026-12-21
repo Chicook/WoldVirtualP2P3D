@@ -21,11 +21,7 @@ jobs:
     uses: ./.github/workflows/stm_def.yml
 
   python-suite:
-<<<<<<< HEAD
     name: Python tests (H1 + STM_DEF estrictas, suite completa)
-=======
-    name: Python tests (H1 + contratos de seguridad + suite)
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -61,10 +57,7 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest \
-<<<<<<< HEAD
             tests/STM_test3/test_stm_def.py \
-=======
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
             tests/STM_test3/test_stm_def_funcional.py \
             tests/STM_test3/test_stm_def_quarantine.py \
             tests/STM_test3/test_auditoria_procedencia.py \

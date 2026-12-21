@@ -74,18 +74,11 @@ jobs:
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
-<<<<<<< HEAD
       - name: Suite STM_QA (estricta)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
           "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test2/test_stm_qa.py -q \
             --timeout=60 \
-=======
-      - name: Suite Python completa
-        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
-        run: |
-          "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
             --tb=short \
             -c "$DEV_DIR/pytest.ini"
 
@@ -143,7 +136,6 @@ jobs:
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
 
-<<<<<<< HEAD
       - name: STM_QA (mitad C#) — build y puerta
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_QA/csharp
         run: |
@@ -151,8 +143,6 @@ jobs:
           dotnet run --project StmQa.csproj --no-build -c Release -- estado
           dotnet run --project StmQa.csproj --no-build -c Release -- puerta
 
-=======
->>>>>>> a8d4f6520013e586bd0b9bf77296db9a4e042756
       - name: Arranque SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --startup-selftest
