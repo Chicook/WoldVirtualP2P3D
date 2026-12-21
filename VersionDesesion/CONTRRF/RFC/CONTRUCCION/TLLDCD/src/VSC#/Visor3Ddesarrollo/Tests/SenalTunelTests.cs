@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
 using Visor3D.Seguridad.Blindaje;
@@ -73,7 +74,10 @@ namespace Visor3D.Tests
                 Assert.False(SenalTunelPublicada.TryParse(doc.RootElement, out _));
             }
 
-            string firmaMala = json.Replace(senal.Firma, Convert.ToBase64String(new byte[64]));
+            string firmaMala = json;
+            var nodoFirma = JsonNode.Parse(json)!;
+            nodoFirma["firma"] = Convert.ToBase64String(new byte[64]);
+            firmaMala = nodoFirma.ToJsonString();
             using (var doc = JsonDocument.Parse(firmaMala))
             {
                 Assert.False(SenalTunelPublicada.TryParse(doc.RootElement, out _));
