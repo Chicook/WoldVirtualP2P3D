@@ -39,14 +39,16 @@ namespace Visor3D.Services
         /// </summary>
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
-            if (EstaEnLinea) return true;
+            // No basta con la bandera cacheada: el proceso Python pudo morir o
+            // quedarse bloqueado. Verificar el puerto antes de devolver exito.
+            if (EstaEnLinea && await ConsultarSaludAsync()) return true;
 
             // Varias llamadas del arranque (registro de eventos y entrada al mundo)
             // pueden coincidir; solo una debe sondear y lanzar el proceso.
             await _inicio.WaitAsync(ct);
             try
             {
-                if (EstaEnLinea) return true;
+                if (EstaEnLinea && await ConsultarSaludAsync()) return true;
 
                 // 1. Salud primero: si ya responde, no se toca ningún proceso.
                 if (await ConsultarSaludConEsperaAsync(ct))
@@ -126,8 +128,9 @@ namespace Visor3D.Services
                         _proceso.BeginErrorReadLine();
                         TunnelProcessRegistry.Persistir(SlotPid, _proceso.Id);
 
-                        // Esperar hasta 10 segundos a que responda /status
-                        for (int i = 0; i < 20; i++)
+                        // El primer arranque en un equipo nuevo puede tardar en
+                        // importar numpy/SBSTM; esperar hasta 30 segundos.
+                        for (int i = 0; i < 60; i++)
                         {
                             if (ct.IsCancellationRequested) break;
                             await Task.Delay(500, ct);
@@ -266,10 +269,14 @@ namespace Visor3D.Services
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string projectDir = GodotConfig.GetProjectPath();
             string? srcDir = Directory.GetParent(Directory.GetParent(projectDir)?.FullName ?? "")?.FullName;
+            string? construccionDir = srcDir != null ? Directory.GetParent(Directory.GetParent(srcDir)?.FullName ?? "")?.FullName : null;
 
             string[] candidatos =
             {
-                // 1. Python embebido en LC_STM (árbol activo y archivo de versiones)
+                // 1. Entorno Python aislado en CONTRUCCION/.dev/.python
+                construccionDir != null ? Path.Combine(construccionDir, ".dev", ".python", "python.exe") : "",
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", ".dev", ".python", "python.exe")),
+                // 2. Python embebido en LC_STM (árbol activo y archivo de versiones)
                 GodotConfig.GetPythonExePath() ?? "",
                 srcDir != null ? Path.Combine(srcDir, "LC_STM", "python", "python.exe") : "",
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "LC_STM", "python", "python.exe")),
@@ -379,6 +386,12 @@ namespace Visor3D.Services
                 candidatos.Add(Path.Combine(src, "STM_BKCH", "stm_bkch1", "servidor_oficial.py"));
                 candidatos.Add(Path.Combine(src, "STM_BKCH", "servidor_oficial.py"));
             }
+
+            // El exe descargado de GitHub es un unico archivo y no trae STM_BKCH
+            // al lado. El runtime de LucIA embebe el cierre minimo de la
+            // blockchain en src/ y usa su Python aislado.
+            candidatos.Add(Path.Combine(AppExtractor.LuciaDir, "src", "STM_BKCH", "stm_bkch1", "servidor_oficial.py"));
+            candidatos.Add(Path.Combine(AppExtractor.LuciaDir, "src", "STM_BKCH", "servidor_oficial.py"));
 
             foreach (string candidato in candidatos)
             {
