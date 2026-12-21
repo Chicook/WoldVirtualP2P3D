@@ -26,9 +26,15 @@ def test_red_gd_propaga_puerto_dinamico():
     assert 'if cli_force_host:' in contenido
     assert 'res["port"] = cli_port' in contenido
 
-    # buscar_host_en_lan debe parsear _WS_ si viene en el beacon
-    assert 'var idx_ws := msg.find("_WS_")' in contenido
-    assert 'beacon_port = p_sub' in contenido
+    # buscar_host_en_lan valida tamaño, prefijo exacto, puertos y alcance LAN
+    assert "const BALIZA_MARCA := \"WOLDVIRTUAL_HOST\"" in contenido
+    assert "const BALIZA_MAX_BYTES := 128" in contenido
+    assert "static func parsear_puerto_ws_baliza(msg: String) -> int:" in contenido
+    assert "static func ip_lan_permitida(ip: String) -> bool:" in contenido
+    assert "listener.bind(PUERTO_BEACON)" in contenido
+    assert "listener.bind(8912)" not in contenido
+    assert "pkt.size() > BALIZA_MAX_BYTES" in contenido
+    assert "beacon_port > 0 and ip_lan_permitida(sender_ip)" in contenido
 
 
 def test_app_extractor_valida_hashes_e_impide_zip_slip():
@@ -114,13 +120,17 @@ def test_baliza_lan_anuncia_puerto_api_y_parser_corta_en_guion_bajo():
     assert "static func puerto_api_local() -> int:" in red_gd
     assert "static func puerto_ws_local() -> int:" in red_gd
     assert 'var corte := resto.find("_")' in red_gd
+    assert "var prefijo_api := \"_API_\"" in red_gd
 
     desc_cs = SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "Services" / "DescubrimientoP2P.cs"
     contenido = desc_cs.read_text(encoding="utf-8")
     assert "public Dictionary<string, int> PuertosApi" in contenido
-    assert 'mensaje.IndexOf("_API_"' in contenido
-    assert "res.PuertosApi[ip] = pa;" in contenido
-    assert "resto.IndexOf('_')" in contenido
+    assert "res.PuertosApi[ip] = puertoApi.Value;" in contenido
+    assert "LongitudMaximaBeacon = 128" in contenido
+    assert "TryParsearBaliza" in contenido
+    assert "EsIpLanPermitida" in contenido
+    assert 'MarcaBeacon + "_WS_"' in contenido
+    assert '"_API_"' in contenido
 
 
 def test_chat_lan_usa_puerto_de_instancia_no_8920_fijo():
@@ -152,3 +162,35 @@ def test_mainwindow_control_lan_va_a_la_api_no_al_mundo():
     assert 'return $"http://{host}:{puertoApi}";' in red_cs
     assert "ConectarConParAsync(UrlSenalDeDestino(_urlAmigoPendiente))" in red_cs
     assert "private Dictionary<string, int> _puertosApiRedLan" in contenido
+
+
+def test_ssh_endurecido_y_sin_known_hosts_descartable():
+    """F4: los túneles SSH verifican la clave del host y la persisten (sin =no/NUL)."""
+    catalogo = (
+        SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "RedP2P" / "CatalogoProveedoresTunel.cs"
+    ).read_text(encoding="utf-8")
+    assert "StrictHostKeyChecking=accept-new" in catalogo
+    assert "StrictHostKeyChecking=no" not in catalogo
+    assert "UserKnownHostsFile=NUL" not in catalogo
+    assert "UserKnownHostsFile=/dev/null" not in catalogo
+    assert "PoliticaHostKeySsh = \"accept-new\"" in catalogo
+    assert "RutaKnownHostsSsh" in catalogo
+    assert "-R 80:127.0.0.1:{0}" in catalogo
+    assert "-R0:127.0.0.1:{0}" in catalogo
+    assert "localhost:{0}" not in catalogo
+
+
+def test_portal_publico_se_valida_antes_de_activarlo():
+    """#245: la URL pública sólo se activa tras comprobar que sirve el portal."""
+    red_cs = (
+        SRC_DIR / "VSC#" / "Visor3Ddesarrollo" / "HerraMientas" / "MainWindow.Red.cs"
+    ).read_text(encoding="utf-8")
+    assert "private static async Task<bool> UrlPublicaSirvePortalAsync(string url)" in red_cs
+    assert 'html.Contains("Wold Virtual", StringComparison.OrdinalIgnoreCase)' in red_cs
+    assert "if (await UrlPublicaSirvePortalAsync(res.Url))" in red_cs
+    assert "if (await UrlPublicaSirvePortalAsync(resSsh.Url))" in red_cs
+    assert "ActivarTunelWebNodo(res, \"Cloudflare\")" in red_cs
+    assert "DetenerProcesoTunel(res.Process)" in red_cs
+    assert "internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)" in red_cs
+    assert "internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(" in red_cs
+    assert "internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)" in red_cs
