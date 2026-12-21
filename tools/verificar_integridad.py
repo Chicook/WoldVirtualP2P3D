@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -27,6 +28,7 @@ _SUFIJOS_TEXTO = {
 }
 _DIRS_IGNORADAS = {".git", ".godot", ".dev", "__pycache__", ".pytest_cache", "node_modules", "Actualizaciones"}
 
+_SUFIJOS_XML_PROYECTO = {".csproj", ".props", ".targets"}
 _RE_CONFLICTO = re.compile(r"^(<{7}|={7}|>{7})(?: |$)", re.MULTILINE)
 _RE_DECL_GD = re.compile(r"^(?:static\s+var|var|const|static\s+func|func)\s+([A-Za-z_]\w*)")
 _CAMPOS_VERSION = ("version", "motor", "pck_sha256", "pck_bytes", "fecha")
@@ -79,6 +81,22 @@ def buscar_conflictos(raiz: Path, rutas: list[Path]) -> list[str]:
         for m in _RE_CONFLICTO.finditer(contenido):
             linea = contenido.count("\n", 0, m.start()) + 1
             problemas.append(f"marcador de conflicto en {ruta.relative_to(raiz).as_posix()}:{linea}")
+    return problemas
+
+
+def buscar_xml_proyecto_invalido(raiz: Path, rutas: list[Path]) -> list[str]:
+    problemas: list[str] = []
+    for ruta in _archivos_versionados(raiz, rutas):
+        if ruta.suffix.lower() not in _SUFIJOS_XML_PROYECTO:
+            continue
+        try:
+            ET.fromstring(ruta.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ET.ParseError) as exc:
+            pos = getattr(exc, "position", None)
+            donde = f":{pos[0]}" if pos else ""
+            problemas.append(
+                f"XML de proyecto invalido en {ruta.relative_to(raiz).as_posix()}{donde}: {exc}"
+            )
     return problemas
 
 
@@ -137,6 +155,7 @@ def verificar_version(raiz: Path) -> list[str]:
 def verificar(raiz: Path | str = RAIZ) -> list[str]:
     raiz = Path(raiz).resolve()
     problemas = buscar_conflictos(raiz, [Path(".github"), Path("README.md"), Path("README_EN.md"), RUTA_SRC])
+    problemas += buscar_xml_proyecto_invalido(raiz, [RUTA_SRC])
     problemas += buscar_duplicados_gdscript(raiz)
     problemas += verificar_version(raiz)
     return problemas
@@ -152,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[integridad][FALLO] {problema}", file=sys.stderr)
         print(f"[integridad] RESULTADO: FALLO ({len(problemas)} hallazgo(s))", file=sys.stderr)
         return 1
-    print("[integridad] RESULTADO: OK (0 conflictos, 0 declaraciones GDScript duplicadas, version unica)")
+    print("[integridad] RESULTADO: OK (0 conflictos, 0 XML de proyecto invalidos, 0 declaraciones GDScript duplicadas, version unica)")
     return 0
 
 

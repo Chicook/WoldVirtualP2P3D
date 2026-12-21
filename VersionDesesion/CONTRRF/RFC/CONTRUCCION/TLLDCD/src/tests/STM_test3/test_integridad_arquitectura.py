@@ -69,6 +69,18 @@ def test_detecta_marcador_de_conflicto_en_workflow(tmp_path: Path):
     assert len(problemas) == 3
 
 
+def test_detecta_xml_de_proyecto_concatenado(tmp_path: Path):
+    props = tmp_path / "VSC#" / "Directory.Build.props"
+    props.parent.mkdir(parents=True)
+    props.write_text(
+        "<Project>\n  <Target Name=\"A\">\n    texto suelto\n  -->\n  </Target>\n</Project>\n",
+        encoding="utf-8",
+    )
+    problemas = integridad.buscar_xml_proyecto_invalido(tmp_path, [Path("VSC#")])
+    assert len(problemas) == 1
+    assert "Directory.Build.props" in problemas[0]
+
+
 def test_detecta_does_version_json_duplicado(tmp_path: Path):
     src = tmp_path / integridad.RUTA_SRC
     src.mkdir(parents=True)
