@@ -81,11 +81,39 @@ namespace Visor3D.RedP2P
         public const string ArgsCloudflare =
             "tunnel --no-autoupdate --http-host-header 127.0.0.1:{0} --url http://127.0.0.1:{0}";
 
-        // OpenSSH: sin verificación de host (túnel efímero; riesgo MITM aceptado y documentado),
-        // keep-alive TCP + SSH para no dejar la URL muerta en silencio.
-        private const string OpcionesSsh =
-            "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 " +
-            "-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
+        /// <summary>Política OpenSSH: acepta y guarda la clave la primera vez; si cambia, rechaza (anti-MITM).</summary>
+        public const string PoliticaHostKeySsh = "accept-new";
+
+        /// <summary>Archivo persistente de claves conocidas propio del visor.</summary>
+        public const string ArchivoKnownHostsSsh = "known_hosts_woldvirtual";
+
+        // OpenSSH: acepta y persiste la clave del primer contacto y rechaza un cambio
+        // posterior (StrictHostKeyChecking=accept-new). El archivo no es NUL para que
+        // la clave sobreviva entre sesiones. keep-alive TCP + SSH evita URLs muertas.
+        private static readonly string OpcionesSsh = ConstruirOpcionesSsh();
+
+        private static string ConstruirOpcionesSsh()
+        {
+            string ruta = RutaKnownHostsSsh().Replace("\"", "'");
+            return $"-o StrictHostKeyChecking={PoliticaHostKeySsh} " +
+                   $"-o \"UserKnownHostsFile={ruta}\" " +
+                   "-o ServerAliveInterval=30 -o ServerAliveCountMax=3 " +
+                   "-o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
+        }
+
+        /// <summary>Ruta del <c>known_hosts</c> persistente (configurable con <c>WVP_SSH_KNOWN_HOSTS</c>).</summary>
+        public static string RutaKnownHostsSsh()
+        {
+            string? configurada = Environment.GetEnvironmentVariable("WVP_SSH_KNOWN_HOSTS");
+            if (!string.IsNullOrWhiteSpace(configurada)) return configurada.Trim();
+
+            string perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(perfil)) perfil = Path.GetTempPath();
+            string carpeta = Path.Combine(perfil, ".ssh");
+            try { Directory.CreateDirectory(carpeta); }
+            catch { /* intencional: ssh informará del error; la ruta sigue siendo válida */ }
+            return Path.Combine(carpeta, ArchivoKnownHostsSsh);
+        }
 
         /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
         public const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
@@ -128,21 +156,21 @@ namespace Visor3D.RedP2P
             string ssh = ResolverSsh();
             lista.Add(new ProveedorTunel(
                 ClaveSrvUs, "srv.us", ssh,
-                $"{OpcionesSsh} -R 1:localhost:{{0}} srv.us",
+                $"{OpcionesSsh} -R 1:127.0.0.1:{{0}} srv.us",
                 PatronSrvUs, TimeoutSshMs, false));
             lista.Add(new ProveedorTunel(
                 ClavePinggy, "Pinggy", ssh,
-                $"-p 443 {OpcionesSsh} -R0:localhost:{{0}} free.pinggy.io",
+                $"-p 443 {OpcionesSsh} -R0:127.0.0.1:{{0}} free.pinggy.io",
                 PatronPinggy, TimeoutSshMs, false,
                 VidaMaxima: TimeSpan.FromMinutes(60),
                 RenovarAntes: TimeSpan.FromMinutes(5)));
             lista.Add(new ProveedorTunel(
                 ClaveLocalhostRun, "localhost.run", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} nokey@localhost.run",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} nokey@localhost.run",
                 PatronLocalhostRun, TimeoutSshMs, false));
             lista.Add(new ProveedorTunel(
                 ClaveServeo, "serveo.net", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} serveo.net",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} serveo.net",
                 PatronServeo, TimeoutSshMs, false));
 
             // zrok solo entra si su agente está instalado: lanzar un binario ausente en cada

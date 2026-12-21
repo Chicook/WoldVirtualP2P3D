@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -22,7 +24,9 @@ namespace Visor3D.Services
     {
         public const int PuertoBeacon = ConfigRed.PuertoBalizaUdp;
         public const int PuertoGodot = ConfigRed.PuertoMotorWs;
-        private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
+        public const string MarcaBeacon = "WOLDVIRTUAL_HOST";
+        public const int LongitudMaximaBeacon = 128;
+        private const int MaxBytesCuerpo = 64 * 1024;
 
         public sealed class ResultadoLan
         {
@@ -70,35 +74,15 @@ namespace Visor3D.Services
                 {
                     var origen = new IPEndPoint(IPAddress.Any, 0);
                     byte[] datos = udp.Receive(ref origen);
+                    if (datos.Length > LongitudMaximaBeacon) continue;
+                    if (!EsIpLanPermitida(origen.Address)) continue;
                     string mensaje = Encoding.UTF8.GetString(datos);
+                    if (!TryParsearBaliza(mensaje, out int puerto, out int? puertoApi)) continue;
                     string ip = origen.Address.ToString();
-                    if (!mensaje.StartsWith(MarcaBeacon, StringComparison.Ordinal)) continue;
                     if (!incluirPropio && propias.Contains(ip)) continue;
 
-                    int puerto = PuertoGodot;
-                    int idxWs = mensaje.IndexOf("_WS_", StringComparison.Ordinal);
-                    if (idxWs > 0)
-                    {
-                        // El sufijo _WS_ puede ir seguido de _API_: cortar en el
-                        // siguiente '_' para no intentar parsear "8911_API_7890".
-                        string resto = mensaje.Substring(idxWs + 4);
-                        int corte = resto.IndexOf('_');
-                        if (corte >= 0) resto = resto[..corte];
-                        if (int.TryParse(resto.Trim(), out int p) && p > 0 && p <= 65535)
-                            puerto = p;
-                    }
-
-                    int idxApi = mensaje.IndexOf("_API_", StringComparison.Ordinal);
-                    if (idxApi > 0)
-                    {
-                        string restoApi = mensaje.Substring(idxApi + 5);
-                        int corteApi = restoApi.IndexOf('_');
-                        if (corteApi >= 0) restoApi = restoApi[..corteApi];
-                        if (int.TryParse(restoApi.Trim(), out int pa) && pa > 0 && pa <= 65535)
-                            res.PuertosApi[ip] = pa;
-                    }
-
                     res.Puertos[ip] = puerto;
+                    if (puertoApi.HasValue) res.PuertosApi[ip] = puertoApi.Value;
                     if (!res.Nodos.Contains(ip)) res.Nodos.Add(ip);
                 }
                 catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut)
@@ -113,17 +97,90 @@ namespace Visor3D.Services
         }
 
         /// <summary>
+        /// Forma exacta de la baliza: <c>WOLDVIRTUAL_HOST_WS_&lt;puerto&gt;</c> con sufijo
+        /// opcional <c>_API_&lt;puerto&gt;</c>. Cualquier otro texto o puerto fuera de rango
+        /// se descarta; la baliza es una sugerencia de descubrimiento, no una identidad.
+        /// </summary>
+        public static bool TryParsearBaliza(string mensaje, out int puertoMundo, out int? puertoApi)
+        {
+            puertoMundo = PuertoGodot;
+            puertoApi = null;
+            if (string.IsNullOrEmpty(mensaje)) return false;
+
+            string prefijo = MarcaBeacon + "_WS_";
+            if (!mensaje.StartsWith(prefijo, StringComparison.Ordinal)) return false;
+
+            string resto = mensaje[prefijo.Length..];
+            int corte = resto.IndexOf('_');
+            string tokenWs = corte >= 0 ? resto[..corte] : resto;
+            if (!TryPuerto(tokenWs, out int puerto)) return false;
+            puertoMundo = puerto;
+
+            if (corte < 0) return true;
+            string cola = resto[corte..];
+            const string sufijoApi = "_API_";
+            if (!cola.StartsWith(sufijoApi, StringComparison.Ordinal)) return false;
+            return TryPuerto(cola[sufijoApi.Length..], out int puertoApiLeido)
+                   && (puertoApi = puertoApiLeido) > 0;
+        }
+
+        private static bool TryPuerto(string texto, out int puerto)
+        {
+            puerto = 0;
+            if (string.IsNullOrEmpty(texto)) return false;
+            if (!int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out int valor)) return false;
+            if (valor <= 0 || valor > 65535) return false;
+            puerto = valor;
+            return true;
+        }
+
+        /// <summary>
+        /// La baliza sólo se acepta desde la red local (privada, loopback o enlace local),
+        /// nunca desde una dirección pública o multicast.
+        /// </summary>
+        public static bool EsIpLanPermitida(IPAddress ip)
+        {
+            if (ip is null) return false;
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                if (IPAddress.IsLoopback(ip)) return true;
+                byte[] b = ip.GetAddressBytes();
+                if (b[0] == 10) return true;
+                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+                if (b[0] == 192 && b[1] == 168) return true;
+                if (b[0] == 169 && b[1] == 254) return true;
+                return false;
+            }
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (IPAddress.IsLoopback(ip)) return true;
+                if (ip.IsIPv6LinkLocal) return true;
+                byte[] b = ip.GetAddressBytes();
+                return b.Length == 16 && b[0] == 0xfc && (b[1] & 0xfe) == 0x00;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// True si el nodo del enlace está en línea. Consulta
         /// <c>/api/p2p-status</c> de su portal, que es lectura pública y no
         /// revela más de lo que ya muestra su página.
+        ///
+        /// Endurecido contra SSRF: sólo http/https, sin seguir redirecciones,
+        /// con cota de bytes y tiempo en la llamada.
         /// </summary>
         public static async Task<bool> ConsultarNodoAsync(string url, CancellationToken ct = default)
         {
             if (!TryConstruirEndpoint(url, out string endpoint)) return false;
             try
             {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
-                string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(6));
+                using var respuesta = await http
+                    .GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                if (!respuesta.IsSuccessStatusCode) return false;
+
+                string json = await LeerCuerpoAcotadoAsync(respuesta, ct).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(json);
                 return doc.RootElement.TryGetProperty("online", out var online)
                        && online.ValueKind == JsonValueKind.True;
@@ -143,9 +200,63 @@ namespace Visor3D.Services
                 return await ConsultarNodoAsync(limpia, ct).ConfigureAwait(false);
 
             if (TrySepararHostPuerto(limpia, out string host, out int puerto))
+            {
+                if (IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? ip) && !EsIpSondeable(ip))
+                    return false;
                 return await TcpRespondeAsync(host, puerto, 2500, ct).ConfigureAwait(false);
+            }
 
             return await ConsultarNodoAsync("https://" + limpia, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Política de destino del sondeo (anti-SSRF): sólo http/https y nunca
+        /// direcciones que jamás son un portal legítimo (no especificada, multicast,
+        /// difusión/reservado, link-local/metadatos). Loopback y rangos privados se
+        /// permiten a propósito porque el producto es LAN-first.
+        /// </summary>
+        public static bool EsDestinoSondeable(Uri uri)
+        {
+            if (uri is null) return false;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+            string host = uri.Host.Trim('[', ']');
+            if (!IPAddress.TryParse(host, out IPAddress? ip)) return true;
+            return EsIpSondeable(ip);
+        }
+
+        private static bool EsIpSondeable(IPAddress ip)
+        {
+            if (IPAddress.IsLoopback(ip)) return true;
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                byte[] b = ip.GetAddressBytes();
+                if (b[0] == 0) return false;
+                if (b[0] == 169 && b[1] == 254) return false;
+                if (b[0] >= 224) return false;
+                return true;
+            }
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ip.Equals(IPAddress.IPv6Any)) return false;
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast) return false;
+                return true;
+            }
+            return false;
+        }
+
+        private static async Task<string> LeerCuerpoAcotadoAsync(HttpResponseMessage respuesta, CancellationToken ct)
+        {
+            await using var flujo = await respuesta.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            var buffer = new byte[8192];
+            using var acumulado = new MemoryStream();
+            int leidos;
+            while ((leidos = await flujo.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+            {
+                int margen = MaxBytesCuerpo - (int)acumulado.Length;
+                if (margen <= 0) break;
+                acumulado.Write(buffer, 0, Math.Min(leidos, margen));
+            }
+            return Encoding.UTF8.GetString(acumulado.ToArray());
         }
 
         private static bool TryConstruirEndpoint(string url, out string endpoint)
@@ -154,7 +265,7 @@ namespace Visor3D.Services
             string limpia = (url ?? "").Trim().Trim('"', '\'');
             if (limpia.Length == 0) return false;
             if (!Uri.TryCreate(limpia, UriKind.Absolute, out Uri? uri)) return false;
-            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+            if (!EsDestinoSondeable(uri)) return false;
             endpoint = $"{uri.Scheme}://{uri.Authority}/api/p2p-status";
             return true;
         }

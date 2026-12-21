@@ -12,6 +12,13 @@ const PUERTO_PORTAL_MAX := 3040
 const PASO_INSTANCIA := 20
 const MAX_INSTANCIAS_LOCALES := 50
 
+# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24-36 bytes:
+# BALIZA_MAX_BYTES descarta datagramas mayores (ruido o intento de amplificación)
+# y BALIZA_MARCA fija el prefijo exacto que respetan C# (DescubrimientoP2P) y el
+# emisor (ChunkManager). Es una sugerencia de descubrimiento, no una identidad.
+const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
+const BALIZA_MAX_BYTES := 128
+
 
 ## Índice de la instancia local (WVP_INSTANCE_ID, 1..50) o 0 en modo normal.
 static func indice_instancia() -> int:
@@ -308,9 +315,61 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 	return {"host": host, "port": port}
 
 
+## Puerto WebSocket anunciado en la baliza, o 0 si el texto no tiene la forma
+## exacta `WOLDVIRTUAL_HOST_WS_<puerto>[_API_<puerto>]`.
+static func parsear_puerto_ws_baliza(msg: String) -> int:
+	var prefijo := BALIZA_MARCA + "_WS_"
+	if not msg.begins_with(prefijo):
+		return 0
+	var resto := msg.substr(prefijo.length())
+	var cola := ""
+	var corte := resto.find("_")
+	if corte >= 0:
+		cola = resto.substr(corte)
+		resto = resto.substr(0, corte)
+	if not resto.is_valid_int() or resto.begins_with("-") or resto.begins_with("+"):
+		return 0
+	var puerto := int(resto)
+	if puerto <= 0 or puerto > 65535:
+		return 0
+	if not cola.is_empty():
+		var prefijo_api := "_API_"
+		if not cola.begins_with(prefijo_api):
+			return 0
+		var api := cola.substr(prefijo_api.length())
+		if not api.is_valid_int() or api.begins_with("-") or api.begins_with("+"):
+			return 0
+		var puerto_api := int(api)
+		if puerto_api <= 0 or puerto_api > 65535:
+			return 0
+	return puerto
+
+
+## La baliza sólo se acepta desde la red local (IPv4 privada, loopback o enlace local).
+static func ip_lan_permitida(ip: String) -> bool:
+	if not ip.is_valid_ip_address():
+		return false
+	var partes := ip.split(".")
+	if partes.size() != 4:
+		return false
+	var a := int(partes[0])
+	var b := int(partes[1])
+	if a == 10:
+		return true
+	if a == 172 and b >= 16 and b <= 31:
+		return true
+	if a == 192 and b == 168:
+		return true
+	if a == 127:
+		return true
+	if a == 169 and b == 254:
+		return true
+	return false
+
+
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
-	var bind_err := listener.bind(8912)
+	var bind_err := listener.bind(PUERTO_BEACON)
 	if bind_err != OK:
 		return {}
 
@@ -319,22 +378,15 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 		OS.delay_msec(25)
 		if listener.get_available_packet_count() > 0:
 			var pkt := listener.get_packet()
+			if pkt.size() > BALIZA_MAX_BYTES:
+				continue
 			var msg := pkt.get_string_from_utf8()
 			var sender_ip := listener.get_packet_ip()
-			if msg.begins_with("WOLDVIRTUAL_HOST") and not sender_ip.is_empty():
+			var beacon_port := parsear_puerto_ws_baliza(msg)
+			if beacon_port > 0 and ip_lan_permitida(sender_ip):
 				var mis_ips := IP.get_local_addresses()
 				if not mis_ips.has(sender_ip) and sender_ip != "127.0.0.1":
 					listener.close()
-					var beacon_port := PUERTO_WS
-					var idx_ws := msg.find("_WS_")
-					if idx_ws >= 0:
-						var resto := msg.substr(idx_ws + 4)
-						var corte := resto.find("_")
-						if corte >= 0:
-							resto = resto.substr(0, corte)
-						var p_sub := int(resto.strip_edges())
-						if p_sub > 0 and p_sub <= 65535:
-							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)
 					return {"host": sender_ip, "port": beacon_port}
 	listener.close()
