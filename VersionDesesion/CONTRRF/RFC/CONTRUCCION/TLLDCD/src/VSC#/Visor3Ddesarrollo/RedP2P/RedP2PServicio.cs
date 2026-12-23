@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -57,7 +58,16 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando una réplica del mundo es nueva o más reciente.</summary>
         public event Action<ReplicaEstadoMundo>? ReplicaMundoNueva;
 
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
+        /// <summary>Motor de la cadena automática por señal de invitación (plan F0.4).</summary>
+        public MotorCadenaInvitacion? Cadena { get; private set; }
+
+        /// <summary>Registro de nodos vivos que conoce este visor.</summary>
+        public RegistroNodos Registro { get; } = new();
+
+        /// <summary>Identificador de este nodo dentro de la cadena.</summary>
+        public string NodoId { get; } = IdNodo.Crear();
+
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P, bool iniciarTunelPropio = true)
         {
             _nombreUsuario = nombreUsuario;
             _iniciarTunelPropio = iniciarTunelPropio;
