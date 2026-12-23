@@ -103,8 +103,8 @@ namespace Visor3D.Tests
             string urlA = $"http://127.0.0.1:{puertoA}";
             string urlB = $"http://127.0.0.1:{puertoB}";
 
-            using var nodoA = new P2PNodo(puertoA, "ana");
-            using var nodoB = new P2PNodo(puertoB, "beto");
+            using var nodoA = new P2PNodo(puertoA, "ana") { TokenSesion = TokenSesion };
+            using var nodoB = new P2PNodo(puertoB, "beto") { TokenSesion = TokenSesion };
             await nodoA.IniciarAsync();
             await nodoB.IniciarAsync();
 
@@ -143,8 +143,8 @@ namespace Visor3D.Tests
             string urlA = $"http://127.0.0.1:{puertoA}";
             string urlB = $"http://127.0.0.1:{puertoB}";
 
-            using var nodoA = new P2PNodo(puertoA, "ana");
-            using var nodoB = new P2PNodo(puertoB, "beto");
+            using var nodoA = new P2PNodo(puertoA, "ana") { TokenSesion = TokenSesion };
+            using var nodoB = new P2PNodo(puertoB, "beto") { TokenSesion = TokenSesion };
             await nodoA.IniciarAsync();
             await nodoB.IniciarAsync();
 
@@ -181,7 +181,7 @@ namespace Visor3D.Tests
             int puertoA = PuertoLibre();
             string urlA = $"http://127.0.0.1:{puertoA}";
 
-            using var nodoA = new P2PNodo(puertoA, "ana");
+            using var nodoA = new P2PNodo(puertoA, "ana") { TokenSesion = TokenSesion };
             await nodoA.IniciarAsync();
 
             using var motorA = new MotorCadenaInvitacion(IdNodo.Crear(), TokenSesion);
