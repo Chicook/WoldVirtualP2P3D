@@ -31,7 +31,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--puerto", type=int, default=8545, help="Puerto de escucha (8545 por defecto)")
     parser.add_argument("--permitir-repetir", action="store_true", help="Permite repetir alta para pruebas")
     parser.add_argument("--sin-cuota-ubicacion", action="store_true", help="Desactiva límite de 72h por ubicación")
+    parser.add_argument(
+        "--log",
+        default="",
+        help=(
+            "Fichero donde escribir la salida del servidor. Permite lanzarlo "
+            "desacoplado del visor: al redirigir aqui stdout y stderr, el "
+            "servidor no depende de la consola del visor y sobrevive a su cierre."
+        ),
+    )
     args = parser.parse_args(argv)
+
+    # Redireccion temprana de stdout/stderr al fichero de registro: el servidor
+    # se lanza desacoplado del visor (sin tuberias heredadas), de modo que si el
+    # visor se cierra el servidor sigue vivo y su salida sigue en el log.
+    if args.log:
+        try:
+            _registro = open(args.log, "a", encoding="utf-8", buffering=1)
+            sys.stdout = _registro
+            sys.stderr = _registro
+        except OSError:
+            pass
 
     # Configurar rutas oficiales
     BKSVCB.LEDGER_PATH = LEDGER_PATH
@@ -59,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Escuchando en http://127.0.0.1:{args.puerto}")
     print(f"  Ledger oficial: {LEDGER_PATH}")
     print(f"  Bloques en cadena: {len(bks.cadena)} | Cadena íntegra: {valida}")
+    print(f"  Registro: {args.log or '(consola)'}")
     print("==================================================================")
     sys.stdout.flush()
 

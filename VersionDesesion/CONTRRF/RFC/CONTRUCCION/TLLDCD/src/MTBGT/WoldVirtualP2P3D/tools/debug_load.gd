@@ -4,7 +4,7 @@ func _init() -> void:
 	print("--- TEST LOAD START ---")
 	var paths = [
 		"res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf",
-		"res://SLCAV/AVATARESCONANIMACION/USERBS/sceneuserBS/AVHMBSC/AVH1Ch3D.tscn",
+		"res://avatares/AVH1.tscn",
 		"res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/scenesconstr/userbaseh1.tscn",
 		"res://ESCENAS/sceneOPTM/constructor/chunk3DBLOCK/ISLA3Dblock.tscn"
 	]

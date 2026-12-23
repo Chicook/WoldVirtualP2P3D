@@ -194,12 +194,32 @@
       "excluir": []
     },
     {
-      "id": "QA-TUNEL-MOTOR-UNICO",
-      "categoria": "convencion",
+      "id": "QA-MARCADOR-CONFLICTO",
+      "categoria": "integridad",
       "severidad": "ALTA",
-      "patron": "(nokey@|-R\\s+80:localhost|tunnel\\s+--no-autoupdate)",
-      "descripcion": "Lanzamiento de tuneles efimeros fuera del motor unificado (plantillas de proveedor duplicadas)",
-      "preventivo": "Anade o ajusta el proveedor en CatalogoProveedoresTunel.cs y consume ObtenerCandidatos() desde el motor unico; no dupliques plantillas de args de tunel.",
+      "descripcion": "Marcador de conflicto de merge (<<<<<<<, ======= o >>>>>>>) sin resolver en codigo o configuracion",
+      "preventivo": "Resuelve el conflicto y elimina los marcadores antes de commitear. El patron exige el marcador exacto de Git (7 caracteres) seguido de espacio o fin de linea: asi las cabeceras decorativas '====' de docstrings (48 medidas el 2026-12-18) NO se delatan. En .py/.md se clasifican como INFO (QA-MARCADOR-CONFLICTO-DOC), no bloquean.",
+      "patron": "^(<{7}|={7}|>{7})(\\s|$)",
+      "extensiones": [".cs", ".gd", ".yml", ".yaml", ".json", ".tscn", ".tres", ".godot", ".gdshader", ".csproj", ".props", ".targets", ".sh", ".ps1"],
+      "excluir": []
+    },
+    {
+      "id": "QA-MARCADOR-CONFLICTO-DOC",
+      "categoria": "integridad",
+      "severidad": "INFO",
+      "descripcion": "Marcador de conflicto de merge (<<<<<<<, ======= o >>>>>>>) sin resolver en documentacion o codigo interpretado",
+      "preventivo": "Resuelve el conflicto tambien aqui. Se clasifica como INFO (no bloquea) porque no rompe build ni runtime, pero conviene limpiarlo. En .py conviven con cabeceras decorativas '====' (Setext en .md): por eso no se tratan como bloqueo.",
+      "patron": "^(<{7}|={7}|>{7})(\\s|$)",
+      "extensiones": [".py", ".md", ".txt", ".rst"],
+      "excluir": []
+    },
+    {
+      "id": "QA-TUNEL-MOTOR-UNICO",
+      "categoria": "arquitectura",
+      "severidad": "ALTA",
+      "descripcion": "Comando de tunel efimero (SSH '-R' o Cloudflare Quick Tunnel) construido fuera del motor unico de tuneles",
+      "preventivo": "Los argumentos de tunel viven en un solo lugar (CatalogoProveedoresTunel.cs). Reutiliza sus plantillas en vez de repetir '-R ... nokey@localhost.run' o 'tunnel --no-autoupdate' en otro motor: duplicarlos vuelve a crear parametros divergentes (hallazgo H-08).",
+      "patron": "(-R\\s+\\d+:\\S+\\s+(\\S+@)?(localhost\\.run|serveo\\.net))|(tunnel\\s+.*--no-autoupdate)",
       "extensiones": [".cs"],
       "excluir": ["CatalogoProveedoresTunel.cs"]
     }

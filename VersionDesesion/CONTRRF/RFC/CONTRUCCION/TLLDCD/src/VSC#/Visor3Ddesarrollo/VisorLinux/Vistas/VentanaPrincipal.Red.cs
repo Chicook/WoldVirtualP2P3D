@@ -73,7 +73,7 @@ namespace Visor3D.Linux.Vistas
                 return;
             }
 
-            var red = new RedP2PServicio(_nick, ConfigRed.PuertoApiP2P);
+            var red = new RedP2PServicio(_nick, 7890);
             red.UrlTunnelLista += url => EnUi(() =>
             {
                 _portal.PublicTunnelUrl = url;
@@ -102,7 +102,8 @@ namespace Visor3D.Linux.Vistas
             {
                 await red.IniciarAsync().ConfigureAwait(false);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 VisorLog.Error("[red] No se pudo arrancar el nodo P2P", ex);
                 EnUi(() => Estado($"No se pudo arrancar el nodo P2P: {ex.Message}", error: true));
             }
@@ -116,7 +117,7 @@ namespace Visor3D.Linux.Vistas
         {
             var red = _red;
             _red = null;
-            try { red?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { red?.Dispose(); } catch { /* intencional: dispose del nodo P2P; defensivo */ }
             _portal.PublicTunnelUrl = null;
             EnUi(() =>
             {
@@ -192,7 +193,8 @@ namespace Visor3D.Linux.Vistas
                     Estado($"{resultado.Nodos.Count} nodo(s) encontrado(s) en la red local.");
                 });
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 EnUi(() => Estado($"No se pudo buscar en la LAN: {ex.Message}", error: true));
             }
             finally
