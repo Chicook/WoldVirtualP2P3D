@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using Visor3D.Services;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -10,7 +11,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
-using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -23,27 +23,7 @@ namespace Visor3D.Services.P2PIPFS
     ///                                 URL activa SOLO mientras el avatar est├® conectado. Al apagar: URL desaparece.
     ///   3. IPFS en background       ÔåÆ Kubo anuncia el contenido en el DHT para seeding P2P adicional
     ///   4. Fallback CDN             ÔåÆ Pixeldrain/GoFile/Transfer.sh si SSH e IPFS fallan ambos
-    ///
-    /// Postura de seguridad:
-    ///   · La descarga de cloudflared se valida como ejecutable PE (cabecera MZ),
-    ///     con tope minimo y maximo de tamano y destino sin puntos de reparseo.
-    ///   · El proxy del gateway IPFS solo admite GET/HEAD, valida la ruta
-    ///     (<see cref="UrlSegura"/>) y NO abre CORS: el nodo no sirve contenido de
-    ///     terceros a scripts de otros origenes.
-    ///   · El proxy TCP local reescribe la cabecera Host, solo admite GET/HEAD,
-    ///     acota la cabecera HTTP y la URL, y descarta cabeceras smuggling
-    ///     (<c>Host</c>, <c>Content-Length</c>, <c>Transfer-Encoding</c>).
-    ///   · Tope de clientes simultaneos y timeout de sesion en el proxy TCP.
     /// </summary>
-    /// <remarks>
-    /// Spanish: Nodo P2P del visor. Valida la descarga de cloudflared como PE, el
-    /// proxy IPFS solo admite GET/HEAD sin CORS, y el proxy TCP reescribe el Host
-    /// descartando cabeceras smuggling, con topes de clientes y timeout.
-    /// 
-    /// English: Viewer's P2P node. Validates the cloudflared download as a PE, the
-    /// IPFS proxy only allows GET/HEAD without CORS, and the TCP proxy rewrites the
-    /// Host header dropping smuggling headers, with client caps and a timeout.
-    /// </remarks>
     public class P2PWebNode
     {
         // ÔöÇÔöÇ Propiedades p├║blicas ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -64,14 +44,23 @@ namespace Visor3D.Services.P2PIPFS
         /// <summary>URL del gateway local en puerto 8082 para acceder a cualquier CID IPFS.</summary>
         public string LocalIpfsGatewayUrl => $"http://127.0.0.1:{Port}/ipfs/";
 
-        /// <summary>True si hay un t├║mel SSH reverso activo hacia internet.</summary>
+        /// <summary>True si hay un túnel SSH reverso activo hacia internet.</summary>
         public bool IsTunnelActive => _tunnelProcess != null && !_tunnelProcess.HasExited;
+
+        /// <summary>True si el túnel activo corre en modo degradado (SSH gratuito) vs Cloudflare.</summary>
+        public bool IsDegradedMode { get; private set; }
+
+        /// <summary>Disparado cuando el watchdog detecta que el túnel cayó (T2-03).</summary>
+        public event Action? OnTunnelDied;
+
+        /// <summary>Disparado cuando el watchdog reestablece exitosamente el túnel (T2-03).</summary>
+        public event Action<string>? OnTunnelReconnected;
 
         // ÔöÇÔöÇ Campos privados ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private HttpListener             _listener;
         private CancellationTokenSource? _cts;
         private readonly string          _repoPath;
-        private static readonly HttpClient _http = Visor3D.Services.HttpClientFactory.Crear();
+        private static readonly HttpClient _http = HttpClientesVisor.Obtener(TimeSpan.FromMinutes(20));
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
@@ -119,8 +108,7 @@ namespace Visor3D.Services.P2PIPFS
                 _proxyListener.Start();
                 Task.Run(() => ProxyLoop(_cts.Token));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[Proxy-Start] Error: {ex.Message}");
                 LogStatus($"ÔÜá´©Å Error iniciando proxy local: {ex.Message}");
             }
@@ -139,29 +127,30 @@ namespace Visor3D.Services.P2PIPFS
             // Detener proxy TCP
             if (_proxyListener != null)
             {
-                try { _proxyListener.Stop(); } catch { /* intencional: parada del proxy best-effort */ }
+                try { _proxyListener.Stop(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _proxyListener = null;
             }
 
-            // Matar t├║mel SSH ÔÇö cuando muere, la URL p├║blica deja de funcionar (dise├▒o intencional)
+            // Matar túnel SSH — cuando muere, la URL pública deja de funcionar y se limpia el PID
             if (_tunnelProcess != null)
             {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
-                try { _tunnelProcess.Dispose(); }                    catch { /* intencional: dispose defensivo del proceso */ }
+                try { _tunnelProcess.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { _tunnelProcess.Dispose(); }                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                Visor3D.RedP2P.TunnelProcessRegistry.MatarYOlvidar("webnodo", _tunnelProcess);
                 _tunnelProcess = null;
             }
 
             if (_listener?.IsListening == true)
-                try { _listener.Stop(); _listener.Close(); } catch { /* intencional: cierre del listener best-effort */ }
+                try { _listener.Stop(); _listener.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             if (_ipfsManager != null)
             {
-                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch { /* intencional: parada/limpieza de IPFS best-effort */ }
+                try { _ipfsManager.StopDaemon(); _ipfsManager.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 _ipfsManager = null;
             }
 
             if (File.Exists(ZipPath))
-                try { File.Delete(ZipPath); } catch { /* intencional: borrado del zip temporal best-effort */ }
+                try { File.Delete(ZipPath); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             LogStatus("ÔÅ╣ Nodo P2P apagado.");
         }
@@ -188,10 +177,13 @@ namespace Visor3D.Services.P2PIPFS
                 ZipPublicUrl = $"{tunnelUrl}/visor.zip";
                 GatewayUrl   = tunnelUrl;
                 IsOnIpfs     = false;
-                LogStatus("­ƒîì ┬íNodo visible! URL activa mientras est├®s conectado.");
+                LogStatus("🌐 ¡Nodo visible! URL activa mientras estés conectado.");
 
                 // IPFS en paralelo para seeding DHT adicional (no bloquea)
                 _ = Task.Run(() => RunIpfsBackgroundAsync(_cts?.Token ?? default));
+
+                // Watchdog del túnel WebNodo: monitorizar proceso y relanzar automáticamente si cae (T2-03)
+                _ = Task.Run(() => RunWebNodeTunnelWatchdogAsync(_cts?.Token ?? default));
                 return;
             }
 
@@ -224,10 +216,12 @@ namespace Visor3D.Services.P2PIPFS
                     35000, token);
                 if (!string.IsNullOrEmpty(cfUrl))
                 {
-                    LogStatus($"­ƒîì T├║nel activo ÔÇö Cloudflare: {cfUrl}");
+                    IsDegradedMode = false;
+                    LogStatus($"🌐 Túnel activo — Cloudflare: {cfUrl}");
+                    Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Túnel Cloudflare activo: {cfUrl} [Cloudflare Túnel]");
                     return cfUrl;
                 }
-                LogStatus("   Ôå│ cloudflared sin respuesta. Probando SSH...");
+                LogStatus("   │ cloudflared sin respuesta. Probando SSH...");
             }
 
 
@@ -239,17 +233,17 @@ namespace Visor3D.Services.P2PIPFS
             {
                 new {
                     Name = "serveo.net",
-                    Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
+                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
                     Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
                 },
                 new {
                     Name = "serveo.net:443",
-                    Args = $"-p 443 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
+                    Args = $"-p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
                     Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
                 },
                 new {
                     Name = "localhost.run",
-                    Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} nokey@localhost.run",
+                    Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} nokey@localhost.run",
                     Pat  = @"https://[\w\-]+\.lhr\.life"
                 }
             };
@@ -262,7 +256,9 @@ namespace Visor3D.Services.P2PIPFS
                 string? url = await TryRunProcessTunnelAsync(sshExe, c.Args, c.Pat, 23000, token);
                 if (!string.IsNullOrEmpty(url))
                 {
-                    LogStatus($"­ƒîì T├║nel activo ÔÇö {c.Name}: {url}");
+                    IsDegradedMode = true;
+                    LogStatus($"🌐 Túnel activo (Modo degradado SSH) — {c.Name}: {url}");
+                    Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Túnel SSH activo ({c.Name}): {url} [Modo degradado (SSH gratuito)]", "WARN");
                     return url;
                 }
             }
@@ -276,147 +272,134 @@ namespace Visor3D.Services.P2PIPFS
         {
             string localApp  = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string appBase   = AppDomain.CurrentDomain.BaseDirectory;
+            string binDir    = Path.Combine(localApp, "WoldVirtualP2P3D", "bin");
+            try { Directory.CreateDirectory(binDir); } catch { }
 
-            // Ruta local donde lo descargamos si no est├í instalado
-            string localCf = Path.Combine(appBase, "cloudflared.exe");
+            // Ruta canónica en LocalAppData (T2-01: nunca escribir en la carpeta del repositorio)
+            string localCf = Path.Combine(binDir, "cloudflared.exe");
 
-            var locations = new List<string>();
-
-            // Resolver "cloudflared" del PATH a rutas absolutas (evita ejecutar un
-            // binario arbitrario del directorio de trabajo actual).
-            try
+            string[] locations =
             {
-                string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-                if (!string.IsNullOrEmpty(pathEnv))
-                {
-                    foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        string candidato = Path.Combine(dir.Trim().Trim('"'), "cloudflared.exe");
-                        if (File.Exists(candidato)) locations.Add(Path.GetFullPath(candidato));
-                    }
-                }
-            }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                "cloudflared",       // En el PATH del sistema
+                localCf,
+                Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
+                Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"),
+                @"C:\ProgramData\chocolatey\bin\cloudflared.exe",
+                Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"),
+            };
 
-            locations.Add(localCf);
-            locations.Add(Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"));
-            locations.Add(Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"));
-            locations.Add(@"C:\ProgramData\chocolatey\bin\cloudflared.exe");
-            locations.Add(Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"));
-
-            // 1. Buscar en el sistema
-            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string loc in locations)
+            // ÔöÇÔöÇ 1. Buscar en el sistema ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+            foreach (var loc in locations)
             {
-                if (string.IsNullOrWhiteSpace(loc) || !Path.IsPathFullyQualified(loc)) continue;
-                string full;
-                try { full = Path.GetFullPath(loc); } catch { continue; }
-                if (!vistos.Add(full) || !File.Exists(full)) continue;
-                if (RutasSeguras.TienePuntoReparseo(full)) continue;
-
                 try
                 {
-                    var psiTest = ProcesoSeguro.Crear(
-                        full, new[] { "--version" }, redirigirSalida: true, redirigirError: true);
-                    using var test = Process.Start(psiTest);
-                    if (test != null)
+                    using var test = Process.Start(new ProcessStartInfo
                     {
-                        var lectura = test.StandardOutput.ReadToEndAsync();
-                        var lecturaErr = test.StandardError.ReadToEndAsync();
-                        if (test.WaitForExit(3000) && test.ExitCode == 0)
-                        {
-                            Debug.WriteLine($"[Cloudflared] Encontrado: {full}");
-                            return full;
-                        }
-                        try { test.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                        FileName               = loc,
+                        Arguments              = "--version",
+                        UseShellExecute        = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError  = true,
+                        CreateNoWindow         = true
+                    });
+                    if (test != null && test.WaitForExit(3000) && test.ExitCode == 0)
+                    {
+                        Debug.WriteLine($"[Cloudflared] Encontrado: {loc}");
+                        return loc;
                     }
                 }
-                catch { /* intencional: candidato no ejecutable; se prueba el siguiente */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
-            // 2. No encontrado -> descargar automáticamente
-            if (RutasSeguras.TienePuntoReparseo(binDir))
-            {
-                LogStatus("Directorio de binarios con punto de reparseo; descarga rechazada.");
-                return null;
-            }
-
-            string temporal = localCf + ".download-" + Guid.NewGuid().ToString("N");
-            LogStatus("Descargando cloudflared (tunel sin advertencia)...");
+            // ÔöÇÔöÇ 2. No encontrado ÔåÆ descargar autom├íticamente ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+            LogStatus("Ô¼ç´©Å Descargando cloudflared (t├║nel sin advertencia)...");
             try
             {
                 const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(3));
-                dl.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P/1.0");
+                using var dl = HttpClientesVisor.Obtener(
+                    TimeSpan.FromMinutes(3), userAgent: "WoldVirtualP2P/1.0");
 
                 using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
-                if (!resp.IsSuccessStatusCode)
+                if (resp.IsSuccessStatusCode)
                 {
-                    LogStatus($"Descarga de cloudflared fallo: HTTP {(int)resp.StatusCode}");
-                    return null;
+                    await using var fs = File.Create(localCf);
+                    await resp.Content.CopyToAsync(fs, token);
+                    LogStatus("Ô£à cloudflared descargado correctamente.");
+                    Debug.WriteLine($"[Cloudflared] Descargado en: {localCf}");
+                    return localCf;
                 }
-
-                long? anunciado = resp.Content.Headers.ContentLength;
-                if (anunciado.HasValue && (anunciado.Value < MinCloudflaredBytes || anunciado.Value > MaxCloudflaredBytes))
-                {
-                    LogStatus("Tamano anunciado de cloudflared fuera de limites; descarga rechazada.");
-                    return null;
-                }
-
-                long recibido = 0;
-                byte[]? primeros = null;
-                await using (var origen = await resp.Content.ReadAsStreamAsync(token))
-                await using (var fs = new FileStream(temporal, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    byte[] buffer = new byte[81920];
-                    int leidos;
-                    while ((leidos = await origen.ReadAsync(buffer.AsMemory(0, buffer.Length), token)) > 0)
-                    {
-                        if (primeros == null && leidos >= 2)
-                            primeros = new[] { buffer[0], buffer[1] };
-                        recibido += leidos;
-                        if (recibido > MaxCloudflaredBytes)
-                            throw new InvalidDataException("La descarga de cloudflared supera el tamano maximo permitido.");
-                        await fs.WriteAsync(buffer.AsMemory(0, leidos), token);
-                    }
-                    await fs.FlushAsync(token);
-                }
-
-                if (primeros == null || primeros[0] != (byte)'M' || primeros[1] != (byte)'Z' ||
-                    recibido < MinCloudflaredBytes)
-                    throw new InvalidDataException("El binario descargado de cloudflared no es un ejecutable PE valido.");
-
-                if (RutasSeguras.TienePuntoReparseo(localCf))
-                    throw new InvalidDataException("El destino de cloudflared contiene un punto de reparseo.");
-
-                File.Move(temporal, localCf, overwrite: true);
-                LogStatus("cloudflared descargado correctamente.");
-                Debug.WriteLine($"[Cloudflared] Descargado en: {localCf}");
-                return localCf;
+                LogStatus($"ÔÜá´©Å Descarga de cloudflared fall├│: HTTP {(int)resp.StatusCode}");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"ÔÜá´©Å No se pudo descargar cloudflared: {ex.Message}");
                 Debug.WriteLine($"[Cloudflared-DL] {ex}");
-            }
-            finally
-            {
-                try { if (File.Exists(temporal)) File.Delete(temporal); }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
 
             return null;
         }
 
+        // ÔöÇÔöÇ Ejecutor gen├®rico de proceso de t├║nel ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+        /// <summary>
+        /// Lanza un proceso de t├║nel (cloudflared, ssh, etc.), escanea stdout+stderr
+        /// buscando una URL con <paramref name="urlPattern"/> y devuelve la URL al detectarla.
+        /// Si no la encuentra dentro de <paramref name="timeoutMs"/>, mata el proceso y devuelve null.
+        /// </summary>
         private async Task<string?> TryRunProcessTunnelAsync(
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token)
         {
+            Visor3D.RedP2P.TunnelProcessRegistry.BarrerHuerfano("webnodo");
             var result = await EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token);
             if (result == null) return null;
 
             _tunnelProcess = result.Process;
+            Visor3D.RedP2P.TunnelProcessRegistry.Persistir("webnodo", result.Process.Id);
+            Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Proceso de túnel iniciado (PID {result.Process.Id}): {result.Url}");
             return result.Url;
+        }
+
+        // ── Watchdog del túnel WebNodo (T2-03) ──────────────────────
+        private async Task RunWebNodeTunnelWatchdogAsync(CancellationToken token)
+        {
+            int intento = 0;
+            while (!token.IsCancellationRequested)
+            {
+                var proc = _tunnelProcess;
+                if (proc != null && !proc.HasExited)
+                {
+                    try
+                    {
+                        await proc.WaitForExitAsync(token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { break; }
+                }
+
+                if (token.IsCancellationRequested) break;
+
+                Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", "Túnel WebNodo caído. Iniciando reconexión automática...", "WARN");
+                LogStatus("⚠️ Túnel WebNodo caído. Reconectando...");
+                OnTunnelDied?.Invoke();
+
+                intento++;
+                int espera = Math.Min(30, 5 * (int)Math.Pow(2, Math.Min(intento - 1, 3)));
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(espera), token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+
+                if (token.IsCancellationRequested) break;
+
+                string? nuevaUrl = await TryEstablishTunnelAsync(token).ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(nuevaUrl))
+                {
+                    intento = 0;
+                    ZipPublicUrl = $"{nuevaUrl}/visor.zip";
+                    GatewayUrl = nuevaUrl;
+                    Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Túnel WebNodo reestablecido: {nuevaUrl}");
+                    LogStatus($"🌐 Túnel reconectado: {nuevaUrl}");
+                    OnTunnelReconnected?.Invoke(nuevaUrl);
+                }
+            }
         }
 
 
@@ -429,7 +412,7 @@ namespace Visor3D.Services.P2PIPFS
 
             bool ipfsReady = false;
             try   { ipfsReady = await _ipfsManager.EnsureReadyAsync(token); }
-            catch (Exception ex) { LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
+            catch(Exception ex){ LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
 
             if (ipfsReady && _ipfsPublisher != null)
             {
@@ -445,7 +428,7 @@ namespace Visor3D.Services.P2PIPFS
                         Encoding.UTF8);
 
                     string? landingCid = await _ipfsPublisher.PublishDirectoryAsync(tempDir, token);
-                    try { Directory.Delete(tempDir, true); } catch { /* intencional: borrado del directorio temporal best-effort */ }
+                    try { Directory.Delete(tempDir, true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                     if (!string.IsNullOrEmpty(landingCid))
                     {
@@ -506,8 +489,9 @@ namespace Visor3D.Services.P2PIPFS
             LogStatus("­ƒöì Verificando pasarelas IPFS libres de bloqueo ISP...");
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            using var httpClient = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(4));
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+            using var httpClient = HttpClientesVisor.Obtener(
+                TimeSpan.FromSeconds(4),
+                userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
             var testTasks = new List<Task<(string gw, bool reachable)>>();
 
@@ -529,8 +513,7 @@ namespace Visor3D.Services.P2PIPFS
                         using var resp = await httpClient.SendAsync(req, cts.Token);
                         return (gw, true);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         Debug.WriteLine($"[GatewayTest] {gw} bloqueado o inactivo: {ex.Message}");
                         return (gw, false);
                     }
@@ -565,8 +548,9 @@ namespace Visor3D.Services.P2PIPFS
 
             Task.Run(async () =>
             {
-                using var client = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(25));
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+                using var client = HttpClientesVisor.Obtener(
+                    TimeSpan.FromSeconds(25),
+                    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
                 LogStatus("­ƒôí Enrutando contenido con pasarelas IPFS p├║blicas...");
                 
@@ -582,8 +566,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.GetAsync($"{gw}{landingCid}");
                             Debug.WriteLine($"[Preload-Landing] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Landing-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -598,8 +581,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.SendAsync(req);
                             Debug.WriteLine($"[Preload-Zip] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Zip-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -654,13 +636,12 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content = form;
 
                 var resp = await _http.SendAsync(req);
-                string body = await HttpClientesVisor.LeerTextoAcotado(
-                    _http, resp, LimitesEntrada.MaxCuerpoApi);
+                string body = await resp.Content.ReadAsStringAsync();
                 Debug.WriteLine($"[Pixeldrain] HTTP {(int)resp.StatusCode} ÔåÆ {body}");
 
                 if (resp.IsSuccessStatusCode)
                 {
-                    using var doc = LimitesEntrada.ParsearJson(body);
+                    using var doc = JsonDocument.Parse(body);
                     if (doc.RootElement.TryGetProperty("id", out var idEl))
                     {
                         string id = idEl.GetString() ?? "";
@@ -669,7 +650,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
             return null;
         }
 
@@ -681,16 +662,15 @@ namespace Visor3D.Services.P2PIPFS
                 string server = "store1";
                 try
                 {
-                    var srvResp = await HttpClientesVisor.ObtenerTextoAcotado(
-                        _http, "https://api.gofile.io/servers", LimitesEntrada.MaxCuerpoApi);
-                    using var srvDoc = LimitesEntrada.ParsearJson(srvResp);
+                    var srvResp = await _http.GetStringAsync("https://api.gofile.io/servers");
+                    using var srvDoc = JsonDocument.Parse(srvResp);
                     var data = srvDoc.RootElement.GetProperty("data");
                     if (data.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0)
                     {
                         server = servers[0].GetProperty("name").GetString() ?? server;
                     }
                 }
-                catch { /* usar server por defecto */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 Debug.WriteLine($"[GoFile] Usando servidor: {server}");
 
@@ -701,8 +681,7 @@ namespace Visor3D.Services.P2PIPFS
                 form.Add(content, "file", fileName);
 
                 var resp = await _http.PostAsync($"https://{server}.gofile.io/contents/uploadfile", form);
-                string body = await HttpClientesVisor.LeerTextoAcotado(
-                    _http, resp, LimitesEntrada.MaxCuerpoApi);
+                string body = await resp.Content.ReadAsStringAsync();
                 Debug.WriteLine($"[GoFile] HTTP {(int)resp.StatusCode} ÔåÆ {body[..Math.Min(200,body.Length)]}");
 
                 if (resp.IsSuccessStatusCode)
@@ -719,7 +698,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
             return null;
         }
 
@@ -737,14 +716,13 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
 
                 var resp = await _http.SendAsync(req);
-                string result = (await HttpClientesVisor.LeerTextoAcotado(
-                    _http, resp, LimitesEntrada.MaxCuerpoApi)).Trim();
+                string result = (await resp.Content.ReadAsStringAsync()).Trim();
                 Debug.WriteLine($"[Transfer.sh] HTTP {(int)resp.StatusCode} ÔåÆ {result}");
 
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
             return null;
         }
 
@@ -764,14 +742,13 @@ namespace Visor3D.Services.P2PIPFS
                 req.Content = form;
 
                 var resp = await _http.SendAsync(req);
-                string result = (await HttpClientesVisor.LeerTextoAcotado(
-                    _http, resp, LimitesEntrada.MaxCuerpoApi)).Trim();
+                string result = (await resp.Content.ReadAsStringAsync()).Trim();
                 Debug.WriteLine($"[0x0.st] HTTP {(int)resp.StatusCode} ÔåÆ {result}");
 
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
             return null;
         }
 
@@ -783,123 +760,91 @@ namespace Visor3D.Services.P2PIPFS
                 try
                 {
                     var ctx     = await _listener.GetContextAsync();
-                    // Preservar la ruta original (no .ToLower()) porque los CIDs son case-sensitive
+                    // ÔÜá Preservar la ruta original (no .ToLower()) porque los CIDs son case-sensitive
                     string path = ctx.Request.Url?.AbsolutePath ?? "/";
                     string pLow = path.ToLowerInvariant();
 
                     if      (pLow == "/visor.zip")         await ServeZipAsync(ctx.Response);
                     else if (pLow == "/status")             await ServeStatusAsync(ctx.Response);
                     else if (pLow.StartsWith("/ipfs/") ||
-                             pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response, token);
+                             pLow.StartsWith("/ipns/"))     await ServeIpfsProxyAsync(ctx.Request, ctx.Response);
                     else                                    await ServeLandingAsync(ctx.Response);
 
-                    try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre del stream de respuesta best-effort */ }
+                    try { ctx.Response.OutputStream.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex) { Debug.WriteLine($"[HTTP] {ex.Message}"); }
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){ Debug.WriteLine($"[HTTP] {ex.Message}"); }
             }
         }
 
-        // Gateway IPFS local: proxy transparente hacia Kubo:8080 (solo GET/HEAD, ruta validada).
-        // Se elimina CORS abierto: el nodo no expone contenido de terceros a scripts de otros orígenes.
-        private async Task ServeIpfsProxyAsync(HttpListenerRequest req, HttpListenerResponse r, CancellationToken ct)
+        // ÔöÇÔöÇ Gateway IPFS local: proxy transparente hacia Kubo:8080 ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+        /// <summary>
+        /// Atiende rutas /ipfs/{cid} y /ipns/{name} redirigiendo la petici├│n
+        /// al gateway local de Kubo (puerto 8080). As├¡ http://127.0.0.1:8082/ipfs/{hash}
+        /// funciona como un gateway IPFS completo mientras el nodo est├® activo.
+        /// </summary>
+        private async Task ServeIpfsProxyAsync(HttpListenerRequest req, HttpListenerResponse r)
         {
-            bool esHead = string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase);
-            if (!esHead && !string.Equals(req.HttpMethod, "GET", StringComparison.Ordinal))
-            {
-                await EscribirTextoAsync(r, 405, "Método no permitido.");
-                return;
-            }
+            // Construir URL destino en Kubo conservando la ruta EXACTA (los CIDs son case-sensitive)
+            string originalPath = req.Url?.AbsolutePath ?? "/";
+            string query        = req.Url?.Query ?? "";
+            string kuboUrl      = $"{IpfsManager.GatewayUrl}{originalPath}{query}";
 
-            string? originalPath = req.Url?.AbsolutePath;
-            string query = req.Url?.Query ?? "";
-            if (string.IsNullOrEmpty(originalPath) ||
-                originalPath.Length > LimitesEntrada.MaxRutaWeb ||
-                !UrlSegura.EsRutaWebPermitida(originalPath) ||
-                query.Length > LimitesEntrada.MaxUrl ||
-                ContieneControl(query) ||
-                !(originalPath.StartsWith("/ipfs/", StringComparison.Ordinal) ||
-                  originalPath.StartsWith("/ipns/", StringComparison.Ordinal)) ||
-                originalPath.Length <= 6)
-            {
-                await EscribirTextoAsync(r, 400, "Ruta IPFS inválida.");
-                return;
-            }
-
-            string kuboUrl = $"{IpfsManager.GatewayUrl}{originalPath}{query}";
-            Debug.WriteLine($"[IPFS-Proxy] {originalPath} -> {kuboUrl}");
+            Debug.WriteLine($"[IPFS-Proxy] {req.Url?.AbsolutePath} ÔåÆ {kuboUrl}");
 
             try
             {
-                using var proxyReq = new HttpRequestMessage(esHead ? HttpMethod.Head : HttpMethod.Get, kuboUrl);
-                // Forzar streaming para no cargar 330 MB en RAM.
-                using var proxyResp = await _httpGateway.SendAsync(
-                    proxyReq, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var proxyReq  = new HttpRequestMessage(HttpMethod.Get, kuboUrl);
+                // Forzar streaming para no cargar 330 MB en RAM
+                using var proxyResp = await _http.SendAsync(
+                    proxyReq, HttpCompletionOption.ResponseHeadersRead);
 
                 r.StatusCode = (int)proxyResp.StatusCode;
 
-                string ctUpstream = proxyResp.Content.Headers.ContentType?.ToString()
-                                    ?? "application/octet-stream";
-                r.ContentType = ctUpstream.Length <= 200 ? ctUpstream : "application/octet-stream";
+                // Propagar Content-Type
+                string ct = proxyResp.Content.Headers.ContentType?.ToString()
+                            ?? "application/octet-stream";
+                r.ContentType = ct;
 
-                string? disposicion = proxyResp.Content.Headers.ContentDisposition?.ToString();
-                if (!string.IsNullOrEmpty(disposicion) &&
-                    disposicion.Length <= 1024 && !ContieneControl(disposicion))
-                    r.AddHeader("Content-Disposition", disposicion);
+                // Propagar Content-Disposition si viene del gateway (activa descarga en el navegador)
+                if (proxyResp.Content.Headers.ContentDisposition != null)
+                    r.AddHeader("Content-Disposition",
+                        proxyResp.Content.Headers.ContentDisposition.ToString());
 
-                r.AddHeader("X-Content-Type-Options", "nosniff");
-                r.AddHeader("X-Frame-Options", "DENY");
-                r.AddHeader("Referrer-Policy", "no-referrer");
-                r.AddHeader("Cache-Control", "no-store");
+                // CORS abierto para que otros nodos/scripts puedan acceder
+                r.AddHeader("Access-Control-Allow-Origin", "*");
 
+                // Propagar tama├▒o si se conoce (evita chunked encoding innecesario)
                 if (proxyResp.Content.Headers.ContentLength.HasValue)
                     r.ContentLength64 = proxyResp.Content.Headers.ContentLength.Value;
 
-                if (!esHead)
-                {
-                    await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync(ct);
-                    await upstreamStream.CopyToAsync(r.OutputStream, ct);
-                }
+                await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync();
+                await upstreamStream.CopyToAsync(r.OutputStream);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IPFS-Proxy] Error: {ex.Message}");
-                await EscribirTextoAsync(r, 502, "Contenido IPFS no disponible temporalmente.");
-            }
-        }
-
-        private async Task EscribirTextoAsync(HttpListenerResponse r, int status, string mensaje)
-        {
-            try
-            {
-                CabecerasSeguras.AplicarApi(r);
-                byte[] msg = Encoding.UTF8.GetBytes(mensaje);
-                r.StatusCode = status;
+                byte[] err = Encoding.UTF8.GetBytes(
+                    $"Error al obtener contenido IPFS (Kubo puede estar iniciando): {ex.Message}");
+                r.StatusCode  = 502;
                 r.ContentType = "text/plain; charset=UTF-8";
-                r.ContentLength64 = msg.Length;
-                await r.OutputStream.WriteAsync(msg, 0, msg.Length);
+                r.ContentLength64 = err.Length;
+                await r.OutputStream.WriteAsync(err, 0, err.Length);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         private async Task ServeZipAsync(HttpListenerResponse r)
         {
             if (!ZipReady || !File.Exists(ZipPath))
             {
-                byte[] msg = Encoding.UTF8.GetBytes("ZIP generandose, espera unos segundos.");
-                CabecerasSeguras.AplicarApi(r);
+                byte[] msg = Encoding.UTF8.GetBytes("ZIP gener├índose, espera unos segundos.");
                 r.StatusCode = 503; r.ContentType = "text/plain; charset=UTF-8";
                 r.ContentLength64 = msg.Length;
                 await r.OutputStream.WriteAsync(msg, 0, msg.Length);
                 return;
             }
-
-            CabecerasSeguras.AplicarApi(r);
-            string nombreZip = RutasSeguras.SanearNombreArchivo(
-                $"WoldVirtual_Visor_{NodeId}.zip", "WoldVirtual_Visor.zip");
             r.StatusCode  = 200;
             r.ContentType = "application/zip";
-            r.AddHeader("Content-Disposition", $"attachment; filename=\"{nombreZip}\"");
+            r.AddHeader("Content-Disposition", $"attachment; filename=\"WoldVirtual_Visor_{NodeId}.zip\"");
             await using var fs = File.OpenRead(ZipPath);
             r.ContentLength64 = fs.Length;
             await fs.CopyToAsync(r.OutputStream);
@@ -907,16 +852,12 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task ServeStatusAsync(HttpListenerResponse r)
         {
-            string json = JsonSerializer.Serialize(new
-            {
-                zipReady = ZipReady,
-                isOnIpfs = IsOnIpfs,
-                publicUrl = ZipPublicUrl ?? "",
-                gatewayUrl = GatewayUrl ?? "",
-                localUrl = LocalUrl
-            });
+            string json = $"{{\"zipReady\":{ZipReady.ToString().ToLower()}," +
+                          $"\"isOnIpfs\":{IsOnIpfs.ToString().ToLower()}," +
+                          $"\"publicUrl\":\"{ZipPublicUrl ?? ""}\"," +
+                          $"\"gatewayUrl\":\"{GatewayUrl ?? ""}\"," +
+                          $"\"localUrl\":\"{LocalUrl}\"}}";
             byte[] buf = Encoding.UTF8.GetBytes(json);
-            CabecerasSeguras.AplicarApi(r);
             r.StatusCode = 200; r.ContentType = "application/json; charset=UTF-8";
             r.ContentLength64 = buf.Length;
             await r.OutputStream.WriteAsync(buf, 0, buf.Length);
@@ -924,13 +865,15 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task ServeLandingAsync(HttpListenerResponse r)
         {
+            // Si el ZIP est├í listo localmente (o via t├║mel) usamos ruta relativa.
+            // As├¡ funciona tanto en localhost:8082 como a trav├®s del t├║mel (que proxea al mismo servidor).
             string dl;
             bool   isIpfs  = false;
             string? zipCid = null;
 
             if (ZipReady)
             {
-                dl = "/visor.zip";
+                dl = "/visor.zip";   // relativo ÔÇö siempre correcto sea cual sea el host
             }
             else if (!string.IsNullOrEmpty(ZipPublicUrl))
             {
@@ -944,36 +887,16 @@ namespace Visor3D.Services.P2PIPFS
             }
             else
             {
-                dl = "#";
+                dl = "#";  // ZIP a├║n no listo
             }
 
             byte[] buf = Encoding.UTF8.GetBytes(GetLandingHtml(dl, isIpfs, zipCid));
-            CabecerasSeguras.AplicarPortal(r, esRespuestaHtml: true);
             r.StatusCode = 200; r.ContentType = "text/html; charset=UTF-8";
             r.ContentLength64 = buf.Length;
             await r.OutputStream.WriteAsync(buf, 0, buf.Length);
         }
 
-        private static bool ContieneControl(string texto)
-        {
-            foreach (char c in texto)
-            {
-                if (c == '\0' || c == '\r' || c == '\n' || (char.IsControl(c) && c != '\t'))
-                    return true;
-            }
-            return false;
-        }
-
-        private static string SanearUrlLanding(string? url)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return "#";
-            string u = url.Trim();
-            if (u == "#") return "#";
-            if (u.StartsWith("/", StringComparison.Ordinal) && !u.StartsWith("//", StringComparison.Ordinal))
-                return u.Length <= LimitesEntrada.MaxRutaWeb && UrlSegura.EsRutaWebPermitida(u) ? u : "#";
-            return UrlSegura.EsUrlHttpValida(u, out _) ? u : "#";
-        }
-
+        // ÔöÇÔöÇ Generaci├│n del ZIP ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private void GenerateRepositoryZip()
         {
             if (IsZipping) return;
@@ -986,8 +909,7 @@ namespace Visor3D.Services.P2PIPFS
                 AddDirectoryToZip(archive, _repoPath, _repoPath);
                 ZipReady = true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"Error al comprimir: {ex.Message}");
                 Debug.WriteLine($"[ZIP] {ex}");
             }
@@ -1004,7 +926,7 @@ namespace Visor3D.Services.P2PIPFS
 
                 string rel = Path.GetRelativePath(rootDir, file);
                 try { archive.CreateEntryFromFile(file, rel); }
-                catch (Exception ex) { Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
+                catch(Exception ex){ Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
             }
             foreach (string dir in Directory.GetDirectories(sourceDir))
             {
@@ -1019,11 +941,6 @@ namespace Visor3D.Services.P2PIPFS
         // ÔöÇÔöÇ Landing page HTML ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private string GetLandingHtml(string downloadUrl, bool isIpfsHosted = false, string? zipCid = null)
         {
-            downloadUrl = SanearUrlLanding(downloadUrl);
-            zipCid = string.IsNullOrWhiteSpace(zipCid) ? null : zipCid.Trim();
-            string nodeIdHtml = WebUtility.HtmlEncode(NodeId ?? "");
-            string urlHtml = WebUtility.HtmlEncode(downloadUrl);
-            string cidHtml = WebUtility.HtmlEncode(zipCid ?? "");
             bool   hasLink     = !string.IsNullOrEmpty(downloadUrl) && downloadUrl != "#";
             // Es "p├║blico" si la URL es absoluta Y externa, O si es relativa pero hay t├║mel activo
             bool   isPublic    = hasLink && (
@@ -1055,7 +972,7 @@ namespace Visor3D.Services.P2PIPFS
                 extraIpfsBox = $@"
   <div class=""info-box"" style=""margin-top: 14px; border-color: rgba(0,255,140,0.3);"">
     <span class=""lbl"" style=""color: #00ff8c;"">CID del Visor (IPFS)</span>
-    <span class=""val"" style=""color: #fff; font-family: monospace; font-size: 11px;"">{cidHtml}</span>
+    <span class=""val"" style=""color: #fff; font-family: monospace; font-size: 11px;"">{zipCid}</span>
   </div>";
             }
 
@@ -1093,13 +1010,13 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
   <div class=""sub"">P2P Network ÔÇö Nodo Activo</div>
   <div class=""info-box"">
     <span class=""lbl"">ID del Nodo</span>
-    <span class=""val"">{nodeIdHtml}</span>
+    <span class=""val"">{NodeId}</span>
   </div>
   <p class=""desc"">
     Has sido invitado al metaverso 3D descentralizado.<br>
     Descarga el visor, descompr├¡melo y ejec├║talo para unirte.
   </p>
-  <a href=""{urlHtml}"" class=""btn {btnClass}"" download>
+  <a href=""{downloadUrl}"" class=""btn {btnClass}"" download>
     Ô¼ç Descargar Visor (.ZIP)
   </a>
   <div class=""status"">{statusMsg}</div>
@@ -1114,7 +1031,7 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
         // ÔöÇÔöÇ Utilidades ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private double GetFileSizeMB(string path)
         {
-            try { return new FileInfo(path).Length / 1_048_576.0; } catch { return 0; }
+            try { return new FileInfo(path).Length / 1_048_576.0; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
         }
 
         private int FindAvailablePort(int start)
@@ -1125,28 +1042,15 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
         // ÔöÇÔöÇ Proxy TCP Local (Reescritura de Cabecera Host) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private async Task ProxyLoop(CancellationToken token)
         {
-            const int MaxClientesProxy = 64;
             while (!token.IsCancellationRequested)
             {
                 try
                 {
                     TcpClient client = await _proxyListener!.AcceptTcpClientAsync(token);
-                    int actuales = Interlocked.Increment(ref _proxyAtendiendo);
-                    if (actuales > MaxClientesProxy)
-                    {
-                        Interlocked.Decrement(ref _proxyAtendiendo);
-                        try { client.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                        continue;
-                    }
-                    _ = Task.Run(async () =>
-                    {
-                        try { await HandleProxyClientAsync(client, token); }
-                        finally { Interlocked.Decrement(ref _proxyAtendiendo); }
-                    }, token);
+                    _ = Task.Run(() => HandleProxyClientAsync(client, token));
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex)
-                {
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy] Error de aceptaci├│n: {ex.Message}");
                 }
             }
@@ -1160,114 +1064,99 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
                 using TcpClient target = new TcpClient();
                 try
                 {
-                    await target.ConnectAsync(IPAddress.Loopback, _internalPort, token);
+                    await target.ConnectAsync("127.0.0.1", _internalPort, token);
                     target.NoDelay = true;
 
                     using NetworkStream clientStream = client.GetStream();
                     using NetworkStream targetStream = target.GetStream();
 
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                    CancellationToken ct = timeout.Token;
-
-                    byte[] buffer = new byte[4096];
+                    byte[] buffer = new byte[8192];
+                    int bytesRead = 0;
                     using MemoryStream ms = new MemoryStream();
-                    int headerEnd = -1;
-                    int escaneado = 0;
 
-                    // Leer cabeceras HTTP con cota estricta (m├íximo MaxCabeceraHttp).
-                    while (ms.Length <= LimitesEntrada.MaxCabeceraHttp)
+                    // Leer cabeceras HTTP (m├íximo 16 KB)
+                    while (true)
                     {
-                        int read = await clientStream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        int read = await clientStream.ReadAsync(buffer, 0, buffer.Length, token);
                         if (read <= 0) break;
                         ms.Write(buffer, 0, read);
+                        bytesRead += read;
 
-                        byte[] datos = ms.GetBuffer();
-                        int largo = (int)ms.Length;
-                        int inicio = Math.Max(0, escaneado - 3);
-                        for (int i = inicio; i <= largo - 4; i++)
+                        byte[] currentBytes = ms.ToArray();
+                        if (FindBytes(currentBytes, new byte[] { 13, 10, 13, 10 }) != -1 || bytesRead > 16384)
                         {
-                            if (datos[i] == 13 && datos[i + 1] == 10 &&
-                                datos[i + 2] == 13 && datos[i + 3] == 10)
+                            break;
+                        }
+                    }
+
+                    byte[] requestBytes = ms.ToArray();
+                    if (requestBytes.Length > 0)
+                    {
+                        byte[] separator = new byte[] { 13, 10, 13, 10 };
+                        int headerEndIdx = FindBytes(requestBytes, separator);
+                        
+                        if (headerEndIdx >= 0)
+                        {
+                            // Convertir cabeceras a string para manipulaci├│n segura
+                            string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEndIdx);
+                            
+                            // Reemplazar la cabecera Host por la del servidor local interno
+                            var hostRegex = new System.Text.RegularExpressions.Regex(@"\r\nHost:\s*[^\r\n]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            if (hostRegex.IsMatch(headersStr))
                             {
-                                headerEnd = i;
-                                break;
+                                headersStr = hostRegex.Replace(headersStr, $"\r\nHost: localhost:{_internalPort}");
+                            }
+                            else
+                            {
+                                headersStr += $"\r\nHost: localhost:{_internalPort}";
+                            }
+
+                            byte[] headerBytes = Encoding.UTF8.GetBytes(headersStr);
+                            await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, token);
+                            await targetStream.WriteAsync(separator, 0, separator.Length, token);
+
+                            // Enviar bytes del cuerpo le├¡dos de forma anticipada
+                            int bodyOffset = headerEndIdx + separator.Length;
+                            int bodyLength = requestBytes.Length - bodyOffset;
+                            if (bodyLength > 0)
+                            {
+                                await targetStream.WriteAsync(requestBytes, bodyOffset, bodyLength, token);
                             }
                         }
-                        if (headerEnd >= 0) break;
-                        escaneado = largo;
+                        else
+                        {
+                            await targetStream.WriteAsync(requestBytes, 0, requestBytes.Length, token);
+                        }
                     }
 
-                    if (headerEnd < 0)
-                    {
-                        // Cabecera incompleta o demasiado grande: cerrar sin reenviar nada.
-                        return;
-                    }
+                    // Copiar bidireccionalmente el tr├ífico de red remanente
+                    var clientToTarget = clientStream.CopyToAsync(targetStream, token);
+                    var targetToClient = targetStream.CopyToAsync(clientStream, token);
 
-                    byte[] requestBytes = ms.GetBuffer();
-                    int totalLeido = (int)ms.Length;
-                    string headersStr = Encoding.UTF8.GetString(requestBytes, 0, headerEnd);
-                    if (headersStr.IndexOf('\0') >= 0) return;
-
-                    string[] lineas = headersStr.Split("\r\n");
-                    if (lineas.Length == 0) return;
-                    string[] peticion = lineas[0].Split(' ');
-                    if (peticion.Length != 3) return;
-                    string metodo = peticion[0];
-                    if (!metodo.Equals("GET", StringComparison.Ordinal) &&
-                        !metodo.Equals("HEAD", StringComparison.Ordinal)) return;
-                    if (!peticion[2].StartsWith("HTTP/1.1", StringComparison.OrdinalIgnoreCase) &&
-                        !peticion[2].StartsWith("HTTP/1.0", StringComparison.OrdinalIgnoreCase)) return;
-
-                    string objetivo = peticion[1];
-                    if (objetivo.Length > LimitesEntrada.MaxUrl ||
-                        !objetivo.StartsWith("/", StringComparison.Ordinal) ||
-                        objetivo.StartsWith("//", StringComparison.Ordinal))
-                        return;
-                    int interrogacion = objetivo.IndexOf('?');
-                    string rutaObjetivo = interrogacion >= 0 ? objetivo[..interrogacion] : objetivo;
-                    if (!UrlSegura.EsRutaWebPermitida(rutaObjetivo)) return;
-                    if (interrogacion >= 0 && ContieneControl(objetivo[interrogacion..])) return;
-
-                    var salida = new StringBuilder();
-                    salida.Append(lineas[0]).Append("\r\n");
-                    for (int i = 1; i < lineas.Length; i++)
-                    {
-                        string linea = lineas[i];
-                        if (linea.Length == 0) continue;
-                        if (linea.Length > 4096 || ContieneControl(linea)) return;
-                        int sep = linea.IndexOf(':');
-                        if (sep <= 0) return;
-                        string nombre = linea[..sep].Trim();
-                        if (nombre.Length == 0) return;
-                        if (nombre.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-                            nombre.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                            nombre.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        salida.Append(linea).Append("\r\n");
-                    }
-                    salida.Append("Host: localhost:").Append(_internalPort).Append("\r\n\r\n");
-
-                    byte[] headerBytes = Encoding.UTF8.GetBytes(salida.ToString());
-                    await targetStream.WriteAsync(headerBytes, 0, headerBytes.Length, ct);
-
-                    // Bytes del cuerpo le├¡dos de forma anticipada (p. ej. siguiente petici├│n en pipelining).
-                    int bodyOffset = headerEnd + 4;
-                    int bodyLength = totalLeido - bodyOffset;
-                    if (bodyLength > 0)
-                    {
-                        await targetStream.WriteAsync(requestBytes.AsMemory(bodyOffset, bodyLength), ct);
-                    }
-
-                    await Task.WhenAll(
-                        clientStream.CopyToAsync(targetStream, token),
-                        targetStream.CopyToAsync(clientStream, token));
+                    await Task.WhenAll(clientToTarget, targetToClient);
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy-Session] Error de comunicaci├│n: {ex.Message}");
                 }
             }
+        }
+
+        private int FindBytes(byte[] src, byte[] find)
+        {
+            for (int i = 0; i < src.Length - find.Length + 1; i++)
+            {
+                bool match = true;
+                for (int j = 0; j < find.Length; j++)
+                {
+                    if (src[i + j] != find[j])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) return i;
+            }
+            return -1;
         }
 
         private void LogStatus(string msg) => OnStatusChanged?.Invoke(msg);

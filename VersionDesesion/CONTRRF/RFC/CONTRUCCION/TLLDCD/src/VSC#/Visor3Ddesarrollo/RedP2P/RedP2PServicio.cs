@@ -5,8 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Seguridad.Blindaje;
-using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -14,28 +12,10 @@ namespace Visor3D.RedP2P
     /// Coordina el nodo de control local, su túnel efímero y la sincronización
     /// entre pares. El plano de datos del metaverso sigue usando el WebSocket de
     /// Godot; este servicio mantiene presencia, descubrimiento y réplicas de estado.
-    ///
-    /// Postura de seguridad:
-    ///   · Toda llamada saliente lleva la credencial de sesión en la cabecera
-    ///     <c>X-WVP-Invitacion</c>; el cliente HTTP no sigue redirecciones, de modo
-    ///     que un salto no puede desviar la credencial a un destino no previsto.
-    ///   · Los destinos de par se validan contra SSRF antes de cualquier petición.
-    ///   · Las respuestas se leen con cota estricta y se parsean con límite de
-    ///     profundidad, de modo que un par hostil no puede agotar memoria ni
-    ///     provocar un desbordamiento de pila al parsear JSON.
     /// </summary>
-    /// <remarks>
-    /// Spanish: Coordina el nodo de control local, su túnel efímero y la
-    /// sincronización entre pares. Toda llamada saliente lleva la credencial de
-    /// sesión, los destinos se validan contra SSRF y las respuestas se acotan.
-    /// 
-    /// English: Coordinates the local control node, its ephemeral tunnel and the
-    /// synchronization between peers. Every outgoing call carries the session
-    /// credential, destinations are validated against SSRF and responses are bounded.
-    /// </remarks>
     public class RedP2PServicio : IDisposable
     {
-        private static readonly HttpClient Http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 
         private bool _disposed;
         private CancellationTokenSource? _ctsSync;
@@ -43,7 +23,6 @@ namespace Visor3D.RedP2P
         private readonly string _nombreUsuario;
         private readonly bool _iniciarTunelPropio;
         private string _urlControlPropia = "";
-        private string _tokenInvitacion = "";
 
         public P2PNodo Nodo { get; }
         public P2PTunnelManager Tunel { get; }
@@ -54,36 +33,8 @@ namespace Visor3D.RedP2P
         public int UsuariosActivos => Nodo.UsuariosActivos;
         public string HuellaEstado => Nodo.HuellaEstado;
 
-        /// <summary>
-        /// Invitación de sesión exigida por el proxy /p2p del portal remoto.
-        /// Solo admite el formato canónico: una invitación vacía o mal formada se
-        /// rechaza y se conserva la anterior (fail-closed), de modo que el nodo
-        /// nunca queda esperando una credencial que ningún par pueda presentar.
-        /// </summary>
-        /// <remarks>
-        /// Spanish: Invitación de sesión exigida por el proxy /p2p del portal remoto.
-        /// Solo admite el formato canónico (32 hexadecimales) y es fail-closed.
-        /// 
-        /// English: Session invitation required by the remote portal /p2p proxy.
-        /// Only accepts the canonical format (32 hex chars) and is fail-closed.
-        /// </remarks>
-        public string TokenInvitacion
-        {
-            get => _tokenInvitacion;
-            set
-            {
-                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
-                if (normalizado == null)
-                {
-                    if (!string.IsNullOrWhiteSpace(value))
-                        SesionSegura.AuditarCredencialInvalida(
-                            "RedP2P", "token_invitacion_mal_formado", $"longitud={value.Length}");
-                    return;
-                }
-                _tokenInvitacion = normalizado;
-                Nodo.TokenSesion = normalizado;
-            }
-        }
+        /// <summary>Invitación de sesión exigida por el proxy /p2p del portal remoto.</summary>
+        public string TokenInvitacion { get; set; } = "";
 
         /// <summary>Disparado cuando el túnel ya tiene URL pública lista.</summary>
         public event Action<string>? UrlTunnelLista;
@@ -108,10 +59,9 @@ namespace Visor3D.RedP2P
 
         public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
         {
-            _nombreUsuario = LimitesEntrada.Recortar(nombreUsuario, LimitesEntrada.MaxNombre);
+            _nombreUsuario = nombreUsuario;
             _iniciarTunelPropio = iniciarTunelPropio;
             Nodo = new P2PNodo(puertoLocal, nombreUsuario);
-            TokenInvitacion = Nodo.TokenSesion;
             Tunel = new P2PTunnelManager(puertoLocal);
 
             Tunel.UrlObtenida += url =>
@@ -152,6 +102,9 @@ namespace Visor3D.RedP2P
             _bucleSync = Task.Run(() => BucleSincronizacionAsync(_ctsSync.Token));
         }
 
+        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
+        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
+
         /// <summary>
         /// Acepta tanto una URL directa del API P2P como la URL del portal WebNodo.
         /// En el portal el plano de control está detrás del prefijo /p2p.
@@ -171,9 +124,8 @@ namespace Visor3D.RedP2P
         public static string NormalizarUrlBase(string url)
         {
             string valor = (url ?? "").Trim();
-            if (!UrlSegura.EsUrlParPermitida(valor, out Uri? uri) || uri == null)
-                return "";
-            valor = uri.GetLeftPart(UriPartial.Path);
+            if (Uri.TryCreate(valor, UriKind.Absolute, out var uri))
+                valor = uri.GetLeftPart(UriPartial.Path);
             return valor.TrimEnd('/');
         }
 
@@ -193,9 +145,6 @@ namespace Visor3D.RedP2P
             }
             return null;
         }
-
-        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
-        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
 
         public void PublicarReplicaLocal(ReplicaEstadoMundo replica) => Nodo.PublicarReplica(replica);
 
@@ -232,7 +181,7 @@ namespace Visor3D.RedP2P
         private async Task SincronizarParAsync(string par, CancellationToken ct)
         {
             par = P2PNodo.NormalizarUrl(par);
-            if (string.IsNullOrWhiteSpace(par) || !UrlSegura.EsUrlParPermitida(par, out _)) return;
+            if (string.IsNullOrWhiteSpace(par)) return;
 
             string huellaRemota = "";
             if (!string.IsNullOrWhiteSpace(_urlControlPropia))
@@ -251,12 +200,9 @@ namespace Visor3D.RedP2P
                     if (resp.IsSuccessStatusCode)
                     {
                         Nodo.RegistrarPar(par);
-                        string body = await LimitesEntrada.LeerRespuestaAsync(
-                            resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
-                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
-                        if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
-                            doc.RootElement.TryGetProperty("estado_huella", out var h) &&
-                            h.ValueKind == JsonValueKind.String)
+                        string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        using var doc = JsonDocument.Parse(body);
+                        if (doc.RootElement.TryGetProperty("estado_huella", out var h))
                             huellaRemota = h.GetString() ?? "";
                     }
                 }
@@ -276,11 +222,9 @@ namespace Visor3D.RedP2P
                 using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                 if (resp.IsSuccessStatusCode)
                 {
-                    string body = await LimitesEntrada.LeerRespuestaAsync(
-                        resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
-                    using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
-                    if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
-                        doc.RootElement.TryGetProperty("replicas", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("replicas", out var arr) && arr.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var item in arr.EnumerateArray())
                         {
@@ -314,7 +258,6 @@ namespace Visor3D.RedP2P
             {
                 try
                 {
-                    if (!UrlSegura.EsUrlParPermitida(par, out _)) return;
                     var payload = new StringContent(JsonSerializer.Serialize(new { url = _urlControlPropia }), Encoding.UTF8, "application/json");
                     using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/salida");
                     mensaje.Content = payload;
