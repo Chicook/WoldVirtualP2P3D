@@ -57,44 +57,6 @@ namespace Visor3D
             await ReiniciarConexionAsync();
         }
 
-        /// <summary>
-        /// Reconstruye el túnel público y renueva la invitación de la sesión:
-        /// derriba el túnel vivo, lo vuelve a levantar y copia el enlace nuevo
-        /// al portapapeles. Sirve tanto si el túnel se cayó como si se quiere
-        /// invalidar un enlace ya compartido con un amigo.
-        /// </summary>
-        private async Task ReiniciarConexionAsync()
-        {
-            try
-            {
-                Log("[Secciones] Reiniciando el túnel público y la invitación de la sesión…");
-                DetenerTunelWebNodo();
-                await EstablecerTunelEfimeroAsync();
-
-                string url = !string.IsNullOrWhiteSpace(_urlPublica)
-                    ? _urlPublica
-                    : (App.WebNodo.PublicTunnelUrl
-                       ?? (_p2pServicio != null ? _p2pServicio.UrlPublicaPropia : null)
-                       ?? "");
-                if (string.IsNullOrWhiteSpace(url))
-                {
-                    Log($"[Secciones] No se pudo renovar la conexión. {_ultimoErrorTunelPublico}".Trim());
-                    return;
-                }
-
-                Dispatcher.Invoke(() =>
-                {
-                    MostrarEnlacePublico(url);
-                    try { Clipboard.SetText(_enlaceCompartible); }
-                    catch { /* intencional: copiar la invitación al portapapeles; best-effort */ }
-                });
-            }
-            catch (Exception ex)
-            {
-                Log($"[Secciones] Error al reiniciar la conexión: {ex.Message}");
-            }
-        }
-
         private void BtnSecciones_Chat_Click(object sender, RoutedEventArgs e)
         {
             PopupSecciones.IsOpen = false;
