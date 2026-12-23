@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -18,50 +19,35 @@ namespace Visor3D.RedP2P
     ///
     /// Se usa un "<c>slot</c>" por túnel para poder gestionar varios a la vez
     /// (p. ej. "p2p" para la API P2P y "webnodo" para el portal del metaverso).
-    ///
-    /// Postura de seguridad:
-    ///   · La carpeta de PID puede redirigirse con <c>WVP_TUNNEL_PID_DIR</c>, pero
-    ///     la variable se lee EN CADA LLAMADA y solo se acepta si es una ruta
-    ///     absoluta, sin caracteres de control, que no sea una raiz/unidad y que no
-    ///     contenga puntos de reparseo; en caso contrario se usa la ruta canonica
-    ///     de LocalAppData.
-    ///   · El nombre del slot se sanea antes de construir el nombre de fichero,
-    ///     de modo que un slot manipulado no escapa de la carpeta.
-    ///   · El barrido solo mata procesos cuyo nombre corresponde a un tunel
-    ///     (ssh/cloudflared) Y cuya hora de arranque coincide con la guardada:
-    ///     un PID reciclado por un proceso ajeno nunca se mata.
     /// </summary>
-    /// <remarks>
-    /// Spanish: Persiste el PID del tunel y barre los procesos huerfanos. La carpeta
-    /// se valida en cada llamada, el slot se sanea, y el barrido solo mata procesos
-    /// de tunel con hora de arranque coincidente (nunca un PID reciclado).
-    /// 
-    /// English: Persists the tunnel PID and sweeps orphan processes. The folder is
-    /// validated on every call, the slot is sanitized, and the sweep only kills
-    /// tunnel processes whose start time matches (never a recycled PID).
-    /// </remarks>
     internal static class TunnelProcessRegistry
     {
         /// <summary>
-        /// Carpeta donde viven los ficheros de PID. Se puede redirigir con la
-        /// variable de entorno <c>WVP_TUNNEL_PID_DIR</c> (mismo patron que
-        /// <c>WVP_TUNNEL_PROVIDER</c>): las pruebas la apuntan a un directorio
-        /// temporal para no tocar el perfil real del usuario, y el producto la
-        /// deja vacia para usar <c>%LocalAppData%\WoldVirtualP2P3D</c>. Se lee en
-        /// cada llamada (no en un campo estatico) para que el desvio sea efectivo
-        /// aunque la variable se fije despues de cargar el tipo.
+        /// Directorio de los ficheros de PID. Se resuelve en cada llamada para que la variable de
+        /// entorno <c>WVP_TUNNEL_PID_DIR</c> (usada por las pruebas, para no tocar el perfil real
+        /// del usuario) surta efecto aunque se fije después de cargar el tipo.
         /// </summary>
-        private static string Carpeta =>
-            Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR") is { Length: > 0 } propia
-                ? propia
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "WoldVirtualP2P3D");
+        private static string Carpeta()
+        {
+            string? overrideDir = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            if (!string.IsNullOrWhiteSpace(overrideDir)) return overrideDir;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D");
+        }
 
         private static string Archivo(string slot)
         {
-            try { Directory.CreateDirectory(Carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
-            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+            string carpeta = Carpeta();
+            try
+            {
+                Directory.CreateDirectory(carpeta);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error creando carpeta", ex);
+            }
+            return Path.Combine(carpeta, $"tunnel-{slot}.pid");
         }
 
         /// <summary>Registra el PID y su hora de arranque para poder validarlo más adelante.</summary>
@@ -70,10 +56,20 @@ namespace Visor3D.RedP2P
             try
             {
                 long ticks = 0;
-                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch { /* intencional: hora de arranque opcional; queda en 0 */ }
+                try
+                {
+                    ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks;
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("TunnelProcessRegistry: error obteniendo StartTime de PID", ex);
+                }
                 File.WriteAllText(Archivo(slot), $"{pid}|{ticks}");
             }
-            catch { /* intencional: escritura del PID best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error persistiendo PID", ex);
+            }
         }
 
         /// <summary>Olvida el PID registrado (tras un cierre limpio).</summary>
@@ -84,7 +80,10 @@ namespace Visor3D.RedP2P
                 string ruta = Archivo(slot);
                 if (File.Exists(ruta)) File.Delete(ruta);
             }
-            catch { /* intencional: borrado del PID best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error olvidando PID", ex);
+            }
         }
 
         /// <summary>
@@ -107,7 +106,7 @@ namespace Visor3D.RedP2P
 
                 Process viejo;
                 try { viejo = Process.GetProcessById(pid); }
-                catch { return; }   // el proceso ya no existe
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }   // el proceso ya no existe
 
                 string nombre = viejo.ProcessName.ToLowerInvariant();
                 bool esTunel = nombre.Contains("ssh") || nombre.Contains("cloudflared");
@@ -122,7 +121,10 @@ namespace Visor3D.RedP2P
                 viejo.Kill(entireProcessTree: true);
                 Debug.WriteLine($"[Túnel] Proceso huérfano '{nombre}' (PID {pid}) eliminado al arrancar.");
             }
-            catch { /* intencional: barrido de huerfano best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error barriendo huérfano", ex);
+            }
         }
 
         /// <summary>Mata un proceso de túnel de forma defensiva, lo libera y olvida su PID.</summary>
@@ -133,8 +135,15 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
-            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error matando proceso en MatarYOlvidar", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error disposing proceso en MatarYOlvidar", ex);
+            }
             Olvidar(slot);
         }
     }
