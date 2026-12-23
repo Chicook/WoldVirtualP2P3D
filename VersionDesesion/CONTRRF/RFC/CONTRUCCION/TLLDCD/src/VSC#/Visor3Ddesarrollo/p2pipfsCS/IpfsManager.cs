@@ -263,17 +263,12 @@ namespace Visor3D.Services.P2PIPFS
             string zipPath = Path.Combine(baseIpfs, "kubo-" + Guid.NewGuid().ToString("N") + ".zip.download");
             string? staging = null;
 
-            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(10));
-            LogStatus($"   ÔåÆ Conectando a dist.ipfs.tech...");
+            using var http = HttpClientesVisor.Obtener(
+                TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
+            LogStatus($"   -> Verificando integridad de Kubo v{KuboVersion}...");
 
-            var response = await http.GetAsync(KuboWindowsUrl, HttpCompletionOption.ResponseHeadersRead, token);
-            response.EnsureSuccessStatusCode();
-
-            await using (var fs = File.Create(zipPath))
+            try
             {
-                using var http = HttpClientesVisor.Obtener(
-                    TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
-                LogStatus($"   -> Verificando integridad de Kubo v{KuboVersion}...");
 
                 // 1) Obtener el SHA-512 oficial publicado junto al binario (fail-closed).
                 using var shaResp = await http.GetAsync(
