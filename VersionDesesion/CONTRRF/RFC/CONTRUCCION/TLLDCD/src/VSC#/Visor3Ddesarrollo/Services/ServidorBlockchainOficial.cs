@@ -48,6 +48,11 @@ namespace Visor3D.Services
         /// </summary>
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") == "1")
+            {
+                VisorLog.Info("[Blockchain] Desactivado por WVP_DISABLE_BLOCKCHAIN=1.");
+                return false;
+            }
             // No basta con la bandera cacheada: el proceso Python pudo morir o
             // quedarse bloqueado. Verificar el puerto antes de devolver exito.
             if (EstaEnLinea && await ConsultarSaludAsync()) return true;

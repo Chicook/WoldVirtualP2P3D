@@ -17,6 +17,18 @@ const PUERTO_PORTAL_MAX := 3040
 const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
 const BALIZA_MAX_BYTES := 128
 
+# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
+static var _objetivo_validado: Dictionary = {}
+
+static func guardar_validacion(objetivo: Dictionary) -> void:
+	_objetivo_validado = objetivo.duplicate(true)
+
+static func sesion_validada() -> bool:
+	return not _objetivo_validado.is_empty()
+
+static func limpiar_validacion() -> void:
+	_objetivo_validado.clear()
+
 
 ## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
 static func indice_instancia() -> int:
