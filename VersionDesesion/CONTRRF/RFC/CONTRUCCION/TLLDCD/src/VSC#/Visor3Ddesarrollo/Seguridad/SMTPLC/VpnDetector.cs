@@ -274,7 +274,7 @@ namespace Visor3D.Seguridad.SMTPLC
 
         private static async Task InspectPublicIpReputationAsync(VpnDetectionResult result, CancellationToken ct)
         {
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2.5));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(2.5));
             http.DefaultRequestHeaders.Add("User-Agent", "WoldVirtualP2P3D-Security/2.5.5");
 
             string? json = null;
