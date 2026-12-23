@@ -32,6 +32,7 @@
     <Compile Include="../Services/VisorLog.cs" Link="Comun/Services/VisorLog.cs" />
     <!-- Fábrica única de HttpClient (R-03): la usan DescubrimientoP2P, RedP2P y STM_actualizar. -->
     <Compile Include="../Services/HttpClientesVisor.cs" Link="Comun/Services/HttpClientesVisor.cs" />
+    <Compile Include="../Services/HttpClientFactory.cs" Link="Comun/Services/HttpClientFactory.cs" />
     <Compile Include="../RedP2P/**/*.cs" Link="Comun/RedP2P/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
     <Compile Include="../Chat/ChatProtocol.cs" Link="Comun/Chat/ChatProtocol.cs" />
