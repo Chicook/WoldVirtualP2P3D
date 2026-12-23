@@ -251,33 +251,39 @@ namespace Visor3D
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
-            _timerLucia = new System.Windows.Threading.DispatcherTimer
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") != "1")
             {
-                Interval = TimeSpan.FromSeconds(6)
-            };
-            _timerLucia.Tick += async (s, e) =>
-            {
-                if (_iniciandoLucia) return;
-                _iniciandoLucia = true;
-                try { await IniciarServidorLuciaAsync(); }
-                finally { _iniciandoLucia = false; }
-            };
-            _timerLucia.Start();
+                _timerLucia = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(6)
+                };
+                _timerLucia.Tick += async (s, e) =>
+                {
+                    if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
+                    _iniciandoLucia = true;
+                    try { await IniciarServidorLuciaAsync(); }
+                    finally { _iniciandoLucia = false; }
+                };
+                _timerLucia.Start();
+            }
 
             // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
             // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
-            _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") != "1")
             {
-                Interval = TimeSpan.FromSeconds(10)
-            };
-            _timerBlockchain.Tick += async (s, e) =>
-            {
-                if (_iniciandoBlockchain) return;
-                _iniciandoBlockchain = true;
-                try { await VigilarBlockchainAsync(); }
-                finally { _iniciandoBlockchain = false; }
-            };
-            _timerBlockchain.Start();
+                _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(10)
+                };
+                _timerBlockchain.Tick += async (s, e) =>
+                {
+                    if (_iniciandoBlockchain) return;
+                    _iniciandoBlockchain = true;
+                    try { await VigilarBlockchainAsync(); }
+                    finally { _iniciandoBlockchain = false; }
+                };
+                _timerBlockchain.Start();
+            }
         }
 
         private async Task VigilarBlockchainAsync()
