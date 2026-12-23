@@ -117,6 +117,22 @@ namespace Visor3D.Services
         /// <summary>False hasta que el relay de chat está escuchando.</summary>
         public bool ChatEnabled { get; set; }
 
+        /// <summary>
+        /// Señal de invitación propia, en JSON (plan DevDAO, fase F0.3). Se sirve
+        /// en el endpoint público <c>/api/senal</c> para que otro visor la ingiera
+        /// al conectarse y la re-emita a sus pares.
+        /// </summary>
+        public string? SenalJson { get; set; }
+
+        /// <summary>Proveedor dinámico de señal propia evaluado en cada GET /api/senal.</summary>
+        public Func<string?>? ProveedorSenalJson { get; set; }
+
+        /// <summary>Despachador en memoria de rutas DAO remotas autenticadas por invitación.</summary>
+        public Func<string, string, JsonElement, object?>? ProcesadorDao { get; set; }
+
+        /// <summary>Disparado cuando otro nodo publica su señal en este portal.</summary>
+        public event Action<string?>? SenalRecibida;
+
         public static readonly int Port = ConfigRed.PuertoPortal;
 
         // El proxy conecta a IPAddress.Loopback, así que reescribe el Host a esa
