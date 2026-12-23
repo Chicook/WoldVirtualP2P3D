@@ -105,6 +105,20 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando cambia el número estimado de usuarios activos.</summary>
         public event Action<int>? UsuariosActivosCambiado;
 
+        /// <summary>
+        /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
+        /// que otro nodo de la red local la ingiera sin pasar por el portal.
+        /// </summary>
+        public string? SenalPropia { get; set; }
+
+        /// <summary>
+        /// Proveedor dinámico de señal propia; si se define, se evalúa en cada <c>GET /senal</c>.
+        /// </summary>
+        public Func<string?>? ProveedorSenalPropia { get; set; }
+
+        /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
+        public event Action<string?>? SenalRecibida;
+
         public P2PNodo(int puerto, string nombreUsuario)
         {
             Puerto = puerto;
