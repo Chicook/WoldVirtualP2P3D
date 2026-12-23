@@ -1177,8 +1177,36 @@ namespace Visor3D.Services
                 // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
                 // que su página ya publica; no expone la API de descarga ni la invitación
                 // salvo que el llamador acredite el token de sesión o una invitación válida.
-                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
-                if (!consultaPresencia &&
+                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase)
+                    || (path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase) && req.HttpMethod == "GET");
+                bool esSenalPost = path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase)
+                    && req.HttpMethod == "POST";
+                bool esRutaDao = path.Equals("/api/session/connect", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/register", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/heartbeat", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/members", StringComparison.OrdinalIgnoreCase);
+                if (esRutaDao || esSenalPost)
+                {
+                    // Rutas de la cadena/DAO: las llama otro visor, no la página del portal.
+                    // Se autentican por la invitación de la sesión (query o cabecera) o por
+                    // el token local de la API; ambos con comparación en tiempo constante.
+                    string? invReq = req.QueryString["invitacion"];
+                    if (string.IsNullOrWhiteSpace(invReq))
+                        invReq = req.Headers["X-WVP-Invitacion"];
+                    bool autorizadoInv = SesionSegura.CredencialCoincide(TokenInvitacion, invReq);
+                    bool autorizadoToken = SesionSegura.CredencialCoincide(_apiToken, req.QueryString["token"]);
+                    if ((esRutaDao && ProcesadorDao == null) || (!autorizadoInv && !autorizadoToken))
+                    {
+                        AuditoriaBlindaje.Amenaza("WebNodo", "dao_no_autorizado", $"{req.RemoteEndPoint} {path}");
+                        res.StatusCode = 403;
+                        var prohibidoDao = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
+                        res.ContentType = "application/json";
+                        res.ContentLength64 = prohibidoDao.Length;
+                        await res.OutputStream.WriteAsync(prohibidoDao, 0, prohibidoDao.Length);
+                        return;
+                    }
+                }
+                else if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
                     !SesionSegura.CredencialCoincide(_apiToken, req.QueryString["token"]))
                 {
