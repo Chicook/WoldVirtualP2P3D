@@ -774,7 +774,7 @@ namespace Visor3D
                     : TokenSesionP2P;
                 await _p2pServicio.IniciarCadenaAsync(
                     secretoCadena,
-                    () => _urlMundoPublica,
+                    () => (string?)null,
                     () => _enlaceCompartible ?? _urlPublica);
                 App.WebNodo.ProveedorSenalJson = () => _p2pServicio?.Cadena?.SenalPropia()?.ToJson();
                 App.WebNodo.SenalRecibida += cuerpo => _p2pServicio?.Cadena?.Ingerir(cuerpo);
