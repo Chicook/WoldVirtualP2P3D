@@ -1333,6 +1333,86 @@ namespace Visor3D.Services
                     res.ContentLength64 = bytes.Length;
                     await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
+                else if (path == "/api/senal" && req.HttpMethod == "POST")
+                {
+                    // Cualquier nodo de la cadena publica aquí su señal. El motor
+                    // verifica firma y TTL antes de incorporarla: el portal solo transporta.
+                    try
+                    {
+                        string cuerpoSenal = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        using var docSenal = LimitesEntrada.ParsearJson(cuerpoSenal, LimitesEntrada.MaxCuerpoApi);
+                        if (!LimitesEntrada.EsObjetoJson(docSenal.RootElement))
+                        {
+                            var error = Encoding.UTF8.GetBytes("{\"error\":\"senal invalida\"}");
+                            res.StatusCode = 400;
+                            res.ContentType = "application/json; charset=utf-8";
+                            res.ContentLength64 = error.Length;
+                            await res.OutputStream.WriteAsync(error, 0, error.Length);
+                        }
+                        else
+                        {
+                            SenalRecibida?.Invoke(cuerpoSenal);
+                            var ok = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                            res.ContentType = "application/json; charset=utf-8";
+                            res.ContentLength64 = ok.Length;
+                            await res.OutputStream.WriteAsync(ok, 0, ok.Length);
+                        }
+                    }
+                    catch (EntradaInvalidaException exLimite)
+                    {
+                        AuditoriaBlindaje.Amenaza("WebNodo", "senal_cuerpo_invalido", exLimite.Message);
+                        res.StatusCode = 413;
+                    }
+                }
+                else if (path == "/api/senal")
+                {
+                    // Lectura pública: es la señal viva que otro visor consulta antes de
+                    // entrar. Nunca contiene la invitación privada (ConstruirSenal la
+                    // publica en null); aun así se acota el tamaño servido.
+                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "{}";
+                    if (Encoding.UTF8.GetByteCount(senalViva) > LimitesEntrada.MaxCuerpoApi)
+                        senalViva = "{}";
+                    var bytesSenal = Encoding.UTF8.GetBytes(senalViva);
+                    res.ContentType = "application/json; charset=utf-8";
+                    res.ContentLength64 = bytesSenal.Length;
+                    await res.OutputStream.WriteAsync(bytesSenal, 0, bytesSenal.Length);
+                }
+                else if (esRutaDao && ProcesadorDao != null)
+                {
+                    string cuerpoStr = "";
+                    if (req.HasEntityBody)
+                    {
+                        try
+                        {
+                            cuerpoStr = await LimitesEntrada.LeerTextoAsync(
+                                req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (EntradaInvalidaException exLimite)
+                        {
+                            AuditoriaBlindaje.Amenaza("WebNodo", "dao_cuerpo_invalido", exLimite.Message);
+                            res.StatusCode = 413;
+                            return;
+                        }
+                    }
+                    var bodyRemoto = InyectarMarcaRemota(cuerpoStr);
+                    object? respuestaDao = ProcesadorDao(req.HttpMethod.ToUpperInvariant(), path, bodyRemoto);
+                    if (respuestaDao == null)
+                    {
+                        res.StatusCode = 404;
+                        var err = Encoding.UTF8.GetBytes("{\"error\":\"not_found\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = err.Length;
+                        await res.OutputStream.WriteAsync(err, 0, err.Length);
+                    }
+                    else
+                    {
+                        var bytes = JsonSerializer.SerializeToUtf8Bytes(respuestaDao);
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    }
+                }
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
@@ -1551,6 +1631,32 @@ namespace Visor3D.Services
         /// IP real del cliente. Detrás del túnel la conexión llega de loopback, así que
         /// se usa CF-Connecting-IP / X-Forwarded-For solo en ese caso.
         /// </summary>
+        /// <summary>
+        /// Marca el cuerpo de una llamada DAO remota con <c>remoto=true</c> para que
+        /// el despachador en memoria distinga las operaciones del propio usuario de
+        /// las que llegan por la malla. Un JSON inválido se sustituye por el objeto
+        /// vacío marcado (fail-closed: nunca se interpreta como local).
+        /// </summary>
+        private static JsonElement InyectarMarcaRemota(string cuerpoJson)
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(cuerpoJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(cuerpoJson);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in doc.RootElement.EnumerateObject())
+                            dict[prop.Name] = prop.Value.Clone();
+                    }
+                }
+                catch (JsonException) { /* intencional: cuerpo JSON inválido se sustituye por objeto con marca remota */ }
+            }
+            dict["remoto"] = true;
+            return JsonSerializer.SerializeToElement(dict);
+        }
+
         private static string ObtenerIpCliente(HttpListenerRequest req)
         {
             try
