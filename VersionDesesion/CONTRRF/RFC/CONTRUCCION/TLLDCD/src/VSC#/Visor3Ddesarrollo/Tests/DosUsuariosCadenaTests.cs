@@ -191,9 +191,13 @@ namespace Visor3D.Tests
             falsa.Firmar("ffffffffffffffffffffffffffffffff");
 
             using var atacante = new MotorCadenaInvitacion(IdNodo.Crear(), "ffffffffffffffffffffffffffffffff");
-            Assert.True(await atacante.EnviarSenalAsync(urlA, falsa.ToJson()));
+            // Endurecimiento respecto al diseño original: el nodo exige la credencial
+            // de la sesión en TODAS las rutas, así que el atacante ni siquiera logra
+            // transportar su señal falsa (403). Si alguna vez la transportara, la
+            // verificación de firma del motor la rechazaría igualmente.
+            Assert.False(await atacante.EnviarSenalAsync(urlA, falsa.ToJson()));
 
-            // El nodo recibió el POST, pero el registro lo rechazó por la firma.
+            // El registro sigue vacío: el nodo falso no entra en la cadena.
             Assert.Empty(motorA.Registro.Vivos(DateTimeOffset.UtcNow));
         }
 
