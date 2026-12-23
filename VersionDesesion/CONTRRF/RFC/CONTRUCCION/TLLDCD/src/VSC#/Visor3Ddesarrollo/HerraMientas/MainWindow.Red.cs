@@ -765,16 +765,35 @@ namespace Visor3D
 
                 await _p2pServicio.IniciarAsync();
 
+                // Cadena de invitación (plan F0.4/F0.6): cada nodo publica su señal,
+                // hereda los peers[] de los pares y descubre la malla sin servidor
+                // central. El portal sirve GET /api/senal y acepta POST /api/senal;
+                // ambos extremos quedan puenteados con el motor aquí.
+                string secretoCadena = !string.IsNullOrWhiteSpace(tokenSesion)
+                    ? tokenSesion
+                    : TokenSesionP2P;
+                await _p2pServicio.IniciarCadenaAsync(
+                    secretoCadena,
+                    () => _urlMundoPublica,
+                    () => _enlaceCompartible ?? _urlPublica);
+                App.WebNodo.ProveedorSenalJson = () => _p2pServicio?.Cadena?.SenalPropia()?.ToJson();
+                App.WebNodo.SenalRecibida += cuerpo => _p2pServicio?.Cadena?.Ingerir(cuerpo);
+                // Rutas DAO remotas (/api/dao/*, /api/session/connect): el portal las
+                // autentica por invitación y las despacha al procesador en memoria.
+                App.WebNodo.ProcesadorDao = ProcesarLlamadaDao;
+
                 // El anfitrión abre un túnel efímero propio. Un usuario registrado que
                 // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
                 // un segundo endpoint para la misma sesión.
                 if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                     _ = EstablecerTunelEfimeroAsync();
 
-                // Si había URL de invitación, preparar el enlace al anfitrión raíz.
+                // Si había URL de invitación, enlazar con el anfitrión raíz e ingerir
+                // su señal: con sus peers[] el tercer usuario descubre la malla entera.
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
                     bool ok = await _p2pServicio.ConectarConParAsync(_urlAmigoPendiente);
+                    _ = _p2pServicio.ConectarYEncadenarAsync(_urlAmigoPendiente);
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
