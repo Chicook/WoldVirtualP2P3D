@@ -364,6 +364,37 @@ namespace Visor3D.RedP2P
                         replicas = _replicas.Count
                     }).ConfigureAwait(false);
                 }
+                else if (ruta == "/senal" && req.HttpMethod == "GET")
+                {
+                    string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
+                    // Cota defensiva: la señal es pequeña; nunca servir un cuerpo enorme.
+                    if (Encoding.UTF8.GetByteCount(jsonSenal) > LimitesEntrada.MaxCuerpoApi)
+                        jsonSenal = "{}";
+                    await ResponderTextoAsync(res, 200, jsonSenal).ConfigureAwait(false);
+                }
+                else if (ruta == "/senal" && req.HttpMethod == "POST")
+                {
+                    try
+                    {
+                        string cuerpoSenal = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        // Validación mínima fail-closed: debe ser un objeto JSON.
+                        using var docSenal = LimitesEntrada.ParsearJson(cuerpoSenal, LimitesEntrada.MaxCuerpoApi);
+                        if (!LimitesEntrada.EsObjetoJson(docSenal.RootElement))
+                        {
+                            await ResponderAsync(res, 400, new { error = "payload_invalid" }).ConfigureAwait(false);
+                            return;
+                        }
+                        SenalRecibida?.Invoke(cuerpoSenal);
+                        await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException ex)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "cuerpo_invalido", $"/senal {ex.Message}");
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                }
                 else if (ruta == "/peer" && req.HttpMethod == "POST")
                 {
                     try
@@ -485,6 +516,16 @@ namespace Visor3D.RedP2P
         private static async Task ResponderAsync(HttpListenerResponse res, int codigo, object payload)
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+            res.StatusCode = codigo;
+            res.ContentType = "application/json; charset=utf-8";
+            res.ContentLength64 = bytes.Length;
+            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        }
+
+        /// <summary>Responde un cuerpo JSON ya serializado (p. ej. la señal propia firmada).</summary>
+        private static async Task ResponderTextoAsync(HttpListenerResponse res, int codigo, string json)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
             res.StatusCode = codigo;
             res.ContentType = "application/json; charset=utf-8";
             res.ContentLength64 = bytes.Length;
