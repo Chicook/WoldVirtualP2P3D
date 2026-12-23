@@ -240,3 +240,55 @@ b30dbe59 fix(visor3d): use instance-specific chat ports and redact invitation lo
 ## 6. English summary
 
 The branch is buildable again and its current baseline is green: `Visor3D` builds with 0 errors, 143/143 .NET tests pass, `VisorLinux` and the server project build, and the Python preflight/version suites pass. The original corruption came from the bad merge and was repaired by adopting Qoder's modular MainWindow split plus its coherent RedP2P tunnel subsystem, while preserving Devin-specific hardening. The single-version infrastructure is valid: the canonical PCK exactly matches `VERSION.json`; however, multiple divergent local PCK artifacts still require an owner decision before any release. The largest remaining technical risk is the hybrid `MainWindow.Red.cs`: it contains important Devin security hardening but still lacks part of Qoder's UI-side tunnel rotation/health integration. That file must be merged manually, never overwritten wholesale.
+
+---
+
+## 7. Continuación posterior al cierre inicial / Post-closeout continuation
+
+Durante la hora adicional se ejecutó el merge manual más importante que había quedado pendiente:
+
+1. **`MainWindow.Red.cs` ya integra la rotación y supervisión de túneles** sin sobrescribir el hardening propio de migración de host. Se sustituyó únicamente el bloque del túnel WebNodo por el flujo endurecido de Qoder:
+   - catálogo único de proveedores;
+   - cuarentena y backoff con jitter;
+   - validación real de que la URL pública sirve el portal;
+   - vigilancia de caída del proceso;
+   - health-check periódico y reconexión;
+   - SSH con `StrictHostKeyChecking=accept-new` y `known_hosts` persistente.
+2. La ruta activa de `MainWindow.Red.cs` **ya no contiene `StrictHostKeyChecking=no`**. Las ocurrencias restantes están en copias históricas bajo `Actualizaciones/`, `WoldVirtual3DP2P3D/Desarrollo/` o documentación vieja, no en el camino activo compilado.
+3. Se adoptaron las suites de Qoder:
+   - `CatalogoTunelesTests.cs`
+   - `RotacionTunelesTests.cs`
+   - `SenalTunelTests.cs`
+4. Se adoptó la implementación completa de `Services/DescubrimientoP2P.cs` con:
+   - parseo estricto de balizas `_WS_/_API_/_N_`;
+   - filtrado de balizas a rangos LAN;
+   - consulta y verificación de señales firmadas de túnel;
+   - `PuertosApi` y `NodoIds` disponibles para la integración UI posterior.
+5. Resultado actualizado de la suite .NET:
+
+```text
+Correctas! - Con error: 0, Superado: 184, Omitido: 0, Total: 184
+```
+
+Commits nuevos relevantes:
+
+```text
+0d9ee2e6 fix(visor3d): integrate tunnel rotation and health monitoring
+bef4195e add
+945043b2 fix(visor3d): validate LAN beacons and signed P2P status signals
+```
+
+### Nuevo estado de la matriz / Updated matrix state
+
+| Feature | Estado actualizado |
+|---|---|
+| Rotación/salud de túneles UI | **integrada** en `MainWindow.Red.cs` |
+| Señal firmada y tests | **integrados** |
+| Baliza LAN `_API_/_N_` | **integrada en servicio** |
+| `UrlSenalDeDestino` en UI | pendiente; ahora ya existe la base `PuertosApi` para hacerlo |
+| `nodo_id_corto` en archivos IPC de validación | pendiente |
+| `CmbSesionesP2P` | pendiente de decisión UX del dueño |
+
+### Riesgo residual / Remaining risk
+
+La suite ya cubre el backend y el parseo/señal, pero la integración UI completa del canal local todavía debe terminarse con cautela: `UrlSenalDeDestino`, autenticación local `CanalLocal.AutenticarAsync` y metadatos `nodo_id_corto` en `EscribirResultadoValidacion` son el siguiente incremento recomendado. No se aplicaron todavía porque requieren revisar el contrato exacto de IPC para no romper la recepción de Lucía.
