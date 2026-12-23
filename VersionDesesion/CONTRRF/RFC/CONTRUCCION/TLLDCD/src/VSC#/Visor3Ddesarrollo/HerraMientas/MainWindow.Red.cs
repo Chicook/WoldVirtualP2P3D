@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Reflection;
@@ -26,6 +27,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
+using Visor3D.RedP2P.Tuneles;
 using Visor3D.Seguridad;
 using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
@@ -38,6 +40,20 @@ namespace Visor3D
     // Movimiento mecánico sin cambios de comportamiento.
     public partial class MainWindow : Window
     {
+        private const int SaludTunelIntervaloSeg = 20;
+        private const int SaludTunelFallosMax = 3;
+        private readonly RotadorTuneles _rotadorTunelWebNodo = new();
+        private CancellationTokenSource? _ctsVigilanciaTunelWebNodo;
+        private int _intentosReconexionTunelWebNodo;
+
+        /// <summary>Backoff acotado con jitter para reconectar el WebNodo tras una caída.</summary>
+        internal static TimeSpan EsperaReconexionTunelWebNodo(int intento)
+        {
+            if (intento < 1) intento = 1;
+            double seg = Math.Min(30, 2 * Math.Pow(2, Math.Min(intento - 1, 5)));
+            return CatalogoProveedoresTunel.ConJitter(TimeSpan.FromSeconds(seg));
+        }
+
 
         private void OnBuscarRedClicked(object sender, RoutedEventArgs e)
         {
@@ -1065,7 +1081,6 @@ namespace Visor3D
 
         private async Task EstablecerTunelEfimeroCoreAsync()
         {
-            _ultimoErrorTunelPublico = "";
             var fallosProveedor = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
@@ -1085,14 +1100,14 @@ namespace Visor3D
                         System.Windows.Media.Color.FromRgb(6, 78, 59));
                     BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                         System.Windows.Media.Color.FromRgb(34, 197, 94));
-                    try { Clipboard.SetText(pubUrl); } catch { }
                 });
-                EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                 return;
             }
 
             try
             {
+                VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; respaldo SSH del catálogo disponible.");
+                Console.WriteLine("[Tunel/Cloudflare] Iniciando publicación del WebNodo.");
                 // Barrido defensivo: si una ejecución anterior murió sin limpiar (p. ej. el
                 // usuario "finalizó la tarea" desde el Administrador de tareas), aquí matamos
                 // el cloudflared/ssh huérfano antes de crear uno nuevo.
@@ -1105,114 +1120,335 @@ namespace Visor3D
                 }
 
                 int webPort = App.WebNodo.ActivePort;
-                string proveedorDeseado = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER") ?? "";
-
-                // Opción 1: cloudflared (si no se forzó "ssh")
-                string? cfExe = proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : await BuscarODescargarCloudflaredAsync(CancellationToken.None);
+                // Cloudflare Quick Tunnel es el proveedor preferido; si no publica
+                // una URL que sirva de verdad el portal, se prueba el respaldo SSH
+                // del catálogo único (mismas opciones endurecidas que el resto).
+                string? cfExe = await BuscarODescargarCloudflaredAsync(CancellationToken.None);
                 if (cfExe != null)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        cfExe,
-                        $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
-                        @"https://[\w\-]+\.trycloudflare\.com",
-                        12000,
-                        CancellationToken.None,
-                        detalle => fallosProveedor["Cloudflare"] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (_rotadorTunelWebNodo.EnCuarentena(CatalogoProveedoresTunel.ClaveCloudflare))
                     {
-                        _tunnelProcess = res.Process;
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        Dispatcher.Invoke(() =>
+                        fallosProveedor["Cloudflare"] = "Proveedor en cuarentena tras fallos recientes.";
+                        VisorLog.Warn("[Tunel/Cloudflare] Saltando Cloudflare: en cuarentena.");
+                    }
+                    else
+                    {
+                        VisorLog.Info($"[Tunel/Cloudflare] Ejecutando '{cfExe}' para el puerto local {webPort}.");
+                        System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
+                        var res = await TryRunProcessTunnelAsync(
+                            cfExe,
+                            $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
+                            @"https://[\w\-]+\.trycloudflare\.com",
+                            12000,
+                            CancellationToken.None,
+                            detalle =>
+                            {
+                                fallosProveedor["Cloudflare"] = detalle;
+                                VisorLog.Warn($"[Tunel/Cloudflare] {detalle}");
+                                Console.WriteLine($"[Tunel/Cloudflare] {detalle}");
+                            });
+                        if (res != null && !string.IsNullOrEmpty(res.Url))
                         {
-                            TxtEstadoP2P.Text = "🌍 Túnel público activo";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
-                        });
-                        EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
-                        return;
+                            if (await UrlPublicaSirvePortalAsync(res.Url))
+                            {
+                                ActivarTunelWebNodo(res, "Cloudflare", CatalogoProveedoresTunel.ClaveCloudflare);
+                                return;
+                            }
+                            fallosProveedor["Cloudflare"] = $"URL pública no accesible: {res.Url}";
+                            VisorLog.Warn($"[Tunel/Cloudflare] {fallosProveedor["Cloudflare"]}");
+                            DetenerProcesoTunel(res.Process);
+                        }
+                        string causaCf = fallosProveedor.TryGetValue("Cloudflare", out string? detalleCf)
+                            ? detalleCf
+                            : "Cloudflare no publicó una URL válida.";
+                        _rotadorTunelWebNodo.RegistrarFallo(CatalogoProveedoresTunel.ClaveCloudflare, causaCf);
                     }
                 }
                 else
                 {
                     fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
+                    VisorLog.Warn("[Tunel/Cloudflare] No se pudo localizar o ejecutar cloudflared.exe.");
                 }
 
-                // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
+                // Respaldo SSH: 127.0.0.1 literal porque el portal escucha en IPv4
+                // (localhost puede resolver a ::1 y devolver 502).
+                foreach (var candidato in CatalogoProveedoresTunel.ObtenerCandidatos())
                 {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
-
-                foreach (var c in candidates)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, CancellationToken.None,
-                        detalle => fallosProveedor[c.Name] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (candidato.EsCloudflare || string.IsNullOrWhiteSpace(candidato.Ejecutable))
+                        continue;
+                    if (_rotadorTunelWebNodo.EnCuarentena(candidato.Clave))
                     {
-                        _tunnelProcess = res.Process;
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        Dispatcher.Invoke(() =>
+                        fallosProveedor[candidato.Nombre] = "Proveedor en cuarentena tras fallos recientes.";
+                        continue;
+                    }
+
+                    string argsSsh = string.Format(candidato.PlantillaArgs, webPort)
+                        .Replace("localhost:", "127.0.0.1:");
+                    VisorLog.Info($"[Tunel/{candidato.Nombre}] Probando proveedor de respaldo...");
+                    var resSsh = await TryRunProcessTunnelAsync(
+                        candidato.Ejecutable,
+                        argsSsh,
+                        candidato.PatronUrl,
+                        candidato.TimeoutMs,
+                        CancellationToken.None,
+                        detalle =>
                         {
-                            TxtEstadoP2P.Text = $"🌍 Túnel público ({c.Name})";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público ({c.Name}):\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
+                            fallosProveedor[candidato.Nombre] = detalle;
+                            VisorLog.Warn($"[Tunel/{candidato.Nombre}] {detalle}");
+                            Console.WriteLine($"[Tunel/{candidato.Nombre}] {detalle}");
                         });
-                        EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
+                    if (resSsh == null || string.IsNullOrEmpty(resSsh.Url))
+                    {
+                        string causaSsh = fallosProveedor.TryGetValue(candidato.Nombre, out string? detalleSsh)
+                            ? detalleSsh
+                            : "No publicó URL.";
+                        _rotadorTunelWebNodo.RegistrarFallo(candidato.Clave, causaSsh);
+                        continue;
+                    }
+
+                    if (await UrlPublicaSirvePortalAsync(resSsh.Url))
+                    {
+                        ActivarTunelWebNodo(resSsh, candidato.Nombre, candidato.Clave);
                         return;
                     }
+
+                    fallosProveedor[candidato.Nombre] = $"URL pública no accesible: {resSsh.Url}";
+                    VisorLog.Warn($"[Tunel/{candidato.Nombre}] {fallosProveedor[candidato.Nombre]}");
+                    DetenerProcesoTunel(resSsh.Process);
+                    _rotadorTunelWebNodo.RegistrarFallo(candidato.Clave, fallosProveedor[candidato.Nombre]);
                 }
+
+                _rotadorTunelWebNodo.LimpiarActivo();
 
                 Dispatcher.Invoke(() =>
                 {
-                    string detalle = fallosProveedor.IsEmpty
-                        ? "No se recibió respuesta de cloudflared ni de los proveedores SSH."
+                    string detalleCompleto = fallosProveedor.IsEmpty
+                        ? "Cloudflare Quick Tunnel no publicó una URL."
                         : string.Join(" · ", fallosProveedor.Select(kv => $"{kv.Key}: {kv.Value}"));
-                    _ultimoErrorTunelPublico = detalle;
-                    TxtEstadoP2P.Text = $"🔴 Túnel no disponible: {detalle}";
+                    string detalleBreve = ResumirErrorTunel(detalleCompleto);
+                    _ultimoErrorTunelPublico = detalleBreve;
+                    TxtEstadoP2P.Text = $"🔴 Túnel no disponible: {detalleBreve}";
+                    VisorLog.Error($"[Tunel/Cloudflare] No se pudo publicar la URL: {detalleCompleto}");
+                    Console.WriteLine($"[Tunel/Cloudflare] No se pudo publicar la URL: {detalleCompleto}");
                 });
             }
             catch (Exception ex)
             {
                 _ultimoErrorTunelPublico = ex.Message;
+                VisorLog.Error("[Tunel/Cloudflare] Excepción al iniciar el túnel.", ex);
+                Console.WriteLine($"[Tunel/Cloudflare] Error: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[Tunel] Error: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Detiene de forma forzosa y limpia el proceso del túnel del portal (cloudflared/ssh):
-        /// mata todo su árbol de procesos y olvida su PID persistido. Idempotente.
+        /// Publica el WebNodo con una URL ya validada: registra el proceso, persiste
+        /// el PID y actualiza la UI. La validación previa evita abrir una URL muerta.
         /// </summary>
-        private void DetenerTunelWebNodo()
+        private void ActivarTunelWebNodo(
+            Visor3D.Services.P2PIPFS.EphemeralTunnelResult res, string proveedor, string claveProveedor)
         {
-            TunnelProcessRegistry.MatarYOlvidar(TunelWebNodoSlot, _tunnelProcess);
-            _tunnelProcess = null;
+            _ctsVigilanciaTunelWebNodo?.Cancel();
+            _ctsVigilanciaTunelWebNodo?.Dispose();
+            var ctsVigilancia = new CancellationTokenSource();
+            _ctsVigilanciaTunelWebNodo = ctsVigilancia;
+
+            _intentosReconexionTunelWebNodo = 0;
+            _rotadorTunelWebNodo.RegistrarExito(claveProveedor);
+            _rotadorTunelWebNodo.MarcarActivo(claveProveedor);
+            _tunnelProcess = res.Process;
+            VigilarCaidaTunel(res.Process, claveProveedor);
+            _ = VigilarSaludTunelWebNodoAsync(res.Process, res.Url, claveProveedor, ctsVigilancia.Token);
+            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
+            string pubUrl = res.Url;
+            VisorLog.Info($"[Tunel/{proveedor}] URL pública lista y validada: {pubUrl}");
+            Console.WriteLine($"[Tunel/{proveedor}] URL pública lista y validada: {pubUrl}");
+            Dispatcher.Invoke(() =>
+            {
+                TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                App.WebNodo.PublicTunnelUrl = pubUrl;
+                GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
+                MostrarEnlacePublico(pubUrl);
+                BtnWebNodo.Content = "🌐 WebNodo (Online)";
+                BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
+                BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(6, 78, 59));
+                BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(34, 197, 94));
+            });
+        }
+
+        /// <summary>
+        /// Comprueba que la URL pública no sólo resuelva, sino que sirva el portal
+        /// WebNodo (marcador "Wold Virtual"). Reintenta para dar margen a DNS/túnel.
+        /// </summary>
+        private static async Task<bool> UrlPublicaSirvePortalAsync(string url)
+        {
+            if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri) || uri is null)
+                return false;
+
+            using var cliente = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+            for (int intento = 0; intento < 3; intento++)
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    using var respuesta = await cliente.GetAsync(
+                        uri, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                    if (respuesta.IsSuccessStatusCode)
+                    {
+                        string html = await LimitesEntrada.LeerRespuestaAsync(
+                            respuesta.Content, 256 * 1024, cts.Token).ConfigureAwait(false);
+                        if (html.Contains("Wold Virtual", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                catch
+                {
+                    // DNS o túnel aún no disponible: se reintenta.
+                }
+                if (intento < 2)
+                    await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            return false;
+        }
+
+        private static void DetenerProcesoTunel(Process? proceso)
+        {
+            if (proceso == null) return;
+            try
+            {
+                if (!proceso.HasExited)
+                    proceso.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
+            finally
+            {
+                proceso.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// El Quick Tunnel puede morir después de publicar una URL. Detecta esa
+        /// caída, limpia el enlace viejo y vuelve a publicar WebNodo automáticamente.
+        /// </summary>
+        private void VigilarCaidaTunel(Process proceso, string claveProveedor)
+        {
+            proceso.EnableRaisingEvents = true;
+            proceso.Exited += (_, _) =>
+            {
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(async () =>
+                    {
+                        if (!ReferenceEquals(_tunnelProcess, proceso)) return;
+
+                        CancelarVigilanciaSaludTunelWebNodo();
+                        _rotadorTunelWebNodo.LimpiarActivo();
+                        _rotadorTunelWebNodo.RegistrarFallo(claveProveedor, "proceso-terminado");
+                        _tunnelProcess = null;
+                        TunnelProcessRegistry.Olvidar(TunelWebNodoSlot);
+                        App.WebNodo.PublicTunnelUrl = null;
+                        _urlPublica = "";
+                        _enlaceCompartible = "";
+                        if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _hostSesionUrl = "";
+                        BtnWebNodo.Content = "🌐 WebNodo";
+                        BtnWebNodo.ToolTip = "El túnel se desconectó; se está intentando reconectar.";
+                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
+                        TxtEstadoP2P.Text = "🔴 Túnel caído · reintentando conexión…";
+                        VisorLog.Warn("[Tunel/Cloudflare] El proceso del túnel terminó; se invalida la invitación y se reintentará.");
+
+                        if (_cerrandoVentana || _reiniciandoConexion) return;
+                        TimeSpan espera = EsperaReconexionTunelWebNodo(++_intentosReconexionTunelWebNodo);
+                        try { await Task.Delay(espera); }
+                        catch (OperationCanceledException) { return; }
+                        if (!_cerrandoVentana && !_reiniciandoConexion)
+                            await EstablecerTunelEfimeroAsync();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("[Tunel/Cloudflare] No se pudo procesar la caída del túnel.", ex);
+                }
+            };
+        }
+
+        private void CancelarVigilanciaSaludTunelWebNodo()
+        {
+            try { _ctsVigilanciaTunelWebNodo?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            try { _ctsVigilanciaTunelWebNodo?.Dispose(); }
+            catch (ObjectDisposedException) { }
+            _ctsVigilanciaTunelWebNodo = null;
+        }
+
+        /// <summary>
+        /// Vigila que la URL pública del WebNodo siga respondiendo aunque el proceso
+        /// (cloudflared/ssh) siga vivo. Un 429 entra en cuarentena; tres fallos
+        /// seguidos de salud matan el proceso para disparar la reconexión con backoff.
+        /// </summary>
+        private async Task VigilarSaludTunelWebNodoAsync(
+            Process proceso, string url, string claveProveedor, CancellationToken token)
+        {
+            int fallos = 0;
+            try
+            {
+                using var verificador = new VerificadorSalud(TimeSpan.FromSeconds(8));
+                while (!token.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(SaludTunelIntervaloSeg), token).ConfigureAwait(false);
+                    if (token.IsCancellationRequested) return;
+                    if (!ReferenceEquals(_tunnelProcess, proceso) || proceso.HasExited) return;
+
+                    ResultadoSalud salud = await verificador.ComprobarAsync(url, token).ConfigureAwait(false);
+                    if (token.IsCancellationRequested) return;
+
+                    if (salud.Ok)
+                    {
+                        fallos = 0;
+                        _rotadorTunelWebNodo.RegistrarExito(claveProveedor);
+                        continue;
+                    }
+
+                    if (salud.Motivo == "limite-429")
+                    {
+                        _rotadorTunelWebNodo.PonerEnCuarentena(claveProveedor, "salud:limite-429", salud.RetryAfter);
+                        VisorLog.Warn($"[Tunel/{claveProveedor}] 429 en la URL pública; cuarentena y reconexión.");
+                        MatarProcesoTunelParaReconectar(proceso);
+                        return;
+                    }
+
+                    fallos++;
+                    VisorLog.Warn($"[Tunel/{claveProveedor}] Health-check {fallos}/{SaludTunelFallosMax} falló: {salud.Motivo}");
+                    if (fallos >= SaludTunelFallosMax)
+                    {
+                        _rotadorTunelWebNodo.RegistrarFallo(claveProveedor, "salud:" + salud.Motivo);
+                        MatarProcesoTunelParaReconectar(proceso);
+                        return;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("[Tunel/WebNodo] Error en la vigilancia de salud.", ex);
+            }
+        }
+
+        private static void MatarProcesoTunelParaReconectar(Process proceso)
+        {
+            try
+            {
+                if (!proceso.HasExited) proceso.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
         }
 
         private async Task ReiniciarConexionAsync()
@@ -1239,6 +1475,7 @@ namespace Visor3D
                 }
 
                 DetenerTunelWebNodo();
+                _intentosReconexionTunelWebNodo = 0;
                 App.WebNodo.PublicTunnelUrl = null;
                 _urlPublica = "";
                 _enlaceCompartible = "";
@@ -1294,6 +1531,107 @@ namespace Visor3D
                 BtnSecciones_ReiniciarConexion.Content = "⟳ Reiniciar conexión";
                 _reiniciandoConexion = false;
             }
+        }
+
+        private static string ResumirErrorTunel(string detalle)
+        {
+            if (string.IsNullOrWhiteSpace(detalle)) return "Cloudflare no publicó una URL.";
+
+            var dns = Regex.Match(detalle,
+                @"lookup\s+([^:\s]+):\s*no such host|no such host.*?lookup\s+([^:\s]+)",
+                RegexOptions.IgnoreCase);
+            if (dns.Success)
+            {
+                string host = !string.IsNullOrWhiteSpace(dns.Groups[1].Value)
+                    ? dns.Groups[1].Value : dns.Groups[2].Value;
+                return $"DNS no resuelve {host}; revisa Internet/DNS y vuelve a intentarlo.";
+            }
+
+            if (detalle.Contains("cloudflared.exe", StringComparison.OrdinalIgnoreCase) &&
+                detalle.Contains("no se pudo localizar", StringComparison.OrdinalIgnoreCase))
+                return "No se encuentra cloudflared.exe en la vista previa.";
+
+            // La salida de cloudflared incluye avisos legales de varias líneas.
+            // El detalle completo queda en el log; la interfaz solo enseña el error.
+            string[] lineas = detalle.Split(new[] { " | ", Environment.NewLine, "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            string relevante = lineas.LastOrDefault(l =>
+                l.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("no se pudo", StringComparison.OrdinalIgnoreCase)) ?? detalle;
+            return relevante.Length > 180 ? relevante[..177] + "…" : relevante.Trim();
+        }
+
+        /// <summary>
+        /// Comprueba el transporte del mundo anfitrión existente para la recepción.
+        /// No inicia otro túnel, otra Lucía ni otra DAO.
+        /// </summary>
+        private async Task ValidarSesionInternaAsync()
+        {
+            try
+            {
+                var limite = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+                bool mundoDisponible = false;
+                while (DateTime.UtcNow < limite)
+                {
+                    if (_cerrandoVentana) break;
+                    if (ComprobarPuertoLocalActivo(8911))
+                    {
+                        mundoDisponible = true;
+                        break;
+                    }
+                    await Task.Delay(250);
+                }
+
+                if (!mundoDisponible)
+                {
+                    EscribirResultadoValidacion(false,
+                        "Lucía y la DAO siguen abiertas, pero el mundo P2P anfitrión aún no escucha en 8911.");
+                    Dispatcher.Invoke(() => TxtEstadoP2P.Text = "DAO lista; mundo P2P aún iniciando");
+                    return;
+                }
+
+                string url = !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl)
+                    ? App.WebNodo.PublicTunnelUrl
+                    : (_urlPublica ?? "");
+                _urlPublica = url;
+                EscribirResultadoValidacion(true, "Sesión interna de la DAO anfitriona disponible.");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "Lucía y DAO únicas listas; mundo P2P activo");
+            }
+            catch (Exception ex)
+            {
+                EscribirResultadoValidacion(false, $"No se pudo validar la sesión interna: {ex.Message}");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "No se pudo validar el mundo P2P");
+            }
+            finally
+            {
+                _validacionTunelEnCurso = false;
+            }
+        }
+
+        private static bool ComprobarPuertoLocalActivo(int puerto)
+        {
+            try
+            {
+                using var cliente = new System.Net.Sockets.TcpClient();
+                var conexion = cliente.ConnectAsync("127.0.0.1", puerto);
+                return conexion.Wait(TimeSpan.FromMilliseconds(350)) && cliente.Connected;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Detiene de forma forzosa y limpia el proceso del túnel del portal (cloudflared/ssh):
+        /// mata todo su árbol de procesos y olvida su PID persistido. Idempotente.
+        /// </summary>
+        private void DetenerTunelWebNodo()
+        {
+            CancelarVigilanciaSaludTunelWebNodo();
+            _rotadorTunelWebNodo.LimpiarActivo();
+            TunnelProcessRegistry.MatarYOlvidar(TunelWebNodoSlot, _tunnelProcess);
+            _tunnelProcess = null;
         }
 
         private async Task<Visor3D.Services.P2PIPFS.EphemeralTunnelResult?> TryRunProcessTunnelAsync(
