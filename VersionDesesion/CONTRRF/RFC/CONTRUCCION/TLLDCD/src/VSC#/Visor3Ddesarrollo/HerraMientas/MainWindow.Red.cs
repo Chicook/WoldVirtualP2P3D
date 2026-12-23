@@ -697,7 +697,11 @@ namespace Visor3D
         {
             try
             {
-                _p2pServicio = new RedP2PServicio(user);
+                // Puerto por instancia (WVP_INSTANCE_ID) y sin segundo túnel propio:
+                // el enlace público único lo publica el portal WebNodo y su /p2p
+                // reenvía al plano de control. Un segundo cloudflared al puerto del
+                // API duplicaría endpoints de la misma sesión.
+                _p2pServicio = new RedP2PServicio(user, ConfigRed.PuertoApiP2PInstancia, iniciarTunelPropio: false);
                 string tokenSesion = TokenSesionP2P;
                 if (!string.IsNullOrWhiteSpace(tokenSesion))
                 {
