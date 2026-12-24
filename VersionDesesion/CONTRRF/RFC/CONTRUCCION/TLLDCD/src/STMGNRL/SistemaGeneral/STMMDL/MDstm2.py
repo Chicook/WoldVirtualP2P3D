@@ -436,18 +436,16 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             return
 
         prompt = self._contexto_capacidades(prompt)
-        # [ES] Inyecta los turnos anteriores para que LucIA recuerde la charla.
-        # [EN] Injects previous turns so LucIA remembers the conversation.
+        # [ES] Repasa el .md del chat y lo inyecta para responder coherente.
+        # [EN] Reviews the chat .md and injects it for a coherent answer.
         if self.chat_lc is not None:
             try:
-                prefijo = self.chat_lc.contexto()
-                if prefijo:
-                    prompt = prefijo + "Usuario: " + prompt
+                prompt = self.chat_lc.prompt_coherente(prompt)
             except Exception:
                 pass
         self.turno_actual += 1
         t_inicio = time.perf_counter()
-        estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt)
+        estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt_original)
         estado_previo["sesion_id"] = self.sesion_id
         respuesta = ""
         modelo_usado = "Reflejo-Interno"
@@ -472,7 +470,16 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                 modelo_usado = mod_id
 
         if not respuesta:
-            respuesta = self._generar_reflejo_interno(prompt, estado_previo)
+            # [ES] Sin modelo: responde leyendo el .md (coherente con el historial).
+            # [EN] No model: answers reading the .md (coherent with the history).
+            if self.chat_lc is not None:
+                try:
+                    respuesta = self.chat_lc.respuesta_sin_modelo(prompt_original)
+                    modelo_usado = "Chat-Memoria-MD"
+                except Exception:
+                    respuesta = ""
+            if not respuesta:
+                respuesta = self._generar_reflejo_interno(prompt, estado_previo)
         elif (
             _RPLC_DISPONIBLE
             and reprocesar_con_metricas is not None
@@ -503,7 +510,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         if self.memoria:
             try:
                 self.memoria.registrar_turno(
-                    prompt,
+                    prompt_original,
                     respuesta,
                     tono=estado_previo.get("tono_cognitivo", ""),
                     valencia=float(estado_previo.get("estado_emocional", 0.0)),
@@ -516,7 +523,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
 
         threading.Thread(
             target=self._post_turno_async,
-            args=(prompt, respuesta, modelo_usado, self.turno_actual),
+            args=(prompt_original, respuesta, modelo_usado, self.turno_actual),
             daemon=True,
         ).start()
         self._imprimir_telemetria_turno(duracion_ms, "async-tx", modelo_usado)

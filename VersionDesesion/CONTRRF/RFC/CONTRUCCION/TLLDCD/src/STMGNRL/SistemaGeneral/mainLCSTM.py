@@ -385,7 +385,18 @@ class CelebroLC:
         """
 
         CARPETA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "Chat"
-        MAX_TURNOS_CONTEXTO: Final[int] = 8
+        MAX_TURNOS_CONTEXTO: Final[int] = 40
+        MAX_CARACTERES_HISTORIAL: Final[int] = 12000
+        PALABRAS_VACIAS: Final[frozenset] = frozenset((
+            "que", "como", "cuando", "donde", "quien", "cual", "porque", "para",
+            "pero", "este", "esta", "esto", "ese", "esa", "eso", "con", "sin",
+            "por", "las", "los", "una", "uno", "unos", "unas", "del", "que",
+            "me", "te", "se", "mi", "tu", "su", "mis", "tus", "sus", "ya",
+            "muy", "mas", "más", "fue", "era", "son", "soy", "eres", "hay",
+            "has", "han", "he", "ha", "de", "la", "el", "en", "un", "al",
+            "lo", "le", "si", "sí", "no", "y", "o", "a", "e", "u",
+            "antes", "ahora", "dije", "dijo", "dijiste", "dime", "hola", "que",
+            "recuerdas", "acuerdas", "recuerdo", "sobre", "algo"))
 
         def __init__(self, carpeta: Optional[Path] = None) -> None:
             import uuid
@@ -398,7 +409,8 @@ class CelebroLC:
             self.ruta.write_text(
                 f"# LCchat_{self.uuid}\n\n"
                 f"Persistencia de conversacion de LucIA.\n"
-                f"Se borra al cerrar la conversacion.\n",
+                f"Se borra al cerrar la conversacion.\n"
+                f"LucIA repasa este archivo antes de cada respuesta.\n",
                 encoding="utf-8",
             )
             atexit.register(self.cerrar)
@@ -423,13 +435,21 @@ class CelebroLC:
                 pass
             return self.ruta
 
+        def leer_md(self) -> str:
+            """[ES] Lee el .md de la sesion desde disco (siempre fresco).
+            [EN] Reads the session .md from disk (always fresh).
+            """
+            try:
+                return self.ruta.read_text(encoding="utf-8")
+            except OSError:
+                return ""
+
         def historial(self) -> List[Dict[str, str]]:
             """[ES] Devuelve la lista de turnos leidos del .md de la sesion.
             [EN] Returns the list of turns read from the session .md.
             """
-            try:
-                texto = self.ruta.read_text(encoding="utf-8")
-            except OSError:
+            texto = self.leer_md()
+            if not texto:
                 return []
             turnos: List[Dict[str, str]] = []
             seccion = ""
@@ -454,20 +474,172 @@ class CelebroLC:
                                "respuesta": "\n".join(respuesta).strip()})
             return turnos
 
-        def contexto(self, limite: Optional[int] = None) -> str:
-            """[ES] Texto con los ultimos turnos para que LucIA los recuerde.
-            [EN] Text with the last turns so LucIA remembers them.
+        def _turnos_en_presupuesto(self, limite: Optional[int] = None) -> List[Dict[str, str]]:
+            """[ES] Turnos del .md que caben en el presupuesto de caracteres.
+            [EN] .md turns that fit in the character budget.
             """
             maximo = self.MAX_TURNOS_CONTEXTO if limite is None else max(1, int(limite))
             turnos = self.historial()[-maximo:]
+            usados: List[Dict[str, str]] = []
+            total = 0
+            for turno in reversed(turnos):
+                peso = len(turno["usuario"]) + len(turno["respuesta"]) + 20
+                if usados and total + peso > self.MAX_CARACTERES_HISTORIAL:
+                    break
+                usados.append(turno)
+                total += peso
+            usados.reverse()
+            return usados
+
+        def contexto(self, limite: Optional[int] = None) -> str:
+            """[ES] Historial completo (con presupuesto) leido del .md para repasarlo.
+            [EN] Full history (budgeted) read from the .md to review it.
+            """
+            turnos = self._turnos_en_presupuesto(limite)
             if not turnos:
                 return ""
-            lineas = ["[HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y "
-                      "responde usando lo que LucIA ya dijo]"]
+            lineas = ["[HISTORIAL DE CONVERSACION]"]
             for turno in turnos:
                 lineas.append(f"Usuario: {turno['usuario']}")
                 lineas.append(f"LucIA: {turno['respuesta']}")
             return "\n".join(lineas) + "\n\n"
+
+        def prompt_coherente(self, pregunta: str) -> str:
+            """[ES] Construye el prompt repasando el .md turno a turno.
+
+            Antes de responder, ordena al modelo leer el historial guardado en
+            ``LCchat_<uuid>.md`` y responder con coherencia, igual que una IA
+            que recuerda toda la conversacion.
+
+            [EN] Builds the prompt by reviewing the .md turn by turn.
+            """
+            turnos = self._turnos_en_presupuesto()
+            if not turnos:
+                return pregunta
+            lineas = [
+                f"[INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial "
+                f"de esta conversacion guardado en {self.ruta.name}. Usalo para responder "
+                "con coherencia y continuidad, como si recordaras todo lo dicho. "
+                "Si el usuario pregunta por algo que ya conto o pregunto antes, responde "
+                "con ese dato exacto del historial. No digas que no recuerdas la "
+                "conversacion ni pidas que te la repitan.",
+                f"=== INICIO HISTORIAL ({self.ruta.name}) ===",
+            ]
+            for numero, turno in enumerate(turnos, start=1):
+                lineas.append(f"[Turno {numero}]")
+                lineas.append(f"Usuario: {turno['usuario']}")
+                lineas.append(f"LucIA: {turno['respuesta']}")
+            lineas.append(f"=== FIN HISTORIAL ({self.ruta.name}) ===")
+            lineas.append("")
+            lineas.append(f"Pregunta actual del usuario: {pregunta}")
+            lineas.append("Respuesta coherente de LucIA (en primera persona, usando el historial):")
+            return "\n".join(lineas) + "\n"
+
+        def mensajes(self, pregunta: str) -> List[Dict[str, str]]:
+            """[ES] Historial como mensajes usuario/asistente para APIs de chat.
+            [EN] History as user/assistant messages for chat APIs.
+            """
+            lista: List[Dict[str, str]] = [{
+                "role": "system",
+                "content": (
+                    "Eres LucIA, sistema cognitivo de WoldVirtualP2P3D. Repasa el "
+                    "historial y responde en primera persona, con coherencia y "
+                    "continuidad, usando lo que ya se dijo."
+                ),
+            }]
+            for turno in self._turnos_en_presupuesto():
+                lista.append({"role": "user", "content": turno["usuario"]})
+                lista.append({"role": "assistant", "content": turno["respuesta"]})
+            lista.append({"role": "user", "content": pregunta})
+            return lista
+
+        @classmethod
+        def _palabras(cls, texto: str) -> set:
+            import re
+            palabras = re.findall(r"[a-záéíóúüñ0-9_]+", str(texto).lower())
+            return {p for p in palabras if len(p) > 2 and p not in cls.PALABRAS_VACIAS}
+
+        def recordar(self, pregunta: str, maximo: int = 3) -> List[Dict[str, str]]:
+            """[ES] Busca en el .md los turnos relacionados con la pregunta.
+            [EN] Finds in the .md the turns related to the question.
+            """
+            claves = self._palabras(pregunta)
+            if not claves:
+                return []
+            puntuados: List[Tuple[int, int, Dict[str, str]]] = []
+            for indice, turno in enumerate(self.historial()):
+                texto = f"{turno['usuario']} {turno['respuesta']}"
+                comunes = claves & self._palabras(texto)
+                if comunes:
+                    puntuados.append((len(comunes), indice, turno))
+            puntuados.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            return [turno for _, _, turno in puntuados[:maximo]]
+
+        def respuesta_sin_modelo(self, pregunta: str) -> str:
+            """[ES] Respuesta coherente leyendo el .md cuando no hay modelo.
+
+            Usa los turnos relacionados de la conversacion para recordar lo que
+            el usuario dijo antes o lo que LucIA respondio.
+
+            [EN] Coherent answer reading the .md when no model is available.
+            """
+            turnos = self.historial()
+            if not turnos:
+                return ("Todavia no hemos hablado de eso en esta conversacion. "
+                        "Cuentame y lo tendre en cuenta.")
+            relacionados = self.recordar(pregunta)
+            if relacionados:
+                partes = ["Si, lo recuerdo. Esto es lo que hablamos antes:"]
+                for turno in relacionados:
+                    partes.append(f"- Tu me dijiste: «{turno['usuario']}»")
+                    partes.append(f"  Y yo te respondi: «{turno['respuesta']}»")
+                return "\n".join(partes)
+            ultimo = turnos[-1]
+            minuscula = str(pregunta).lower()
+            if any(clave in minuscula for clave in (
+                    "recuerdas", "acuerdas", "recuerdo", "antes", "dije", "dijiste")):
+                return ("Si, lo recuerdo. Lo ultimo que hablamos fue: "
+                        f"tu me dijiste «{ultimo['usuario']}» y yo te respondi "
+                        f"«{ultimo['respuesta']}».")
+            return ("Lo ultimo que hablamos fue: tu me dijiste "
+                    f"«{ultimo['usuario']}» y yo te respondi «{ultimo['respuesta']}». "
+                    f"Sobre «{pregunta.strip()}»: dime mas y lo relaciono con lo anterior.")
+
+        def responder(self, pregunta: str) -> Tuple[str, str]:
+            """[ES] Responde repasando el .md: modelo (IALOCAL/IAFREE) o memoria.
+
+            Devuelve ``(respuesta, modelo_usado)`` y registra el turno en el .md.
+
+            [EN] Answers by reviewing the .md: model (IALOCAL/IAFREE) or memory.
+            """
+            prompt = self.prompt_coherente(pregunta)
+            respuesta, modelo = "", ""
+            if get_gestor_ialocal is not None:
+                try:
+                    contexto_net = {"tono_cognitivo": "analitico",
+                                    "estado_emocional": 0.0,
+                                    "sesion_id": self.uuid}
+                    respuesta, modelo = get_gestor_ialocal().ciclo(
+                        prompt, contexto_net, None, None)
+                except Exception:
+                    respuesta, modelo = "", ""
+            if not respuesta and get_cliente_iafree is not None:
+                try:
+                    cliente = get_cliente_iafree()
+                    if cliente is not None and cliente.esta_autenticado():
+                        texto, mod_id, _ = cliente.generar_respuesta(
+                            prompt=prompt,
+                            contexto_neuronal={"sesion_id": self.uuid},
+                            stream_en_vivo=False,
+                        )
+                        if texto and not texto.startswith("[IAFREE]"):
+                            respuesta, modelo = texto, mod_id
+                except Exception:
+                    respuesta, modelo = "", ""
+            if not respuesta:
+                respuesta, modelo = self.respuesta_sin_modelo(pregunta), "Chat-Memoria-MD"
+            self.registrar(pregunta, respuesta)
+            return respuesta, modelo
 
         def cerrar(self) -> bool:
             """[ES] Borra el .md de la conversacion al cerrar. True si lo borro.
