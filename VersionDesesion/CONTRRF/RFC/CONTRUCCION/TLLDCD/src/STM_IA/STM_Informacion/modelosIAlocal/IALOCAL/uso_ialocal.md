@@ -316,3 +316,6 @@ Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historia
 
 ## qwen2.5:7b — OK
 Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia buenas  noches
