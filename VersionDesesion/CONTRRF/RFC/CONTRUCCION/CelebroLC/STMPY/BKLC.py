@@ -163,7 +163,10 @@ def _activar_entorno() -> None:
 if __name__ == "__main__":
     _activar_entorno()
 
-# ------------------------------------------------------------------ imports
+# ------------------------------------------------------------------ 
+# imports
+--------------------------------------------------------------------
+
 import argparse  # lee las opciones de la linea de ordenes
 import ast  # lee clases y funciones del codigo para el INFO_<uuid>.md
 import functools  # conserva el nombre de los metodos decorados
