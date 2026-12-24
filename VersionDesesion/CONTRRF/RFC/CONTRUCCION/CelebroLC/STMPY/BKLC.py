@@ -1,4 +1,5 @@
 """
+
 BKLC.py - Blockchain Local: blockchain principal del sistema.
 
 Que hace:
@@ -28,6 +29,7 @@ Uso en terminal:
     python BKLC.py info            -> panel con el hash SHA-256 de BKLC
 
 Se puede importar sin ejecutar nada: solo define clases y funciones.
+
 """
 
 # ---------------------------------------------------------- entorno virtual
@@ -184,7 +186,8 @@ from datetime import datetime, timezone  # marca de tiempo de los bloques
 from pathlib import Path  # rutas de los modulos y del fichero de cadena
 from typing import Any, Callable  # tipos genericos
 
-# ------------------------------------------------------------------ cache pyc
+# ------------------------------------------------------------------ 
+# cache pyc
 # Los .pyc del proyecto no se guardan en __pycache__ junto al codigo: se
 # guardan en ConsTructorBKPRCN/CHPY mientras el programa se ejecuta y se
 # borran al terminar (la carpeta queda vacia). Se consigue con
@@ -235,7 +238,10 @@ class NeuronaPrincipal:
     NOMBRE = "NeuronaPrincipal"
     CAPA_OCULTA = 4  # numero de neuronas de la capa oculta
 
-    # -------------------------------------------------------------- subsistema 0
+    # -------------------------------------------------------------- 
+    #   subsistema 0
+    ----------------------------------------------------------------
+
     class Avisos:
         """Subsistema de avisos: importa stm2/BLK1STM2.py y usa sus funciones.
 
@@ -307,7 +313,10 @@ class NeuronaPrincipal:
                 "valida": cadena.es_valida(),
             }
 
-    # -------------------------------------------------------------- subsistema 0b
+    # -------------------------------------------------------------- 
+    #  subsistema 0b
+    ----------------------------------------------------------------
+
     class Filtros:
         """Subsistema de filtros: importa stm2/BLK2STM2.py y usa sus funciones.
 
@@ -379,7 +388,10 @@ class NeuronaPrincipal:
                 "valida": cadena.es_valida(),
             }
 
-    # -------------------------------------------------------------- subsistema 1
+    # -------------------------------------------------------------- 
+    # subsistema 1
+    ----------------------------------------------------------------
+
     class Contexto:
         """Subsistema de contexto: convierte el estado del sistema en vector.
 
@@ -441,7 +453,10 @@ class NeuronaPrincipal:
                 nombres.append(nombre_stm2)
             return vector, nombres
 
-    # -------------------------------------------------------------- subsistema 2
+    # -------------------------------------------------------------- 
+    # subsistema 2
+    ----------------------------------------------------------------
+
     class Pesos:
         """Subsistema de pesos: genera, guarda y borra los pesos iniciales.
 
