@@ -1,0 +1,30 @@
+{
+  "version_lucia": "2026.5.0",
+  "fecha": "2026-12-25T00:09:34.557405",
+  "pasos_entrenamiento": 3,
+  "deriva_acumulada": 0.002321,
+  "total_neuronas": 50,
+  "metadatos": {
+    "ok": true,
+    "pasos_totales": 3,
+    "motivo": "turno_3",
+    "recompensa": 1.0,
+    "deriva_acumulada": 0.002321,
+    "norma_tensor": 0.99716,
+    "delta_aplicada": 0.302831,
+    "gsnr": 0.8646,
+    "entropia_shannon": 5.3475,
+    "q_learning": {
+      "lr": 0.1,
+      "epsilon": 0.0985,
+      "delta_q": 1.45322,
+      "pasos_q": 3
+    },
+    "timestamp": 1798153774.5552523
+  },
+  "resumen_pesos": {
+    "min": 0.11203999817371368,
+    "max": 0.16392000019550323,
+    "media": 0.14046719670295715
+  }
+}
