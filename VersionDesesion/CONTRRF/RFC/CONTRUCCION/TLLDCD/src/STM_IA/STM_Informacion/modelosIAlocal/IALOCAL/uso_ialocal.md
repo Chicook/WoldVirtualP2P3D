@@ -275,3 +275,7 @@ Usuario: Hola  luci
 ## qwen2.5:7b — OK
 Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
 Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
