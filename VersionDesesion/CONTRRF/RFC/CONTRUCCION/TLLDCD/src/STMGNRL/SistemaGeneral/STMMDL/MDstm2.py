@@ -96,6 +96,9 @@ formatear_respuesta_lucia: Optional[Callable[..., None]] = None
 badge_turno: Optional[Callable[..., None]] = None
 panel_ayuda_comandos: Optional[Callable[[], None]] = None
 limpiar_rutas_stmch: Callable[[], Dict[str, Any]] = lambda: {"borrados": 0}
+# [ES] Clase CelebroLC de mainLCSTM.py (fuente de CelebroLC.Chat).
+# [EN] CelebroLC class from mainLCSTM.py (source of CelebroLC.Chat).
+CelebroLC: Any = None
 
 
 def configurar_dependencias(**deps: Any) -> None:
@@ -186,6 +189,14 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             LucIAConstructor() if LucIAConstructor is not None else None
         )
         self.comunidad: Any = Comunidad() if Comunidad is not None else None
+        # [ES] Persistencia de la conversacion en CelebroLC/Chat/LCchat_<uuid>.md.
+        # [EN] Conversation persistence in CelebroLC/Chat/LCchat_<uuid>.md.
+        self.chat_lc: Any = None
+        if CelebroLC is not None:
+            try:
+                self.chat_lc = CelebroLC.Chat()
+            except Exception:
+                self.chat_lc = None
         atexit.register(self.cerrar_sistema)
 
     # ------------------------------------------------------------------ #
@@ -420,10 +431,20 @@ class OrquestadorSistemaLucIA(SelectorModelos):
 
         [EN] Runs the full zero-cost cognitive turn pipeline with STYLOS rendering.
         """
+        prompt_original = prompt
         if self._atender_constructor(prompt):
             return
 
         prompt = self._contexto_capacidades(prompt)
+        # [ES] Inyecta los turnos anteriores para que LucIA recuerde la charla.
+        # [EN] Injects previous turns so LucIA remembers the conversation.
+        if self.chat_lc is not None:
+            try:
+                prefijo = self.chat_lc.contexto()
+                if prefijo:
+                    prompt = prefijo + "Usuario: " + prompt
+            except Exception:
+                pass
         self.turno_actual += 1
         t_inicio = time.perf_counter()
         estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt)
@@ -466,6 +487,14 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             formatear_respuesta_lucia(respuesta, modelo=modelo_usado)
         else:
             print(f"\nLucIA [{modelo_usado}] ▶ {respuesta}\n")
+
+        # [ES] Registra el turno en CelebroLC/Chat/LCchat_<uuid>.md.
+        # [EN] Records the turn in CelebroLC/Chat/LCchat_<uuid>.md.
+        if self.chat_lc is not None:
+            try:
+                self.chat_lc.registrar(prompt_original, respuesta)
+            except Exception:
+                pass
 
         if emitir_voz and _VOZ_DISPONIBLE and _hablar_voz is not None:
             _hablar_voz(respuesta, esperar=False)
@@ -688,11 +717,21 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                 pass
             self.procesar_turno_dialogo(entrada)
         self.activa = False
+        if getattr(self, "chat_lc", None) is not None:
+            try:
+                self.chat_lc.cerrar()
+            except Exception:
+                pass
 
     def cerrar_sistema(self) -> None:
         """[ES] Cierre ordenado: minado de bloques pendientes y conservación de datos (H1).
         [EN] Graceful shutdown: mines pending blocks and preserves local data (H1).
         """
+        if getattr(self, "chat_lc", None) is not None:
+            try:
+                self.chat_lc.cerrar()
+            except Exception:
+                pass
         with self.lock:
             if not self.servidor_bks:
                 return

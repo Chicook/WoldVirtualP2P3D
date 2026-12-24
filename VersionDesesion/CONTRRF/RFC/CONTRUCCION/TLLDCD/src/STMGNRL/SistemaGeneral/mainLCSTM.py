@@ -371,6 +371,125 @@ class CelebroLC:
         return {"ok": bool(pesos.get("ok") and bloque.get("ok")),
                 "pesos": pesos, "bloque": bloque}
 
+    # ---------------------------------------------------- persistencia de chat
+    class Chat:
+        """[ES] Persistencia de conversacion de LucIA en un .md por sesion.
+
+        Crea ``CelebroLC/Chat/LCchat_<uuid>.md`` (nombre fijo para toda la
+        sesion) y registra cada turno (usuario y respuesta). LucIA lee los
+        ultimos turnos con ``contexto()`` para recordar lo dicho antes y
+        responder sobre eso. Al cerrar la conversacion, ``cerrar()`` borra
+        ese .md (tambien registrado con ``atexit``).
+
+        [EN] Conversation persistence for LucIA in one .md per session.
+        """
+
+        CARPETA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "Chat"
+        MAX_TURNOS_CONTEXTO: Final[int] = 8
+
+        def __init__(self, carpeta: Optional[Path] = None) -> None:
+            import uuid
+            self.carpeta: Path = Path(carpeta) if carpeta is not None else self.CARPETA
+            self.carpeta.mkdir(parents=True, exist_ok=True)
+            self.uuid: str = str(uuid.uuid4())
+            self.ruta: Path = self.carpeta / f"LCchat_{self.uuid}.md"
+            self.turnos: int = 0
+            self.cerrado: bool = False
+            self.ruta.write_text(
+                f"# LCchat_{self.uuid}\n\n"
+                f"Persistencia de conversacion de LucIA.\n"
+                f"Se borra al cerrar la conversacion.\n",
+                encoding="utf-8",
+            )
+            atexit.register(self.cerrar)
+
+        def registrar(self, usuario: str, respuesta: str) -> Path:
+            """[ES] Añade un turno (usuario y respuesta) al .md de la sesion.
+            [EN] Appends one turn (user and answer) to the session .md.
+            """
+            if self.cerrado:
+                return self.ruta
+            self.turnos += 1
+            fecha = time.strftime("%Y-%m-%d %H:%M:%S")
+            bloque = (
+                f"\n## Turno {self.turnos} - {fecha}\n\n"
+                f"### Usuario\n\n{str(usuario).strip()}\n\n"
+                f"### LucIA\n\n{str(respuesta).strip()}\n"
+            )
+            try:
+                with self.ruta.open("a", encoding="utf-8") as fichero:
+                    fichero.write(bloque)
+            except OSError:
+                pass
+            return self.ruta
+
+        def historial(self) -> List[Dict[str, str]]:
+            """[ES] Devuelve la lista de turnos leidos del .md de la sesion.
+            [EN] Returns the list of turns read from the session .md.
+            """
+            try:
+                texto = self.ruta.read_text(encoding="utf-8")
+            except OSError:
+                return []
+            turnos: List[Dict[str, str]] = []
+            seccion = ""
+            usuario: List[str] = []
+            respuesta: List[str] = []
+            for linea in texto.splitlines():
+                if linea.startswith("## Turno "):
+                    if usuario or respuesta:
+                        turnos.append({"usuario": "\n".join(usuario).strip(),
+                                       "respuesta": "\n".join(respuesta).strip()})
+                    usuario, respuesta, seccion = [], [], ""
+                elif linea.strip() == "### Usuario":
+                    seccion = "usuario"
+                elif linea.strip() == "### LucIA":
+                    seccion = "lucia"
+                elif seccion == "usuario":
+                    usuario.append(linea)
+                elif seccion == "lucia":
+                    respuesta.append(linea)
+            if usuario or respuesta:
+                turnos.append({"usuario": "\n".join(usuario).strip(),
+                               "respuesta": "\n".join(respuesta).strip()})
+            return turnos
+
+        def contexto(self, limite: Optional[int] = None) -> str:
+            """[ES] Texto con los ultimos turnos para que LucIA los recuerde.
+            [EN] Text with the last turns so LucIA remembers them.
+            """
+            maximo = self.MAX_TURNOS_CONTEXTO if limite is None else max(1, int(limite))
+            turnos = self.historial()[-maximo:]
+            if not turnos:
+                return ""
+            lineas = ["[HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y "
+                      "responde usando lo que LucIA ya dijo]"]
+            for turno in turnos:
+                lineas.append(f"Usuario: {turno['usuario']}")
+                lineas.append(f"LucIA: {turno['respuesta']}")
+            return "\n".join(lineas) + "\n\n"
+
+        def cerrar(self) -> bool:
+            """[ES] Borra el .md de la conversacion al cerrar. True si lo borro.
+            [EN] Deletes the conversation .md on close. True if it deleted it.
+            """
+            if self.cerrado:
+                return False
+            self.cerrado = True
+            try:
+                if self.ruta.exists():
+                    self.ruta.unlink()
+                    return True
+            except OSError:
+                pass
+            return False
+
+    def crear_chat(self) -> "CelebroLC.Chat":
+        """[ES] Crea la persistencia de chat de esta sesion en ``CelebroLC/Chat``.
+        [EN] Creates this session's chat persistence in ``CelebroLC/Chat``.
+        """
+        return self.Chat()
+
 
 class EntornoYContextoLucIA:
     """[ES] Contenedor con clases anidadas para gestión de entorno y contexto de LucIA.
