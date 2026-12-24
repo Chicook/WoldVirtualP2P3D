@@ -1,0 +1,31 @@
+{
+  "red": "RedNeuronal",
+  "ruta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\RedNeuronal",
+  "fecha": "2026-12-24T23:16:01.337971+00:00",
+  "capas": [
+    "entrada",
+    "refuerzo",
+    "supervisado",
+    "pesos",
+    "aprendizaje"
+  ],
+  "paquetes": [
+    "ENRN",
+    "RF_EN",
+    "RF_SL",
+    "RNP",
+    "SLRN"
+  ],
+  "total_pesos": 85,
+  "salida": 0.980581404684066,
+  "mezcla": 0.4,
+  "perdida_inicial": 0.9416962001392994,
+  "perdida_final": 0.0010172834517568946,
+  "ficheros": [
+    "red_neuronal_entrada.json",
+    "red_neuronal_refuerzo.json",
+    "red_neuronal_supervisado.json",
+    "red_neuronal_pesos.json",
+    "red_neuronal_aprendizaje.json"
+  ]
+}
