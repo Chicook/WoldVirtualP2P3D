@@ -253,3 +253,6 @@ Pregunta: puedes  analizarte  a ti  misma  y darme  una opinion  objetiva?
 
 ## qwen2.5:7b — OK
 Pregunta: ¿que necesitarias  para  optimizar  la ram?
+
+## qwen2.5:7b — OK
+Pregunta: hola  lucia
