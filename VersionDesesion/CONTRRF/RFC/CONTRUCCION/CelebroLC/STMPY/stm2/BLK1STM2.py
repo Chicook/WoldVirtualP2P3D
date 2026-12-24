@@ -69,7 +69,7 @@ if not getattr(_sys, "_chpy_registrado", False):
             _shutil.rmtree(_sobrante, ignore_errors=True)
 
     _atexit.register(_limpiar_chpy)
-    _sys._chpy_registrado = True
+    setattr(_sys, "_chpy_registrado", True)
 
 # Carpeta de ejecucion donde se guardan los avisos registrados.
 _CTRMD = _RAIZ / "ConsTructorBKPRCN" / "ctrmd"
@@ -85,7 +85,7 @@ def _guardar_en_ctrmd(datos: dict[str, Any]) -> Path:
     _CTRMD.mkdir(parents=True, exist_ok=True)
     if not getattr(_sys, "_ctrmd_registrado", False):
         _atexit.register(_cerrar_ctrmd)
-        _sys._ctrmd_registrado = True
+        setattr(_sys, "_ctrmd_registrado", True)
     # Numero de orden del aviso dentro de esta ejecucion.
     numero = len(list(_CTRMD.glob("aviso_*.json")))
     ruta = _CTRMD / f"aviso_{numero:04d}.json"
@@ -286,7 +286,7 @@ class GestorAvisos:
         self._lock = threading.RLock()  # protege los cambios de filtros
         self._filters_version = 1  # sube cada vez que cambian los filtros
         # Avisos ya mostrados para la accion "once".
-        self.onceregistry: dict[str, Any] = {}
+        self.onceregistry: dict[tuple[str, str, str, int], Any] = {}
         # Contexto activo (los catch_warnings lo sustituyen por una copia).
         self._contexto = self.Contexto(self)
 
@@ -479,14 +479,15 @@ class GestorAvisos:
                 filename = filename or __file__
                 lineno = lineno or 0
         modulo = Path(str(filename)).stem
-        accion = self.buscar_filtro(category, texto, modulo, int(lineno))
+        linea = int(lineno) if lineno is not None else 0
+        accion = self.buscar_filtro(category, texto, modulo, linea)
         if accion == "ignore":
             return None
         if accion == "error":
             raise category(texto)
-        aviso = self.Aviso(message, category, str(filename), int(lineno))
+        aviso = self.Aviso(message, category, str(filename), linea)
         if accion == "once":
-            clave = (texto, category.__name__, modulo, int(lineno))
+            clave = (texto, category.__name__, modulo, linea)
             if clave in self.onceregistry:
                 return None
             self.onceregistry[clave] = aviso

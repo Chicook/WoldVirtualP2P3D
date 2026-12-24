@@ -51,6 +51,15 @@ from SBSTM.SistemasLC.STM_SBTM_2.IALOCAL import (
 _IALOCAL_DISPONIBLE = True
 
 
+def _notificar_evento_svix(evento: str, datos: Dict[str, Any]) -> None:
+    """Envia un evento clave a Svix sin romper la blockchain si falla."""
+    try:
+        from STM_SGR.STM_CNX.svix_webhooks import enviar_evento_clave
+        enviar_evento_clave(evento, datos)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Webhook Svix omitido (%s): %s", evento, exc)
+
+
 class BloqueNeuronal:
     """Representa un bloque inmutable de la cadena de bloques de Celebro."""
 
@@ -273,6 +282,10 @@ class CelebroBlockchain:
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de cuenta."}
+        _notificar_evento_svix("cuenta.creada", {
+            "nick": nick, "cuenta_hash": bloque.hash_bloque,
+            "indice_bloque": bloque.indice,
+        })
         return {
             "codigo": 201, "nick": nick, "cuenta_hash": bloque.hash_bloque,
             "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
@@ -336,6 +349,10 @@ class CelebroBlockchain:
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de migración."}
+        _notificar_evento_svix("cuenta.migrada", {
+            "nick": nick, "cuenta_hash": bloque.hash_bloque,
+            "indice_bloque": bloque.indice,
+        })
         return {
             "codigo": 200, "nick": nick, "cuenta_hash": bloque.hash_bloque,
             "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
@@ -566,6 +583,10 @@ Este archivo es tu identificación portable en el metaverso.
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de avatar."}
+        _notificar_evento_svix("avatar.original", {
+            "cuenta_hash": cuenta, "nick": nick_cuenta,
+            "indice_bloque": bloque.indice,
+        })
         return {"codigo": 201, "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
                 "neuronal": res_neural.get("neural", {})}
 
@@ -588,6 +609,12 @@ Este archivo es tu identificación portable en el metaverso.
             if nuevo_bloque.minar_bloque():
                 self.cadena.append(nuevo_bloque)
                 self.guardar_ledger()
+                _notificar_evento_svix("bloque.minado", {
+                    "indice": nuevo_bloque.indice,
+                    "hash": nuevo_bloque.hash_bloque,
+                    "merkle_root": nuevo_bloque.merkle_root,
+                    "total_transacciones": len(nuevo_bloque.transacciones),
+                })
                 return nuevo_bloque
             return None
 

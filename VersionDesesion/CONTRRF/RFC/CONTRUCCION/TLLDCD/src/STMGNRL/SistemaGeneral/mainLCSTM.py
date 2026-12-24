@@ -196,8 +196,10 @@ init_stmch_rutas()
 _COMANDOS_RFPRMN: Final[Dict[str, str]] = {"crear carpeta": "comando_crear_carpeta", "crear archivo": "comando_crear_archivo", "refactorizar": "comando_refactorizar", "actualizar": "actualizar", "enviar": "comando_enviar", "ia local": "comando_ia_local", "cerrar": "cerrar"}
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    for _flujo in (sys.stdout, sys.stderr):
+        _reconfigurar = getattr(_flujo, "reconfigure", None)
+        if _reconfigurar is not None:
+            _reconfigurar(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
@@ -334,6 +336,17 @@ class CelebroLC:
         modulo = self.modulo
         neurona = modulo.NeuronaPrincipal()
         resultado = neurona.entrenar(epocas=epocas)
+        # Envia a PSNRLS todos los pesos neuronales que genera el sistema.
+        try:
+            conversor = (obtener_conversor_pesos_blockchain()
+                         if obtener_conversor_pesos_blockchain is not None else None)
+        except Exception:
+            conversor = None
+        try:
+            envio = modulo.NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(
+                neurona=neurona, conversor=conversor)
+        except Exception as error:  # noqa: BLE001 - no tumbar el arranque
+            envio = {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
         bc = modulo.BlockchainSTM()
         bloque = bc.cadena.bloques[0]
         lineas = [
@@ -346,6 +359,7 @@ class CelebroLC:
             f"Perdida: {neurona.perdida_inicial} -> {neurona.perdida_final}",
             f"Dispositivo: {neurona.dispositivo} | {neurona.descripcion_dispositivo}",
             f"Pesos: {neurona.ruta_pesos}",
+            f"Pesos reunidos en PSNRLS: {envio.get('total', 'n/a')}",
             f"Informe: {neurona.informe.ruta.name}",
         ]
         print(modulo.crear_panel(lineas))
@@ -357,6 +371,7 @@ class CelebroLC:
             "dispositivo": resultado.get("dispositivo"),
             "ruta_pesos": str(neurona.ruta_pesos),
             "psnrls": str(self.PSNRLS_DIR),
+            "envio": envio,
             "informe": str(neurona.informe.ruta),
             "bloque_genesis": bloque.hash,
             "cadena_valida": bc.validar(),
@@ -385,6 +400,7 @@ class CelebroLC:
         """
 
         CARPETA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "Chat"
+        _activa: Any = None
         MAX_TURNOS_CONTEXTO: Final[int] = 40
         MAX_CARACTERES_HISTORIAL: Final[int] = 12000
         PALABRAS_VACIAS: Final[frozenset] = frozenset((
@@ -398,7 +414,17 @@ class CelebroLC:
             "antes", "ahora", "dije", "dijo", "dijiste", "dime", "hola", "que",
             "recuerdas", "acuerdas", "recuerdo", "sobre", "algo"))
 
+        def __new__(cls, carpeta: Optional[Path] = None) -> "CelebroLC.Chat":
+            """Reutiliza el .md activo de la sesion si ya hay uno abierto."""
+            ruta_carpeta = Path(carpeta) if carpeta is not None else cls.CARPETA
+            activa = cls._activa
+            if activa is not None and not activa.cerrado and activa.carpeta == ruta_carpeta:
+                return activa
+            return super().__new__(cls)
+
         def __init__(self, carpeta: Optional[Path] = None) -> None:
+            if getattr(self, "_iniciado", False):
+                return
             import uuid
             self.carpeta: Path = Path(carpeta) if carpeta is not None else self.CARPETA
             self.carpeta.mkdir(parents=True, exist_ok=True)
@@ -413,7 +439,20 @@ class CelebroLC:
                 f"LucIA repasa este archivo antes de cada respuesta.\n",
                 encoding="utf-8",
             )
+            self._iniciado: bool = True
+            type(self)._activa = self
             atexit.register(self.cerrar)
+
+        @classmethod
+        def activo(cls) -> Optional["CelebroLC.Chat"]:
+            """Devuelve el .md activo de la sesion, o None si no hay."""
+            activa = cls._activa
+            return activa if activa is not None and not activa.cerrado else None
+
+        def sincronizar(self) -> str:
+            """Limpia marcas de codigo y devuelve la ruta y el texto del .md."""
+            self.turnos = len(self.historial())
+            return self.leer_md()
 
         def registrar(self, usuario: str, respuesta: str) -> Path:
             """[ES] Añade un turno (usuario y respuesta) al .md de la sesion.
@@ -648,6 +687,8 @@ class CelebroLC:
             if self.cerrado:
                 return False
             self.cerrado = True
+            if type(self)._activa is self:
+                type(self)._activa = None
             try:
                 if self.ruta.exists():
                     self.ruta.unlink()

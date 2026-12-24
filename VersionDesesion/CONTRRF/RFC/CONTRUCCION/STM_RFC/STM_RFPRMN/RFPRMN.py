@@ -209,8 +209,7 @@ except ImportError:
         RFPRMN, _COMANDOS_AYUDA, cerrar, ejecutar_comandos, mostrar_menu,
     )
 
-__all__ = sorted(set(_Registro.nombres()) | {"RFPRMN", "cerrar", "mostrar_menu",
-    "ejecutar_comandos", "__version__", "rutas_arranque"})
+__all__ = sorted(set(_Registro.nombres()) | {"RFPRMN", "cerrar", "mostrar_menu", "ejecutar_comandos", "__version__", "rutas_arranque"})  # pyright: ignore[reportUnsupportedDunderAll]
 
 
 def rutas_arranque() -> dict[str, str]:
@@ -345,7 +344,7 @@ def ejecutar_interactiva() -> None:
         from STM_RFPRMN_stmDL.stm_cli import comando_lc_entrenar
     except ImportError:
         from VersionDesesion.CONTRRF.RFC.CONTRUCCION.STM_RFC.STM_RFPRMN.STM_RFPRMN_stmDL.stm_cli import comando_lc_entrenar
-    despachador: dict[str, Callable[[], None]] = {
+    despachador: dict[str, Callable[..., object]] = {
         "crear carpeta": comando_crear_carpeta,
         "crear archivo": comando_crear_archivo,
         "copiar codigo": comando_copiar_codigo,

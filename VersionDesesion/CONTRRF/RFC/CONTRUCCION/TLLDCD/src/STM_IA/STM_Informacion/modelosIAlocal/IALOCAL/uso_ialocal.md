@@ -292,3 +292,27 @@ Pregunta: hola lucia., puedes  analizarte en profundidad  a  ti misma  y crear  
 
 ## qwen2.5:7b — OK
 Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_888283de
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia ¿que tal te encuentras?
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_9bf01066
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_9bf01066
+
+## qwen2.5:7b — OK
+Pregunta: ¿lucia  como estas  hoy  de saluz  interna?
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
