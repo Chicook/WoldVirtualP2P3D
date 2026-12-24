@@ -398,6 +398,7 @@ class CelebroLC:
         """
 
         CARPETA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "Chat"
+        _activa: Any = None
         MAX_TURNOS_CONTEXTO: Final[int] = 40
         MAX_CARACTERES_HISTORIAL: Final[int] = 12000
         PALABRAS_VACIAS: Final[frozenset] = frozenset((
@@ -411,7 +412,17 @@ class CelebroLC:
             "antes", "ahora", "dije", "dijo", "dijiste", "dime", "hola", "que",
             "recuerdas", "acuerdas", "recuerdo", "sobre", "algo"))
 
+        def __new__(cls, carpeta: Optional[Path] = None) -> "CelebroLC.Chat":
+            """Reutiliza el .md activo de la sesion si ya hay uno abierto."""
+            ruta_carpeta = Path(carpeta) if carpeta is not None else cls.CARPETA
+            activa = cls._activa
+            if activa is not None and not activa.cerrado and activa.carpeta == ruta_carpeta:
+                return activa
+            return super().__new__(cls)
+
         def __init__(self, carpeta: Optional[Path] = None) -> None:
+            if getattr(self, "_iniciado", False):
+                return
             import uuid
             self.carpeta: Path = Path(carpeta) if carpeta is not None else self.CARPETA
             self.carpeta.mkdir(parents=True, exist_ok=True)
@@ -426,7 +437,20 @@ class CelebroLC:
                 f"LucIA repasa este archivo antes de cada respuesta.\n",
                 encoding="utf-8",
             )
+            self._iniciado: bool = True
+            type(self)._activa = self
             atexit.register(self.cerrar)
+
+        @classmethod
+        def activo(cls) -> Optional["CelebroLC.Chat"]:
+            """Devuelve el .md activo de la sesion, o None si no hay."""
+            activa = cls._activa
+            return activa if activa is not None and not activa.cerrado else None
+
+        def sincronizar(self) -> str:
+            """Limpia marcas de codigo y devuelve la ruta y el texto del .md."""
+            self.turnos = len(self.historial())
+            return self.leer_md()
 
         def registrar(self, usuario: str, respuesta: str) -> Path:
             """[ES] Añade un turno (usuario y respuesta) al .md de la sesion.
@@ -661,6 +685,8 @@ class CelebroLC:
             if self.cerrado:
                 return False
             self.cerrado = True
+            if type(self)._activa is self:
+                type(self)._activa = None
             try:
                 if self.ruta.exists():
                     self.ruta.unlink()

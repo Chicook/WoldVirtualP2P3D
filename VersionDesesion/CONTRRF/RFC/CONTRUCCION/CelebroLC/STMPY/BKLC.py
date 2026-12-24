@@ -331,7 +331,13 @@ class NeuronaPrincipal:
           - `enviar_desde_neurona(neurona)`: guarda pesos y fichas de BKLC.
           - `enviar_desde_conversor(conversor, etiqueta)`: guarda PSNRCV.
           - `enviar_desde_ficha(etiqueta, datos)`: escribe una ficha JSON.
-          - `enviar_todo(neurona, conversor, fichas)`: lo envia todo.
+          - `redirigir()`: cambia en memoria la carpeta de pesos de los
+            modulos cargados para que escriban directo en PSNRLS.
+          - `reubicar(mover)`: cambia la ubicacion de los pesos: los pasa
+            de su origen (PSNRL, LCtrabajando, .modelos) a PSNRLS, y con
+            `mover=True` borra el fichero de origen.
+          - `enviar_todo(neurona, conversor, fichas)`: lo envia todo,
+            redirige la escritura, copia y reubica los pesos.
           - `inventario()` / `resumen()`: lista lo que hay en PSNRLS.
         """
 
@@ -341,6 +347,7 @@ class NeuronaPrincipal:
         CLAVES_JSON = ("peso", "psnrl", "neurona", "red_neuronal",
                        "checkpoint", "refuerzo")
         CARPETAS_PESO = ("PSNRL", "PSNRLS", ".modelos")
+        MOVER_CARPETAS = ("PSNRL", "PSNRLS", ".modelos", "LCtrabajando")
         EXCLUIR = {"python-3.14.7", "venv", ".venv", "site-packages",
                    "__pycache__", ".git", "node_modules", "lucIA", ".dev",
                    "Lib", "Include", "obj", "bin"}
@@ -504,6 +511,107 @@ class NeuronaPrincipal:
             }
 
         @classmethod
+        def redirigir(cls) -> dict[str, Any]:
+            """Redirige la escritura de pesos de los modulos cargados a PSNRLS.
+
+            Cambia en memoria las constantes de carpeta de pesos de los
+            modulos ya importados (`subsistema_neural.PSNRL_DIR`,
+            `pesos_ipfs.PSNRL`, `STM_herramientas.rutas.PSNRL_DIR`) para que
+            los pesos que generen dentro del flujo de CelebroLC aparezcan
+            directamente en PSNRLS.
+            """
+            destino = cls.destino()
+            cambios: list[str] = []
+            planes = (
+                ("subsistema_neural", "PSNRL_DIR"),
+                ("pesos_ipfs", "PSNRL"),
+                ("rutas", "PSNRL_DIR"),
+            )
+            for nombre, atributo in planes:
+                for clave, modulo in list(sys.modules.items()):
+                    if modulo is None:
+                        continue
+                    if clave != nombre and not clave.endswith("." + nombre):
+                        continue
+                    if nombre == "rutas" and "STM_herramientas" not in clave:
+                        continue
+                    if not hasattr(modulo, atributo):
+                        continue
+                    try:
+                        if Path(getattr(modulo, atributo)).resolve() == destino.resolve():
+                            continue
+                        setattr(modulo, atributo, destino)
+                        cambios.append(f"{clave}.{atributo}")
+                    except Exception:
+                        continue
+            return {"ok": True, "destino": str(destino), "redirigidos": cambios}
+
+        @classmethod
+        def _es_movible(cls, origen: Path) -> bool:
+            """True si `origen` esta en una carpeta de pesos fuera de CelebroLC."""
+            try:
+                resuelto = origen.resolve()
+            except OSError:
+                return False
+            celebro = cls._construccion() / "CelebroLC"
+            if resuelto == celebro or celebro in resuelto.parents:
+                return False
+            return any(parte in cls.MOVER_CARPETAS for parte in resuelto.parts)
+
+        @classmethod
+        def reubicar(cls, mover: bool = True) -> dict[str, Any]:
+            """Cambia la ubicacion de los pesos: de su origen a PSNRLS.
+
+            Barre los origenes. Copia cada peso a PSNRLS si aun no esta y,
+            con `mover=True`, borra el fichero de origen solo si la copia en
+            PSNRLS existe y tiene el mismo tamano. Mueve los pesos de
+            `PSNRL`, `PSNRLS`, `.modelos` y `LCtrabajando` que esten fuera de
+            CelebroLC; los de dentro de CelebroLC solo se copian.
+            """
+            base = cls._construccion()
+            destino = cls.destino()
+            movidos: list[dict[str, str]] = []
+            copiados = 0
+            errores: list[dict[str, Any]] = []
+            for origen in cls.origenes():
+                try:
+                    etiqueta = str(origen.resolve().relative_to(base))
+                except ValueError:
+                    etiqueta = origen.name
+                for raiz, dirs, ficheros in os.walk(origen):
+                    dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
+                    for nombre in sorted(ficheros):
+                        fichero = Path(raiz) / nombre
+                        if not cls.es_peso(fichero) or not cls._es_movible(fichero):
+                            continue
+                        res = cls.enviar_archivo(fichero, etiqueta)
+                        if not res.get("ok"):
+                            errores.append(res)
+                            continue
+                        copia = Path(res["destino"])
+                        if copia.resolve().parent != destino.resolve():
+                            continue
+                        if res.get("estado") == "copiado":
+                            copiados += 1
+                        if not mover:
+                            continue
+                        try:
+                            if copia.stat().st_size != fichero.stat().st_size:
+                                continue
+                            fichero.unlink()
+                            movidos.append({"origen": str(fichero),
+                                            "destino": str(copia)})
+                        except OSError as error:
+                            errores.append({"ok": False, "origen": str(fichero),
+                                            "estado": "error",
+                                            "motivo": f"{type(error).__name__}: {error}"})
+            cls._escribir_indice()
+            return {"ok": not errores, "mover": mover, "copiados": copiados,
+                    "movidos": len(movidos), "detalle": movidos[:50],
+                    "errores": errores, "destino": str(destino),
+                    "total": len(cls.inventario())}
+
+        @classmethod
         def enviar_desde_neurona(cls, neurona: Any) -> dict[str, Any]:
             """Guarda en PSNRLS los pesos y las neuronas de `NeuronaPrincipal`."""
             if neurona is None:
@@ -596,13 +704,21 @@ class NeuronaPrincipal:
         @classmethod
         def enviar_todo(cls, neurona: Any = None, conversor: Any = None,
                         etiqueta_conversor: str = "blockchain_ledger",
-                        fichas: dict[str, Any] | None = None) -> dict[str, Any]:
+                        fichas: dict[str, Any] | None = None,
+                        mover: bool = True) -> dict[str, Any]:
             """Envia a PSNRLS todos los pesos neuronales disponibles del sistema.
 
-            Orden: neurona principal y su RedNeuronal, conversor PSNRCV y su
-            RF_EN/RF_SL, fichas sueltas y barrido de carpetas PSNRL/PSNRLS.
+            Orden: redirige la escritura de pesos de los modulos cargados,
+            guarda neurona principal y su RedNeuronal, conversor PSNRCV y su
+            RF_EN/RF_SL, fichas sueltas, barrido de carpetas PSNRL/PSNRLS y,
+            con `mover=True`, reubica los pesos de su origen a PSNRLS.
             """
             resultado: dict[str, Any] = {"ok": True, "destino": str(cls.destino())}
+            try:
+                resultado["redireccion"] = cls.redirigir()
+            except Exception as error:
+                resultado["redireccion"] = {
+                    "ok": False, "motivo": f"{type(error).__name__}: {error}"}
             if neurona is not None:
                 resultado["neurona"] = cls.enviar_desde_neurona(neurona)
             if conversor is not None:
@@ -614,8 +730,14 @@ class NeuronaPrincipal:
                     for etiqueta, datos in fichas.items()
                 ]
             resultado["carpetas"] = cls.enviar_desde_carpetas()
+            if mover:
+                try:
+                    resultado["reubicacion"] = cls.reubicar(mover=True)
+                except Exception as error:
+                    resultado["reubicacion"] = {
+                        "ok": False, "motivo": f"{type(error).__name__}: {error}"}
             resultado["total"] = len(cls.inventario())
-            for parte in ("neurona", "conversor"):
+            for parte in ("neurona", "conversor", "reubicacion"):
                 if isinstance(resultado.get(parte), dict) and not resultado[parte].get("ok"):
                     resultado["ok"] = False
             if isinstance(resultado.get("fichas"), list):

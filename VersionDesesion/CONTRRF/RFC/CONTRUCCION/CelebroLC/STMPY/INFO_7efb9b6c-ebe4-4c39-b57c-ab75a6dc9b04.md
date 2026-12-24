@@ -1,0 +1,176 @@
+# INFO_7efb9b6c-ebe4-4c39-b57c-ab75a6dc9b04
+
+- UUID: `7efb9b6c-ebe4-4c39-b57c-ab75a6dc9b04`
+- Fecha / Date: 2026-12-24T17:23:19.452198+00:00
+- Huella del codigo / Code fingerprint (SHA-256): `fa4d78c108a6752e30a6cb98559dfa02882283fd89174d042e3eb1d7a1c8a8f9`
+- Fuentes leidas / Sources read: 13
+
+## Español
+
+BKLC.py define la Blockchain Local: una cadena de bloques SHA-256
+con un bloque por cada modulo de stm1 (BLK1STM1..BLK10STM1).
+NeuronaPrincipal toma el estado del sistema como contexto, genera
+pesos iniciales, los entrena con ejemplos del propio codigo, los
+guarda en ejecucion (PSNRLS), calcula el resultado en GPU
+(Intel Arc con PyTorch XPU) o en CPU y escribe este informe.
+El entrenamiento reparte el trabajo 50/50 entre CPU y GPU.
+Importa ademas stm2/BLK1STM2.py con la clase anidada Avisos y lo
+usa como contexto y en el entrenamiento. Importa tambien
+stm2/BLK2STM2.py con la clase anidada Filtros (filtros y
+presentacion de avisos) y entrena con el en tiempo de ejecucion.
+
+### Modulos y contenido
+
+- `BKLC.py`: BKLC.py - Blockchain Local: blockchain principal del sistema.
+  - clases: 5 | funciones: 14
+- `stm1/BLK10STM1.py`: BLK10STM1 - Metaclass de clases abstractas (ABCMeta) y constructor BKPRCN.
+  - clases: 4 | funciones: 10
+- `stm1/BLK1STM1.py`: BLK1STM1 - Modulo de linea de ordenes (CLI) del sistema de defensa.
+  - clases: 4 | funciones: 6
+- `stm1/BLK2STM1.py`: BLK2STM1 - Modulo de linea de ordenes de integridad, cuarentena y control.
+  - clases: 4 | funciones: 6
+- `stm1/BLK3STM1.py`: BLK3STM1 - Modulo de linea de ordenes: lector y despachador de ordenes.
+  - clases: 3 | funciones: 6
+- `stm1/BLK4STM1.py`: BLK4STM1 - Modulo de compatibilidad de nombres Python 2 <-> Python 3.
+  - clases: 4 | funciones: 6
+- `stm1/BLK5STM1.py`: BLK5STM1 - Cargador de subsistemas opcionales de STM.
+  - clases: 3 | funciones: 8
+- `stm1/BLK6STM1.py`: BLK6STM1 - Detector de plataforma y dispositivo (iOS y sistemas generic).
+  - clases: 3 | funciones: 6
+- `stm1/BLK7STM1.py`: BLK7STM1 - Analizador de marcado SGML/HTML (declaraciones <!...>).
+  - clases: 3 | funciones: 5
+- `stm1/BLK8STM1.py`: BLK8STM1 - Metadatos de opcodes del bytecode de Python.
+  - clases: 3 | funciones: 8
+- `stm1/BLK9STM1.py`: BLK9STM1 - Soporte de compilacion para macOS (estilo _osx_support).
+  - clases: 3 | funciones: 7
+- `stm2/BLK1STM2.py`: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
+  - clases: 3 | funciones: 7
+- `stm2/BLK2STM2.py`: BLK2STM2 - Filtros, formato y presentacion de avisos del sistema STM.
+  - clases: 3 | funciones: 8
+
+Total: 45 clases, 97 funciones.
+
+### Resultado de la neurona
+
+- Salida: 0.7551602150936332
+- Dispositivo: xpu
+- Perdida final: 0.00020698699825262088
+- Reparto de entrenamiento: CPU 50.0% / GPU 50.0% (7 ejemplos CPU, 6 ejemplos GPU)
+
+### Modulo importado tras procesar los pesos: stm2/BLK1STM2.py
+
+Tras el procesamiento de los pesos neuronales, la neurona define
+aqui el modulo de avisos importado por `NeuronaPrincipal.Avisos`:
+- Descripcion: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
+- Clases: 3 (GestorAvisos con Aviso y Contexto anidadas)
+- Bloque de informacion (SHA-256): 28fede121459275cf743cb7a62e431800a4bf3a70dc68b1f56cd1f99df3c8a26
+- Uso: define avisos con filtros, captura y registro en ctrmd; la
+  neurona entrena tambien con su bloque de informacion.
+
+### Modulo importado tras procesar los pesos: stm2/BLK2STM2.py
+
+En tiempo de ejecucion la neurona importa tambien el modulo de
+filtros y presentacion de avisos con `NeuronaPrincipal.Filtros` y
+entrena con el (contexto y ejemplos):
+- Descripcion: BLK2STM2 - Filtros, formato y presentacion de avisos del sistema STM.
+- Clase principal: GestorFiltros (con Aviso anidada); 3 clases
+- Funciones anidadas: compilar, formatear_aviso, mostrar_aviso,
+  filterwarnings, simplefilter
+- Decoradores anidados: en_cache, valida_filtro, auditado
+- Bloque de informacion (SHA-256): a8d2c3411ec6b70d14e7eaadf2acd9468513fad2aaaac60e129f57a0543d3001
+- Uso: valida y añade filtros, formatea y muestra avisos, y registra
+  cada filtro o aviso en ctrmd; al cerrar la sesion se entrena la
+  neurona y se vacia ctrmd.
+- Flujo: contexto -> entrenamiento 50/50 CPU/GPU -> pesos ->
+  resultado -> informe (este .md).
+
+### Descripcion amplia de stm2/BLK2STM2.py: que hace y como se construye
+
+BLK2STM2 completa el sistema de avisos del proyecto. Su clase principal es GestorFiltros. Dentro de la clase hay funciones anidadas que unifican las funciones del modulo warnings original: compilar() compila y cachea los patrones de texto de los filtros; formatear_aviso() y mostrar_aviso() sustituyen a los hooks de formato y presentacion (si el usuario cambia el hook, se llama al nuevo); filterwarnings() valida y añade un filtro (accion, mensaje, categoria, modulo, linea y append) y simplefilter() es el atajo sin mensaje ni modulo. Los decoradores anidados evitan repetir codigo: en_cache guarda en self._cache el resultado de compilar para no recompilar; valida_filtro comprueba tipos y acciones antes de ejecutar (mismos errores que el modulo original); auditado escribe en ConsTructorBKPRCN/ctrmd el resultado de cada filtro añadido o aviso mostrado, creando la carpeta solo en tiempo de ejecucion. Al cerrar la sesion (atexit) se entrena primero la neurona principal de BKLC y despues se vacia ctrmd. El modulo incluye ademas su bloque blockchain con hash SHA-256, el panel de informacion y la terminal con las ordenes info y filtrar, y se puede importar sin ejecutar nada.
+
+## English
+
+BKLC.py defines the Local Blockchain: a SHA-256 block chain with
+one block per stm1 module (BLK1STM1..BLK10STM1). NeuronaPrincipal
+uses the system state as context, creates initial weights, trains
+them with examples from its own code, saves them at runtime in
+PSNRLS, computes the result on the GPU (Intel Arc with PyTorch
+XPU) when available or on CPU and writes this report. Training
+splits the work 50/50 between CPU and GPU. It also imports
+stm2/BLK1STM2.py with the nested class Avisos and uses it as
+context and in training. It also imports stm2/BLK2STM2.py with
+the nested class Filtros (filters and warning display) and
+trains with it at runtime.
+
+### Modules and content
+
+- `BKLC.py`: BKLC.py - Blockchain Local: blockchain principal del sistema.
+  - classes: 5 | functions: 14
+- `stm1/BLK10STM1.py`: BLK10STM1 - Metaclass de clases abstractas (ABCMeta) y constructor BKPRCN.
+  - classes: 4 | functions: 10
+- `stm1/BLK1STM1.py`: BLK1STM1 - Modulo de linea de ordenes (CLI) del sistema de defensa.
+  - classes: 4 | functions: 6
+- `stm1/BLK2STM1.py`: BLK2STM1 - Modulo de linea de ordenes de integridad, cuarentena y control.
+  - classes: 4 | functions: 6
+- `stm1/BLK3STM1.py`: BLK3STM1 - Modulo de linea de ordenes: lector y despachador de ordenes.
+  - classes: 3 | functions: 6
+- `stm1/BLK4STM1.py`: BLK4STM1 - Modulo de compatibilidad de nombres Python 2 <-> Python 3.
+  - classes: 4 | functions: 6
+- `stm1/BLK5STM1.py`: BLK5STM1 - Cargador de subsistemas opcionales de STM.
+  - classes: 3 | functions: 8
+- `stm1/BLK6STM1.py`: BLK6STM1 - Detector de plataforma y dispositivo (iOS y sistemas generic).
+  - classes: 3 | functions: 6
+- `stm1/BLK7STM1.py`: BLK7STM1 - Analizador de marcado SGML/HTML (declaraciones <!...>).
+  - classes: 3 | functions: 5
+- `stm1/BLK8STM1.py`: BLK8STM1 - Metadatos de opcodes del bytecode de Python.
+  - classes: 3 | functions: 8
+- `stm1/BLK9STM1.py`: BLK9STM1 - Soporte de compilacion para macOS (estilo _osx_support).
+  - classes: 3 | functions: 7
+- `stm2/BLK1STM2.py`: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
+  - classes: 3 | functions: 7
+- `stm2/BLK2STM2.py`: BLK2STM2 - Filtros, formato y presentacion de avisos del sistema STM.
+  - classes: 3 | functions: 8
+
+Total: 45 classes, 97 functions.
+
+### Neuron result
+
+- Output: 0.7551602150936332
+- Device: xpu
+- Final loss: 0.00020698699825262088
+- Training split: CPU 50.0% / GPU 50.0% (7 CPU examples, 6 GPU examples)
+
+### Imported module after weight processing: stm2/BLK1STM2.py
+
+After processing the neural weights, the neuron defines here the
+warnings module imported by `NeuronaPrincipal.Avisos`:
+- Description: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
+- Classes: 3 (GestorAvisos with nested Aviso and Contexto)
+- Information block (SHA-256): 28fede121459275cf743cb7a62e431800a4bf3a70dc68b1f56cd1f99df3c8a26
+- Use: defines warnings with filters, capture and ctrmd record; the
+  neuron also trains with its information block.
+
+### Imported module after weight processing: stm2/BLK2STM2.py
+
+At runtime the neuron also imports the filters and warning display
+module with `NeuronaPrincipal.Filtros` and trains with it (context
+and examples):
+- Description: BLK2STM2 - Filtros, formato y presentacion de avisos del sistema STM.
+- Main class: GestorFiltros (with nested Aviso); 3 classes
+- Nested functions: compilar, formatear_aviso, mostrar_aviso,
+  filterwarnings, simplefilter
+- Nested decorators: en_cache, valida_filtro, auditado
+- Information block (SHA-256): a8d2c3411ec6b70d14e7eaadf2acd9468513fad2aaaac60e129f57a0543d3001
+- Use: validates and adds filters, formats and shows warnings, and
+  records each filter or warning in ctrmd; at session close the neuron
+  is trained and ctrmd is emptied.
+- Flow: context -> 50/50 CPU/GPU training -> weights -> result ->
+  report (this .md).
+
+### Detailed description of stm2/BLK2STM2.py: what it does and how it is built
+
+BLK2STM2 completes the project warning system. Its main class is GestorFiltros. Inside the class, nested functions unify the functions of the original warnings module: compilar() compiles and caches the filter text patterns; formatear_aviso() and mostrar_aviso() replace the format and display hooks (if the user changes the hook, the new one is called); filterwarnings() validates and adds a filter (action, message, category, module, line and append) and simplefilter() is the shortcut without message or module. Nested decorators avoid repeated code: en_cache stores the compile result in self._cache to avoid recompiling; valida_filtro checks types and actions before running (same errors as the original module); auditado writes into ConsTructorBKPRCN/ctrmd the result of each added filter or shown warning, creating the folder only at runtime. At session close (atexit) the main BKLC neuron is trained first and then ctrmd is emptied. The module also includes its SHA-256 blockchain block, the information panel and the terminal with the info and filtrar commands, and it can be imported without running anything.
+
+---
+
+Fin del informe / End of report
