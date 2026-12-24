@@ -1,7 +1,7 @@
 # INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46
 
 - UUID: `ab5cea0f-226b-4de9-b23a-df4eb5fc0e46`
-- Fecha / Date: 2026-12-24T22:21:16.579457+00:00
+- Fecha / Date: 2026-12-24T22:21:30.984311+00:00
 - Huella del codigo / Code fingerprint (SHA-256): `78fc982634f92f3bb25ddea641f15de53070a2182b49d301484f3c89555a499d`
 - Fuentes leidas / Sources read: 14
 
@@ -54,10 +54,10 @@ Total: 48 clases, 104 funciones.
 
 ### Resultado de la neurona
 
-- Salida: None
-- Dispositivo: cpu
-- Perdida final: None
-- Reparto de entrenamiento: sin datos
+- Salida: 0.7551479442659278
+- Dispositivo: xpu
+- Perdida final: 0.00022463299784030992
+- Reparto de entrenamiento: CPU 50.0% / GPU 50.0% (7 ejemplos CPU, 7 ejemplos GPU)
 
 ### Modulo importado tras procesar los pesos: stm2/BLK1STM2.py
 
@@ -65,7 +65,7 @@ Tras el procesamiento de los pesos neuronales, la neurona define
 aqui el modulo de avisos importado por `NeuronaPrincipal.Avisos`:
 - Descripcion: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
 - Clases: 3 (GestorAvisos con Aviso y Contexto anidadas)
-- Bloque de informacion (SHA-256): 5dd8acf5d16a2150c509ab2107087ee45f9726fc299eb00ed2b658b5d9d65525
+- Bloque de informacion (SHA-256): c8cea554b5c41d8a7758c460b9a8d4a034b7a2960d9382a121aa0c3f7f2dfb69
 - Uso: define avisos con filtros, captura y registro en ctrmd; la
   neurona entrena tambien con su bloque de informacion.
 
@@ -79,7 +79,7 @@ entrena con el (contexto y ejemplos):
 - Funciones anidadas: compilar, formatear_aviso, mostrar_aviso,
   filterwarnings, simplefilter
 - Decoradores anidados: en_cache, valida_filtro, auditado
-- Bloque de informacion (SHA-256): e1e1d9b2919e12097c0a7e88ca60bc0f82bfb6d72f7f62cafb3554a365c1dbb3
+- Bloque de informacion (SHA-256): fdf2e532341916e6fafa8cf636777cd11d41bb90c311b3ae61cb64d0560ad8a4
 - Uso: valida y añade filtros, formatea y muestra avisos, y registra
   cada filtro o aviso en ctrmd; al cerrar la sesion se entrena la
   neurona y se vacia ctrmd.
@@ -143,10 +143,10 @@ Total: 48 classes, 104 functions.
 
 ### Neuron result
 
-- Output: None
-- Device: cpu
-- Final loss: None
-- Training split: no data
+- Output: 0.7551479442659278
+- Device: xpu
+- Final loss: 0.00022463299784030992
+- Training split: CPU 50.0% / GPU 50.0% (7 CPU examples, 7 GPU examples)
 
 ### Imported module after weight processing: stm2/BLK1STM2.py
 
@@ -154,7 +154,7 @@ After processing the neural weights, the neuron defines here the
 warnings module imported by `NeuronaPrincipal.Avisos`:
 - Description: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
 - Classes: 3 (GestorAvisos with nested Aviso and Contexto)
-- Information block (SHA-256): 5dd8acf5d16a2150c509ab2107087ee45f9726fc299eb00ed2b658b5d9d65525
+- Information block (SHA-256): c8cea554b5c41d8a7758c460b9a8d4a034b7a2960d9382a121aa0c3f7f2dfb69
 - Use: defines warnings with filters, capture and ctrmd record; the
   neuron also trains with its information block.
 
@@ -168,7 +168,7 @@ and examples):
 - Nested functions: compilar, formatear_aviso, mostrar_aviso,
   filterwarnings, simplefilter
 - Nested decorators: en_cache, valida_filtro, auditado
-- Information block (SHA-256): e1e1d9b2919e12097c0a7e88ca60bc0f82bfb6d72f7f62cafb3554a365c1dbb3
+- Information block (SHA-256): fdf2e532341916e6fafa8cf636777cd11d41bb90c311b3ae61cb64d0560ad8a4
 - Use: validates and adds filters, formats and shows warnings, and
   records each filter or warning in ctrmd; at session close the neuron
   is trained and ctrmd is emptied.
@@ -182,6 +182,12 @@ BLK2STM2 completes the project warning system. Its main class is GestorFiltros. 
 ### Detailed description of stm2/BLK3STM2.py: what it does and how it is built
 
 BLK3STM2 unifies file input and output operations in the GestorIO class. Its methods leer, escribir, anexar, copiar, mover, eliminar, listar, crear_carpeta, existe and tamaño return a summary with the path of the record saved in ConsTructorBKPRCN/ctrmd. The nested auditado decorator writes that record without breaking the operation. At session close, NeuronaPrincipal is trained and ctrmd is emptied. Includes SHA-256 blockchain block, information panel and terminal.
+
+## Memoria del ciclo / Cycle memory
+
+- Variante del ciclo: 1
+- Huella del codigo: `e48bd90b03946580bbb31843c6a16da91b0088797c3fb8f2a8637144b906de22`
+- Archivo descartado: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py`
 
 ---
 
