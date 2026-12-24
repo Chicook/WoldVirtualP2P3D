@@ -214,6 +214,9 @@ class NeuronaPrincipal:
       - `Documentacion` (clase anidada): escribe INFO_<uuid>.md en la raiz
         del proyecto con la definicion en español e ingles del codigo y el
         resultado de la neurona. Deja un solo archivo (borra el anterior).
+      - `PesosNeuronalesSTMLC` (clase anidada): reune en
+        ConsTructorBKPRCN/PSNRLS todos los pesos neuronales que genera el
+        sistema (BKLC, conversor PSNRCV, STM_CH/PSNRL, LCtrabajando, etc.).
       - La neurona guarda sus pesos y una ficha por neurona en
         ConsTructorBKPRCN/PSNRLS solo durante la ejecucion, y las borra al
         terminar la sesion (atexit). CHPY queda solo para la cache de
@@ -229,7 +232,10 @@ class NeuronaPrincipal:
     NOMBRE = "NeuronaPrincipal"
     CAPA_OCULTA = 4  # numero de neuronas de la capa oculta
 
-    # -------------------------------------------------------------- subsistema 0
+    # -------------------------------------------------------------- 
+    # subsistema 0
+    #---------------------------------------------------------------
+
     class Avisos:
         """Subsistema de avisos: importa stm2/BLK1STM2.py y usa sus funciones.
 
@@ -301,7 +307,339 @@ class NeuronaPrincipal:
                 "valida": cadena.es_valida(),
             }
 
-    # -------------------------------------------------------------- subsistema 0b
+        
+    class PesosNeuronalesSTMLC:
+        """Subsistema de pesos: reune en PSNRLS todos los pesos del sistema.
+
+        Destino unico: ``CelebroLC/STMPY/ConsTructorBKPRCN/PSNRLS``.
+
+        Origenes que envia:
+          - `NeuronaPrincipal` y su `RedNeuronal` (pesos y fichas por neurona).
+          - Conversor PSNRCV (`persistir_pesos_en_psnrl`) y su RF_EN/RF_SL.
+          - Carpetas ``PSNRL``, ``PSNRLS`` y ``.modelos`` de todo
+            ``CONTRUCCION`` (mainLCSTM, BKSVCB, STM_SBTM_3, celebro_3D,
+            Refactorizacion).
+          - ``LCtrabajando`` (pesos_runtime_lucia_*.npz/.json), ``STM_CH``,
+            ``STMIPFS`` y ``ConsTructorBKPRCN/ctrmd``.
+
+        Funciones:
+          - `destino()`: carpeta PSNRLS (la crea si no existe).
+          - `origenes()`: carpetas del sistema donde hay pesos.
+          - `es_peso(ruta)`: dice si un fichero es de pesos neuronales.
+          - `enviar_archivo(ruta, etiqueta)`: copia un fichero a PSNRLS.
+          - `enviar_desde_carpetas()`: barre los origenes y copia los pesos.
+          - `enviar_desde_neurona(neurona)`: guarda pesos y fichas de BKLC.
+          - `enviar_desde_conversor(conversor, etiqueta)`: guarda PSNRCV.
+          - `enviar_desde_ficha(etiqueta, datos)`: escribe una ficha JSON.
+          - `enviar_todo(neurona, conversor, fichas)`: lo envia todo.
+          - `inventario()` / `resumen()`: lista lo que hay en PSNRLS.
+        """
+
+        NOMBRE = "ConsTructorBKPRCN/PSNRLS"
+        INDICE = "_indice_pesos_stmlc.json"
+        SUFIJOS_PESO = (".npz", ".pkl", ".pt", ".pth")
+        CLAVES_JSON = ("peso", "psnrl", "neurona", "red_neuronal",
+                       "checkpoint", "refuerzo")
+        CARPETAS_PESO = ("PSNRL", "PSNRLS", ".modelos")
+        EXCLUIR = {"python-3.14.7", "venv", ".venv", "site-packages",
+                   "__pycache__", ".git", "node_modules", "lucIA", ".dev",
+                   "Lib", "Include", "obj", "bin"}
+        MAX_BYTES = 512 * 1024 * 1024
+
+        @staticmethod
+        def _stmpy() -> Path:
+            """Devuelve la carpeta de BKLC.py (CelebroLC/STMPY)."""
+            return Path(__file__).resolve().parent
+
+        @classmethod
+        def _construccion(cls) -> Path:
+            """Devuelve la carpeta CONTRUCCION (raiz del sistema)."""
+            return cls._stmpy().parents[1]
+
+        @classmethod
+        def destino(cls) -> Path:
+            """Devuelve la carpeta PSNRLS y la crea si no existe."""
+            carpeta = cls._stmpy() / "ConsTructorBKPRCN" / "PSNRLS"
+            carpeta.mkdir(parents=True, exist_ok=True)
+            return carpeta
+
+        @staticmethod
+        def _sanear(texto: str) -> str:
+            """Convierte un texto en etiqueta valida para un nombre de fichero."""
+            return re.sub(r"[^A-Za-z0-9]+", "_", str(texto)).strip("_")[:60] or "origen"
+
+        @classmethod
+        def es_peso(cls, ruta: Any) -> bool:
+            """True si `ruta` es un fichero de pesos neuronales."""
+            try:
+                ruta = Path(ruta)
+                if not ruta.is_file() or ruta.name == cls.INDICE:
+                    return False
+                nombre = ruta.name.lower()
+                sufijo = ruta.suffix.lower()
+                if sufijo in cls.SUFIJOS_PESO:
+                    return True
+                if sufijo == ".json":
+                    return any(clave in nombre for clave in cls.CLAVES_JSON)
+                return False
+            except OSError:
+                return False
+
+        @classmethod
+        def origenes(cls) -> list[Path]:
+            """Devuelve las carpetas del sistema donde aparecen pesos."""
+            base = cls._construccion()
+            destino = cls.destino().resolve()
+            encontrados: list[Path] = []
+            vistos: set[Path] = set()
+
+            def _anadir(carpeta: Path) -> None:
+                try:
+                    resuelta = Path(carpeta).resolve()
+                except OSError:
+                    return
+                if (Path(carpeta).is_dir() and resuelta != destino
+                        and resuelta not in vistos
+                        and destino not in resuelta.parents):
+                    vistos.add(resuelta)
+                    encontrados.append(Path(carpeta))
+
+            for raiz, dirs, _ in os.walk(base):
+                dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
+                ruta = Path(raiz)
+                try:
+                    if ruta.resolve() == destino:
+                        dirs[:] = []
+                        continue
+                except OSError:
+                    continue
+                if ruta.name in cls.CARPETAS_PESO:
+                    _anadir(ruta)
+                    dirs[:] = []
+
+            for extra in (
+                base / "LCtrabajando",
+                base / "TLLDCD" / "src" / "STM_CH",
+                base / "TLLDCD" / "src" / "STMIPFS" / "SBSTMPYIPFS",
+                base / "TLLDCD" / "src" / "STMIPFS" / ".ipfs" / "datos",
+                base / "CelebroLC" / "STMPY" / "ConsTructorBKPRCN" / "ctrmd",
+            ):
+                _anadir(extra)
+            return encontrados
+
+        @classmethod
+        def enviar_archivo(cls, ruta: Any, etiqueta: str = "") -> dict[str, Any]:
+            """Copia un fichero de pesos a PSNRLS con prefijo de su origen."""
+            origen = Path(ruta)
+            try:
+                if not cls.es_peso(origen):
+                    return {"ok": False, "origen": str(origen),
+                            "estado": "omitido", "motivo": "no es fichero de pesos"}
+                destino_dir = cls.destino()
+                if origen.resolve().parent == destino_dir.resolve():
+                    return {"ok": True, "origen": str(origen), "destino": str(origen),
+                            "estado": "ya_en_destino", "bytes": origen.stat().st_size}
+                datos = origen.stat()
+                if datos.st_size > cls.MAX_BYTES:
+                    return {"ok": False, "origen": str(origen), "estado": "omitido",
+                            "motivo": f"demasiado grande ({datos.st_size} bytes)"}
+                prefijo = (cls._sanear(etiqueta) + "__") if etiqueta else ""
+                destino = destino_dir / (prefijo + origen.name)
+                if destino.is_file():
+                    actual = destino.stat()
+                    if (actual.st_size == datos.st_size
+                            and actual.st_mtime_ns == datos.st_mtime_ns):
+                        return {"ok": True, "origen": str(origen),
+                                "destino": str(destino), "estado": "igual",
+                                "bytes": datos.st_size}
+                _shutil.copy2(str(origen), str(destino))
+                return {"ok": True, "origen": str(origen), "destino": str(destino),
+                        "estado": "copiado", "bytes": datos.st_size}
+            except Exception as error:
+                return {"ok": False, "origen": str(origen), "estado": "error",
+                        "motivo": f"{type(error).__name__}: {error}"}
+
+        @classmethod
+        def enviar_desde_carpetas(cls) -> dict[str, Any]:
+            """Barre los origenes del sistema y copia sus pesos en PSNRLS."""
+            base = cls._construccion()
+            destino = cls.destino()
+            origenes = cls.origenes()
+            copiados: list[str] = []
+            iguales: list[str] = []
+            errores: list[dict[str, Any]] = []
+            procesados: set[Path] = set()
+            for origen in origenes:
+                try:
+                    etiqueta = str(origen.resolve().relative_to(base))
+                except ValueError:
+                    etiqueta = origen.name
+                for raiz, dirs, ficheros in os.walk(origen):
+                    dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
+                    for nombre in sorted(ficheros):
+                        fichero = Path(raiz) / nombre
+                        try:
+                            resuelto = fichero.resolve()
+                        except OSError:
+                            continue
+                        if resuelto in procesados:
+                            continue
+                        procesados.add(resuelto)
+                        res = cls.enviar_archivo(fichero, etiqueta)
+                        if res.get("ok") and res.get("estado") == "copiado":
+                            copiados.append(res["destino"])
+                        elif res.get("ok") and res.get("estado") == "igual":
+                            iguales.append(res["destino"])
+                        elif res.get("estado") == "error":
+                            errores.append(res)
+            cls._escribir_indice()
+            return {
+                "ok": not errores,
+                "carpetas": [str(o) for o in origenes],
+                "copiados": len(copiados),
+                "iguales": len(iguales),
+                "errores": errores,
+                "total": len(cls.inventario()),
+                "destino": str(destino),
+            }
+
+        @classmethod
+        def enviar_desde_neurona(cls, neurona: Any) -> dict[str, Any]:
+            """Guarda en PSNRLS los pesos y las neuronas de `NeuronaPrincipal`."""
+            if neurona is None:
+                return {"ok": False, "motivo": "neurona no indicada"}
+            try:
+                ruta_pesos = neurona.guardar_pesos()
+                carpeta = neurona.guardar_neuronas()
+                fichas_red = 0
+                red = getattr(neurona, "red", None)
+                if red is not None:
+                    fichas_red = len(red.guardar(carpeta))
+                return {"ok": True, "pesos": str(ruta_pesos),
+                        "carpeta": str(carpeta), "red_neuronal": fichas_red}
+            except Exception as error:
+                return {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
+
+        @classmethod
+        def enviar_desde_conversor(cls, conversor: Any = None,
+                                   etiqueta: str = "blockchain_ledger") -> dict[str, Any]:
+            """Guarda en PSNRLS los pesos del conversor PSNRCV y su RF_EN/RF_SL."""
+            if conversor is None:
+                return {"ok": False, "motivo": "conversor no indicado"}
+            try:
+                resultado = conversor.persistir_pesos_en_psnrl(
+                    etiqueta=etiqueta, psnrl_dir=cls.destino())
+                if isinstance(resultado, (tuple, list)):
+                    rutas = [str(r) for r in resultado]
+                else:
+                    rutas = [str(resultado)]
+                return {"ok": True, "etiqueta": etiqueta, "rutas": rutas}
+            except Exception as error:
+                return {"ok": False, "etiqueta": etiqueta,
+                        "motivo": f"{type(error).__name__}: {error}"}
+
+        @classmethod
+        def enviar_desde_ficha(cls, etiqueta: str,
+                               datos: dict[str, Any]) -> dict[str, Any]:
+            """Escribe en PSNRLS una ficha JSON con pesos o metadatos."""
+            try:
+                destino = cls.destino() / f"ficha_{cls._sanear(etiqueta)}.json"
+                ficha = {
+                    "origen": "PesosNeuronalesSTMLC",
+                    "etiqueta": etiqueta,
+                    "fecha": datetime.now(timezone.utc).isoformat(),
+                    "datos": datos if isinstance(datos, dict) else {"valor": datos},
+                }
+                destino.write_text(
+                    json.dumps(ficha, indent=2, ensure_ascii=False, default=str),
+                    encoding="utf-8")
+                cls._escribir_indice()
+                return {"ok": True, "destino": str(destino)}
+            except Exception as error:
+                return {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
+
+        @classmethod
+        def inventario(cls) -> list[dict[str, Any]]:
+            """Lista los ficheros de pesos que hay en PSNRLS."""
+            carpeta = cls.destino()
+            fichas: list[dict[str, Any]] = []
+            try:
+                hijos = sorted(carpeta.iterdir(), key=lambda p: p.name.lower())
+            except OSError:
+                return fichas
+            for hijo in hijos:
+                if not hijo.is_file() or hijo.name == cls.INDICE:
+                    continue
+                try:
+                    fichas.append({"fichero": hijo.name, "bytes": hijo.stat().st_size})
+                except OSError:
+                    continue
+            return fichas
+
+        @classmethod
+        def _escribir_indice(cls) -> Path:
+            """Escribe en PSNRLS el indice con todos los pesos reunidos."""
+            carpeta = cls.destino()
+            fichas = cls.inventario()
+            indice = {
+                "origen": "PesosNeuronalesSTMLC",
+                "fecha": datetime.now(timezone.utc).isoformat(),
+                "destino": str(carpeta),
+                "total": len(fichas),
+                "bytes": sum(f["bytes"] for f in fichas),
+                "ficheros": fichas,
+            }
+            ruta = carpeta / cls.INDICE
+            ruta.write_text(json.dumps(indice, indent=2, ensure_ascii=False), encoding="utf-8")
+            return ruta
+
+        @classmethod
+        def enviar_todo(cls, neurona: Any = None, conversor: Any = None,
+                        etiqueta_conversor: str = "blockchain_ledger",
+                        fichas: dict[str, Any] | None = None) -> dict[str, Any]:
+            """Envia a PSNRLS todos los pesos neuronales disponibles del sistema.
+
+            Orden: neurona principal y su RedNeuronal, conversor PSNRCV y su
+            RF_EN/RF_SL, fichas sueltas y barrido de carpetas PSNRL/PSNRLS.
+            """
+            resultado: dict[str, Any] = {"ok": True, "destino": str(cls.destino())}
+            if neurona is not None:
+                resultado["neurona"] = cls.enviar_desde_neurona(neurona)
+            if conversor is not None:
+                resultado["conversor"] = cls.enviar_desde_conversor(
+                    conversor, etiqueta_conversor)
+            if fichas:
+                resultado["fichas"] = [
+                    cls.enviar_desde_ficha(etiqueta, datos)
+                    for etiqueta, datos in fichas.items()
+                ]
+            resultado["carpetas"] = cls.enviar_desde_carpetas()
+            resultado["total"] = len(cls.inventario())
+            for parte in ("neurona", "conversor"):
+                if isinstance(resultado.get(parte), dict) and not resultado[parte].get("ok"):
+                    resultado["ok"] = False
+            if isinstance(resultado.get("fichas"), list):
+                resultado["ok"] = (resultado["ok"]
+                                    and all(f.get("ok") for f in resultado["fichas"]))
+            return resultado
+
+        @classmethod
+        def resumen(cls) -> dict[str, Any]:
+            """Devuelve el resumen de los pesos reunidos en PSNRLS."""
+            fichas = cls.inventario()
+            return {
+                "nombre": cls.NOMBRE,
+                "destino": str(cls.destino()),
+                "total": len(fichas),
+                "bytes": sum(f["bytes"] for f in fichas),
+                "ficheros": [f["fichero"] for f in fichas],
+            }
+
+
+    # -------------------------------------------------------------- 
+    # subsistema 0b
+    # --------------------------------------------------------------
+    
     class Filtros:
         """Subsistema de filtros: importa stm2/BLK2STM2.py y usa sus funciones.
 
@@ -1317,6 +1655,11 @@ class NeuronaPrincipal:
             ejemplos = cls.ejemplos_de_texto(texto, len(neurona.vector))
             # 2) Entrenamiento (50/50 CPU/GPU) sin reescribir el .md aqui.
             neurona.entrenar(ejemplos=ejemplos, epocas=epocas, escribir_informe=False)
+            # Reune en PSNRLS todos los pesos neuronales del sistema.
+            try:
+                NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(neurona=neurona)
+            except Exception:
+                pass
             datos = {
                 "uuid": uuid_md,
                 "informe": ruta.name,
@@ -3077,6 +3420,11 @@ def _ciclo_neuronal() -> str:
     memoria = NeuronaPrincipal.CicloInforme.leer_memoria(anterior)
     neurona = NeuronaPrincipal()  # nuevo uuid -> nuevo INFO_<uuid>.md
     neurona.entrenar()            # entrena, guarda y calcula el resultado
+    # Reune en PSNRLS todos los pesos neuronales del sistema.
+    try:
+        NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(neurona=neurona)
+    except Exception:
+        pass
     if memoria.get("variante"):
         # El .md nuevo conserva la variante y la huella del codigo descartado
         # para que la siguiente generacion no repita ese codigo.

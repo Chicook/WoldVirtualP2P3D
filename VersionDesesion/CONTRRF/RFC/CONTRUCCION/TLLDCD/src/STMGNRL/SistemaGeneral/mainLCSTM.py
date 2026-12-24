@@ -334,6 +334,17 @@ class CelebroLC:
         modulo = self.modulo
         neurona = modulo.NeuronaPrincipal()
         resultado = neurona.entrenar(epocas=epocas)
+        # Envia a PSNRLS todos los pesos neuronales que genera el sistema.
+        try:
+            conversor = (obtener_conversor_pesos_blockchain()
+                         if obtener_conversor_pesos_blockchain is not None else None)
+        except Exception:
+            conversor = None
+        try:
+            envio = modulo.NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(
+                neurona=neurona, conversor=conversor)
+        except Exception as error:  # noqa: BLE001 - no tumbar el arranque
+            envio = {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
         bc = modulo.BlockchainSTM()
         bloque = bc.cadena.bloques[0]
         lineas = [
@@ -346,6 +357,7 @@ class CelebroLC:
             f"Perdida: {neurona.perdida_inicial} -> {neurona.perdida_final}",
             f"Dispositivo: {neurona.dispositivo} | {neurona.descripcion_dispositivo}",
             f"Pesos: {neurona.ruta_pesos}",
+            f"Pesos reunidos en PSNRLS: {envio.get('total', 'n/a')}",
             f"Informe: {neurona.informe.ruta.name}",
         ]
         print(modulo.crear_panel(lineas))
@@ -357,6 +369,7 @@ class CelebroLC:
             "dispositivo": resultado.get("dispositivo"),
             "ruta_pesos": str(neurona.ruta_pesos),
             "psnrls": str(self.PSNRLS_DIR),
+            "envio": envio,
             "informe": str(neurona.informe.ruta),
             "bloque_genesis": bloque.hash,
             "cadena_valida": bc.validar(),
