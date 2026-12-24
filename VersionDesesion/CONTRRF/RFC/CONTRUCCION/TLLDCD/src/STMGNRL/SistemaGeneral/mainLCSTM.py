@@ -1,6 +1,7 @@
 '\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
 
 from __future__ import annotations
+import ast
 import atexit
 import json
 import logging
@@ -905,6 +906,185 @@ class ModuloPuenteYArranque(_SistemaPuenteYArranque):
 LucIAPuenteComandos = ModuloPuenteYArranque.LucIAPuenteComandos
 obtener_diagnostico_orquestador = _obtener_diagnostico_orquestador
 main = _md4_main
+
+
+class RevisorLC:
+    """[ES] Analiza un directorio indicado por el usuario con el comando
+    ``revision LC <directorio>``.
+
+    Recorre la carpeta (sin entrar en carpetas de cache o control de
+    versiones), cuenta carpetas, archivos, bytes y lineas, agrupa por
+    extension, detecta archivos vacios y binarios, comprueba la sintaxis de
+    los archivos Python y lista los archivos mas grandes. Devuelve un diccionario
+    con los datos y el texto del informe para terminal.
+
+    [EN] Reviews a user-provided directory through the command
+    ``revision LC <directory>`` and returns the data plus a terminal report.
+    """
+
+    COMANDO: Final[str] = "revision lc"
+    CARPETAS_IGNORADAS: Final[frozenset] = frozenset((
+        ".git", "__pycache__", ".dev", "node_modules", ".venv", "venv",
+        ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode",
+    ))
+    MAX_GRANDES: Final[int] = 10
+    MAX_ERRORES_SINTAXIS: Final[int] = 20
+
+    @classmethod
+    def es_comando(cls, texto: str) -> bool:
+        """True si el texto es el comando ``revision LC`` (con o sin directorio)."""
+        limpio = str(texto or "").strip().lower()
+        return limpio == cls.COMANDO or limpio.startswith(cls.COMANDO + " ")
+
+    @classmethod
+    def directorio_en(cls, texto: str) -> str:
+        """Devuelve el directorio adjunto al comando, o cadena vacia."""
+        original = str(texto or "").strip()
+        if not cls.es_comando(original):
+            return ""
+        return original[len(cls.COMANDO):].strip().strip("\"'")
+
+    @staticmethod
+    def _resolver(directorio: str) -> Path:
+        ruta = Path(directorio).expanduser()
+        if not ruta.is_absolute():
+            candidato = Path.cwd() / ruta
+            ruta = candidato if candidato.exists() else CONTRRF_DIR / ruta
+        return ruta
+
+    @staticmethod
+    def _leer_lineas(ruta: Path) -> Optional[int]:
+        """Cuenta lineas de un archivo; None si parece binario o no se lee."""
+        try:
+            datos = ruta.read_bytes()
+        except OSError:
+            return None
+        if b"\x00" in datos[:8192]:
+            return None
+        return len(datos.decode("utf-8", errors="replace").splitlines())
+
+    @staticmethod
+    def _error_sintaxis(ruta: Path) -> str:
+        """Devuelve el error de sintaxis Python, o cadena vacia si es valido."""
+        try:
+            fuente = ruta.read_text(encoding="utf-8", errors="replace")
+            ast.parse(fuente, filename=str(ruta))
+        except SyntaxError as error:
+            return f"linea {error.lineno or 0}: {error.msg}"
+        except (OSError, ValueError):
+            return ""
+        return ""
+
+    def analizar(self, directorio: str) -> Dict[str, Any]:
+        """[ES] Recorre y analiza el directorio; devuelve datos y informe de texto."""
+        ruta = self._resolver(directorio)
+        if not ruta.exists():
+            return {
+                "ok": False,
+                "directorio": str(ruta),
+                "motivo": "directorio no encontrado",
+                "texto": f"  [Revision LC] Directorio no encontrado: {ruta}",
+            }
+        if not ruta.is_dir():
+            return {
+                "ok": False,
+                "directorio": str(ruta),
+                "motivo": "la ruta no es un directorio",
+                "texto": f"  [Revision LC] La ruta no es un directorio: {ruta}",
+            }
+        carpetas = 0
+        archivos = 0
+        total_bytes = 0
+        total_lineas = 0
+        vacios = 0
+        binarios = 0
+        errores_lectura = 0
+        por_extension: Dict[str, Dict[str, int]] = {}
+        grandes: List[Tuple[int, str, int]] = []
+        errores_sintaxis: List[Dict[str, str]] = []
+        for raiz, dirs, nombres in os.walk(ruta):
+            dirs[:] = [d for d in dirs if d not in self.CARPETAS_IGNORADAS]
+            carpetas += len(dirs)
+            for nombre in nombres:
+                archivo = Path(raiz) / nombre
+                try:
+                    tam = archivo.stat().st_size
+                except OSError:
+                    errores_lectura += 1
+                    continue
+                archivos += 1
+                total_bytes += tam
+                extension = archivo.suffix.lower() or "(sin extension)"
+                datos = por_extension.setdefault(
+                    extension, {"archivos": 0, "lineas": 0, "bytes": 0})
+                datos["archivos"] += 1
+                datos["bytes"] += tam
+                if tam == 0:
+                    vacios += 1
+                    continue
+                lineas = self._leer_lineas(archivo)
+                if lineas is None:
+                    binarios += 1
+                    continue
+                datos["lineas"] += lineas
+                total_lineas += lineas
+                grandes.append((tam, str(archivo.relative_to(ruta)), lineas))
+                if extension == ".py" and len(errores_sintaxis) < self.MAX_ERRORES_SINTAXIS:
+                    error = self._error_sintaxis(archivo)
+                    if error:
+                        errores_sintaxis.append(
+                            {"archivo": str(archivo.relative_to(ruta)), "error": error})
+        grandes.sort(key=lambda item: item[0], reverse=True)
+        grandes = grandes[: self.MAX_GRANDES]
+        lineas_texto = [
+            "REVISION LC - INFORME DE DIRECTORIO",
+            f"Directorio: {ruta}",
+            f"Carpetas: {carpetas} | Archivos: {archivos} | Bytes: {total_bytes} | Lineas: {total_lineas}",
+            f"Vacios: {vacios} | Binarios: {binarios} | Sin leer: {errores_lectura}",
+            "Por extension:",
+        ]
+        for extension, datos in sorted(
+                por_extension.items(), key=lambda item: (-item[1]["archivos"], item[0])):
+            lineas_texto.append(
+                f"  {extension:<16} archivos={datos['archivos']:<5} "
+                f"lineas={datos['lineas']:<8} bytes={datos['bytes']}")
+        lineas_texto.append("Archivos mas grandes:")
+        for tam, relativo, lineas in grandes:
+            lineas_texto.append(f"  {tam:>10} bytes | {lineas:>7} lineas | {relativo}")
+        if errores_sintaxis:
+            lineas_texto.append("Errores de sintaxis Python:")
+            for item in errores_sintaxis:
+                lineas_texto.append(f"  {item['archivo']} -> {item['error']}")
+        return {
+            "ok": True,
+            "directorio": str(ruta),
+            "carpetas": carpetas,
+            "archivos": archivos,
+            "bytes": total_bytes,
+            "lineas": total_lineas,
+            "vacios": vacios,
+            "binarios": binarios,
+            "sin_leer": errores_lectura,
+            "por_extension": por_extension,
+            "grandes": grandes,
+            "errores_sintaxis": errores_sintaxis,
+            "texto": "\n".join(lineas_texto),
+        }
+
+    def atender(self, texto: str) -> Optional[Dict[str, Any]]:
+        """[ES] Atiende el comando ``revision LC``; None si el texto no es el comando."""
+        if not self.es_comando(texto):
+            return None
+        directorio = self.directorio_en(texto)
+        if not directorio:
+            return {
+                "ok": False,
+                "motivo": "falta el directorio",
+                "texto": "  Uso: revision LC <directorio>",
+            }
+        return self.analizar(directorio)
+
+
 from STMMDL.MDstm2 import configurar_dependencias as _configurar_deps_md2
 
 _configurar_deps_md2(**globals())

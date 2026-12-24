@@ -88,6 +88,7 @@ _arrancar_watchdog: Optional[Callable[..., None]] = None
 _hablar_voz: Optional[Callable[..., None]] = None
 _RFPRMN: Any = None
 LucIAConstructor: Any = None
+RevisorLC: Any = None
 EstiloTerminalLucIA: Any = None
 GestorJSONLucIA: Any = None
 GestorHRTLucIA: Any = None
@@ -188,6 +189,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         self.constructor_lucia: Any = (
             LucIAConstructor() if LucIAConstructor is not None else None
         )
+        self.revisor_lc: Any = RevisorLC() if RevisorLC is not None else None
         self.comunidad: Any = Comunidad() if Comunidad is not None else None
         # [ES] Persistencia de la conversacion en CelebroLC/Chat/LCchat_<uuid>.md.
         # [EN] Conversation persistence in CelebroLC/Chat/LCchat_<uuid>.md.
@@ -214,6 +216,35 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             print(construccion.get("texto", ""))
             return True
         return False
+
+    def _atender_revision(self, texto: str) -> bool:
+        """[ES] Atiende ``revision LC <directorio>``; devuelve True si fue el comando.
+        [EN] Handles ``revision LC <directory>``; returns True if it was the command.
+        """
+        if self.revisor_lc is None:
+            return False
+        try:
+            if not self.revisor_lc.es_comando(texto):
+                return False
+        except Exception:
+            return False
+        directorio = self.revisor_lc.directorio_en(texto)
+        if not directorio:
+            try:
+                directorio = input("Directorio a revisar: ").strip().strip("\"'")
+            except (KeyboardInterrupt, EOFError):
+                print()
+                return True
+        if not directorio:
+            print("  Uso: revision LC <directorio>")
+            return True
+        try:
+            resultado = self.revisor_lc.analizar(directorio)
+        except Exception as error:
+            print(f"  [Revision LC] Error: {type(error).__name__}: {error}")
+            return True
+        print(resultado.get("texto", ""))
+        return True
 
     @staticmethod
     def _inicializar_subsistema_opcional(
@@ -432,6 +463,8 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         [EN] Runs the full zero-cost cognitive turn pipeline with STYLOS rendering.
         """
         prompt_original = prompt
+        if self._atender_revision(prompt):
+            return
         if self._atender_constructor(prompt):
             return
 
@@ -706,6 +739,8 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                     else ("\033[38;5;214m", f"Modelo '{nuevo_mod}' no encontrado en catalogo :free.")
                 )
                 print(f"  {col}{msg}\033[0m")
+                continue
+            if self._atender_revision(entrada):
                 continue
             if self._atender_constructor(entrada):
                 continue
