@@ -525,7 +525,10 @@ class NeuronaPrincipal:
                 pass
             return False
 
-    # -------------------------------------------------------------- subsistema 3
+    # -------------------------------------------------------------- 
+    # subsistema 3
+    ----------------------------------------------------------------
+
     class Activacion:
         """Subsistema de activacion: funciones matematicas de la neurona."""
 
@@ -534,7 +537,10 @@ class NeuronaPrincipal:
             """Activa el valor y lo lleva al rango (-1, 1)."""
             return math.tanh(valor)
 
-    # -------------------------------------------------------------- subsistema 4
+    # -------------------------------------------------------------- 
+    # subsistema 4
+    ----------------------------------------------------------------
+
     class Datos:
         """Subsistema de datos: ejemplos de entrenamiento del propio sistema.
 
@@ -591,7 +597,10 @@ class NeuronaPrincipal:
                 ejemplos.append((v, 1.0 if valido_stm2 else -1.0))
             return ejemplos
 
-    # -------------------------------------------------------------- subsistema 5
+    # -------------------------------------------------------------- 
+    # subsistema 5
+    ----------------------------------------------------------------
+
     class Acelerador:
         """Subsistema de GPU: calcula y entrena en la tarjeta grafica.
 
@@ -847,7 +856,10 @@ class NeuronaPrincipal:
                 },
             }
 
-    # -------------------------------------------------------------- subsistema 6
+    # -------------------------------------------------------------- 
+    # subsistema 6
+    ----------------------------------------------------------------
+
     class Documentacion:
         """Subsistema de informe: crea INFO_<uuid>.md en la raiz del proyecto.
 
@@ -1158,7 +1170,10 @@ class NeuronaPrincipal:
                         pass
             return self.ruta
 
-    # -------------------------------------------------------------- subsistema 7
+    # -------------------------------------------------------------- 
+    # subsistema 7
+    ----------------------------------------------------------------
+
     class CicloInforme:
         """Ciclo 2: convierte INFO_<uuid>.md en pesos neuronales y genera un .py.
 
@@ -2088,7 +2103,10 @@ if __name__ == "__main__":
             texto = texto.replace("__MEJORAS__", definiciones)
             return texto.replace("__LINEAS_MEJORAS__", lineas)
 
-    # -------------------------------------------------------------- construccion
+    # -------------------------------------------------------------- 
+    # construccion
+    ----------------------------------------------------------------
+
     def __init__(self, semilla: int | None = 20261223, guardar: bool = True,
                  escribir_informe: bool = True) -> None:
         # 1. Contexto del sistema principal -> vector de entradas.
@@ -2139,7 +2157,10 @@ if __name__ == "__main__":
         """Devuelve la carpeta de neuronas de ejecucion: ConsTructorBKPRCN/PSNRLS."""
         return _CHPY.parent / "PSNRLS"
 
-    # -------------------------------------------------------------- ejecucion
+    # -------------------------------------------------------------- 
+    # ejecucion
+    ----------------------------------------------------------------
+
     def activar(self) -> float:
         """Calcula la salida de la neurona con el contexto actual.
 
@@ -2218,7 +2239,10 @@ if __name__ == "__main__":
             "informe": str(self.informe.ruta),
         }
 
-    # -------------------------------------------------------------- neuronas PSNRLS
+    # -------------------------------------------------------------- 
+    # neuronas PSNRLS
+    ----------------------------------------------------------------
+
     def guardar_neuronas(self) -> Path:
         """Guarda una ficha JSON por cada neurona en ConsTructorBKPRCN/PSNRLS.
 
@@ -2276,7 +2300,10 @@ if __name__ == "__main__":
                 except OSError:
                     pass
 
-    # -------------------------------------------------------------- guardado
+    # -------------------------------------------------------------- 
+    # guardado
+    ----------------------------------------------------------------
+
     def guardar_pesos(self) -> Path:
         """Guarda los pesos en el fichero de ejecucion y devuelve la ruta."""
         datos = {
@@ -2305,7 +2332,10 @@ if __name__ == "__main__":
         """Borra el fichero de pesos de ejecucion. True si lo borro."""
         return self.Pesos.eliminar(self.ruta_pesos)
 
-    # ------------------------------------------------------ red neuronal externa
+    # ------------------------------------------------------ 
+    # red neuronal externa
+    --------------------------------------------------------
+
     class RedNeuronal:
         """Red neuronal externa (carpeta RedNeuronal) unida al ciclo principal.
 
@@ -2582,7 +2612,8 @@ if __name__ == "__main__":
                 "perdida_final": self.perdida_final,
             }
 
-    # ---------------------------------------------------- modulos aceptados
+    # ----------------------------------------------------
+    # modulos aceptados
     # El comando `aceptado` de CICLO_<uuid>.py escribe aqui una clase por
     # cada archivo aceptado: STMGNLC_<uuid>/stmMDLC_<uuid>.py. La clase tiene
     # las funciones principales del modulo (ruta, cargar, datos, huella,
@@ -2593,7 +2624,7 @@ if __name__ == "__main__":
     CARPETA_ACEPTADOS: str = ''
     MODULOS_EN_CARPETA: int = 0
     # @@STMGNLC_FIN@@
-
+    ---------------------------------------------------------
 
 _BASE = _Path(__file__).resolve().parent
 _RAIZ = _BASE.parent if _BASE.name == "stm1" else _BASE
@@ -2626,7 +2657,10 @@ MODULOS_INICIALES: tuple[str, ...] = tuple(f"BLK{i}STM1" for i in range(1, 11))
 HASH_GENESIS = "0" * 64  # hash previo ficticio del primer bloque
 
 
-# ------------------------------------------------------------------ decoradores
+# ------------------------------------------------------------------ 
+# decoradores
+--------------------------------------------------------------------
+
 def cacheado(func: Callable[..., Any]) -> Callable[..., Any]:
     """Decorador: guarda el resultado de `func` en `self._cache`.
 
@@ -2662,7 +2696,10 @@ def resiliente(func: Callable[..., Any]) -> Callable[..., Any]:
     return envoltura
 
 
-# ================================================================== bloques
+# ================================================================== 
+# bloques
+--------------------------------------------------------------------
+
 class Bloque:
     """Un bloque de la cadena principal con su huella SHA-256.
 
@@ -2724,7 +2761,6 @@ class Bloque:
         )
         bloque.hash = datos.get("hash", bloque.hash)
         return bloque
-
 
 class CadenaBlockchain:
     """Cadena de bloques enlazados por hash.
@@ -2790,7 +2826,10 @@ class CadenaBlockchain:
         }
 
 
-# ================================================================== clase principal
+# ================================================================== 
+# clase principal
+--------------------------------------------------------------------
+
 class BlockchainSTM:
     """Cadena de bloques principal del sistema, con los bloques de stm1.
 
@@ -2812,7 +2851,10 @@ class BlockchainSTM:
         # Cada instancia nueva empieza con la cadena inicial de stm1.
         self.construir_inicial()
 
-    # ---------------------------------------------------------- carga de modulos
+    # ---------------------------------------------------------- 
+    # carga de modulos
+    ------------------------------------------------------------
+  
     @cacheado
     def ruta_modulo(self, nombre: str) -> Path:
         """Devuelve la ruta del fichero `nombre.py` dentro de `self.carpeta`."""
@@ -2880,7 +2922,10 @@ class BlockchainSTM:
             base["error"] = f"{type(err).__name__}: {err}"
         return base
 
-    # ---------------------------------------------------------- cadena
+    # ---------------------------------------------------------- 
+    # cadena
+    -----------------------------------------------------------
+
     def construir_inicial(self) -> dict[str, Any]:
         """Añade a la cadena un bloque por cada modulo de `stm1`.
 
@@ -2910,7 +2955,10 @@ class BlockchainSTM:
         """Devuelve True si la cadena principal no fue alterada."""
         return self.cadena.es_valida()
 
-    # ---------------------------------------------------------- ficheros
+    # ---------------------------------------------------------- 
+    # ficheros
+    ------------------------------------------------------------
+
     def guardar(self, ruta: str | Path) -> Path:
         """Guarda la cadena en un fichero JSON y devuelve su ruta."""
         destino = Path(ruta)
@@ -2935,7 +2983,10 @@ class BlockchainSTM:
         self.cadena = CadenaBlockchain.desde_diccionario(datos)
         return self.validar()
 
-    # ---------------------------------------------------------- resumen e info
+    # ---------------------------------------------------------- 
+    # resumen e info
+    ------------------------------------------------------------
+
     def resumen(self) -> dict[str, Any]:
         """Devuelve un resumen de la cadena y de los modulos cargados."""
         resumen = self.cadena.resumen()
@@ -2959,7 +3010,8 @@ class BlockchainSTM:
         }
 
 
-# ------------------------------------------------------------------ extensiones
+# ------------------------------------------------------------------ 
+# extensiones
 # [NUEVO - COMENTADO POR EL MOMENTO]
 # Subrutina sugerida para añadir a la cadena un bloque suelto con datos
 # propios (por ejemplo un evento del sistema), enlazado al ultimo bloque.
@@ -2969,9 +3021,10 @@ class BlockchainSTM:
 #     return self.cadena.agregar_bloque(
 #         {"origen": "BKLC", "modulo": "EVENTO", "evento": evento, "datos": datos}
 #     )
+# ================================================================== 
+# bloque de BKLC
+------------------------------------------------------------------------
 
-
-# ================================================================== bloque de BKLC
 TEXTO_INFO = [
     "BKLC - BLOCKCHAIN LOCAL",
     "",
@@ -3023,7 +3076,10 @@ def crear_panel(lineas: list[str], ancho: int = 78) -> str:
     return "\n".join(filas)
 
 
-# ------------------------------------------------------------------ linea de ordenes
+# ------------------------------------------------------------------ 
+# linea de ordenes
+--------------------------------------------------------------------
+
 def configurar_salida() -> None:
     """Pone la salida en UTF-8 cuando no es consola (redirigida o tuberia)."""
     for flujo in (sys.stdout, sys.stderr):
@@ -3037,7 +3093,6 @@ def configurar_salida() -> None:
                     reconfigurar(encoding="utf-8", errors="replace")
         except Exception:
             pass
-
 
 def construir_parser() -> argparse.ArgumentParser:
     """Crea el parser con las ordenes: cadena, validar e info."""
@@ -3069,7 +3124,6 @@ def construir_parser() -> argparse.ArgumentParser:
     p.set_defaults(orden="ciclo2")
     return parser
 
-
 def _mostrar_cadena(bc: BlockchainSTM) -> None:
     """Imprime un resumen legible de los bloques de la cadena."""
     for bloque in bc.cadena.bloques:
@@ -3083,7 +3137,6 @@ def _mostrar_cadena(bc: BlockchainSTM) -> None:
           f"modulos: {', '.join(m for m in resumen['modulos'] if m != 'BKLC')}")
     if resumen["errores"]:
         print(f"errores: {resumen['errores']}")
-
 
 def _ciclo_neuronal() -> str:
     """Ciclo completo de la neurona principal al ejecutar el sistema.
@@ -3104,7 +3157,6 @@ def _ciclo_neuronal() -> str:
         NeuronaPrincipal.CicloInforme.escribir_memoria(neurona.informe.ruta, memoria)
     return neurona.informe.ruta.name
 
-
 def _ciclo2(ruta_md: str | Path | None = None) -> dict[str, Any]:
     """Ciclo 2: convierte el INFO_<uuid>.md en pesos y genera CICLO_<uuid>.py.
 
@@ -3116,7 +3168,6 @@ def _ciclo2(ruta_md: str | Path | None = None) -> dict[str, Any]:
     se actualiza el .md y se cierra la sesion.
     """
     return NeuronaPrincipal.CicloInforme.generar(ruta_md)
-
 
 def main(argv: list[str] | None = None) -> int:
     """Punto de entrada: sin orden muestra la ayuda y el panel y devuelve 0."""
@@ -3192,7 +3243,6 @@ def main(argv: list[str] | None = None) -> int:
         _mostrar_cadena(bc)
     return 0 if bc.validar() else 1
 
-
 def _lineas_red_neuronal() -> list[str]:
     """Devuelve las lineas del panel con la red neuronal externa.
 
@@ -3208,7 +3258,6 @@ def _lineas_red_neuronal() -> list[str]:
         "  Pesos en PSNRLS: red_neuronal_<capa>.json",
         f"  Peso en la salida (mezcla): {red.MEZCLA}",
     ]
-
 
 def _lineas_aceptados() -> list[str]:
     """Devuelve las lineas del panel con los modulos aceptados.
@@ -3250,7 +3299,6 @@ def _lineas_aceptados() -> list[str]:
         lineas.append(f"    huella SHA-256: {resumen['huella'][:32]}...")
     return lineas
 
-
 def _info_bklc() -> dict[str, Any]:
     """Devuelve el panel de BKLC sin instanciar `BlockchainSTM`.
 
@@ -3280,7 +3328,6 @@ def _info_bklc() -> dict[str, Any]:
         "valida": cadena_info.es_valida(),
         "aceptados": aceptados,
     }
-
 
 def _panel_info() -> str:
     """Devuelve solo el texto del panel de BKLC."""
