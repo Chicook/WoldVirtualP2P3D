@@ -183,11 +183,249 @@ BLK2STM2 completes the project warning system. Its main class is GestorFiltros. 
 
 BLK3STM2 unifies file input and output operations in the GestorIO class. Its methods leer, escribir, anexar, copiar, mover, eliminar, listar, crear_carpeta, existe and tamaño return a summary with the path of the record saved in ConsTructorBKPRCN/ctrmd. The nested auditado decorator writes that record without breaking the operation. At session close, NeuronaPrincipal is trained and ctrmd is emptied. Includes SHA-256 blockchain block, information panel and terminal.
 
+## Cierre del ciclo 2 / Cycle 2 close
+
+### Español
+
+- Informe convertido en pesos neuronales: `INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.md` (UUID ab5cea0f-226b-4de9-b23a-df4eb5fc0e46).
+- Archivo Python ejecutado: `stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py` (se elimino al cerrar).
+- Que hizo el archivo:
+  1. Mostro en terminal el panel con los datos calculados.
+  2. Creo `ctrmd` en tiempo de ejecucion y escribio: construccion.json, pesos_neuronales.json, vector_entrada.json.
+  3. Espero el comando `borrar` por teclado.
+  4. Vacio `ctrmd` (construccion.json, pesos_neuronales.json, vector_entrada.json) y actualizo este .md el 2026-12-24T22:24:23.920452+00:00.
+  5. Se cerro la sesion con codigo 0.
+- Codigo ACEPTADO: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py` (carpeta `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7`).
+- Clase importada en BKLC.py dentro de NeuronaPrincipal: `STMGNLC_ab5cea0f_226b_4de9_b23a_df4eb5fc0e46`.
+- Funciones de esa clase: ruta, cargar, datos, huella, resumen y ejecutar.
+- Modulos aceptados en BKLC.py: 2b104472-a4e9-48ec-9828-ee804080c9c7, ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.
+- Carpeta ActuaLizacion: E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\STMPY\ConstruccionDeVersionLC\PRY\LCtrabajando\ActuaLizacion.
+- Constructor LC: 886 carpetas creadas.
+- Variante del ciclo: 2
+- Huella del codigo: `ec121bb3fbb8e9110c6fe499d2ec4a4b8ae6b42d9a5e05978cfc4c1abf6d936a`
+- Archivo descartado: `stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py`
+- Codigo descartado (estructura y explicacion):
+
+**`panel()`** - dibuja el recuadro del panel en la terminal.
+
+```python
+    def panel(lineas, ancho=78):
+
+        """Dibuja un recuadro ASCII con las lineas indicadas."""
+
+        interior = ancho - 4
+
+        envueltas = []
+
+        for linea in lineas:
+
+```
+
+**`construir_ctrmd()`** - crea ctrmd y escribe los tres JSON de la construccion.
+
+```python
+    def construir_ctrmd():
+        """Crea ctrmd y ActuaLizacion (carpeta unica), ejecuta LC_constructor y escribe la construccion."""
+        global COPIA_SRC, ARCHIVOS_VACIOS, ESPEJO_TLLDCD, ANALISIS_CODIGO
+        ACTUALIZACION.mkdir(parents=True, exist_ok=True)
+        COPIA_SRC = NeuronaConstructorLCcode.ejecutar()
+        ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+        ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
+        ANALISIS_CODIGO = NeuronaAnalisisCodigoLC.ejecutar()
+        CTRMD.mkdir(parents=True, exist_ok=True)
+
+        fecha = datetime.now(timezone.utc).isoformat()
+
+        ficheros = [CTRMD / "construccion.json", CTRMD / "pesos_neuronales.json",
+
+                    CTRMD / "vector_entrada.json"]
+
+```
+
+**`borrar_ctrmd()`** - vacia ctrmd y devuelve los nombres borrados.
+
+```python
+    def borrar_ctrmd():
+
+        """Borra el contenido de ctrmd dejando la carpeta vacia."""
+
+        borrados = []
+
+        if CTRMD.is_dir():
+
+            for hijo in list(CTRMD.iterdir()):
+
+                if hijo.is_dir():
+
+```
+
+**`actualizar_informe()`** - escribe este cierre y la memoria del ciclo en el .md.
+
+```python
+    def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
+
+        """Escribe el cierre, el codigo descartado y la memoria en el .md.
+
+
+
+        Si llega `aceptado`, el cierre dice tambien donde quedo el archivo y
+
+        que clase se importo en BKLC.py.
+
+        """
+
+```
+
+**`main()`** - muestra el panel, espera el comando borrar y cierra la sesion.
+
+```python
+    def main():
+
+        ficheros = construir_ctrmd()
+
+        lineas = [
+
+            "CICLO 2 - CONSTRUCCION EN CTRMD (TIEMPO DE EJECUCION)",
+
+            "",
+
+            f"Informe convertido en pesos: {DATOS['informe']} (UUID {DATOS['uuid']})",
+
+            f"Salida de la neurona: {DATOS['salida']}",
+
+            f"Perdida inicial: {DATOS['perdida_inicial']} | final: {DATOS['perdida_final']}",
+
+            f"Dispositivo: {DATOS['dispositivo']} | Ejemplos: {DATOS['ejemplos']} | Epocas: {DATOS['epocas']}",
+
+            f"Vector de entrada: {len(DATOS['vector'])} valores | Semilla: {DATOS['semilla']}",
+
+```
+- Mejora para la proxima generacion: Variante 3: medir el tamano total escrito en ctrmd.
+- Sesion cerrada.
+
+### English
+
+- Report converted into neural weights: `INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.md` (UUID ab5cea0f-226b-4de9-b23a-df4eb5fc0e46).
+- Python file that ran: `stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py` (deleted on close).
+- What the file did:
+  1. Printed the panel in the terminal.
+  2. Created `ctrmd` at runtime and wrote: construccion.json, pesos_neuronales.json, vector_entrada.json.
+  3. Waited for the `borrar` command.
+  4. Emptied `ctrmd` (construccion.json, pesos_neuronales.json, vector_entrada.json) and updated this .md on 2026-12-24T22:24:23.920452+00:00.
+  5. Closed the session with code 0.
+- ACCEPTED code: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py` (folder `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7`).
+- Class imported into BKLC.py inside NeuronaPrincipal: `STMGNLC_ab5cea0f_226b_4de9_b23a_df4eb5fc0e46`.
+- Functions of that class: ruta, cargar, datos, huella, resumen and ejecutar.
+- Accepted modules in BKLC.py: 2b104472-a4e9-48ec-9828-ee804080c9c7, ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.
+- ActuaLizacion folder: E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\STMPY\ConstruccionDeVersionLC\PRY\LCtrabajando\ActuaLizacion.
+- LC constructor: 886 folders created.
+- Cycle variant: 2
+- Code fingerprint: `ec121bb3fbb8e9110c6fe499d2ec4a4b8ae6b42d9a5e05978cfc4c1abf6d936a`
+- Discarded file: `stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py`
+- Discarded code (structure and explanation; code comments stay in Spanish):
+
+**`panel()`** - dibuja el recuadro del panel en la terminal.
+
+```python
+    def panel(lineas, ancho=78):
+
+        """Dibuja un recuadro ASCII con las lineas indicadas."""
+
+        interior = ancho - 4
+
+        envueltas = []
+
+        for linea in lineas:
+
+```
+
+**`construir_ctrmd()`** - crea ctrmd y escribe los tres JSON de la construccion.
+
+```python
+    def construir_ctrmd():
+        """Crea ctrmd y ActuaLizacion (carpeta unica), ejecuta LC_constructor y escribe la construccion."""
+        global COPIA_SRC, ARCHIVOS_VACIOS, ESPEJO_TLLDCD, ANALISIS_CODIGO
+        ACTUALIZACION.mkdir(parents=True, exist_ok=True)
+        COPIA_SRC = NeuronaConstructorLCcode.ejecutar()
+        ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+        ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
+        ANALISIS_CODIGO = NeuronaAnalisisCodigoLC.ejecutar()
+        CTRMD.mkdir(parents=True, exist_ok=True)
+
+        fecha = datetime.now(timezone.utc).isoformat()
+
+        ficheros = [CTRMD / "construccion.json", CTRMD / "pesos_neuronales.json",
+
+                    CTRMD / "vector_entrada.json"]
+
+```
+
+**`borrar_ctrmd()`** - vacia ctrmd y devuelve los nombres borrados.
+
+```python
+    def borrar_ctrmd():
+
+        """Borra el contenido de ctrmd dejando la carpeta vacia."""
+
+        borrados = []
+
+        if CTRMD.is_dir():
+
+            for hijo in list(CTRMD.iterdir()):
+
+                if hijo.is_dir():
+
+```
+
+**`actualizar_informe()`** - escribe este cierre y la memoria del ciclo en el .md.
+
+```python
+    def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
+
+        """Escribe el cierre, el codigo descartado y la memoria en el .md.
+
+
+
+        Si llega `aceptado`, el cierre dice tambien donde quedo el archivo y
+
+        que clase se importo en BKLC.py.
+
+        """
+
+```
+
+**`main()`** - muestra el panel, espera el comando borrar y cierra la sesion.
+
+```python
+    def main():
+
+        ficheros = construir_ctrmd()
+
+        lineas = [
+
+            "CICLO 2 - CONSTRUCCION EN CTRMD (TIEMPO DE EJECUCION)",
+
+            "",
+
+            f"Informe convertido en pesos: {DATOS['informe']} (UUID {DATOS['uuid']})",
+
+            f"Salida de la neurona: {DATOS['salida']}",
+
+            f"Perdida inicial: {DATOS['perdida_inicial']} | final: {DATOS['perdida_final']}",
+
+            f"Dispositivo: {DATOS['dispositivo']} | Ejemplos: {DATOS['ejemplos']} | Epocas: {DATOS['epocas']}",
+
+            f"Vector de entrada: {len(DATOS['vector'])} valores | Semilla: {DATOS['semilla']}",
+
+```
+- Improvement for the next generation: Variante 3: medir el tamano total escrito en ctrmd.
+- Session closed.
+
 ## Memoria del ciclo / Cycle memory
 
-- Variante del ciclo: 1
-- Huella del codigo: `e48bd90b03946580bbb31843c6a16da91b0088797c3fb8f2a8637144b906de22`
-- Archivo descartado: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py`
+- Variante del ciclo: 2
+- Huella del codigo: `ec121bb3fbb8e9110c6fe499d2ec4a4b8ae6b42d9a5e05978cfc4c1abf6d936a`
+- Archivo descartado: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py`
 
 ---
 

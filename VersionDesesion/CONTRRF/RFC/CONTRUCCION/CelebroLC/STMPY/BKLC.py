@@ -7973,9 +7973,9 @@ if __name__ == "__main__":
     # conviene editarlo a mano.
 
     # @@STMGNLC_INICIO@@
-    MODULOS_ACEPTADOS: tuple[str, ...] = ('2b104472-a4e9-48ec-9828-ee804080c9c7',)
+    MODULOS_ACEPTADOS: tuple[str, ...] = ('2b104472-a4e9-48ec-9828-ee804080c9c7', 'ab5cea0f-226b-4de9-b23a-df4eb5fc0e46')
     CARPETA_ACEPTADOS: str = '2b104472-a4e9-48ec-9828-ee804080c9c7'
-    MODULOS_EN_CARPETA: int = 1
+    MODULOS_EN_CARPETA: int = 2
 
     # ------------------------------------------------ modulo aceptado
     class STMGNLC_2b104472_a4e9_48ec_9828_ee804080c9c7:
@@ -7989,6 +7989,75 @@ if __name__ == "__main__":
         VARIANTE = 1
         RUTA = 'STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py'
         INFORME = 'INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md'
+
+        @classmethod
+        def ruta(cls) -> Path:
+            """Devuelve la ruta del archivo aceptado."""
+            return Path(__file__).resolve().parent / cls.RUTA
+
+        @classmethod
+        def cargar(cls):
+            """Carga el archivo aceptado como modulo y lo devuelve."""
+            ruta = cls.ruta()
+            if not ruta.is_file():
+                raise FileNotFoundError(ruta)
+            especificacion = importlib.util.spec_from_file_location(f"stmMDLC_{cls.UUID}", ruta)
+            if especificacion is None or especificacion.loader is None:
+                raise ImportError(ruta.name)
+            modulo = importlib.util.module_from_spec(especificacion)
+            especificacion.loader.exec_module(modulo)
+            return modulo
+
+        @classmethod
+        def datos(cls) -> dict:
+            """Devuelve los datos del ciclo del archivo aceptado."""
+            try:
+                datos = dict(cls.cargar().DATOS)
+            except Exception:
+                return {}
+            claves = ('uuid', 'informe', 'variante', 'salida', 'epocas', 'perdida_final')
+            return {clave: datos.get(clave) for clave in claves}
+
+        @classmethod
+        def huella(cls) -> str:
+            """Devuelve el SHA-256 del archivo aceptado (vacio si falta)."""
+            try:
+                return hashlib.sha256(cls.ruta().read_bytes()).hexdigest()
+            except OSError:
+                return ""
+
+        @classmethod
+        def resumen(cls) -> dict:
+            """Devuelve clase, uuid, variante, ruta, informe y datos."""
+            return {
+                "clase": cls.__name__,
+                "uuid": cls.UUID,
+                "variante": cls.VARIANTE,
+                "ruta": cls.RUTA,
+                "informe": cls.INFORME,
+                "huella": cls.huella(),
+                "datos": cls.datos(),
+            }
+
+        @classmethod
+        def ejecutar(cls) -> dict:
+            """Devuelve el resumen y confirma que el modulo se carga."""
+            resumen = cls.resumen()
+            resumen["cargado"] = bool(resumen["datos"])
+            return resumen
+
+    # ------------------------------------------------ modulo aceptado
+    class STMGNLC_ab5cea0f_226b_4de9_b23a_df4eb5fc0e46:
+        """Modulo aceptado con el comando aceptado (variante 2).
+
+        Archivo: STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py
+        Lee ese archivo y devuelve sus datos del ciclo.
+        """
+
+        UUID = 'ab5cea0f-226b-4de9-b23a-df4eb5fc0e46'
+        VARIANTE = 2
+        RUTA = 'STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py'
+        INFORME = 'INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.md'
 
         @classmethod
         def ruta(cls) -> Path:

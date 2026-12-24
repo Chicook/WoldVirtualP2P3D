@@ -2,11 +2,11 @@
   "ciclo": 2,
   "uuid": "2b104472-a4e9-48ec-9828-ee804080c9c7",
   "informe": "INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md",
-  "fecha": "2026-12-24T22:18:32.301174+00:00",
-  "semilla": 3972333895,
-  "salida": 0.7484190446800302,
-  "perdida_inicial": 1.3505269026870637,
-  "perdida_final": 0.0008765878000183114,
+  "fecha": "2026-12-24T22:24:56.173466+00:00",
+  "semilla": 3501468545,
+  "salida": 0.7531955118636825,
+  "perdida_inicial": 0.47735559670525896,
+  "perdida_final": 0.0005921976037044643,
   "dispositivo": "xpu",
   "ejemplos": 13,
   "epocas": 100,
@@ -51,12 +51,5 @@
     "creados": 0,
     "carpetas": 538,
     "omitidos": 2308
-  },
-  "analisis_codigo": {
-    "ok": true,
-    "creados": 1065,
-    "carpetas": 538,
-    "lineas": 178364,
-    "max_lineas": 300
   }
 }
