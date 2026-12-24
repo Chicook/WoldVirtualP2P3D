@@ -332,7 +332,9 @@ class NeuronaPrincipal:
           - `enviar_desde_conversor(conversor, etiqueta)`: guarda PSNRCV.
           - `enviar_desde_ficha(etiqueta, datos)`: escribe una ficha JSON.
           - `redirigir()`: cambia en memoria la carpeta de pesos de los
-            modulos cargados para que escriban directo en PSNRLS.
+            modulos cargados para que escriban directo en PSNRLS. Tambien
+            desvia los snapshots que `EntrenadorPesosRuntime` escribe en
+            LCtrabajando hacia PSNRLS.
           - `reubicar(mover)`: cambia la ubicacion de los pesos: los pasa
             de su origen (PSNRL, LCtrabajando, .modelos) a PSNRLS, y con
             `mover=True` borra el fichero de origen.
@@ -544,7 +546,65 @@ class NeuronaPrincipal:
                         cambios.append(f"{clave}.{atributo}")
                     except Exception:
                         continue
+            try:
+                cambios.extend(cls._redirigir_lctrabajando(destino))
+            except Exception:
+                pass
             return {"ok": True, "destino": str(destino), "redirigidos": cambios}
+
+        @classmethod
+        def _redirigir_lctrabajando(cls, destino: Path) -> list[str]:
+            """Desvia a PSNRLS los snapshots de pesos que se escriben en LCtrabajando.
+
+            Envuelve `EntrenadorPesosRuntime.guardar_pesos_runtime` del modulo
+            `subsistema_neural` cargado: el snapshot que escribe en
+            LCtrabajando se copia a PSNRLS y se borra de LCtrabajando.
+            Devuelve los nombres de los metodos envueltos.
+            """
+            cambios: list[str] = []
+            for clave, modulo in list(sys.modules.items()):
+                if modulo is None:
+                    continue
+                if clave != "subsistema_neural" and not clave.endswith(".subsistema_neural"):
+                    continue
+                entrenador = getattr(modulo, "EntrenadorPesosRuntime", None)
+                if entrenador is None:
+                    continue
+                original = getattr(entrenador, "guardar_pesos_runtime", None)
+                if original is None:
+                    continue
+                if getattr(original, "_destino_psnrls", None) == destino:
+                    continue
+
+                def _guardar(self, pesos, metadatos, _original=original,
+                             _destino=destino):
+                    rutas = dict(_original(self, pesos, metadatos) or {})
+                    for nombre in ("npz_trabajando", "json_trabajando"):
+                        ruta = rutas.get(nombre)
+                        if not ruta:
+                            continue
+                        origen = Path(ruta)
+                        copia = _destino / origen.name
+                        try:
+                            if not origen.is_file():
+                                continue
+                            if (not copia.is_file()
+                                    or copia.stat().st_size != origen.stat().st_size):
+                                _shutil.copy2(str(origen), str(copia))
+                            origen.unlink()
+                            rutas[nombre] = str(copia)
+                        except OSError:
+                            continue
+                    return rutas
+
+                _guardar._destino_psnrls = destino
+                try:
+                    setattr(entrenador, "guardar_pesos_runtime", _guardar)
+                    cambios.append(
+                        f"{clave}.EntrenadorPesosRuntime.guardar_pesos_runtime")
+                except Exception:
+                    continue
+            return cambios
 
         @classmethod
         def _es_movible(cls, origen: Path) -> bool:
@@ -3046,6 +3106,32 @@ if not getattr(_sys, "_chpy_registrado", False):
     _sys.pycache_prefix = str(_CHPY)
     _CHPY.mkdir(parents=True, exist_ok=True)
 
+    def _pycache_sobrantes() -> tuple[_Path, ...]:
+        """Devuelve los __pycache__ del proyecto que no deben quedar con .pyc."""
+        return (
+            _RAIZ / "__pycache__",
+            _RAIZ / "stm1" / "__pycache__",
+            _RAIZ / "stm2" / "__pycache__",
+        )
+
+    def _recoger_pycache() -> None:
+        """Pasa los .pyc de los __pycache__ del proyecto a CHPY y los borra.
+
+        Python escribe el .pyc de BKLC en STMPY/__pycache__ antes de ejecutar
+        este bloque; aqui se mueve a CHPY y se quita la carpeta sobrante.
+        """
+        for _sobrante in _pycache_sobrantes():
+            if not _sobrante.is_dir():
+                continue
+            for _pyc in _sobrante.glob("*.pyc"):
+                _destino_pyc = _CHPY / _pyc.name
+                try:
+                    if not _destino_pyc.exists():
+                        _shutil.move(str(_pyc), str(_destino_pyc))
+                except OSError:
+                    continue
+            _shutil.rmtree(_sobrante, ignore_errors=True)
+
     def _limpiar_chpy() -> None:
         """Borra el contenido de CHPY y los __pycache__ del proyecto."""
         for _hijo in list(_CHPY.iterdir()):
@@ -3053,13 +3139,10 @@ if not getattr(_sys, "_chpy_registrado", False):
                 _shutil.rmtree(_hijo, ignore_errors=True)
             else:
                 _hijo.unlink(missing_ok=True)
-        for _sobrante in (
-            _RAIZ / "__pycache__",
-            _RAIZ / "stm1" / "__pycache__",
-            _RAIZ / "stm2" / "__pycache__",
-        ):
+        for _sobrante in _pycache_sobrantes():
             _shutil.rmtree(_sobrante, ignore_errors=True)
 
+    _recoger_pycache()
     _atexit.register(_limpiar_chpy)
     setattr(_sys, "_chpy_registrado", True)
 
