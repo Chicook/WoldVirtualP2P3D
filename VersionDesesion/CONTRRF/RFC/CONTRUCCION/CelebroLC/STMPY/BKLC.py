@@ -190,7 +190,7 @@ import atexit as _atexit, shutil as _shutil, sys as _sys
 from pathlib import Path as _Path
 
 # ================================================================== neurona principal
-class NeuronaPrincipal:
+ 
     """Neurona principal del sistema: perceptron de 2 capas con contexto.
 
     Que hace:
@@ -207,6 +207,9 @@ class NeuronaPrincipal:
       - `Filtros` (clase anidada): importa `stm2/BLK2STM2.py` y expone sus
         funciones principales (cargar, gestor, filtrar, panel, info). Su
         bloque de informacion entra en el contexto y en el entrenamiento.
+      - `Archivos` (clase anidada): importa `stm2/BLK3STM2.py` y expone sus
+        funciones principales (cargar, gestor, panel, info). Su bloque de
+        informacion entra en el contexto y en el entrenamiento.
       - `Datos` (clase anidada): crea los ejemplos de entrenamiento a
         partir de la informacion del propio sistema (bloques de stm1).
       - `Acelerador` (clase anidada): envia los calculos a la tarjeta
@@ -893,6 +896,62 @@ class NeuronaPrincipal:
                 "valida": cadena.es_valida(),
             }
 
+    # -------------------------------------------------------------- subsistema 0c
+    class Archivos:
+        """Subsistema de entrada/salida: importa stm2/BLK3STM2.py y usa sus funciones.
+
+        Importa el modulo de archivos y carpetas de forma perezosa y expone
+        sus funciones principales:
+          - `cargar()`: devuelve el modulo stm2.BLK3STM2 importado.
+          - `gestor()`: devuelve una instancia nueva de su clase principal
+            `GestorIO`.
+          - `panel()`: devuelve el recuadro de informacion del modulo.
+          - `info()`: resumen del modulo (ruta, clases y hash del bloque).
+        La neurona lee su bloque de informacion para el contexto, para los
+        ejemplos de entrenamiento y para explicarlo en el .md.
+        """
+
+        RUTA = Path(__file__).resolve().parent / "stm2" / "BLK3STM2.py"
+
+        @staticmethod
+        def cargar() -> Any:
+            """Importa `stm2/BLK3STM2.py` y devuelve el modulo."""
+            raiz = str(Path(__file__).resolve().parent)
+            if raiz not in sys.path:
+                sys.path.insert(0, raiz)
+            import importlib  # import perezoso
+            return importlib.import_module("stm2.BLK3STM2")
+
+        @classmethod
+        def gestor(cls) -> Any:
+            """Devuelve una instancia nueva de `GestorIO`."""
+            return cls.cargar().GestorIO()
+
+        @classmethod
+        def panel(cls) -> str:
+            """Devuelve el panel de informacion de `stm2/BLK3STM2.py`."""
+            return str(cls.cargar()._panel_info()["panel"])
+
+        @classmethod
+        def info(cls) -> dict[str, Any]:
+            """Resumen del modulo importado: ruta, clases y hash del bloque."""
+            modulo = cls.cargar()
+            cadena = modulo.cadena_de_informacion()
+            bloque = cadena.ultimo()
+            return {
+                "modulo": "stm2/BLK3STM2.py",
+                "ruta": str(cls.RUTA),
+                "clase_principal": "GestorIO",
+                "clases": ["GestorIO", "GestorArchivos"],
+                "bloque_hash": bloque.hash,
+                "valida": cadena.es_valida(),
+            }
+
+    # Alias de nombres posibles para el subsistema de E/S.
+    EntradaSalida = Archivos
+    IO = Archivos
+    ES = Archivos
+
     # -------------------------------------------------------------- subsistema 1
     class Contexto:
         """Subsistema de contexto: convierte el estado del sistema en vector.
@@ -911,7 +970,7 @@ class NeuronaPrincipal:
 
         def __init__(self) -> None:
             self.modulos = list(MODULOS_INICIALES)
-            self.modulos_stm2 = ["BLK1STM2", "BLK2STM2"]
+            self.modulos_stm2 = ["BLK1STM2", "BLK2STM2", "BLK3STM2"]
 
         def construir(self) -> tuple[list[float], list[str]]:
             """Devuelve (vector de entradas, nombre de cada entrada)."""
@@ -942,6 +1001,7 @@ class NeuronaPrincipal:
             cargadores = {
                 "BLK1STM2": NeuronaPrincipal.Avisos,
                 "BLK2STM2": NeuronaPrincipal.Filtros,
+                "BLK3STM2": NeuronaPrincipal.Archivos,
             }
             for nombre_stm2 in self.modulos_stm2:
                 valor_stm2 = 0.0
@@ -1072,6 +1132,7 @@ class NeuronaPrincipal:
             cargadores = {
                 "BLK1STM2": NeuronaPrincipal.Avisos,
                 "BLK2STM2": NeuronaPrincipal.Filtros,
+                "BLK3STM2": NeuronaPrincipal.Archivos,
             }
             base_stm2 = 3 + total_modulos
             for i, nombre_stm2 in enumerate(self.contexto.modulos_stm2):
@@ -3665,6 +3726,17 @@ def main(argv: list[str] | None = None) -> int:
         print()
         bc = BlockchainSTM()
         _mostrar_cadena(bc)
+        # Bloques de stm2 (BLK1STM2, BLK2STM2 y BLK3STM2) en la terminal.
+        print()
+        print("Bloques de stm2:")
+        for nombre_stm2 in ("BLK1STM2", "BLK2STM2", "BLK3STM2"):
+            try:
+                import importlib as _importlib
+                modulo_stm2 = _importlib.import_module("stm2." + nombre_stm2)
+                bloque_stm2 = modulo_stm2.cadena_de_informacion().ultimo()
+                print(f"#0  stm2/{nombre_stm2}.py  {bloque_stm2.hash}")
+            except Exception as error_stm2:
+                print(f"#0  stm2/{nombre_stm2}.py  error: {error_stm2}")
         # Ciclo 2 automatico: el INFO_<uuid>.md recien escrito se convierte
         # en pesos neuronales y se genera CICLO_<uuid>.py para ejecutarlo.
         try:

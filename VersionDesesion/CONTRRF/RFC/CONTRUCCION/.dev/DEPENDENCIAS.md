@@ -33,6 +33,7 @@ de abajo son las reales, ya fijadas en [`requirements.txt`](requirements.txt).
 | `pedalboard` | Cadena de efectos de voz | 0.9.26 |
 | `gTTS` | Síntesis de voz principal (depende de red) | 2.5.4 |
 | `comtypes` | Respaldo de voz Windows OneCore | 1.5.0 |
+| `svix` | Webhooks salientes firmados (Standard Webhooks) — `TLLDCD/src/STM_SGR/STM_CNX/svix_webhooks.py` | 2.11.2 (añadido 2026-12-24) |
 
 Lista canónica lista para `pip install`: [`requirements.txt`](requirements.txt).
 
