@@ -256,3 +256,18 @@ Pregunta: ¿que necesitarias  para  optimizar  la ram?
 
 ## qwen2.5:7b — OK
 Pregunta: hola  lucia
+
+## qwen2.5:7b — OK
+Pregunta: Hola  lucia como estas
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci

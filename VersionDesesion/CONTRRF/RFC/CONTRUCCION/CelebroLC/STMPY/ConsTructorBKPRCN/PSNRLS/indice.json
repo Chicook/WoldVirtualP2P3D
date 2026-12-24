@@ -1,0 +1,35 @@
+{
+  "neurona": "NeuronaPrincipal",
+  "fecha": "2026-12-24T02:12:03.999393+00:00",
+  "entradas": [
+    "bloques",
+    "valida",
+    "modulos",
+    "BLK1STM1",
+    "BLK2STM1",
+    "BLK3STM1",
+    "BLK4STM1",
+    "BLK5STM1",
+    "BLK6STM1",
+    "BLK7STM1",
+    "BLK8STM1",
+    "BLK9STM1",
+    "BLK10STM1",
+    "BLK1STM2",
+    "BLK2STM2"
+  ],
+  "total": 11,
+  "ficheros": [
+    "neurona_oculta_00.json",
+    "neurona_oculta_01.json",
+    "neurona_oculta_02.json",
+    "neurona_oculta_03.json",
+    "neurona_salida.json",
+    "red_neuronal_entrada.json",
+    "red_neuronal_refuerzo.json",
+    "red_neuronal_supervisado.json",
+    "red_neuronal_pesos.json",
+    "red_neuronal_aprendizaje.json",
+    "red_neuronal_indice.json"
+  ]
+}
