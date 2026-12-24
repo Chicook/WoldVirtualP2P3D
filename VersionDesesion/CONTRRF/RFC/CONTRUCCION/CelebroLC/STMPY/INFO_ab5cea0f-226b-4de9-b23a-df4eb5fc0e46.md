@@ -1,8 +1,8 @@
-# INFO_2b104472-a4e9-48ec-9828-ee804080c9c7
+# INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46
 
-- UUID: `2b104472-a4e9-48ec-9828-ee804080c9c7`
-- Fecha / Date: 2026-12-24T21:58:23.293994+00:00
-- Huella del codigo / Code fingerprint (SHA-256): `336906f5a6fb4c6172a01f6b28a401c02683a9f3fd1fedb2b7a90f25d69159f8`
+- UUID: `ab5cea0f-226b-4de9-b23a-df4eb5fc0e46`
+- Fecha / Date: 2026-12-24T22:21:16.579457+00:00
+- Huella del codigo / Code fingerprint (SHA-256): `78fc982634f92f3bb25ddea641f15de53070a2182b49d301484f3c89555a499d`
 - Fuentes leidas / Sources read: 14
 
 ## Español
@@ -54,10 +54,10 @@ Total: 48 clases, 104 funciones.
 
 ### Resultado de la neurona
 
-- Salida: 0.7557912717731262
-- Dispositivo: xpu
-- Perdida final: 0.0002342865101046276
-- Reparto de entrenamiento: CPU 50.0% / GPU 50.0% (7 ejemplos CPU, 7 ejemplos GPU)
+- Salida: None
+- Dispositivo: cpu
+- Perdida final: None
+- Reparto de entrenamiento: sin datos
 
 ### Modulo importado tras procesar los pesos: stm2/BLK1STM2.py
 
@@ -65,7 +65,7 @@ Tras el procesamiento de los pesos neuronales, la neurona define
 aqui el modulo de avisos importado por `NeuronaPrincipal.Avisos`:
 - Descripcion: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
 - Clases: 3 (GestorAvisos con Aviso y Contexto anidadas)
-- Bloque de informacion (SHA-256): 7649a52018dd0459e2f76de7cb43f1fc97d319c107c2446c83a07726381f5a84
+- Bloque de informacion (SHA-256): 5dd8acf5d16a2150c509ab2107087ee45f9726fc299eb00ed2b658b5d9d65525
 - Uso: define avisos con filtros, captura y registro en ctrmd; la
   neurona entrena tambien con su bloque de informacion.
 
@@ -79,7 +79,7 @@ entrena con el (contexto y ejemplos):
 - Funciones anidadas: compilar, formatear_aviso, mostrar_aviso,
   filterwarnings, simplefilter
 - Decoradores anidados: en_cache, valida_filtro, auditado
-- Bloque de informacion (SHA-256): c46c824154f81e1a6b699b70f84be11c854e7b9c0923fc7f800530007f24b110
+- Bloque de informacion (SHA-256): e1e1d9b2919e12097c0a7e88ca60bc0f82bfb6d72f7f62cafb3554a365c1dbb3
 - Uso: valida y añade filtros, formatea y muestra avisos, y registra
   cada filtro o aviso en ctrmd; al cerrar la sesion se entrena la
   neurona y se vacia ctrmd.
@@ -143,10 +143,10 @@ Total: 48 classes, 104 functions.
 
 ### Neuron result
 
-- Output: 0.7557912717731262
-- Device: xpu
-- Final loss: 0.0002342865101046276
-- Training split: CPU 50.0% / GPU 50.0% (7 CPU examples, 7 GPU examples)
+- Output: None
+- Device: cpu
+- Final loss: None
+- Training split: no data
 
 ### Imported module after weight processing: stm2/BLK1STM2.py
 
@@ -154,7 +154,7 @@ After processing the neural weights, the neuron defines here the
 warnings module imported by `NeuronaPrincipal.Avisos`:
 - Description: BLK1STM2 - Gestor de avisos (sistema de warnings) adaptado al sistema STM.
 - Classes: 3 (GestorAvisos with nested Aviso and Contexto)
-- Information block (SHA-256): 7649a52018dd0459e2f76de7cb43f1fc97d319c107c2446c83a07726381f5a84
+- Information block (SHA-256): 5dd8acf5d16a2150c509ab2107087ee45f9726fc299eb00ed2b658b5d9d65525
 - Use: defines warnings with filters, capture and ctrmd record; the
   neuron also trains with its information block.
 
@@ -168,7 +168,7 @@ and examples):
 - Nested functions: compilar, formatear_aviso, mostrar_aviso,
   filterwarnings, simplefilter
 - Nested decorators: en_cache, valida_filtro, auditado
-- Information block (SHA-256): c46c824154f81e1a6b699b70f84be11c854e7b9c0923fc7f800530007f24b110
+- Information block (SHA-256): e1e1d9b2919e12097c0a7e88ca60bc0f82bfb6d72f7f62cafb3554a365c1dbb3
 - Use: validates and adds filters, formats and shows warnings, and
   records each filter or warning in ctrmd; at session close the neuron
   is trained and ctrmd is emptied.
@@ -182,250 +182,6 @@ BLK2STM2 completes the project warning system. Its main class is GestorFiltros. 
 ### Detailed description of stm2/BLK3STM2.py: what it does and how it is built
 
 BLK3STM2 unifies file input and output operations in the GestorIO class. Its methods leer, escribir, anexar, copiar, mover, eliminar, listar, crear_carpeta, existe and tamaño return a summary with the path of the record saved in ConsTructorBKPRCN/ctrmd. The nested auditado decorator writes that record without breaking the operation. At session close, NeuronaPrincipal is trained and ctrmd is emptied. Includes SHA-256 blockchain block, information panel and terminal.
-
-## Cierre del ciclo 2 / Cycle 2 close
-
-### Español
-
-- Informe convertido en pesos neuronales: `INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md` (UUID 2b104472-a4e9-48ec-9828-ee804080c9c7).
-- Archivo Python ejecutado: `stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py` (se elimino al cerrar).
-- Que hizo el archivo:
-  1. Mostro en terminal el panel con los datos calculados.
-  2. Creo `ctrmd` en tiempo de ejecucion y escribio: construccion.json, pesos_neuronales.json, vector_entrada.json.
-  3. Espero el comando `borrar` por teclado.
-  4. Vacio `ctrmd` (construccion.json, pesos_neuronales.json, vector_entrada.json) y actualizo este .md el 2026-12-24T22:03:21.572941+00:00.
-  5. Se cerro la sesion con codigo 0.
-- Codigo ACEPTADO: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py` (carpeta `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7`).
-- Clase importada en BKLC.py dentro de NeuronaPrincipal: `STMGNLC_2b104472_a4e9_48ec_9828_ee804080c9c7`.
-- Funciones de esa clase: ruta, cargar, datos, huella, resumen y ejecutar.
-- Modulos aceptados en BKLC.py: 2b104472-a4e9-48ec-9828-ee804080c9c7.
-- Carpeta ActuaLizacion: E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\STMPY\ConstruccionDeVersionLC\PRY\LCtrabajando\ActuaLizacion.
-- Constructor LC: 886 carpetas creadas.
-- Variante del ciclo: 1
-- Huella del codigo: `e48bd90b03946580bbb31843c6a16da91b0088797c3fb8f2a8637144b906de22`
-- Archivo descartado: `stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py`
-- Codigo descartado (estructura y explicacion):
-
-**`panel()`** - dibuja el recuadro del panel en la terminal.
-
-```python
-    def panel(lineas, ancho=78):
-
-        """Dibuja un recuadro ASCII con las lineas indicadas."""
-
-        interior = ancho - 4
-
-        envueltas = []
-
-        for linea in lineas:
-
-```
-
-**`construir_ctrmd()`** - crea ctrmd y escribe los tres JSON de la construccion.
-
-```python
-    def construir_ctrmd():
-        """Crea ctrmd y ActuaLizacion (carpeta unica), ejecuta LC_constructor y escribe la construccion."""
-        global COPIA_SRC, ARCHIVOS_VACIOS, ESPEJO_TLLDCD
-        ACTUALIZACION.mkdir(parents=True, exist_ok=True)
-        COPIA_SRC = NeuronaConstructorLCcode.ejecutar()
-        ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
-        ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
-        CTRMD.mkdir(parents=True, exist_ok=True)
-
-        fecha = datetime.now(timezone.utc).isoformat()
-
-        ficheros = [CTRMD / "construccion.json", CTRMD / "pesos_neuronales.json",
-
-                    CTRMD / "vector_entrada.json"]
-
-        construccion = {
-```
-
-**`borrar_ctrmd()`** - vacia ctrmd y devuelve los nombres borrados.
-
-```python
-    def borrar_ctrmd():
-
-        """Borra el contenido de ctrmd dejando la carpeta vacia."""
-
-        borrados = []
-
-        if CTRMD.is_dir():
-
-            for hijo in list(CTRMD.iterdir()):
-
-                if hijo.is_dir():
-
-```
-
-**`actualizar_informe()`** - escribe este cierre y la memoria del ciclo en el .md.
-
-```python
-    def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
-
-        """Escribe el cierre, el codigo descartado y la memoria en el .md.
-
-
-
-        Si llega `aceptado`, el cierre dice tambien donde quedo el archivo y
-
-        que clase se importo en BKLC.py.
-
-        """
-
-```
-
-**`main()`** - muestra el panel, espera el comando borrar y cierra la sesion.
-
-```python
-    def main():
-
-        ficheros = construir_ctrmd()
-
-        lineas = [
-
-            "CICLO 2 - CONSTRUCCION EN CTRMD (TIEMPO DE EJECUCION)",
-
-            "",
-
-            f"Informe convertido en pesos: {DATOS['informe']} (UUID {DATOS['uuid']})",
-
-            f"Salida de la neurona: {DATOS['salida']}",
-
-            f"Perdida inicial: {DATOS['perdida_inicial']} | final: {DATOS['perdida_final']}",
-
-            f"Dispositivo: {DATOS['dispositivo']} | Ejemplos: {DATOS['ejemplos']} | Epocas: {DATOS['epocas']}",
-
-            f"Vector de entrada: {len(DATOS['vector'])} valores | Semilla: {DATOS['semilla']}",
-
-```
-- Mejora para la proxima generacion: Variante 2: verificar la lectura de los ficheros creados en ctrmd.
-- Sesion cerrada.
-
-### English
-
-- Report converted into neural weights: `INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md` (UUID 2b104472-a4e9-48ec-9828-ee804080c9c7).
-- Python file that ran: `stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py` (deleted on close).
-- What the file did:
-  1. Printed the panel in the terminal.
-  2. Created `ctrmd` at runtime and wrote: construccion.json, pesos_neuronales.json, vector_entrada.json.
-  3. Waited for the `borrar` command.
-  4. Emptied `ctrmd` (construccion.json, pesos_neuronales.json, vector_entrada.json) and updated this .md on 2026-12-24T22:03:21.572941+00:00.
-  5. Closed the session with code 0.
-- ACCEPTED code: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py` (folder `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7`).
-- Class imported into BKLC.py inside NeuronaPrincipal: `STMGNLC_2b104472_a4e9_48ec_9828_ee804080c9c7`.
-- Functions of that class: ruta, cargar, datos, huella, resumen and ejecutar.
-- Accepted modules in BKLC.py: 2b104472-a4e9-48ec-9828-ee804080c9c7.
-- ActuaLizacion folder: E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\STMPY\ConstruccionDeVersionLC\PRY\LCtrabajando\ActuaLizacion.
-- LC constructor: 886 folders created.
-- Cycle variant: 1
-- Code fingerprint: `e48bd90b03946580bbb31843c6a16da91b0088797c3fb8f2a8637144b906de22`
-- Discarded file: `stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py`
-- Discarded code (structure and explanation; code comments stay in Spanish):
-
-**`panel()`** - dibuja el recuadro del panel en la terminal.
-
-```python
-    def panel(lineas, ancho=78):
-
-        """Dibuja un recuadro ASCII con las lineas indicadas."""
-
-        interior = ancho - 4
-
-        envueltas = []
-
-        for linea in lineas:
-
-```
-
-**`construir_ctrmd()`** - crea ctrmd y escribe los tres JSON de la construccion.
-
-```python
-    def construir_ctrmd():
-        """Crea ctrmd y ActuaLizacion (carpeta unica), ejecuta LC_constructor y escribe la construccion."""
-        global COPIA_SRC, ARCHIVOS_VACIOS, ESPEJO_TLLDCD
-        ACTUALIZACION.mkdir(parents=True, exist_ok=True)
-        COPIA_SRC = NeuronaConstructorLCcode.ejecutar()
-        ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
-        ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
-        CTRMD.mkdir(parents=True, exist_ok=True)
-
-        fecha = datetime.now(timezone.utc).isoformat()
-
-        ficheros = [CTRMD / "construccion.json", CTRMD / "pesos_neuronales.json",
-
-                    CTRMD / "vector_entrada.json"]
-
-        construccion = {
-```
-
-**`borrar_ctrmd()`** - vacia ctrmd y devuelve los nombres borrados.
-
-```python
-    def borrar_ctrmd():
-
-        """Borra el contenido de ctrmd dejando la carpeta vacia."""
-
-        borrados = []
-
-        if CTRMD.is_dir():
-
-            for hijo in list(CTRMD.iterdir()):
-
-                if hijo.is_dir():
-
-```
-
-**`actualizar_informe()`** - escribe este cierre y la memoria del ciclo en el .md.
-
-```python
-    def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
-
-        """Escribe el cierre, el codigo descartado y la memoria en el .md.
-
-
-
-        Si llega `aceptado`, el cierre dice tambien donde quedo el archivo y
-
-        que clase se importo en BKLC.py.
-
-        """
-
-```
-
-**`main()`** - muestra el panel, espera el comando borrar y cierra la sesion.
-
-```python
-    def main():
-
-        ficheros = construir_ctrmd()
-
-        lineas = [
-
-            "CICLO 2 - CONSTRUCCION EN CTRMD (TIEMPO DE EJECUCION)",
-
-            "",
-
-            f"Informe convertido en pesos: {DATOS['informe']} (UUID {DATOS['uuid']})",
-
-            f"Salida de la neurona: {DATOS['salida']}",
-
-            f"Perdida inicial: {DATOS['perdida_inicial']} | final: {DATOS['perdida_final']}",
-
-            f"Dispositivo: {DATOS['dispositivo']} | Ejemplos: {DATOS['ejemplos']} | Epocas: {DATOS['epocas']}",
-
-            f"Vector de entrada: {len(DATOS['vector'])} valores | Semilla: {DATOS['semilla']}",
-
-```
-- Improvement for the next generation: Variante 2: verificar la lectura de los ficheros creados en ctrmd.
-- Session closed.
-
-## Memoria del ciclo / Cycle memory
-
-- Variante del ciclo: 1
-- Huella del codigo: `e48bd90b03946580bbb31843c6a16da91b0088797c3fb8f2a8637144b906de22`
-- Archivo descartado: `STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py`
 
 ---
 

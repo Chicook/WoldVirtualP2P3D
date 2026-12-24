@@ -100,9 +100,9 @@ BKLC (Blockchain Local) es el nucleo del sistema. Define:
 
 ## Registro en blockchain
 
-- Bloque creado: indice 14
-- Hash del bloque: `b64e152b9e728190241704d4e2609bd86340943933b2ae52534ab6f2ac52f22c`
-- Hash previo: `257aa9015ec1f1c005b3db63f5a2aa582cad97c05932af5343db9b845d8bf77e`
+- Bloque creado: indice 15
+- Hash del bloque: `d923b9bf99184046e74cbeff5d99818a627b0f89f44ec8357442a60f188d2970`
+- Hash previo: `b64e152b9e728190241704d4e2609bd86340943933b2ae52534ab6f2ac52f22c`
 - Cadena guardada en: `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\EnTreNamientoLC_bklc-inventario\cadena_ArChivosLC.json`
 - Validez de la cadena: True
 
