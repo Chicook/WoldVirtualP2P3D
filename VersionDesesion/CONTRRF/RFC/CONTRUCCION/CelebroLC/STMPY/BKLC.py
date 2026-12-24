@@ -192,7 +192,10 @@ from typing import Any, Callable  # tipos genericos
 import atexit as _atexit, shutil as _shutil, sys as _sys
 from pathlib import Path as _Path
 
-# ================================================================== neurona principal
+# ================================================================== 
+# neurona principal
+-------------------------------------------------------------------
+
 class NeuronaPrincipal:
     """Neurona principal del sistema: perceptron de 2 capas con contexto.
 
