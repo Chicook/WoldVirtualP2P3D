@@ -196,8 +196,10 @@ init_stmch_rutas()
 _COMANDOS_RFPRMN: Final[Dict[str, str]] = {"crear carpeta": "comando_crear_carpeta", "crear archivo": "comando_crear_archivo", "refactorizar": "comando_refactorizar", "actualizar": "actualizar", "enviar": "comando_enviar", "ia local": "comando_ia_local", "cerrar": "cerrar"}
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    for _flujo in (sys.stdout, sys.stderr):
+        _reconfigurar = getattr(_flujo, "reconfigure", None)
+        if _reconfigurar is not None:
+            _reconfigurar(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
