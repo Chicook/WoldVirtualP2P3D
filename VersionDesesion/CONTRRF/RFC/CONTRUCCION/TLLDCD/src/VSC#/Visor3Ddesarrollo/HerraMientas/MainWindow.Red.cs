@@ -92,6 +92,7 @@ namespace Visor3D
                 var lan = await DescubrimientoP2P.BuscarEnLanAsync(incluirPropio: true);
                 _nodosRedLan = lan.Nodos;
                 _puertosRedLan = lan.Puertos;
+                _puertosApiRedLan = lan.PuertosApi;
                 _indiceNodoSeleccionado = 0;
                 errorLan = lan.Error;
 
@@ -299,6 +300,22 @@ namespace Visor3D
             string baseUrl = url.TrimEnd('/');
             string sep = baseUrl.Contains('?') ? "&" : "/?";
             return $"{baseUrl}{sep}invitacion={Uri.EscapeDataString(token)}";
+        }
+
+        /// <summary>
+        /// Destino HTTP de la señal/DAO para un destino de sesión. Un destino LAN
+        /// (<c>ip:puerto</c> de la baliza) apunta al WebSocket del mundo: la señal
+        /// se pide por HTTP a la API P2P del anfitrión (puerto <c>_API_</c> de la
+        /// baliza, o 7890 si el anfitrión no lo anuncia). Las URL con esquema se
+        /// dejan intactas: el motor de cadena ya las normaliza a HTTP.
+        /// </summary>
+        private string UrlSenalDeDestino(string destino)
+        {
+            if (string.IsNullOrWhiteSpace(destino)) return destino;
+            if (destino.Contains("://")) return destino;
+            if (!TryParseConnectionTarget(destino, out string host, out _)) return destino;
+            int puertoApi = _puertosApiRedLan.TryGetValue(host, out int pa) ? pa : ConfigRed.PuertoApiP2P;
+            return $"http://{host}:{puertoApi}";
         }
 
         /// <summary>
@@ -645,7 +662,7 @@ namespace Visor3D
                 // y anunciar nuestra señal en cuanto el túnel esté listo.
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
-                    var senalPar = await _p2pServicio.ConectarYEncadenarAsync(_urlAmigoPendiente);
+                    var senalPar = await _p2pServicio.ConectarYEncadenarAsync(UrlSenalDeDestino(_urlAmigoPendiente));
                     if (senalPar != null)
                     {
                         if (string.IsNullOrWhiteSpace(_hostSesionUrl) && !string.IsNullOrWhiteSpace(senalPar.AnfitrionRaiz))
@@ -1068,7 +1085,7 @@ namespace Visor3D
                 App.WebNodo.UrlMundo = senal.UrlMundo;
             }
             if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente) && _p2pServicio?.Cadena != null)
-                _ = _p2pServicio.Cadena.EnviarSenalAsync(_urlAmigoPendiente);
+                _ = _p2pServicio.Cadena.EnviarSenalAsync(UrlSenalDeDestino(_urlAmigoPendiente));
             _ = _p2pServicio?.Cadena?.DifundirAsync();
 
             Dispatcher.Invoke(() =>

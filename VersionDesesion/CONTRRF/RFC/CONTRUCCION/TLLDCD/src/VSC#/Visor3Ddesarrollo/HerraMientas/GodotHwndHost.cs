@@ -459,9 +459,9 @@ namespace Visor3D
 
                     Console.WriteLine($"[GodotHwndHost] Lanzando proceso Godot: {_godotExePath}");
                     Console.WriteLine($"[GodotHwndHost] Mundo: {(_mainPack ?? _projectPath)}");
-                    Console.WriteLine($"[GodotHwndHost] Argumentos completos pasados al motor: {args}");
-                    Console.WriteLine($"[GodotHwndHost] Args de red (tras '--'): {(string.IsNullOrEmpty(_userArgs) ? "(ninguno -> SERVIDOR_LOCAL por defecto)" : _userArgs)}");
-                    Debug.WriteLine($"[GodotHwndHost] Lanzando proceso Godot: {_godotExePath} {args}");
+                    Console.WriteLine($"[GodotHwndHost] Argumentos completos pasados al motor: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(args)}");
+                    Console.WriteLine($"[GodotHwndHost] Args de red (tras '--'): {(string.IsNullOrEmpty(_userArgs) ? "(ninguno -> SERVIDOR_LOCAL por defecto)" : Visor3D.RedP2P.UrlSesion.RedactarInvitacion(_userArgs))}");
+                    Debug.WriteLine($"[GodotHwndHost] Lanzando proceso Godot: {_godotExePath} {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(args)}");
 
                     // Un motor de una ejecución anterior no debe seguir ocupando el 8911.
                     TerminarMotoresHuerfanos(_godotExePath ?? "");

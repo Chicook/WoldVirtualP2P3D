@@ -13,8 +13,8 @@ from typing import Dict, List, Optional
 
 from .rutas import (
     DEV_DIR,
+    DEV_GITHUB_DIR,
     DEV_PYTEST_INI,
-    GITHUB_DIR,
     PRY_DIR,
     PYCACHE_DIR,
     PYTEST_CACHE_DIR,
@@ -174,7 +174,7 @@ def traer_github_config() -> bool:
     Zero-Trust: validación de contención estricta y rechazo de enlaces simbólicos.
     """
     github_raiz = REPO_ROOT / ".github"
-    github_dev = GITHUB_DIR
+    github_dev = DEV_GITHUB_DIR
 
     # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
     if not (asegurar_ruta_en_repositorio(github_raiz) and asegurar_ruta_en_repositorio(github_dev)):

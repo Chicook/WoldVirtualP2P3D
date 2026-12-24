@@ -20,7 +20,6 @@ from .blockchain_mgr import (
 )
 from .entorno import (
     actualizar_vscode_config,
-    buscar_archivos_dev_desperdigados,
     configurar_variables_entorno,
     ejecutar_pytest,
     limpiar_cache_raiz,
@@ -54,8 +53,6 @@ from .rutas import (
     DEV_PYTEST_INI,
     GODOT_PROJECT_FILE,
     GODOT_PROY_DIR,
-    GITHUB_DIR,
-    GITHUB_RAIZ,
     IPFS_DIR,
     LEDGER_PATH,
     LUCIA_BAT_VISOR,
@@ -167,8 +164,6 @@ __all__ = [
     "IPFS_DIR",
     "VSCODE_DIR",
     "DEV_PYTEST_INI",
-    "GITHUB_DIR",
-    "GITHUB_RAIZ",
     "TRAE_DIR",
     "TRAE_RAIZ",
     "TLLDCD_DIR",

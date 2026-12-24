@@ -6,7 +6,91 @@
 > **Ámbito:** adaptar al proyecto todo lo que aporta la rama `DevDAO` y arreglar la conexión automática por invitación encadenada.
 > **Prioridad inicial (P0):** *Cadena de conexión automática por señal de invitación P2P* (descrita en el §3).
 
+
+Actúa como un arquitecto de software y especialista en gobernanza de repositorios Git.
+
+Necesito que redactes un documento completo en formato Markdown (`GIT_WORKFLOW_ROADMAP.md`) que defina la hoja de ruta, arquitectura de ramas y protocolo de trabajo para nuestro repositorio (`WoldVirtualP2P3D`), diseñado específicamente para coordinar múltiples agentes/entornos de IA y desarrolladores humanos sin generar un grafo caótico ni conflictos de integración.
+
+### Contexto del proyecto
+- **Ramas principales y funcionales detectadas:** `main`, `DevDAO`, y ramas experimentales por entorno/agente de IA (`DevChatGPTIA`, `DevAntigravityIDEIA`, `DevDeepSeekHarnessIA`, `DevDevinIA`, `DevOpenCodeIA`, `DevTraeIA`).
+- **Módulos y componentes clave:** Visor, Wold UX, módulo DAO P2P / blockchain local, e integración de `LucIA` (incluyendo su sistema de backups periódicos).
+- **Colaboradores:** Humanos (`Juan Angel Lopez Diaz`, `SirG9`, `umarG9`) + agentes IA operando en paralelo.
+- **Problema actual:** El grafo de commits muestra demasiadas ramas paralelas cruzándose, *merges* bidireccionales frecuentes (`DevDAO` <-> ramas IA <-> `main`), falta de limpieza tras integrar y mezcla de mensajes de commit convencionales con *merges* automáticos.
+
+### Estructura requerida para el `.md` de salida
+El documento debe ser práctico, accionable y contener:
+
+1. **Diagnóstico y Objetivos de la Hoja de Ruta**
+   - Resumen de los problemas actuales del grafo y cómo este estándar los resuelve.
+2. **Arquitectura de Ramas (Modelo Jerárquico Limpio)**
+   - Definición estricta de responsabilidades y permisos para:
+     - `main` (producción / releases estables como `v2.9.6`, protegida, solo recibe código probado).
+     - `develop` o `DevDAO` (rama de integración principal donde convergen los cambios antes de pasar a `main`).
+     - `ia/<nombre-agente>/<feature>` o `Dev<Agente>IA` (ramas efímeras de trabajo aislado para cada IA, prohibiendo cruces directos entre ramas de distintas IAs).
+     - `backup/<motivo>-YYYYMMDD` (política de retención y borrado tras validar el *merge*).
+   - Incluye un diagrama ASCII del flujo ideal (unidireccional: `rama IA/feature` -> `DevDAO` -> `main`).
+3. **Reglas de Sincronización e Integración (Cómo evitar el "espagueti" en el grafo)**
+   - Uso de `git rebase` o `squash merge` al integrar ramas de agentes IA hacia `DevDAO` para mantener un historial lineal y legible.
+   - Regla de oro: nunca hacer *merge* directo de una rama de IA a `main` ni cruzar ramas de IA entre sí.
+   - Protocolo obligatorio de cierre y borrado de ramas tras aceptar un Pull Request.
+4. **Convención de Commits y Pull Requests (Para Humanos e IAs)**
+   - Estándar *Conventional Commits* adaptado a nuestros módulos (`feat(visor):`, `fix(dao):`, `refactor(higiene):`, `chore(lucia):`, `docs:`, etc.).
+   - Plantilla breve de Pull Request que cualquier agente de IA deba rellenar antes de pedir revisión (qué cambió, archivos tocados, pruebas realizadas).
+5. **Hoja de Ruta de Implementación en 4 Fases (Checklist accionable)**
+   - **Fase 1 (Saneamiento inmediato):** Congelar creación de ramas nuevas, auditar ramas abiertas y limpiar ramas ya fusionadas o backups obsoletos.
+   - **Fase 2 (Protección y reglas en GitHub):** Configuración de *Branch Protection Rules* en `main` y `DevDAO` (requerir PR, bloquear *force-push*, habilitar *squash/rebase merge*).
+   - **Fase 3 (Instrucciones para Agentes IA):** Añadir este documento (o un `AGENTS.md` / `.cursorrules`) en la raíz del repo para que ChatGPT, DeepSeek, Devin, Trae, Antigravity y OpenCode sigan el flujo automáticamente.
+   - **Fase 4 (Automatización y Releases):** Flujo estándar para etiquetar versiones (`v2.9.x` -> `v3.0.0`) y generación automática de *changelogs*.
+
+Redacta el resultado final directamente en español, listo para copiar y guardar en la raíz del repositorio, usando tablas, listas de verificación (`- [ ]`) y bloques de comandos Git listos para ejecutar.
+
 ---
+
+## Qué es, en criollo
+
+**WoldVirtualP2P3D** quiere ser un **metaverso 3D descentralizado**: un mundo virtual con islas, donde cada usuario tiene su espacio y todos se juntan en una plaza central (una "DAO" con una asistente con IA y voz que se llama LucIA). La idea es que los usuarios se conecten **entre ellos (P2P)**, sin depender de un servidor central, y que haya un registro compartido tipo "ledger", algo parecido a una blockchain casera.
+
+Cómo está armado:
+- Una app de escritorio en **C#/.NET 8** para Windows.
+- **Godot 4** como motor 3D.
+- **Python** para la IA de LucIA.
+- Túneles de **Cloudflare/SSH** para conectar los equipos.
+
+Lo desarrolla una persona sola que coordina **8 agentes de IA** (ChatGPT, Devin, Cursor y otros), y cada agente trabaja en su propia rama.
+
+## ¿Está bien hecho?
+
+**Lo bueno, que es genuino:**
+- **El README es honesto.** Dice textualmente que *no es todavía un metaverso estable ni una red descentralizada*, que la conexión P2P entre dos PCs **no está probada** y que no tiene CI activa. Pocos proyectos se animan a decir eso de sí mismos.
+- Hay detalles de seguridad bien resueltos. Por ejemplo, las contraseñas se guardan con PBKDF2-SHA256 con sal y hay migración desde el formato viejo. Eso es lo correcto.
+- El nodo P2P solo escucha en `localhost`, así que no queda expuesto a Internet por error.
+
+**Las falencias, y acá está el problema de fondo:**
+
+1. **El repo es un depósito de todo, no un repositorio de código.** Pesa ~1,2 GB y tiene ~9.700 archivos. De eso:
+   - **~570 MB son dependencias commiteadas**: paquetes NuGet del runtime de .NET, un Python portable entero con scipy y otros 2.600 archivos de `site-packages`, cachés de builds.
+   - **~4.900 archivos son duplicados exactos** (~735 MB). El mismo `fallback.py` aparece en 8 carpetas distintas: `release210`, `release211`, `release298`…
+   - Texturas 4K de 27 MB, también repetidas.
+
+2. **Usa carpetas como si fueran control de versiones.** Hay `Actualizaciones/v2.8.5`, `v2.8.6`, `rebuild287`, `CopiaDeReferencia`, `tmp`… ¡Para eso existe Git! Con tantas copias no sabés cuál es el código "verdadero", y un bug arreglado en una copia sigue vivo en las otras.
+
+3. **La estructura no se entiende.** Todo vive bajo rutas como `VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/MTBGT/...`, con abreviaturas crípticas. Un dev nuevo se pierde en 5 minutos.
+
+4. **Lo central no está demostrado.** El P2P, que es justamente lo que le da nombre al proyecto, no se validó entre dos equipos reales. Además depende de un punto de encuentro central (el túnel de Cloudflare), así que hoy **no es descentralizado** de verdad.
+
+5. **Hay muchos agentes de IA y poca integración.** Ocho ramas de IA divergiendo, PRs abiertos y 49 issues. Sin CI que valide automáticamente, nadie garantiza que lo que mete un agente no rompa lo de otro.
+
+## Veredicto corto
+
+La **idea es ambiciosa y la documentación es honesta**, pero la **ingeniería de base está floja**. El problema no es el código en sí sino la **higiene del repo**: dependencias commiteadas, copias en carpetas y nada de CI. Es como una obra con buenos planos donde nunca se retiró el escombro: cada piso nuevo se construye encima de la basura del anterior.
+
+Si yo fuera el mantenedor, lo primero sería esto:
+- Limpiar el repo: sacar dependencias y builds, y usar `.gitignore` + Git LFS para los assets.
+- Quedarse con **una sola** copia del código fuente.
+- Poner una CI mínima.
+- Recién después, probar el P2P entre dos PCs reales.
+
+Lo revisé por la API de GitHub, sin compilar ni ejecutar nada, y del código solo leí algunos archivos sueltos (contraseñas y nodo P2P).
 
 ## 1. Contexto
 

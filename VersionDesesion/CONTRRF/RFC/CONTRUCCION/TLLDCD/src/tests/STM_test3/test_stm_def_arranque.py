@@ -1,6 +1,6 @@
 """Arranque, vigilancia y firma de release de STM_DEF.
 
-Continua ``test_stm_def.py``. No toca el hosts del sistema ni ejecuta muestras.
+Usa las muestras de ``muestras_stm_def.py``. No toca el hosts del sistema ni ejecuta muestras.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 _spec = importlib.util.spec_from_file_location(
-    "muestras_stm_def_arranque", Path(__file__).with_name("test_stm_def.py"),
+    "muestras_stm_def_arranque", Path(__file__).with_name("muestras_stm_def.py"),
 )
 _muestras = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None

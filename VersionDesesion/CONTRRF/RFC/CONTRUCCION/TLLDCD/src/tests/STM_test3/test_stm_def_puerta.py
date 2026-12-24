@@ -1,6 +1,6 @@
 """Puerta, motor, allowlist e historial de STM_DEF.
 
-Continua ``test_stm_def.py``. No toca el hosts del sistema ni ejecuta muestras.
+Usa las muestras de ``muestras_stm_def.py``. No toca el hosts del sistema ni ejecuta muestras.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 _spec = importlib.util.spec_from_file_location(
-    "muestras_stm_def", Path(__file__).with_name("test_stm_def.py"),
+    "muestras_stm_def", Path(__file__).with_name("muestras_stm_def.py"),
 )
 _muestras = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
@@ -105,7 +105,7 @@ def test_motor_informe_infectado(tmp_path, estado):
 
 def test_allowlist_ignora_fixtures_y_documentacion():
     permitidas = {p.as_posix() for p in deteccion.rutas_ignoradas()}
-    suite = Path(__file__).with_name("test_stm_def.py").resolve().as_posix()
+    suite = Path(__file__).with_name("muestras_stm_def.py").resolve().as_posix()
     assert suite in permitidas
     assert (SRC_DIR / "STM_DOC" / "Desarrollo" / "README_DESARROLLO.md").as_posix() in permitidas
 

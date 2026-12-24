@@ -183,12 +183,30 @@ namespace Visor3D.RedP2P
             return senal;
         }
 
+        /// <summary>
+        /// Normaliza un destino de cadena a HTTP: la señal y la DAO viajan por el
+        /// portal/API (http/https), nunca por el WebSocket del mundo. Un destino
+        /// LAN sin esquema (<c>ip:puerto</c>) o una URL <c>ws(s)://</c> heredada
+        /// del registro se convierten antes de pedir o publicar la señal.
+        /// </summary>
+        public static string NormalizarDestinoHttp(string destino)
+        {
+            string limpio = (destino ?? string.Empty).Trim().TrimEnd('/');
+            if (limpio.StartsWith("wss://", StringComparison.OrdinalIgnoreCase))
+                return "https://" + limpio["wss://".Length..];
+            if (limpio.StartsWith("ws://", StringComparison.OrdinalIgnoreCase))
+                return "http://" + limpio["ws://".Length..];
+            if (!limpio.Contains("://")) return "http://" + limpio;
+            return limpio;
+        }
+
         /// <summary>Lee la señal publicada por un nodo. Devuelve null si no responde o no es JSON.</summary>
         private async Task<string?> PedirSenalAsync(string destino, CancellationToken ct)
         {
+            string baseHttp = NormalizarDestinoHttp(destino);
             foreach (string ruta in new[] { "/api/senal", "/senal" })
             {
-                string url = $"{destino.TrimEnd('/')}{ruta}";
+                string url = $"{baseHttp}{ruta}";
                 try
                 {
                     using var respuesta = await _http.GetAsync(url, ct).ConfigureAwait(false);
@@ -212,9 +230,10 @@ namespace Visor3D.RedP2P
 
             // El portal sirve /api/senal y el nodo P2P local /senal: se prueban los dos
             // para que la cadena funcione tanto por túnel como por la red local.
+            string baseHttp = NormalizarDestinoHttp(destino);
             foreach (string ruta in new[] { "/api/senal", "/senal" })
             {
-                string url = $"{destino.TrimEnd('/')}{ruta}";
+                string url = $"{baseHttp}{ruta}";
                 try
                 {
                     using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");

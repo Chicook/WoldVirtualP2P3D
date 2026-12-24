@@ -15,7 +15,7 @@ from pathlib import Path
 class GestorRutas:
     """Calcula las rutas del proyecto a partir de la raíz `.dev`."""
 
-    def __init__(self, dev_dir: Path | str | None = None) -> None:
+    def __init__(self, dev_dir: Path | str | None = None, plataforma: str | None = None) -> None:
         modulo_actual = Path(__file__).resolve().parent
         self.DEV_DIR = Path(dev_dir).resolve() if dev_dir is not None else modulo_actual.parent.resolve()
         self.MODULOS_DIR = self.DEV_DIR / "modulos"
@@ -26,15 +26,20 @@ class GestorRutas:
         self.REPO_ROOT = self.VERSION_DIR.parent
 
         # Runtime y herramientas exclusivos de .dev.
+        # D3 (ADR D1-D7): el layout del intérprete depende del SO anfitrión:
+        # Windows usa Scripts/python.exe; POSIX (Linux CI) usa bin/python.
+        # `plataforma` permite inyectar el SO en tests sin parchear os.name
+        # (pathlib decide WindowsPath/PosixPath con os.name en tiempo real).
+        es_windows = (plataforma if plataforma is not None else os.name) == "nt"
         self.PYTHON_DIR = self.DEV_DIR / ".python"
-        self.PYTHON_EXE = self.PYTHON_DIR / "python.exe"
-        self.PYTHONW_EXE = self.PYTHON_DIR / "pythonw.exe"
+        self.PYTHON_EXE = self.PYTHON_DIR / ("python.exe" if es_windows else "bin/python")
+        self.PYTHONW_EXE = self.PYTHON_DIR / ("pythonw.exe" if es_windows else "bin/python")
         self.GESTOR_ENTORNO_PY = self.DEV_DIR / "gestor_entorno.py"
         self.REQUIREMENTS_TXT = self.DEV_DIR / "requirements.txt"
         self.DEPENDENCIAS_JSON = self.DEV_DIR / "dependencias.json"
         self.VENV_DIR = self.DEV_DIR / "venv"
-        self.VENV_PYTHON = self.VENV_DIR / "Scripts" / "python.exe"
-        self.VENV_PYTHONW = self.VENV_DIR / "Scripts" / "pythonw.exe"
+        self.VENV_PYTHON = self.VENV_DIR / ("Scripts/python.exe" if es_windows else "bin/python")
+        self.VENV_PYTHONW = self.VENV_DIR / ("Scripts/pythonw.exe" if es_windows else "bin/python")
         self.PYTEST_CACHE_DIR = self.DEV_DIR / ".pytest_cache"
         self.RUFF_CACHE_DIR = self.DEV_DIR / ".ruff_cache"
         self.PYCACHE_DIR = self.DEV_DIR / "pycache"
@@ -46,6 +51,8 @@ class GestorRutas:
         self.DEV_GITHUB_WORKFLOWS_DIR = self.DEV_GITHUB_DIR / "workflows"
         self.REPO_GITHUB_DIR = self.REPO_ROOT / ".github"
         self.REPO_GITHUB_WORKFLOWS_DIR = self.REPO_GITHUB_DIR / "workflows"
+        self.TRAE_DIR = self.DEV_DIR / ".trae"
+        self.TRAE_RAIZ = self.REPO_ROOT / ".trae"
 
         # Taller, proyectos y fuentes heredadas.
         self.TLLDCD_DIR = self.CONTRUCCION_DIR / "TLLDCD"
@@ -178,6 +185,8 @@ DEV_GITHUB_DIR = RUTAS.DEV_GITHUB_DIR
 DEV_GITHUB_WORKFLOWS_DIR = RUTAS.DEV_GITHUB_WORKFLOWS_DIR
 REPO_GITHUB_DIR = RUTAS.REPO_GITHUB_DIR
 REPO_GITHUB_WORKFLOWS_DIR = RUTAS.REPO_GITHUB_WORKFLOWS_DIR
+TRAE_DIR = RUTAS.TRAE_DIR
+TRAE_RAIZ = RUTAS.TRAE_RAIZ
 TLLDCD_DIR = RUTAS.TLLDCD_DIR
 TLLDCD_SRC = RUTAS.TLLDCD_SRC
 STM_RFC_DIR = RUTAS.STM_RFC_DIR

@@ -253,3 +253,42 @@ Pregunta: puedes  analizarte  a ti  misma  y darme  una opinion  objetiva?
 
 ## qwen2.5:7b — OK
 Pregunta: ¿que necesitarias  para  optimizar  la ram?
+
+## qwen2.5:7b — OK
+Pregunta: hola  lucia
+
+## qwen2.5:7b — OK
+Pregunta: Hola  lucia como estas
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a9049c86
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia., puedes  analizarte en profundidad  a  ti misma  y crear  un plan de desarrollo detallado de como  te  refac
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_888283de

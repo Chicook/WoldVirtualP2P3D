@@ -17,6 +17,8 @@ namespace Visor3D.RedP2P
         public const int PuertoPortalMax = 3040;
         public const int PuertoChat = 8920;
         public const int PuertoDaoModularBase = 8766;
+        public const int PuertoWebNodo = 8082;
+        public const int PuertoDaoPuente = 7892;
         public const int DesplazamientoProxyInterno = 100;
         public const int RangoChat = 10;
         public const int PasoInstancia = 20;
@@ -45,6 +47,31 @@ namespace Visor3D.RedP2P
         public static int PuertoPortalMaxInstancia => PuertoPortalMax + DesplazamientoInstancia;
         public static int PuertoChatInstancia => PuertoChat + DesplazamientoInstancia;
         public static int PuertoDaoModularInstancia => PuertoDaoModularBase + DesplazamientoInstancia;
+        public static int PuertoWebNodoInstancia => PuertoWebNodo + DesplazamientoInstancia;
+        public static int PuertoDaoPuenteInstancia => PuertoDaoPuente + DesplazamientoInstancia;
+
+        /// <summary>
+        /// Bandera de reversión del canario F3: <c>WVP_TUNNEL_ROTATION=0</c> devuelve el
+        /// ciclado clásico de proveedores sin cuarentenas. La clasificación de salud
+        /// (429 nunca es OK) se mantiene siempre: es corrección, no rotación.
+        /// </summary>
+        public static bool RotacionTunelesActiva =>
+            !string.Equals(Environment.GetEnvironmentVariable("WVP_TUNNEL_ROTATION"), "0", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Puerto del relay de chat de un anfitrión LAN a partir del puerto de su
+        /// mundo (baliza <c>_WS_</c>). El desplazamiento de instancia es el mismo
+        /// para todos los puertos; si el puerto no encaja en la tabla, se asume
+        /// la instancia base.
+        /// </summary>
+        public static int PuertoChatDesdePuertoMundo(int puertoMundo)
+        {
+            int desplazamiento = puertoMundo - PuertoMotorWs;
+            bool valido = desplazamiento >= 0
+                          && desplazamiento <= MaxInstanciasLocales * PasoInstancia
+                          && desplazamiento % PasoInstancia == 0;
+            return PuertoChat + (valido ? desplazamiento : 0);
+        }
 
         /// <summary>
         /// True cuando el número leído en un enlace no es el del motor.

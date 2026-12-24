@@ -507,13 +507,13 @@ namespace Visor3D
                         {
                             // Inyectar rol explícito de cliente hacia el destino remoto
                             userArgs += $" --client --ip={targetHost} --port={targetPort} --peer-url=\"{peerUrl}\"";
-                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={peerUrl})";
+                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})";
                             if (!destino.Equals(_urlAmigoPendiente, StringComparison.OrdinalIgnoreCase))
                             {
                                 rolLog += $" | raíz de la sesión; el enlace apuntaba a {_urlAmigoPendiente}";
                             }
-                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
-                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
+                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
+                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
 
                             if (!EsIpLiteral(targetHost))
                             {
@@ -526,9 +526,9 @@ namespace Visor3D
                         else
                         {
                             userArgs += $" --peer-url=\"{peerUrl}\"";
-                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO (URL sin parsear: {peerUrl})";
-                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
-                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {userArgs}");
+                            rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO (URL sin parsear: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})";
+                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
+                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
                         }
                         // El invitado también genera su propio túnel efímero para encadenar la señal a U3.
                         _ = EstablecerTunelEfimeroAsync();

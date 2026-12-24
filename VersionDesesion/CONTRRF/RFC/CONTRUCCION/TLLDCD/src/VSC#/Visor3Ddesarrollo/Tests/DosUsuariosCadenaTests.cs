@@ -31,6 +31,7 @@ namespace Visor3D.Tests
     /// red (cuentas, señal firmada, difusión y registro), que es lo que decide si
     /// dos usuarios pueden verse.
     /// </summary>
+    [Collection("Tuneles")]
     public sealed class DosUsuariosCadenaTests : IDisposable
     {
         private const string TokenSesion = "0123456789abcdef0123456789abcdef";
