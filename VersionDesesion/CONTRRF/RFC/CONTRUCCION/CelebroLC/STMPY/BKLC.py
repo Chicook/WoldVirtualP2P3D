@@ -1,7 +1,7 @@
 """
 
 BKLC.py - Blockchain Local: blockchain principal del sistema.
-
+ 
 Que hace:
   - Define la cadena de bloques principal: `CadenaBlockchain`. Cada bloque
     tiene indice, marca de tiempo, datos, hash del bloque anterior y su
@@ -167,7 +167,7 @@ if __name__ == "__main__":
 
 # ------------------------------------------------------------------ 
 # imports
---------------------------------------------------------------------
+# --------------------------------------------------------------------
 
 import argparse  # lee las opciones de la linea de ordenes
 import ast  # lee clases y funciones del codigo para el INFO_<uuid>.md
@@ -197,7 +197,7 @@ from pathlib import Path as _Path
 
 # ================================================================== 
 # neurona principal
--------------------------------------------------------------------
+# -------------------------------------------------------------------
 
 class NeuronaPrincipal:
     """Neurona principal del sistema: perceptron de 2 capas con contexto.
@@ -240,7 +240,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     #   subsistema 0
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Avisos:
         """Subsistema de avisos: importa stm2/BLK1STM2.py y usa sus funciones.
@@ -315,7 +315,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     #  subsistema 0b
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Filtros:
         """Subsistema de filtros: importa stm2/BLK2STM2.py y usa sus funciones.
@@ -390,7 +390,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 1
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Contexto:
         """Subsistema de contexto: convierte el estado del sistema en vector.
@@ -455,7 +455,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 2
-    ----------------------------------------------------------------
+    #----------------------------------------------------------------
 
     class Pesos:
         """Subsistema de pesos: genera, guarda y borra los pesos iniciales.
@@ -527,7 +527,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 3
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Activacion:
         """Subsistema de activacion: funciones matematicas de la neurona."""
@@ -539,7 +539,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 4
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Datos:
         """Subsistema de datos: ejemplos de entrenamiento del propio sistema.
@@ -599,7 +599,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 5
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Acelerador:
         """Subsistema de GPU: calcula y entrena en la tarjeta grafica.
@@ -858,7 +858,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 6
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class Documentacion:
         """Subsistema de informe: crea INFO_<uuid>.md en la raiz del proyecto.
@@ -1172,7 +1172,7 @@ class NeuronaPrincipal:
 
     # -------------------------------------------------------------- 
     # subsistema 7
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     class CicloInforme:
         """Ciclo 2: convierte INFO_<uuid>.md en pesos neuronales y genera un .py.
@@ -2105,7 +2105,7 @@ if __name__ == "__main__":
 
     # -------------------------------------------------------------- 
     # construccion
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     def __init__(self, semilla: int | None = 20261223, guardar: bool = True,
                  escribir_informe: bool = True) -> None:
@@ -2159,7 +2159,7 @@ if __name__ == "__main__":
 
     # -------------------------------------------------------------- 
     # ejecucion
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     def activar(self) -> float:
         """Calcula la salida de la neurona con el contexto actual.
@@ -2241,7 +2241,7 @@ if __name__ == "__main__":
 
     # -------------------------------------------------------------- 
     # neuronas PSNRLS
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     def guardar_neuronas(self) -> Path:
         """Guarda una ficha JSON por cada neurona en ConsTructorBKPRCN/PSNRLS.
@@ -2302,7 +2302,7 @@ if __name__ == "__main__":
 
     # -------------------------------------------------------------- 
     # guardado
-    ----------------------------------------------------------------
+    # ----------------------------------------------------------------
 
     def guardar_pesos(self) -> Path:
         """Guarda los pesos en el fichero de ejecucion y devuelve la ruta."""
@@ -2334,7 +2334,7 @@ if __name__ == "__main__":
 
     # ------------------------------------------------------ 
     # red neuronal externa
-    --------------------------------------------------------
+    # --------------------------------------------------------
 
     class RedNeuronal:
         """Red neuronal externa (carpeta RedNeuronal) unida al ciclo principal.
@@ -2624,7 +2624,7 @@ if __name__ == "__main__":
     CARPETA_ACEPTADOS: str = ''
     MODULOS_EN_CARPETA: int = 0
     # @@STMGNLC_FIN@@
-    ---------------------------------------------------------
+    # ---------------------------------------------------------
 
 _BASE = _Path(__file__).resolve().parent
 _RAIZ = _BASE.parent if _BASE.name == "stm1" else _BASE
@@ -2659,7 +2659,7 @@ HASH_GENESIS = "0" * 64  # hash previo ficticio del primer bloque
 
 # ------------------------------------------------------------------ 
 # decoradores
---------------------------------------------------------------------
+# --------------------------------------------------------------------
 
 def cacheado(func: Callable[..., Any]) -> Callable[..., Any]:
     """Decorador: guarda el resultado de `func` en `self._cache`.
@@ -2698,7 +2698,7 @@ def resiliente(func: Callable[..., Any]) -> Callable[..., Any]:
 
 # ================================================================== 
 # bloques
---------------------------------------------------------------------
+# --------------------------------------------------------------------
 
 class Bloque:
     """Un bloque de la cadena principal con su huella SHA-256.
@@ -2828,7 +2828,7 @@ class CadenaBlockchain:
 
 # ================================================================== 
 # clase principal
---------------------------------------------------------------------
+# --------------------------------------------------------------------
 
 class BlockchainSTM:
     """Cadena de bloques principal del sistema, con los bloques de stm1.
@@ -2853,7 +2853,7 @@ class BlockchainSTM:
 
     # ---------------------------------------------------------- 
     # carga de modulos
-    ------------------------------------------------------------
+    # ------------------------------------------------------------
   
     @cacheado
     def ruta_modulo(self, nombre: str) -> Path:
@@ -2924,7 +2924,7 @@ class BlockchainSTM:
 
     # ---------------------------------------------------------- 
     # cadena
-    -----------------------------------------------------------
+    # -----------------------------------------------------------
 
     def construir_inicial(self) -> dict[str, Any]:
         """Añade a la cadena un bloque por cada modulo de `stm1`.
@@ -2957,7 +2957,7 @@ class BlockchainSTM:
 
     # ---------------------------------------------------------- 
     # ficheros
-    ------------------------------------------------------------
+    # ------------------------------------------------------------
 
     def guardar(self, ruta: str | Path) -> Path:
         """Guarda la cadena en un fichero JSON y devuelve su ruta."""
@@ -2985,7 +2985,7 @@ class BlockchainSTM:
 
     # ---------------------------------------------------------- 
     # resumen e info
-    ------------------------------------------------------------
+    # ------------------------------------------------------------
 
     def resumen(self) -> dict[str, Any]:
         """Devuelve un resumen de la cadena y de los modulos cargados."""
@@ -3023,7 +3023,7 @@ class BlockchainSTM:
 #     )
 # ================================================================== 
 # bloque de BKLC
-------------------------------------------------------------------------
+# ------------------------------------------------------------------------
 
 TEXTO_INFO = [
     "BKLC - BLOCKCHAIN LOCAL",
@@ -3078,7 +3078,7 @@ def crear_panel(lineas: list[str], ancho: int = 78) -> str:
 
 # ------------------------------------------------------------------ 
 # linea de ordenes
---------------------------------------------------------------------
+# --------------------------------------------------------------------
 
 def configurar_salida() -> None:
     """Pone la salida en UTF-8 cuando no es consola (redirigida o tuberia)."""
