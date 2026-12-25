@@ -6360,8 +6360,8 @@ def construir_ctrmd():
     # LC_constructor.py (crear_archivo) dentro de NeuronaConstructorLCcode.
     # ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
     ARCHIVOS_VACIOS = {}
-    ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
-    ANALISIS_CODIGO = NeuronaAnalisisCodigoLC.ejecutar()
+    # ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()  # desactivado para evitar flujo duplicado
+    # ANALISIS_CODIGO = NeuronaAnalisisCodigoLC.ejecutar()  # desactivado para evitar flujo duplicado
     CTRMD.mkdir(parents=True, exist_ok=True)
 
     fecha = datetime.now(timezone.utc).isoformat()
@@ -6404,8 +6404,8 @@ def construir_ctrmd():
 
                 "src_copiado": COPIA_SRC,
         "archivos_vacios": ARCHIVOS_VACIOS,
-        "espejo_tlldcd": ESPEJO_TLLDCD,
-        "analisis_codigo": ANALISIS_CODIGO,
+        # "espejo_tlldcd": ESPEJO_TLLDCD,
+        # "analisis_codigo": ANALISIS_CODIGO,
     }
 
     ficheros[0].write_text(json.dumps(construccion, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -8678,9 +8678,78 @@ if __name__ == "__main__":
     # conviene editarlo a mano.
 
     # @@STMGNLC_INICIO@@
-    MODULOS_ACEPTADOS: tuple[str, ...] = ()
-    CARPETA_ACEPTADOS: str = ''
-    MODULOS_EN_CARPETA: int = 0
+    MODULOS_ACEPTADOS: tuple[str, ...] = ('cd101b3b-7d10-40fb-bcee-9b328df3b0bb',)
+    CARPETA_ACEPTADOS: str = 'cd101b3b-7d10-40fb-bcee-9b328df3b0bb'
+    MODULOS_EN_CARPETA: int = 1
+
+    # ------------------------------------------------ modulo aceptado
+    class STMGNLC_cd101b3b_7d10_40fb_bcee_9b328df3b0bb:
+        """Modulo aceptado con el comando aceptado (variante 1).
+
+        Archivo: STMGNLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb/stmMDLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.py
+        Lee ese archivo y devuelve sus datos del ciclo.
+        """
+
+        UUID = 'cd101b3b-7d10-40fb-bcee-9b328df3b0bb'
+        VARIANTE = 1
+        RUTA = 'STMGNLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb/stmMDLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.py'
+        INFORME = 'INFO_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.md'
+
+        @classmethod
+        def ruta(cls) -> Path:
+            """Devuelve la ruta del archivo aceptado."""
+            return Path(__file__).resolve().parent / cls.RUTA
+
+        @classmethod
+        def cargar(cls):
+            """Carga el archivo aceptado como modulo y lo devuelve."""
+            ruta = cls.ruta()
+            if not ruta.is_file():
+                raise FileNotFoundError(ruta)
+            especificacion = importlib.util.spec_from_file_location(f"stmMDLC_{cls.UUID}", ruta)
+            if especificacion is None or especificacion.loader is None:
+                raise ImportError(ruta.name)
+            modulo = importlib.util.module_from_spec(especificacion)
+            especificacion.loader.exec_module(modulo)
+            return modulo
+
+        @classmethod
+        def datos(cls) -> dict:
+            """Devuelve los datos del ciclo del archivo aceptado."""
+            try:
+                datos = dict(cls.cargar().DATOS)
+            except Exception:
+                return {}
+            claves = ('uuid', 'informe', 'variante', 'salida', 'epocas', 'perdida_final')
+            return {clave: datos.get(clave) for clave in claves}
+
+        @classmethod
+        def huella(cls) -> str:
+            """Devuelve el SHA-256 del archivo aceptado (vacio si falta)."""
+            try:
+                return hashlib.sha256(cls.ruta().read_bytes()).hexdigest()
+            except OSError:
+                return ""
+
+        @classmethod
+        def resumen(cls) -> dict:
+            """Devuelve clase, uuid, variante, ruta, informe y datos."""
+            return {
+                "clase": cls.__name__,
+                "uuid": cls.UUID,
+                "variante": cls.VARIANTE,
+                "ruta": cls.RUTA,
+                "informe": cls.INFORME,
+                "huella": cls.huella(),
+                "datos": cls.datos(),
+            }
+
+        @classmethod
+        def ejecutar(cls) -> dict:
+            """Devuelve el resumen y confirma que el modulo se carga."""
+            resumen = cls.resumen()
+            resumen["cargado"] = bool(resumen["datos"])
+            return resumen
     # @@STMGNLC_FIN@@
 
 
