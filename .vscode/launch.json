@@ -1,0 +1,172 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "C#: Launch Startup Project",
+            "type": "dotnet",
+            "request": "launch",
+            "__csdevkitLaunchStartupProject": true
+        },
+        {
+            "name": "C#: StmQa",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\PRY\\LCtrabajando\\ActuaLizacion\\STM_HRTS\\STM_QA\\csharp\\StmQa.csproj",
+            "launchProfileName": "stm-qa",
+            "launchConfigurationId": "stm-qa"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\PRY\\LCtrabajando\\ActuaLizacion\\VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\Visor3D.csproj",
+            "launchProfileName": "LCDMWoldVirtualP2P3Dv2.8.5",
+            "launchConfigurationId": "LCDMWoldVirtualP2P3Dv2.8.5"
+        },
+        {
+            "name": "C#: WoldVirtual.Servidor",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\RFC\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Servidor\\WoldVirtual.Servidor.csproj",
+            "launchProfileName": "WoldVirtualP2P3D.Servidor",
+            "launchConfigurationId": "WoldVirtualP2P3D.Servidor"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\LCtrabajando\\src\\VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\Visor3D.csproj",
+            "launchProfileName": "LCDMWoldVirtualP2P3Dv2.8.6",
+            "launchConfigurationId": "LCDMWoldVirtualP2P3Dv2.8.6"
+        },
+        {
+            "name": "C#: Visor3DTests",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\LCtrabajando\\src\\VSC#\\Visor3Ddesarrollo\\Tests\\Visor3DTests.csproj",
+            "launchProfileName": "Visor3DTests",
+            "launchConfigurationId": "Visor3DTests"
+        },
+        {
+            "name": "C#: TNLC",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\LCtrabajando\\src\\VSC#\\Visor3Ddesarrollo\\TunelesSshAlternativos\\TNLC#\\TNLC.csproj",
+            "launchProfileName": "TNLC",
+            "launchConfigurationId": "TNLC"
+        },
+        {
+            "name": "C#: VisorLinux",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\LCtrabajando\\src\\VSC#\\Visor3Ddesarrollo\\VisorLinux\\VisorLinux.csproj",
+            "launchProfileName": "woldvirtual-linux",
+            "launchConfigurationId": "woldvirtual-linux"
+        },
+        {
+            "name": "C#: StmQa",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\STM_HRTS\\STM_QA\\csharp\\StmQa.csproj",
+            "launchProfileName": "stm-qa",
+            "launchConfigurationId": "stm-qa"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\Visor3D.csproj",
+            "launchProfileName": "LCDMWoldVirtualP2P3Dv2.8.5",
+            "launchConfigurationId": "LCDMWoldVirtualP2P3Dv2.8.5"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\Visor3D.csproj",
+            "launchProfileName": "LCDMWoldVirtualP2P3Dv2.8.6",
+            "launchConfigurationId": "LCDMWoldVirtualP2P3Dv2.8.6"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\HerraMientas\\Visor3D.csproj",
+            "launchProfileName": "DAOLCDMWoldVirtualP2P3Dv2.9.6",
+            "launchConfigurationId": "DAOLCDMWoldVirtualP2P3Dv2.9.6"
+        },
+        {
+            "name": "C#: Visor3DTests",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\Tests\\Visor3DTests.csproj",
+            "launchProfileName": "Visor3DTests",
+            "launchConfigurationId": "Visor3DTests"
+        },
+        {
+            "name": "C#: TNLC",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\TunelesSshAlternativos\\TNLC#\\TNLC.csproj",
+            "launchProfileName": "TNLC",
+            "launchConfigurationId": "TNLC"
+        },
+        {
+            "name": "C#: VisorLinux",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\VisorLinux\\VisorLinux.csproj",
+            "launchProfileName": "woldvirtual-linux",
+            "launchConfigurationId": "woldvirtual-linux"
+        },
+        {
+            "name": "C#: WoldVirtual.Servidor",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Servidor\\WoldVirtual.Servidor.csproj",
+            "launchProfileName": "WoldVirtualP2P3D.Servidor",
+            "launchConfigurationId": "WoldVirtualP2P3D.Servidor"
+        },
+        {
+            "name": "C#: VisorLinux",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\SistemaPrincipal\\PRY\\Archivo\\DocPrincipal\\copiadeseguridad\\CONTRRF\\TLLDCD\\src\\VSC#\\Visor3Ddesarrollo\\VisorLinux\\VisorLinux.csproj",
+            "launchProfileName": "woldvirtual-linux",
+            "launchConfigurationId": "woldvirtual-linux"
+        },
+        {
+            "name": "C#: Visor3DTests",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\SistemaPrincipal\\PRY\\Archivo\\VersionesDeRefuerzo\\actualizacion_bfef2dea\\src\\VSC#\\Tests\\Visor3DTests.csproj",
+            "launchProfileName": "Visor3DTests",
+            "launchConfigurationId": "Visor3DTests"
+        },
+        {
+            "name": "C#: Visor3D",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\SistemaPrincipal\\PRY\\Archivo\\VersionesDeRefuerzo\\actualizacion_bfef2dea\\src\\VSC#\\Visor3D.csproj",
+            "launchProfileName": "DMWoldVirtualP2P3Dv2.8.1",
+            "launchConfigurationId": "DMWoldVirtualP2P3Dv2.8.1"
+        },
+        {
+            "name": "C#: VisorLinux",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\WoldVirtualP2P3D\\VersionDesesion\\SistemaPrincipal\\PRY\\Archivo\\VersionesDeRefuerzo\\actualizacion_bfef2dea\\src\\VSC#\\VisorLinux\\VisorLinux.csproj",
+            "launchProfileName": "woldvirtual-linux",
+            "launchConfigurationId": "woldvirtual-linux"
+        },
+        {
+            "name": "C#: Debug Active File",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${file}"
+        }
+    ]
+}
