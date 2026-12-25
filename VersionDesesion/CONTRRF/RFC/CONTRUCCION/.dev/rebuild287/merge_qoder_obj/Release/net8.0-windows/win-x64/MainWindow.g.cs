@@ -1015,4 +1015,3 @@ namespace Visor3D {
         }
     }
 }
-
