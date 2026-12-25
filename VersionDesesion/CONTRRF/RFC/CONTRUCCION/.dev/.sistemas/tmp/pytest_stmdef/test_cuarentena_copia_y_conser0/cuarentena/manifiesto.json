@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "registros": [
+    {
+      "origen": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\.dev\\tmp\\pytest_stmdef\\test_cuarentena_copia_y_conser0\\transport.py",
+      "copia": "67ab1a158bd1b617__transport.py",
+      "sha256": "67ab1a158bd1b617d1fef22d86523018dadc4b7bfea7f595cd04c28199982ad9",
+      "bytes": 527,
+      "motivo": "dropper C2",
+      "fecha": "2026-11-17T14:00:30"
+    }
+  ],
+  "firma": "0e4040a1deae837ac8609dce799186317145a0487c631c64a1d74629a4eb99b0"
+}
