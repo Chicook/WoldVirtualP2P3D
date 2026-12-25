@@ -14,7 +14,6 @@ import select
 import socket
 from urllib.parse import parse_qs, quote, urlparse
 
-
 def leer_json(ruta: Path | None) -> dict:
     try:
         if ruta is None:
