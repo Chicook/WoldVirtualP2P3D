@@ -111,9 +111,6 @@ ANALISIS_CODIGO = {}
 REFACTORIZACION_LC = {}
 
 
-
-
-
 def panel(lineas, ancho=78):
 
     """Dibuja un recuadro ASCII con las lineas indicadas."""
@@ -145,17 +142,11 @@ def panel(lineas, ancho=78):
     return "\n".join(filas)
 
 
-
-
-
 def ruta_propia():
 
     """Devuelve la ruta de este archivo, tambien despues de aceptarlo."""
 
     return PROPIO if PROPIO.exists() else Path(__file__).resolve()
-
-
-
 
 
 def fragmento(nombre, n=14):
@@ -189,9 +180,6 @@ def fragmento(nombre, n=14):
     return "\n".join(recorte) or f"# funcion {nombre} no encontrada"
 
 
-
-
-
 def bloque_codigo(nombre, explicacion, n=14):
 
     """Devuelve un fragmento de codigo con su explicacion para el .md."""
@@ -199,9 +187,6 @@ def bloque_codigo(nombre, explicacion, n=14):
     cuerpo = textwrap.indent(fragmento(nombre, n), "    ")
 
     return f"**`{nombre}()`** - {explicacion}\n\n```python\n{cuerpo}\n```\n"
-
-
-
 
 
 def borrar_carpeta(ruta):
@@ -213,7 +198,6 @@ def borrar_carpeta(ruta):
     if not ruta.is_dir():
 
         return False
-
 
 
     def _quitar_solo_lectura(funcion, camino, _excinfo):
@@ -229,7 +213,6 @@ def borrar_carpeta(ruta):
             pass
 
 
-
     try:
 
         shutil.rmtree(ruta, onexc=_quitar_solo_lectura)
@@ -239,9 +222,6 @@ def borrar_carpeta(ruta):
         pass
 
     return not ruta.exists()
-
-
-
 
 
 class NeuronaConstructorLCcode:
@@ -349,9 +329,6 @@ class NeuronaConstructorLCcode:
                 "jerarquia": resultado.get("total", 0),
 
                 "error": resultado.get("error", "")}
-
-
-
 
 
 class NeuronaArchivosVaciosLC:
@@ -523,9 +500,6 @@ class NeuronaArchivosVaciosLC:
                 "lenguajes": langs}
 
 
-
-
-
 def crear_archivos_vacios():
     """Crea archivos vacios por lenguaje en ActuaLizacion y devuelve el resultado."""
     global ARCHIVOS_VACIOS
@@ -534,7 +508,6 @@ def crear_archivos_vacios():
     # ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
     ARCHIVOS_VACIOS = {}
     return ARCHIVOS_VACIOS
-
 
 class NeuronaEspejoTLLDCD:
     """Espeja TLLDCD/src en ActuaLizacion con archivos vacios (sin codigo).
@@ -602,7 +575,6 @@ def espejo_tlldcd():
     global ESPEJO_TLLDCD
     ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
     return ESPEJO_TLLDCD
-
 
 class NeuronaAnalisisCodigoLC:
     """Analiza el codigo de TLLDCD/src y copia las primeras lineas a ActuaLizacion.
@@ -821,9 +793,6 @@ def construir_ctrmd():
     return ficheros
 
 
-
-
-
 def borrar_ctrmd():
 
     """Borra el contenido de ctrmd dejando la carpeta vacia."""
@@ -853,7 +822,6 @@ def borrar_ctrmd():
     return borrados
 
 
-
 # Marcas del bloque de modulos aceptados en BKLC.py. Se arman por partes
 
 # para que este mismo archivo no coincida con ellas al buscarlas.
@@ -867,9 +835,6 @@ MARCA_FIN = "# @@STMGNLC" + "_FIN@@"
 # siguiente modulo aceptado abre una carpeta nueva con su propio uuid.
 
 LIMITE_CARPETA = 10
-
-
-
 
 
 def clase_aceptada(uuid, variante, relativa, informe):
@@ -1033,9 +998,6 @@ def clase_aceptada(uuid, variante, relativa, informe):
     return "\n".join("    " + linea if linea else "" for linea in lineas)
 
 
-
-
-
 def leer_registro():
 
     """Lee en BKLC.py los modulos aceptados y la carpeta en uso.
@@ -1129,9 +1091,6 @@ def vaciar_en_bklc():
     ruta_bklc.write_text(cabeza.rstrip(" ") + region + cola, encoding="utf-8")
 
 
-
-
-
 def reiniciar_aceptados():
 
     """Pone el contador a cero y borra todo lo creado hasta ActuaLizacion.
@@ -1197,9 +1156,6 @@ def reiniciar_aceptados():
     return {"carpetas": carpetas, "aceptados": aceptados,
 
             "carpeta": carpeta, "cuenta": cuenta}
-
-
-
 
 
 def importar_en_bklc(uuid, variante, relativa, informe, grupo, cuenta):
@@ -1293,9 +1249,6 @@ def importar_en_bklc(uuid, variante, relativa, informe, grupo, cuenta):
     return aceptados
 
 
-
-
-
 def aceptar_codigo():
 
     """Guarda este .py en STMGNLC_<uuid> y lo importa en BKLC.py.
@@ -1378,14 +1331,7 @@ def aceptar_codigo():
 
     }
 
-
-
 # Mejoras de esta variante: BKLC inserta aqui el codigo nuevo de la generacion.
-
-
-
-
-
 
 
 def sin_memoria(texto):
@@ -1409,9 +1355,6 @@ def sin_memoria(texto):
             texto = cabeza.rstrip() + "\n"
 
     return texto
-
-
-
 
 
 def actualizar_memoria(nombre_py, huella):
@@ -1447,9 +1390,6 @@ def actualizar_memoria(nombre_py, huella):
         texto = texto.rstrip() + "\n\n" + bloque
 
     INFORME.write_text(texto, encoding="utf-8")
-
-
-
 
 
 def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
@@ -1661,9 +1601,6 @@ def actualizar_informe(ficheros, borrados, fecha, aceptado=None, huella=None):
     actualizar_memoria(aceptado["relativa"] if aceptado else nombre_py, huella)
 
     return INFORME
-
-
-
 
 
 def main():
