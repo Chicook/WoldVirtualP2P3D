@@ -34,96 +34,72 @@ from .rutas import (
 
 DEPENDENCIAS_JSON = DEV_DIR / "dependencias.json"
 
+# El informe se guarda solo en tiempo de ejecucion en ctrmd y se borra al cerrar.
+_CTRMD = DEV_DIR.parent / "CelebroLC" / "STMPY" / "ConsTructorBKPRCN" / "ctrmd"
+_INFORME_CTRMD = "informe_dependencias.txt"
+
+
+def _guardar_informe_en_ctrmd(texto: str) -> Path:
+    """Crea ctrmd, guarda el informe y registra su borrado al cerrar."""
+    import atexit
+
+    _CTRMD.mkdir(parents=True, exist_ok=True)
+    if not getattr(sys, "_dependencias_ctrmd_registrado", False):
+        atexit.register(_cerrar_ctrmd)
+        setattr(sys, "_dependencias_ctrmd_registrado", True)
+    ruta = _CTRMD / _INFORME_CTRMD
+    ruta.write_text(texto, encoding="utf-8")
+    return ruta
+
+
+def _cerrar_ctrmd() -> None:
+    """Borra el informe creado por este modulo al cerrar la sesion."""
+    if _CTRMD.is_dir():
+        try:
+            (_CTRMD / _INFORME_CTRMD).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+# Importa el verificador del modulo STM BLK6STM2 (clase VerificadorRequisitos).
+# Se carga por ruta de archivo para que el editor resuelva el import.
+import importlib.util as _importlib_util
+
+_STMPY_DIR = DEV_DIR.parent / "CelebroLC" / "STMPY"
+
+
+def _cargar_blk6() -> Any:
+    """Carga stm2/BLK6STM2.py por ruta de archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / "BLK6STM2.py"
+    clave = "_stm_blk6stm2"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_blk6 = _cargar_blk6()
+_verificador = _blk6.VerificadorRequisitos(python_exe=PYTHON_EXE, repo_root=REPO_ROOT)
+
 
 def verificar_dlls_nativas() -> List[Dict[str, Any]]:
-    """Comprueba la disponibilidad de DLLs del sistema operativo requeridas para Zero Trust."""
-    dlls_esperadas = [
-        ("Crypt32.dll", "DPAPI Data Protection API"),
-        ("ncrypt.dll", "CNG Key Storage Provider / TPM 2.0"),
-        ("bcrypt.dll", "BCrypt Cryptographic Primitives"),
-        ("tbs.dll", "TPM Base Services (Hardware NV)"),
-        ("kernel32.dll", "Detección de Depurador y Memory Guards"),
-    ]
-
-    resultados = []
-    for nombre, desc in dlls_esperadas:
-        disponible = False
-        try:
-            handle = ctypes.windll.kernel32.LoadLibraryW(nombre)
-            if handle:
-                disponible = True
-        except Exception:
-            disponible = False
-
-        resultados.append({
-            "nombre": nombre,
-            "descripcion": desc,
-            "disponible": disponible,
-        })
-    return resultados
+    """Comprueba las DLL nativas con VerificadorRequisitos.verificar_dlls."""
+    return _verificador.verificar_dlls()
 
 
 def verificar_dotnet_sdk() -> Dict[str, Any]:
-    """Comprueba la disponibilidad del SDK de .NET."""
-    dotnet_exe = localizar_dotnet()
-    if dotnet_exe is None:
-        return {"disponible": False, "version": "No instalado", "ruta": None}
-
-    try:
-        # El pin de SDK vive en src/global.json (minimo 8.0, latestMajor).
-        # Se consulta desde la raiz para no heredar pins de subdirectorios.
-        res = subprocess.run(
-            [str(dotnet_exe), "--version"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        version = res.stdout.strip() if res.returncode == 0 else "Error al consultar"
-        es_net8_plus = version.startswith("8.") or version.startswith("9.") or version.startswith("10.") or version.startswith("11.")
-        return {
-            "disponible": True,
-            "version": version,
-            "compatible": es_net8_plus,
-            "ruta": str(dotnet_exe),
-        }
-    except Exception as ex:
-        return {"disponible": False, "version": str(ex), "ruta": str(dotnet_exe)}
+    """Comprueba el SDK de .NET con VerificadorRequisitos.verificar_dotnet."""
+    return _verificador.verificar_dotnet()
 
 
 def obtener_version_python_dev() -> Dict[str, Any]:
-    """Inspecciona y valida el intérprete canónico .dev/.python (Python 3.15.2)."""
-    if not PYTHON_EXE.is_file():
-        return {
-            "disponible": False,
-            "version": "No encontrado",
-            "ruta": str(PYTHON_EXE),
-            "es_python_315": False,
-        }
-    try:
-        res = subprocess.run(
-            [str(PYTHON_EXE), "--version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        ver_str = (res.stdout or res.stderr).strip()
-        es_315 = ver_str == "Python 3.15.2"
-        return {
-            "disponible": True,
-            "version": ver_str,
-            "ruta": str(PYTHON_EXE),
-            "es_python_315": es_315,
-        }
-    except Exception as ex:
-        return {
-            "disponible": False,
-            "version": str(ex),
-            "ruta": str(PYTHON_EXE),
-            "es_python_315": False,
-        }
+    """Inspecciona el Python canonico con VerificadorRequisitos."""
+    return _verificador.obtener_version_python()
 
 
 def verificar_paquetes_python() -> Dict[str, Any]:
@@ -165,79 +141,37 @@ def verificar_recursos_visor() -> Dict[str, Any]:
     }
 
 
+# Importa el gestor del modulo STM BLK7STM2 (clase GestorDependenciasDev).
+def _cargar_blk7() -> Any:
+    """Carga stm2/BLK7STM2.py por ruta de archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / "BLK7STM2.py"
+    clave = "_stm_blk7stm2"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_gestion = _cargar_blk7().GestorDependenciasDev(python_exe=PYTHON_EXE, repo_root=REPO_ROOT)
+
+
 def verificar_centralizacion_dev() -> Dict[str, Any]:
-    """Comprueba que los artefactos de desarrollo (.github, pytest.ini, etc.) residan en .dev."""
-    workflows = list(DEV_GITHUB_WORKFLOWS_DIR.glob("*.yml")) if DEV_GITHUB_WORKFLOWS_DIR.is_dir() else []
-    return {
-        "dev_dir_existe": DEV_DIR.is_dir(),
-        "python_315_existe": PYTHON_EXE.is_file(),
-        "github_workflows_existe": DEV_GITHUB_WORKFLOWS_DIR.is_dir() and len(workflows) > 0,
-        "total_workflows_dev": len(workflows),
-        "vscode_config_existe": (VSCODE_DIR / "settings.json").is_file(),
-        "pytest_ini_existe": DEV_PYTEST_INI.is_file(),
-    }
+    """Centralizacion de .dev con GestorDependenciasDev.verificar_centralizacion_dev."""
+    return _gestion.verificar_centralizacion_dev()
 
 
 def comprobar_todas_dependencias() -> Dict[str, Any]:
-    """Genera un informe integral del estado de todas las dependencias del ecosistema."""
-    return {
-        "dotnet": verificar_dotnet_sdk(),
-        "dlls_nativas": verificar_dlls_nativas(),
-        "python": verificar_paquetes_python(),
-        "centralizacion_dev": verificar_centralizacion_dev(),
-        "recursos_visor": verificar_recursos_visor(),
-    }
+    """Informe integral de dependencias con GestorDependenciasDev."""
+    return _gestion.comprobar_todas_dependencias()
 
 
 def formatear_informe_dependencias() -> str:
-    """Genera texto formateado para la consola con el estado de dependencias."""
-    datos = comprobar_todas_dependencias()
-    lineas = [
-        "=" * 76,
-        "  VERIFICACIÓN DE DEPENDENCIAS DEL ECOSISTEMA (.dev)",
-        "=" * 76,
-    ]
-
-    # 1. .NET SDK
-    dn = datos["dotnet"]
-    st_dn = "[OK]" if dn.get("disponible") and dn.get("compatible") else "[FALTA]"
-    lineas.append(f"\n--- [1] COMPILADOR .NET ---")
-    lineas.append(f"  {st_dn:<8} .NET SDK Versión: {dn['version']} ({dn.get('ruta', 'N/A')})")
-
-    # 2. DLLs Criptográficas Nativas
-    lineas.append(f"\n--- [2] BIBLIOTECAS CRIPTOGRÁFICAS NATIVAS (Zero Trust) ---")
-    for dll in datos["dlls_nativas"]:
-        st = "[OK]" if dll["disponible"] else "[FALTA]"
-        lineas.append(f"  {st:<8} {dll['nombre']:<16} -> {dll['descripcion']}")
-
-    # 3. Python (.dev/.python Python 3.15+)
-    py = datos["python"]
-    py_dev = py["python_dev"]
-    st_py_dev = "[OK]" if py_dev["disponible"] and py_dev["es_python_315"] else ("[AVISO]" if py_dev["disponible"] else "[FALTA]")
-    lineas.append(f"\n--- [3] ENTORNO PYTHON CANÓNICO (.dev/.python) ---")
-    lineas.append(f"  {st_py_dev:<8} Python canónico .dev : {py_dev['version']} ({py_dev['ruta']})")
-    lineas.append(f"  Intérprete actual proceso : {py['interprete_actual']}")
-    lineas.append(f"  Aislado en .dev           : {'Sí' if py['es_local_dev'] else 'No (sistema host)'}")
-    for mod, ok in py["modulos"].items():
-        st = "[OK]" if ok else "[FALTA]"
-        lineas.append(f"  {st:<8} Módulo: {mod}")
-
-    # 4. Centralización en .dev
-    cd = datos["centralizacion_dev"]
-    st_gh = "[OK]" if cd["github_workflows_existe"] else "[FALTA]"
-    lineas.append(f"\n--- [4] ORGANIZACIÓN MODULAR Y CENTRALIZACIÓN (.dev) ---")
-    lineas.append(f"  {st_gh:<8} Workflows GitHub (.dev/.github) : {cd['total_workflows_dev']} archivos .yml centralizados")
-    lineas.append(f"  {'[OK]' if cd['pytest_ini_existe'] else '[FALTA]':<8} Config Pytest (.dev/pytest.ini)")
-    lineas.append(f"  {'[OK]' if cd['vscode_config_existe'] else '[FALTA]':<8} Config VSCode (.dev/.vscode)")
-
-    # 5. Recursos del Visor
-    rc = datos["recursos_visor"]
-    lineas.append(f"\n--- [5] RECURSOS DE CONSTRUCCIÓN VISOR 3D ---")
-    lineas.append(f"  {'[OK]' if rc['csproj_existe'] else '[FALTA]':<8} Proyecto C# Visor3D.csproj")
-    lineas.append(f"  {'[OK]' if rc['godot_proy_existe'] else '[FALTA]':<8} Proyecto Godot 3D project.godot")
-    lineas.append(f"  {'[OK]' if rc['escena_fijada_existe'] else '[FALTA]':<8} Escena Principal res://WoldVirtual3DP2P.tscn")
-    lineas.append(f"  {'[OK]' if rc['zip_godot_existe'] else '[AVISO]':<8} Paquete constructor_godot.zip")
-    lineas.append(f"  {'[OK]' if rc['zip_mundo_existe'] else '[AVISO]':<8} Paquete actualizacion_v2.8.4.zip")
-
-    lineas.append("\n" + "=" * 76)
-    return "\n".join(lineas)
+    """Informe en texto con GestorDependenciasDev; lo guarda en ctrmd al ejecutar."""
+    texto = _gestion.formatear_informe_dependencias()
+    _guardar_informe_en_ctrmd(texto)
+    return texto

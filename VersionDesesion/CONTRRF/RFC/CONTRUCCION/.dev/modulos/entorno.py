@@ -36,321 +36,119 @@ from .rutas import (
 )
 
 
+# Importa el gestor del modulo STM BLK8STM2 (clase EntornoPythonDev).
+import importlib.util as _importlib_util
+
+_STMPY_DIR = DEV_DIR.parent / "CelebroLC" / "STMPY"
+
+
+def _cargar_blk8():
+    """Carga stm2/BLK8STM2.py por ruta de archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / "BLK8STM2.py"
+    clave = "_stm_blk8stm2"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_entorno = _cargar_blk8().EntornoPythonDev(dev_dir=DEV_DIR, repo_root=REPO_ROOT)
+
+
 def obtener_python_activo(estricto: bool = False) -> Path:
-    """Devuelve el ejecutable de Python prioritario (.python > venv).
-    Si estricto=True, rechaza caer a sys.executable si no está contenido en .dev."""
-    if PYTHON_EXE.is_file():
-        return PYTHON_EXE
-    if VENV_PYTHON.is_file():
-        return VENV_PYTHON
-
-    interp_actual = Path(sys.executable).resolve()
-    dev_res = DEV_DIR.resolve()
-    es_contenido = dev_res in interp_actual.parents
-
-    if estricto and not es_contenido:
-        raise RuntimeError(
-            f"[VIOLACIÓN DE AISLAMIENTO ZERO TRUST] Fallback a sys.executable bloqueado: "
-            f"'{interp_actual}' reside fuera del entorno aislado '{dev_res}'. "
-            f"Instale las dependencias en .dev/.python o .dev/venv."
-        )
-
-    if not es_contenido:
-        print(
-            f"[AVISO SEGURIDAD ENTORNO] Fallback temporal a sys.executable ({interp_actual}) fuera de .dev. "
-            f"Se recomienda utilizar el entorno aislado canónico en {DEV_DIR}.",
-            file=sys.stderr
-        )
-
-    return interp_actual
+    """Devuelve el ejecutable de Python prioritario (.python > venv)."""
+    return _entorno.obtener_python_activo(estricto=estricto)
 
 
 def obtener_pythonw_activo(estricto: bool = False) -> Path:
     """Devuelve el ejecutable de Python sin ventana prioritario."""
-    if PYTHONW_EXE.is_file():
-        return PYTHONW_EXE
-    if VENV_PYTHONW.is_file():
-        return VENV_PYTHONW
-    if PYTHON_EXE.is_file():
-        return PYTHON_EXE
-    return obtener_python_activo(estricto=estricto)
+    return _entorno.obtener_pythonw_activo(estricto=estricto)
 
 
 def configurar_variables_entorno() -> Dict[str, str]:
-    """Configura las variables de entorno para que todo el sistema use las rutas canónicas de .dev."""
-    DEV_DIR.mkdir(parents=True, exist_ok=True)
-    PYTEST_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    RUFF_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    PYCACHE_DIR.mkdir(parents=True, exist_ok=True)
-
-    py_activo = obtener_python_activo()
-
-    nuevos_valores = {
-        "VIRTUAL_ENV": str(VENV_DIR),
-        "PYTHONHOME": str(PYTHON_DIR),
-        "WVP_PYTHON": str(py_activo),
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",  # Evita errores de registro/seguridad en Windows
-        "PYTEST_CACHE_DIR": str(PYTEST_CACHE_DIR),
-        "RUFF_CACHE_DIR": str(RUFF_CACHE_DIR),
-        # Todo bytecode compilado del ecosistema se escribe en .dev/pycache
-        "PYTHONPYCACHEPREFIX": str(PYCACHE_DIR),
-        "RFPRMN_RFC_DIR": str(RFC_DIR),
-        "RFPRMN_PRY_DIR": str(PRY_DIR),
-        "WVP_DEV_DIR": str(DEV_DIR),
-        "WVP_SRC": str(TLLDCD_SRC),
-    }
-
-    for clave, valor in nuevos_valores.items():
-        os.environ[clave] = valor
-
-    # Añadir .python y Scripts del venv al PATH del proceso actual
-    py_dir = str(PYTHON_DIR)
-    scripts_dir = str(VENV_DIR / "Scripts")
-    path_actual = os.environ.get("PATH", "")
-    elementos_path = [py_dir, scripts_dir] + [
-        p for p in path_actual.split(os.pathsep) if p not in (py_dir, scripts_dir)
-    ]
-    os.environ["PATH"] = os.pathsep.join(elementos_path)
-
-    # Inyectar rutas en sys.path
-    for p in (str(TLLDCD_SRC), str(STM_RFC_DIR), str(DEV_DIR)):
-        if p not in sys.path:
-            sys.path.insert(0, p)
-
-    return nuevos_valores
+    """Configura las variables de entorno del proceso hacia las rutas de .dev."""
+    return _entorno.configurar_variables_entorno()
 
 
 def traer_pytest_ini() -> bool:
-    """Trae pytest.ini desde la raíz del repositorio hacia .dev/pytest.ini con salvaguardas Zero-Trust."""
-    ini_raiz = (REPO_ROOT / "pytest.ini").resolve()
-    ini_dev = DEV_PYTEST_INI.resolve()
+    """Trae pytest.ini de la raíz del repositorio hacia .dev/pytest.ini."""
+    return _entorno.traer_pytest_ini()
 
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(ini_raiz) and asegurar_ruta_en_repositorio(ini_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de pytest.ini inválida o fuera del repositorio.")
 
-    contenido_canonico = (
-        "[pytest]\n"
-        "cache_dir = .pytest_cache\n"
-        "testpaths = tests ../TLLDCD/src/tests ../STM_RFC/STM_RFPRMN/tests\n"
-        "pythonpath = ../TLLDCD/src ../STM_RFC/STM_RFPRMN ../../../../.. .\n"
-        "python_files = test_*.py\n"
-        "python_classes = Test*\n"
-        "python_functions = test_*\n"
-    )
+def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
+    """Detecta .yml, configuraciones o artefactos de desarrollo fuera de .dev."""
+    desperdigados: List[Dict[str, str]] = []
+    patrones = ["*.yml", "*.yaml", "pytest.ini", "tox.ini", ".ruff.toml"]
+    base = REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION"
+    for directorio in (base / "TLLDCD" / "src", base / "STM_RFC"):
+        if not directorio.is_dir():
+            continue
+        for patron in patrones:
+            for archivo in directorio.rglob(patron):
+                desperdigados.append({
+                    "archivo": str(archivo.relative_to(REPO_ROOT)),
+                    "tipo": patron,
+                    "sugerencia": "Reubicar en .dev o gestionar desde gestor_entorno.py",
+                })
+    return desperdigados
 
-    movido = False
-    if ini_raiz.is_file():
-        # Salvaguarda: Verificar que no sea un enlace simbólico que apunte fuera
-        if ini_raiz.is_symlink():
-            try:
-                ini_raiz.unlink()
-                movido = True
-            except Exception as err:
-                print(f"[AVISO] Error al eliminar symlink pytest.ini: {err}")
-        else:
-            try:
-                ini_dev.write_text(contenido_canonico, encoding="utf-8")
-                ini_raiz.unlink()
-                movido = True
-                print(f"[OK] pytest.ini traído a: {ini_dev}")
-                print(f"[OK] Archivo suelto eliminado de la raíz: {ini_raiz}")
-            except Exception as err:
-                print(f"[AVISO] Error al mover pytest.ini de raíz a .dev: {err}")
-    elif not ini_dev.is_file():
-        ini_dev.write_text(contenido_canonico, encoding="utf-8")
-        movido = True
-        print(f"[OK] pytest.ini inicializado en: {ini_dev}")
 
-    return movido
+# Importa el centralizador del modulo STM BLK9STM2 (clase CentralizadorConfigDev).
+def _cargar_blk9():
+    """Carga stm2/BLK9STM2.py por ruta de archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / "BLK9STM2.py"
+    clave = "_stm_blk9stm2"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_centralizador = _cargar_blk9().CentralizadorConfigDev(dev_dir=DEV_DIR, repo_root=REPO_ROOT)
 
 
 def traer_github_config() -> bool:
-    """Trae la configuración .github (workflows) desde la raíz del repositorio hacia .dev/.github.
-
-    GitHub Actions solo lee .github/workflows en la raíz del repositorio, por lo que
-    esta carpeta se conserva como configuración canónica dentro de .dev (igual que
-    .vscode o pytest.ini) y NO en la raíz del proyecto. Aplica salvaguardas
-    Zero-Trust: validación de contención estricta y rechazo de enlaces simbólicos.
-    """
-    github_raiz = REPO_ROOT / ".github"
-    github_dev = GITHUB_DIR
-
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(github_raiz) and asegurar_ruta_en_repositorio(github_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .github inválida o fuera del repositorio.")
-
-    movido = False
-
-    if github_raiz.is_symlink():
-        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
-        try:
-            github_raiz.unlink()
-            movido = True
-            print(f"[OK] Enlace simbólico .github eliminado de la raíz: {github_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al eliminar symlink .github: {err}")
-        return movido
-
-    if github_raiz.is_dir():
-        try:
-            if github_dev.exists():
-                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
-                shutil.copytree(github_raiz, github_dev, dirs_exist_ok=True)
-                shutil.rmtree(github_raiz)
-            else:
-                github_dev.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(github_raiz), str(github_dev))
-            movido = True
-            print(f"[OK] .github traído a: {github_dev}")
-            print(f"[OK] Copia suelta eliminada de la raíz: {github_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al mover .github de raíz a .dev: {err}")
-    elif not github_dev.is_dir():
-        github_dev.mkdir(parents=True, exist_ok=True)
-        movido = True
-        print(f"[OK] .github inicializado en: {github_dev}")
-
-    return movido
+    """Trae .github (workflows) desde la raíz del repositorio hacia .dev/.github."""
+    return _centralizador.traer_github_config()
 
 
 def traer_trae_config() -> bool:
-    """Trae la configuración .trae (reglas del asistente) desde la raíz del repositorio hacia .dev/.trae.
+    """Trae .trae (reglas del asistente) desde la raíz hacia .dev/.trae."""
+    return _centralizador.traer_trae_config()
 
-    Trae lee las reglas del asistente desde la carpeta raíz del workspace. Para
-    mantener limpia la raíz del repositorio y centralizar la configuración en .dev
-    (igual que .vscode, .github o pytest.ini), esta carpeta se conserva como
-    configuración canónica dentro de .dev. Aplica salvaguardas Zero-Trust:
-    validación de contención estricta y rechazo de enlaces simbólicos.
-    """
-    trae_raiz = TRAE_RAIZ
-    trae_dev = TRAE_DIR
 
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(trae_raiz) and asegurar_ruta_en_repositorio(trae_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .trae inválida o fuera del repositorio.")
+# Importa el actualizador del modulo STM BLK10STM2 (clase ActualizadorVSCode).
+def _cargar_blk10():
+    """Carga stm2/BLK10STM2.py por ruta de archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / "BLK10STM2.py"
+    clave = "_stm_blk10stm2"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
 
-    movido = False
 
-    if trae_raiz.is_symlink():
-        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
-        try:
-            trae_raiz.unlink()
-            movido = True
-            print(f"[OK] Enlace simbólico .trae eliminado de la raíz: {trae_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al eliminar symlink .trae: {err}")
-        return movido
-
-    if trae_raiz.is_dir():
-        try:
-            if trae_dev.exists():
-                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
-                shutil.copytree(trae_raiz, trae_dev, dirs_exist_ok=True)
-                shutil.rmtree(trae_raiz)
-            else:
-                trae_dev.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(trae_raiz), str(trae_dev))
-            movido = True
-            print(f"[OK] .trae traído a: {trae_dev}")
-            print(f"[OK] Copia suelta eliminada de la raíz: {trae_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al mover .trae de raíz a .dev: {err}")
-    elif not trae_dev.is_dir():
-        trae_dev.mkdir(parents=True, exist_ok=True)
-        movido = True
-        print(f"[OK] .trae inicializado en: {trae_dev}")
-
-    return movido
+_vscode = _cargar_blk10().ActualizadorVSCode(vscode_dir=VSCODE_DIR)
 
 
 def actualizar_vscode_config() -> Path:
-    """Actualiza .dev/.vscode/settings.json y launch.json con rutas portables dinámicas."""
-    VSCODE_DIR.mkdir(parents=True, exist_ok=True)
-    settings_file = VSCODE_DIR / "settings.json"
-    launch_file = VSCODE_DIR / "launch.json"
-
-    # Configuración portable utilizando ${workspaceFolder}
-    config = {
-        "python.defaultInterpreterPath": "${workspaceFolder}/.python/python.exe",
-        "python.pythonPath": "${workspaceFolder}/.python/python.exe",
-        "python-envs.defaultEnvManager": "ms-python.python:system",
-        "python.analysis.extraPaths": [
-            "${workspaceFolder}/../TLLDCD/src",
-            "${workspaceFolder}/../STM_RFC/STM_RFPRMN",
-            "${workspaceFolder}",
-            "${workspaceFolder}/../../../../.."
-        ],
-        "python.autoComplete.extraPaths": [
-            "${workspaceFolder}/../TLLDCD/src",
-            "${workspaceFolder}/../STM_RFC/STM_RFPRMN",
-            "${workspaceFolder}",
-            "${workspaceFolder}/../../../../.."
-        ],
-        "python.testing.pytestEnabled": True,
-        "python.testing.unittestEnabled": False,
-        "python.testing.pytestArgs": [
-            "-c", "${workspaceFolder}/pytest.ini",
-            "-o", "cache_dir=${workspaceFolder}/.pytest_cache",
-        ],
-        # Motor C# (Roslyn) para el visor WPF. El workspace se ancla en .dev, pero
-        # la solución vive en el árbol de fuentes del visor; se apunta a la .sln
-        # para que el servidor de lenguaje cargue el modelo de proyecto completo
-        # (incluidos los <Compile Include> de módulos hermanos) y no reporte
-        # falsos positivos CS0103/CS0234 por tipos que sí existen en disco.
-        "dotnet.defaultSolution": "${workspaceFolder}/../TLLDCD/src/VSC#/Visor3Ddesarrollo/Visor3D.sln",
-        "terminal.integrated.env.windows": {
-            "PYTHONHOME": "${workspaceFolder}/.python",
-            "WVP_PYTHON": "${workspaceFolder}/.python/python.exe",
-            "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
-            "PYTEST_CACHE_DIR": "${workspaceFolder}/.pytest_cache",
-            "RUFF_CACHE_DIR": "${workspaceFolder}/.ruff_cache",
-            "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache",
-            "RFPRMN_RFC_DIR": "${workspaceFolder}/..",
-            "RFPRMN_PRY_DIR": "${workspaceFolder}/../../../../SistemaPrincipal/PRY"
-        }
-    }
-
-    settings_file.write_text(json.dumps(config, indent=4, ensure_ascii=False), encoding="utf-8")
-
-    launch_config = {
-        "version": "0.2.0",
-        "configurations": [
-            {
-                "name": "RFPRMN (Fachada .dev)",
-                "type": "debugpy",
-                "request": "launch",
-                "program": "${workspaceFolder}/../STM_RFC/STM_RFPRMN/RFPRMN.py",
-                "python": "${workspaceFolder}/.python/python.exe",
-                "args": ["--arranque"],
-                "console": "integratedTerminal",
-                "cwd": "${workspaceFolder}/../STM_RFC/STM_RFPRMN"
-            },
-            {
-                "name": "Gestor Entorno (.dev)",
-                "type": "debugpy",
-                "request": "launch",
-                "program": "${workspaceFolder}/gestor_entorno.py",
-                "python": "${workspaceFolder}/.python/python.exe",
-                "args": ["sincronizar"],
-                "console": "integratedTerminal",
-                "cwd": "${workspaceFolder}"
-            },
-            {
-                "name": "Pytest (.dev)",
-                "type": "debugpy",
-                "request": "launch",
-                "module": "pytest",
-                "python": "${workspaceFolder}/.python/python.exe",
-                "args": ["-c", "${workspaceFolder}/pytest.ini", "-o", "cache_dir=${workspaceFolder}/.pytest_cache"],
-                "console": "integratedTerminal",
-                "cwd": "${workspaceFolder}"
-            }
-        ]
-    }
-    launch_file.write_text(json.dumps(launch_config, indent=4, ensure_ascii=False), encoding="utf-8")
-
-    return settings_file
+    """Actualiza .dev/.vscode/settings.json y launch.json portables."""
+    return _vscode.actualizar_vscode_config()
 
 
 def limpiar_cache_raiz() -> bool:
@@ -386,7 +184,6 @@ def limpiar_cache_raiz() -> bool:
                 print(f"[AVISO SEGURIDAD] Error al limpiar caché {cache_raiz}: {err}")
 
     return borrado
-
 
 def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
     """Ejecuta pytest forzando que se use .dev/pytest.ini y cache_dir=.dev/.pytest_cache."""
