@@ -78,13 +78,11 @@ VENV_RECURSOS = {
     "venv/scripts/nt/venvlauncher.exe", "venv/scripts/nt/venvwlauncher.exe",
 }
 
-
 def licencia(ruta: Path) -> bool:
     return any(
         parte.lower().startswith(("license", "licence", "copying", "copyright", "notice"))
         for parte in ruta.parts
     )
-
 
 def release(ruta: Path) -> bool:
     nombre = ruta.name.lower()
@@ -99,7 +97,6 @@ def release(ruta: Path) -> bool:
             return False
     return not (nombre.startswith("test_") or nombre == "conftest.py")
 
-
 def comprobar_ruta(ruta: Path, base: Path) -> None:
     """No seguir symlinks/junctions ni empaquetar contenido fuera de la fuente."""
     relativa = ruta.relative_to(base)
@@ -110,7 +107,6 @@ def comprobar_ruta(ruta: Path, base: Path) -> None:
             raise ValueError(f"Enlace no permitido: {actual}")
     if not ruta.resolve().is_relative_to(base.resolve()):
         raise ValueError(f"Ruta fuera de la fuente: {ruta}")
-
 
 def recorrer(directorio: Path, base: Path):
     comprobar_ruta(directorio, base)
@@ -124,7 +120,6 @@ def recorrer(directorio: Path, base: Path):
             yield from recorrer(ruta, base)
         elif ruta.is_file() and release(ruta):
             yield ruta
-
 
 def seleccionar() -> dict[str, Path]:
     archivos: dict[str, Path] = {}
@@ -225,7 +220,6 @@ def escribir(zip_salida: zipfile.ZipFile, nombre: str, contenido: bytes) -> None
         entrada, contenido, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9,
     )
 
-
 def main() -> None:
     archivos = seleccionar()
     manifiesto = {
@@ -277,7 +271,6 @@ def main() -> None:
         if nombre.startswith("python/Lib/site-packages/")
     })))
     print(f"Cerebro canónico: {len(CEREBRO_ARCHIVOS)} archivos .py; sin modelos ni datos de usuario")
-
 
 if __name__ == "__main__":
     main()
