@@ -1,3 +1,53 @@
+"""
+BLK4STM2 - Estado del servidor blockchain del sistema STM.
+
+Que hace:
+  - Comprueba si el puerto TCP del servidor blockchain esta abierto.
+  - Consulta el endpoint HTTP /status del servidor oficial.
+  - Valida el archivo ledger en disco (existencia, JSON y total de bloques).
+  - Devuelve un informe completo con el estado del servidor.
+
+Este modulo queda completo y listo para importar, pero no se importa en
+ningun otro archivo del proyecto.
+
+Uso en terminal:
+    python stm2/BLK4STM2.py
+"""
+
+from __future__ import annotations
+
+# ------------------------------------------------------------------ imports
+import json  # lee el ledger y las respuestas HTTP
+import socket  # comprueba si el puerto TCP esta abierto
+import urllib.request  # consulta el endpoint HTTP /status
+from pathlib import Path  # rutas del ledger y del script del servidor
+from typing import Any, Dict, Tuple  # tipos genericos
+
+# ------------------------------------------------------------------ constantes
+# Puerto por defecto del servidor blockchain.
+PUERTO_BLOCKCHAIN_DEFECTO: int = 8545
+
+# Raiz del proyecto (carpeta CONTRUCCION).
+_CONTRUCCION = Path(__file__).resolve().parents[3]
+_SRC = _CONTRUCCION / "TLLDCD" / "src"
+
+# Archivo ledger oficial en disco.
+LEDGER_PATH: Path = _SRC / "STM_CH" / "blockchain_ledger.json"
+
+# Script oficial del servidor blockchain.
+BLOCKCHAIN_SCRIPT: Path = _SRC / "STM_BKCH" / "stm_bkch1" / "servidor_oficial.py"
+
+__all__ = [
+    "PUERTO_BLOCKCHAIN_DEFECTO",
+    "LEDGER_PATH",
+    "BLOCKCHAIN_SCRIPT",
+    "puerto_abierto",
+    "consultar_estado_http",
+    "validar_ledger_en_disco",
+    "estado_blockchain",
+]
+
+
 def puerto_abierto(host: str = "127.0.0.1", puerto: int = PUERTO_BLOCKCHAIN_DEFECTO, timeout: float = 0.5) -> bool:
     """Comprueba si el socket TCP está abierto y aceptando conexiones."""
     try:

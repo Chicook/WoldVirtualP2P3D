@@ -16,7 +16,7 @@ import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
 from .entorno import configurar_variables_entorno, obtener_python_activo
-from .rutas import BLOCKCHAIN_DIR, BLOCKCHAIN_SCRIPT, DEV_DIR, LEDGER_PATH, PSNRL_DIR
+from .rutas import BLOCKCHAIN_DIR, BLOCKCHAIN_SCRIPT, CONTRUCCION_DIR, DEV_DIR, LEDGER_PATH, PSNRL_DIR
 
 
 PUERTO_BLOCKCHAIN_DEFECTO: int = 8545
@@ -24,122 +24,74 @@ URL_BLOCKCHAIN_DEFECTO: str = f"http://127.0.0.1:{PUERTO_BLOCKCHAIN_DEFECTO}"
 PID_FILE_BLOCKCHAIN = DEV_DIR / ".pids" / "blockchain.pid"
 
 
-def puerto_abierto(host: str = "127.0.0.1", puerto: int = PUERTO_BLOCKCHAIN_DEFECTO, timeout: float = 0.5) -> bool:
-    """Comprueba si el socket TCP está abierto y aceptando conexiones."""
-    try:
-        with socket.create_connection((host, puerto), timeout=timeout):
-            return True
-    except (socket.timeout, ConnectionRefusedError, OSError):
-        return False
+# ------------------------------------------------------------------ modulos STM
+# El estado del servidor blockchain se importa de CelebroLC/STMPY/stm2:
+# BLK4STM2 (estado) y BLK5STM2 (MonitorBlockchain y GestorProcesoBlockchain).
+# Se cargan por ruta de archivo para que el editor resuelva los imports
+# sin depender de python.analysis.extraPaths.
+import importlib.util as _importlib_util
+
+_STMPY_DIR = CONTRUCCION_DIR / "CelebroLC" / "STMPY"
 
 
-def consultar_estado_http(puerto: int = PUERTO_BLOCKCHAIN_DEFECTO, timeout: float = 2.0) -> Tuple[bool, Dict[str, Any]]:
-    """Consulta el endpoint /status del servidor oficial de blockchain."""
-    url = f"http://127.0.0.1:{puerto}/status"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "WVP-DevManager/1.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as res:
-            if res.status == 200:
-                datos = json.loads(res.read().decode("utf-8"))
-                return True, datos
-    except Exception as e:
-        return False, {"error": str(e)}
-    return False, {"error": "Respuesta no exitosa"}
+def _cargar_modulo_stm(nombre: str, archivo: str) -> Any:
+    """Carga un modulo STM desde su archivo y lo registra en sys.modules."""
+    ruta = _STMPY_DIR / "stm2" / archivo
+    clave = f"_stm_{nombre}"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, ruta)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {ruta}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_blk4 = _cargar_modulo_stm("blk4stm2", "BLK4STM2.py")
+_blk5 = _cargar_modulo_stm("blk5stm2", "BLK5STM2.py")
+consultar_estado_http = _blk4.consultar_estado_http
+puerto_abierto = _blk4.puerto_abierto
+MonitorBlockchain = _blk5.MonitorBlockchain
+GestorProcesoBlockchain = _blk5.GestorProcesoBlockchain
 
 
 def validar_ledger_en_disco() -> Tuple[bool, int, str]:
-    """Valida la existencia y estructura básica del archivo ledger oficial en disco."""
-    if not LEDGER_PATH.is_file():
-        return False, 0, f"No existe el archivo ledger en {LEDGER_PATH}"
-
-    try:
-        contenido = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
-        total = contenido.get("total_bloques", len(contenido.get("cadena", [])))
-        return True, total, f"Ledger válido con {total} bloques en disco."
-    except Exception as e:
-        return False, 0, f"Error al leer ledger: {e}"
+    """Valida el ledger oficial en disco con MonitorBlockchain."""
+    return MonitorBlockchain(ledger_path=LEDGER_PATH).validar_ledger()
 
 
 def estado_blockchain(puerto: int = PUERTO_BLOCKCHAIN_DEFECTO) -> Dict[str, Any]:
-    """Devuelve un informe completo del estado del servidor blockchain."""
-    abierto = puerto_abierto(puerto=puerto)
-    ok_http, info = (False, {})
-    if abierto:
-        ok_http, info = consultar_estado_http(puerto=puerto)
-
-    ledger_ok, total_bloques, msg_ledger = validar_ledger_en_disco()
-
+    """Devuelve el informe del estado del servidor blockchain (MonitorBlockchain)."""
+    resultado = MonitorBlockchain(
+        puerto=puerto,
+        ledger_path=LEDGER_PATH,
+        script_path=BLOCKCHAIN_SCRIPT,
+    ).comprobar()
     return {
-        "puerto": puerto,
-        "abierto": abierto,
-        "responde_http": ok_http,
-        "info_http": info,
-        "ledger_ok": ledger_ok,
-        "total_bloques_ledger": total_bloques,
-        "detalle_ledger": msg_ledger,
-        "script_existe": BLOCKCHAIN_SCRIPT.is_file(),
-        "ruta_script": str(BLOCKCHAIN_SCRIPT),
+        "puerto": resultado.puerto,
+        "abierto": resultado.abierto,
+        "responde_http": resultado.responde_http,
+        "info_http": resultado.info_http,
+        "ledger_ok": resultado.ledger_ok,
+        "total_bloques_ledger": resultado.total_bloques,
+        "detalle_ledger": resultado.detalle_ledger,
+        "script_existe": resultado.script_existe,
+        "ruta_script": resultado.ruta_script,
     }
 
 
+
 def detener_blockchain() -> int:
-    """Detiene el proceso del servidor oficial mediante verificación segura de PID y ejecutable.
-    Elimina por completo el uso de comodines PowerShell para prevenir terminación no intencionada."""
-    detenidos = 0
-    pids_a_verificar: list[int] = []
+    """Detiene el servidor oficial de blockchain con GestorProcesoBlockchain."""
+    return GestorProcesoBlockchain(
+        puerto=PUERTO_BLOCKCHAIN_DEFECTO,
+        pid_file=PID_FILE_BLOCKCHAIN,
+        ).detener()
 
-    # 1. Leer PID desde archivo de tracking si existe
-    if PID_FILE_BLOCKCHAIN.is_file():
-        try:
-            pid_txt = PID_FILE_BLOCKCHAIN.read_text(encoding="utf-8").strip()
-            if pid_txt.isdigit():
-                pids_a_verificar.append(int(pid_txt))
-        except Exception:
-            pass
 
-    # 2. Localizar PID escuchando en el puerto si psutil está disponible
-    try:
-        import psutil
-        for conn in psutil.net_connections(kind="tcp"):
-            if conn.laddr and conn.laddr.port == PUERTO_BLOCKCHAIN_DEFECTO and conn.status == psutil.CONN_LISTEN:
-                if conn.pid and conn.pid not in pids_a_verificar:
-                    pids_a_verificar.append(conn.pid)
-    except Exception:
-        pass
 
-    # 3. Verificar de forma estricta y terminar únicamente procesos autenticados
-    for pid in pids_a_verificar:
-        try:
-            import psutil
-            if not psutil.pid_exists(pid):
-                continue
-            proc = psutil.Process(pid)
-            nombre = proc.name().lower()
-            cmdline = " ".join(proc.cmdline()).lower()
-
-            if "python" in nombre and "servidor_oficial.py" in cmdline:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2.0)
-                except psutil.TimeoutExpired:
-                    proc.kill()
-                detenidos += 1
-        except Exception:
-            # Fallback seguro Win32 sin comodines: únicamente por PID verificado
-            try:
-                if sys.platform == "win32":
-                    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, check=False)
-                    detenidos += 1
-            except Exception:
-                pass
-
-    if PID_FILE_BLOCKCHAIN.is_file():
-        try:
-            PID_FILE_BLOCKCHAIN.unlink(missing_ok=True)
-        except Exception:
-            pass
-
-    return detenidos
 
 
 def iniciar_blockchain(
