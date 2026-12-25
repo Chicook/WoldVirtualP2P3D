@@ -6742,31 +6742,63 @@ def vaciar_en_bklc():
 
 def reiniciar_aceptados():
 
-    """Pone el contador a cero y borra las carpetas STMGNLC_<uuid>.
+    """Pone el contador a cero y borra todo lo creado hasta ActuaLizacion.
 
 
 
     Quita las clases aceptadas del bloque de BKLC.py y borra del disco las
 
-    carpetas con los archivos aceptados. Conserva la carpeta ActuaLizacion
+    carpetas con los archivos aceptados, la refactorizacion srcSTM_<uuid>,
 
-    compartida. Devuelve los datos del reinicio.
+    las sesiones EnTreNamientoLC_<uuid> y la carpeta ActuaLizacion. Devuelve
+
+    los datos del reinicio.
 
     """
+
+    import os as _os
 
     aceptados, carpeta, cuenta = leer_registro()
 
     carpetas = []
 
-    for hijo in sorted(RAIZ.glob("STMGNLC_*")):
+    # Volver a la raiz antes de borrar por si el proceso esta dentro de
 
-        if borrar_carpeta(hijo):
+    # ActuaLizacion (Windows no permite borrar la carpeta en uso).
 
-            carpetas.append(hijo.name)
+    try:
 
-    # La carpeta ActuaLizacion es compartida entre sesiones (unica), no se
+        _os.chdir(RAIZ)
 
-    # borra en el reinicio para conservar los refactorizados.
+    except OSError:
+
+        pass
+
+    for patron in ("STMGNLC_*", "srcSTM_*"):
+
+        for hijo in sorted(RAIZ.glob(patron)):
+
+            if borrar_carpeta(hijo):
+
+                carpetas.append(hijo.name)
+
+    # Sesiones EnTreNamientoLC_<uuid> (incluida la inventariada) bajo CelebroLC.
+
+    celebro = RAIZ.parent
+
+    if celebro.is_dir():
+
+        for hijo in sorted(celebro.glob("EnTreNamientoLC_*")):
+
+            if borrar_carpeta(hijo):
+
+                carpetas.append(hijo.name)
+
+    # ActuaLizacion compartida: se borra completa para dejar limpio el reset.
+
+    if borrar_carpeta(ACTUALIZACION):
+
+        carpetas.append(ACTUALIZACION.name)
 
     vaciar_en_bklc()
 
@@ -7559,7 +7591,7 @@ __LINEAS_MEJORAS__
 
             print("          aceptado (vacia ctrmd, guarda el .py en STMGNLC_<uuid>/stmMDLC_<uuid>.py, lo importa en BKLC.py dentro de NeuronaPrincipal y cierra)")
 
-            print("          reinicio (pone el contador de modulos aceptados a cero, borra las carpetas STMGNLC_<uuid>, conserva la carpeta ActuaLizacion compartida, borra este .py y el .md de la sesion, y cierra)")
+            print("          reinicio (pone el contador de modulos aceptados a cero, borra las carpetas STMGNLC_<uuid>, srcSTM_<uuid>, EnTreNamientoLC_<uuid> y ActuaLizacion, borra este .py y el .md de la sesion, y cierra)")
 
         else:
 
@@ -8658,147 +8690,9 @@ if __name__ == "__main__":
     # conviene editarlo a mano.
 
     # @@STMGNLC_INICIO@@
-    MODULOS_ACEPTADOS: tuple[str, ...] = ('2b104472-a4e9-48ec-9828-ee804080c9c7', 'ab5cea0f-226b-4de9-b23a-df4eb5fc0e46')
-    CARPETA_ACEPTADOS: str = '2b104472-a4e9-48ec-9828-ee804080c9c7'
-    MODULOS_EN_CARPETA: int = 2
-
-    # ------------------------------------------------ modulo aceptado
-    class STMGNLC_2b104472_a4e9_48ec_9828_ee804080c9c7:
-        """Modulo aceptado con el comando aceptado (variante 1).
-
-        Archivo: STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py
-        Lee ese archivo y devuelve sus datos del ciclo.
-        """
-
-        UUID = '2b104472-a4e9-48ec-9828-ee804080c9c7'
-        VARIANTE = 1
-        RUTA = 'STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_2b104472-a4e9-48ec-9828-ee804080c9c7.py'
-        INFORME = 'INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md'
-
-        @classmethod
-        def ruta(cls) -> Path:
-            """Devuelve la ruta del archivo aceptado."""
-            return Path(__file__).resolve().parent / cls.RUTA
-
-        @classmethod
-        def cargar(cls):
-            """Carga el archivo aceptado como modulo y lo devuelve."""
-            ruta = cls.ruta()
-            if not ruta.is_file():
-                raise FileNotFoundError(ruta)
-            especificacion = importlib.util.spec_from_file_location(f"stmMDLC_{cls.UUID}", ruta)
-            if especificacion is None or especificacion.loader is None:
-                raise ImportError(ruta.name)
-            modulo = importlib.util.module_from_spec(especificacion)
-            especificacion.loader.exec_module(modulo)
-            return modulo
-
-        @classmethod
-        def datos(cls) -> dict:
-            """Devuelve los datos del ciclo del archivo aceptado."""
-            try:
-                datos = dict(cls.cargar().DATOS)
-            except Exception:
-                return {}
-            claves = ('uuid', 'informe', 'variante', 'salida', 'epocas', 'perdida_final')
-            return {clave: datos.get(clave) for clave in claves}
-
-        @classmethod
-        def huella(cls) -> str:
-            """Devuelve el SHA-256 del archivo aceptado (vacio si falta)."""
-            try:
-                return hashlib.sha256(cls.ruta().read_bytes()).hexdigest()
-            except OSError:
-                return ""
-
-        @classmethod
-        def resumen(cls) -> dict:
-            """Devuelve clase, uuid, variante, ruta, informe y datos."""
-            return {
-                "clase": cls.__name__,
-                "uuid": cls.UUID,
-                "variante": cls.VARIANTE,
-                "ruta": cls.RUTA,
-                "informe": cls.INFORME,
-                "huella": cls.huella(),
-                "datos": cls.datos(),
-            }
-
-        @classmethod
-        def ejecutar(cls) -> dict:
-            """Devuelve el resumen y confirma que el modulo se carga."""
-            resumen = cls.resumen()
-            resumen["cargado"] = bool(resumen["datos"])
-            return resumen
-
-    # ------------------------------------------------ modulo aceptado
-    class STMGNLC_ab5cea0f_226b_4de9_b23a_df4eb5fc0e46:
-        """Modulo aceptado con el comando aceptado (variante 2).
-
-        Archivo: STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py
-        Lee ese archivo y devuelve sus datos del ciclo.
-        """
-
-        UUID = 'ab5cea0f-226b-4de9-b23a-df4eb5fc0e46'
-        VARIANTE = 2
-        RUTA = 'STMGNLC_2b104472-a4e9-48ec-9828-ee804080c9c7/stmMDLC_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.py'
-        INFORME = 'INFO_ab5cea0f-226b-4de9-b23a-df4eb5fc0e46.md'
-
-        @classmethod
-        def ruta(cls) -> Path:
-            """Devuelve la ruta del archivo aceptado."""
-            return Path(__file__).resolve().parent / cls.RUTA
-
-        @classmethod
-        def cargar(cls):
-            """Carga el archivo aceptado como modulo y lo devuelve."""
-            ruta = cls.ruta()
-            if not ruta.is_file():
-                raise FileNotFoundError(ruta)
-            especificacion = importlib.util.spec_from_file_location(f"stmMDLC_{cls.UUID}", ruta)
-            if especificacion is None or especificacion.loader is None:
-                raise ImportError(ruta.name)
-            modulo = importlib.util.module_from_spec(especificacion)
-            especificacion.loader.exec_module(modulo)
-            return modulo
-
-        @classmethod
-        def datos(cls) -> dict:
-            """Devuelve los datos del ciclo del archivo aceptado."""
-            try:
-                datos = dict(cls.cargar().DATOS)
-            except Exception:
-                return {}
-            claves = ('uuid', 'informe', 'variante', 'salida', 'epocas', 'perdida_final')
-            return {clave: datos.get(clave) for clave in claves}
-
-        @classmethod
-        def huella(cls) -> str:
-            """Devuelve el SHA-256 del archivo aceptado (vacio si falta)."""
-            try:
-                return hashlib.sha256(cls.ruta().read_bytes()).hexdigest()
-            except OSError:
-                return ""
-
-        @classmethod
-        def resumen(cls) -> dict:
-            """Devuelve clase, uuid, variante, ruta, informe y datos."""
-            return {
-                "clase": cls.__name__,
-                "uuid": cls.UUID,
-                "variante": cls.VARIANTE,
-                "ruta": cls.RUTA,
-                "informe": cls.INFORME,
-                "huella": cls.huella(),
-                "datos": cls.datos(),
-            }
-
-        @classmethod
-        def ejecutar(cls) -> dict:
-            """Devuelve el resumen y confirma que el modulo se carga."""
-            resumen = cls.resumen()
-            resumen["cargado"] = bool(resumen["datos"])
-            return resumen
+    MODULOS_ACEPTADOS: tuple[str, ...] = ()
+    CARPETA_ACEPTADOS: str = ''
+    MODULOS_EN_CARPETA: int = 0
     # @@STMGNLC_FIN@@
 
 
@@ -8819,19 +8713,25 @@ if not getattr(_sys, "_chpy_registrado", False):
 
 
 
-    def _pycache_sobrantes() -> tuple[_Path, ...]:
+    def _pycache_sobrantes() -> list[_Path]:
 
-        """Devuelve los __pycache__ del proyecto que no deben quedar con .pyc."""
+        """Devuelve todos los __pycache__ del proyecto salvo ConsTructorBKPRCN."""
 
-        return (
+        resultado: list[_Path] = []
 
-            _RAIZ / "__pycache__",
+        for raiz_actual, dirs, _archivos in os.walk(_RAIZ):
 
-            _RAIZ / "stm1" / "__pycache__",
+            if "ConsTructorBKPRCN" in dirs:
 
-            _RAIZ / "stm2" / "__pycache__",
+                dirs.remove("ConsTructorBKPRCN")
 
-        )
+            if "__pycache__" in dirs:
+
+                resultado.append(_Path(raiz_actual) / "__pycache__")
+
+                dirs.remove("__pycache__")
+
+        return resultado
 
 
 
