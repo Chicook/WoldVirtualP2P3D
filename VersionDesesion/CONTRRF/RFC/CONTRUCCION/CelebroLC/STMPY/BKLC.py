@@ -1310,6 +1310,7 @@ class NeuronaPrincipal:
             articulo.append("- **ArChivosLC**: inventario de archivos de codigo del proyecto (este documento).")
 
             articulo.append("- **CicloInforme**: convierte INFO_<uuid>.md en pesos neuronales y genera CICLO_<uuid>.py.")
+            articulo.append("- **LC_constructor**: flujo actual; crea la estructura en ConstruccionDeVersionLC/RFC/TLLDCD (carpetas, archivos de codigo y codigo copiado). El flujo anterior de archivos vacios por lenguaje queda comentado.")
 
             articulo.append("- **Documentacion**: genera INFO_<uuid>.md con la definicion del codigo en espanol e ingles.")
 
@@ -5681,9 +5682,8 @@ CTRMD = RAIZ / "ConsTructorBKPRCN" / "ctrmd"
 
 # Carpeta de trabajo de LC (equivale a ConstruccionDeVersionLC/PRY/LCtrabajando).
 
-LC_TRABAJANDO = RAIZ / "ConstruccionDeVersionLC" / "PRY" / "LCtrabajando"
-
-ACTUALIZACION = LC_TRABAJANDO / "ActuaLizacion"
+LC_TRABAJANDO = RAIZ / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD"
+ACTUALIZACION = LC_TRABAJANDO
 
 INFORME = RAIZ / DATOS["informe"]
 
@@ -5910,9 +5910,9 @@ class NeuronaConstructorLCcode:
 
                     "carpeta": str(ACTUALIZACION), "jerarquia": 0}
 
-        LC.RUTA_EJECUCION = ACTUALIZACION
+        setattr(LC, "RUTA_EJECUCION", ACTUALIZACION)
 
-        LC.RUTA_PREDETERMINADA = str(ACTUALIZACION)
+        setattr(LC, "RUTA_PREDETERMINADA", str(ACTUALIZACION))
 
         try:
 
@@ -5932,7 +5932,7 @@ class NeuronaConstructorLCcode:
 
         try:
 
-            resultado = LC.crear_carpeta()
+            resultado = LC.crear_archivo()
 
         except Exception as error:
 
@@ -6014,15 +6014,7 @@ class NeuronaArchivosVaciosLC:
 
             if exts is None:
 
-                try:
-
-                    from STM_RFPRMN_stmDL import stm_base as _sb
-
-                    exts = _sb.EXTENSIONES_POR_LENGUAJE
-
-                except Exception:
-
-                    exts = None
+                exts = getattr(rf, "EXTENSIONES_POR_LENGUAJE", None)
 
             if not exts:
 
@@ -6090,19 +6082,11 @@ class NeuronaArchivosVaciosLC:
 
             try:
 
-                from STM_RFPRMN_stmDL.stm_gestion import crear_archivo as _ca
-
-                crear_fn = _ca
+                crear_fn = rf.crear_archivo
 
             except Exception:
 
-                try:
-
-                    crear_fn = rf.crear_archivo
-
-                except Exception:
-
-                    crear_fn = None
+                crear_fn = None
 
         if crear_fn is None:
 
@@ -6143,7 +6127,10 @@ class NeuronaArchivosVaciosLC:
 def crear_archivos_vacios():
     """Crea archivos vacios por lenguaje en ActuaLizacion y devuelve el resultado."""
     global ARCHIVOS_VACIOS
-    ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+    # Flujo anterior (archivos vacios por lenguaje) desactivado: ahora lo cubre
+    # LC_constructor.py (crear_archivo) dentro de NeuronaConstructorLCcode.
+    # ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+    ARCHIVOS_VACIOS = {}
     return ARCHIVOS_VACIOS
 
 
@@ -6369,7 +6356,10 @@ def construir_ctrmd():
     global COPIA_SRC, ARCHIVOS_VACIOS, ESPEJO_TLLDCD, ANALISIS_CODIGO
     ACTUALIZACION.mkdir(parents=True, exist_ok=True)
     COPIA_SRC = NeuronaConstructorLCcode.ejecutar()
-    ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+    # Flujo anterior (archivos vacios por lenguaje) desactivado: ahora lo cubre
+    # LC_constructor.py (crear_archivo) dentro de NeuronaConstructorLCcode.
+    # ARCHIVOS_VACIOS = NeuronaArchivosVaciosLC.ejecutar()
+    ARCHIVOS_VACIOS = {}
     ESPEJO_TLLDCD = NeuronaEspejoTLLDCD.ejecutar()
     ANALISIS_CODIGO = NeuronaAnalisisCodigoLC.ejecutar()
     CTRMD.mkdir(parents=True, exist_ok=True)
@@ -7298,7 +7288,7 @@ def main():
 
         f"Carpeta construida: {CTRMD}",
 
-        f"Carpeta LCtrabajando: {LC_TRABAJANDO}",
+        f"Carpeta TLLDCD: {LC_TRABAJANDO}",
 
         f"Carpeta ActuaLizacion: {ACTUALIZACION}",
 
@@ -7308,10 +7298,8 @@ def main():
 
          f"Constructor LC: FALLO {COPIA_SRC.get('error', 'sin datos')}"),
 
-                (f"Archivos vacios: {ARCHIVOS_VACIOS.get('creados', 0)} creados en "
-         f"{ARCHIVOS_VACIOS.get('carpetas', 0)} carpetas ({len(ARCHIVOS_VACIOS.get('lenguajes', []))} lenguajes)"
-         if ARCHIVOS_VACIOS.get("ok") else
-         f"Archivos vacios: FALLO {ARCHIVOS_VACIOS.get('error', 'sin datos')}"),
+                # Flujo anterior (archivos vacios por lenguaje) desactivado.
+                # (f"Archivos vacios: ..."),
         (f"Espejo TLLDCD: {ESPEJO_TLLDCD.get('creados', 0)} creados en "
          f"{ESPEJO_TLLDCD.get('carpetas', 0)} carpetas"
          if ESPEJO_TLLDCD.get("ok") else

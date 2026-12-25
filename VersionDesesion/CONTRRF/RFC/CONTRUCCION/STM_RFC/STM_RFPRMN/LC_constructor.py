@@ -93,6 +93,8 @@ SUBCARPETAS_RED: tuple[str, ...] = (
 )
 
 COMANDO_CARPETA = "crear carpeta"
+COMANDO_ARCHIVO = "crear archivo"
+COMANDO_COPIAR = "copiar codigo"
 COMANDO_RED = "crear red neuronal"
 COMANDO_MTBGT = "crear mtbgt"
 COMANDO_TODO = "crear todo"
@@ -108,7 +110,7 @@ ARCHIVOS_MTBGT: tuple[str, ...] = ()
 
 #: Modo limpio: crea solo carpetas, pero conserva el cálculo de LCBS_NEURONAL.
 #: Poner False solo si se quiere evitar por completo la carga de la red.
-USAR_RED_NEURONAL = True
+USAR_RED_NEURONAL = False
 
 #: Fuente oficial de la estructura de carpetas.
 RUTA_FUENTE_PREDETERMINADA = str(_TLLDCD_SRC)
@@ -122,9 +124,16 @@ SUBCARPETAS_SRC_BASE: tuple[str, ...] = (
 
 
 #: Carpetas generadas que no forman parte de la jerarquía fuente.
-_EXCLUIR_CARPETAS = {
-    "__pycache__", "pycache", ".git", ".godot", ".ruff_cache",
+_EXCLUIR_CARPETAS = {"__pycache__", "pycache", ".git", ".godot", ".ruff_cache",
     ".pytest_cache", ".mypy_cache", "node_modules",
+}
+
+#: Extensiones de codigo que se espejan como archivos vacios.
+CODIGO_EXTS = {
+    ".py", ".cs", ".gd", ".gdshader", ".html", ".css", ".js", ".ts",
+    ".jsx", ".tsx", ".xaml", ".bat", ".ps1", ".sh", ".cpp", ".c", ".h",
+    ".hpp", ".java", ".php", ".rb", ".go", ".rs", ".sql", ".xml", ".json",
+    ".config", ".props", ".targets", ".csproj", ".sln", ".razor", ".vb",
 }
 
 
@@ -425,7 +434,7 @@ _PREFIJO_COMANDO = re.compile(
     r"(crear\s+mtbgt|mtbgt|crear\s+godot|godot"
     r"|crear\s+todo|todo|crear\s+secuencia|secuencia"
     r"|crear\s+red\s+neuronal|red\s+neuronal|red_neuronal|red"
-    r"|crear\s+carpeta|crear_carpeta)\b"
+    r"|copiar\s+codigo|copiar|crear\s+archivo|archivo|crear\s+carpeta|crear_carpeta)\b"
 )
 
 
@@ -441,6 +450,10 @@ def _normalizar_comando(comando: Any) -> str:
     if limpio in ("todo", "crear todo", "secuencia", "crear secuencia",
                   COMANDO_TODO):
         return COMANDO_TODO
+    if limpio in ("copiar", "copiar codigo", "copiar código", COMANDO_COPIAR):
+        return COMANDO_COPIAR
+    if limpio in ("archivo", "crear archivo", COMANDO_ARCHIVO):
+        return COMANDO_ARCHIVO
     if limpio in ("src", "crear src", COMANDO_CARPETA):
         return COMANDO_CARPETA
     return limpio
@@ -564,7 +577,8 @@ class ConstructorLucIA:
     ``maquina`` permite inyectar una fachada RFPRMN ya construida (pruebas).
     """
 
-    COMANDOS = (COMANDO_CARPETA, COMANDO_RED, COMANDO_MTBGT, COMANDO_TODO)
+    COMANDOS = (COMANDO_CARPETA, COMANDO_ARCHIVO, COMANDO_COPIAR, COMANDO_RED,
+                COMANDO_MTBGT, COMANDO_TODO)
 
     def __init__(self, ruta_red: str | Path | None = None,
                  maquina: Any | None = None) -> None:
@@ -615,8 +629,10 @@ class ConstructorLucIA:
                     self._red = modulo.RedNeuronal(
                         input_size=int(vector.size), output_size=4,
                         latente_size=16, seed=2026)
-                accion, diagnostico = self._red.procesar(vector, modo="xavier")
-                salud = self._red.salud()
+                red = self._red
+                assert red is not None
+                accion, diagnostico = red.procesar(vector, modo="xavier")
+                salud = red.salud()
         except Exception as error:  # noqa: BLE001 - se reporta sin romper
             datos.update({"ok": False,
                           "error": f"{type(error).__name__}: {error}"})
@@ -751,6 +767,120 @@ class ConstructorLucIA:
                 "La red general no pudo calcular; la jerarquía se creó igualmente.")
         return resultado
 
+    def crear_archivo(self, ruta: str | Path = "",
+                      nombre: str = NOMBRE_PREDETERMINADO,
+                      subcarpetas: Iterable[str] | None = None,
+                      ) -> dict[str, Any]:
+        """Crea las carpetas y, a continuacion, los archivos de codigo vacios.
+
+        Los archivos se toman de ``TLLDCD/src`` (misma ruta relativa) y se
+        crean vacios usando ``RFPRMN.crear_archivo``. Solo se crean archivos
+        con extensiones de codigo; el resto se omite.
+        """
+        resultado = self.crear_carpeta(ruta, nombre, subcarpetas)
+        if not resultado.get("ok"):
+            resultado["comando"] = COMANDO_ARCHIVO
+            return resultado
+        origen = Path(RUTA_FUENTE_PREDETERMINADA)
+        destino_raiz = Path(resultado["raiz"])
+        creados = 0
+        omitidos = 0
+        if origen.is_dir():
+            for dirpath, dirnames, filenames in os.walk(origen):
+                dirnames[:] = [d for d in dirnames
+                               if d not in _EXCLUIR_CARPETAS]
+                try:
+                    rel = Path(dirpath).relative_to(origen)
+                except ValueError:
+                    continue
+                target_dir = (destino_raiz / rel if rel.parts
+                              else destino_raiz)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for nombre_archivo in filenames:
+                    ext = Path(nombre_archivo).suffix.lower()
+                    if ext not in CODIGO_EXTS:
+                        omitidos += 1
+                        continue
+                    archivo_origen = Path(dirpath) / nombre_archivo
+                    try:
+                        # 1) archivo vacio
+                        self.rfprmn.crear_archivo(
+                            str(target_dir), nombre_archivo)
+                        # 2) codigo completo a continuacion
+                        self.rfprmn.copiar_codigo(
+                            str(archivo_origen),
+                            str(target_dir / nombre_archivo))
+                        creados += 1
+                    except Exception:  # noqa: BLE001 - se omite y sigue
+                        omitidos += 1
+        resultado["comando"] = COMANDO_ARCHIVO
+        resultado["archivos_creados"] = creados
+        resultado["archivos_omitidos"] = omitidos
+        return resultado
+
+    def comando_crear_archivo(self, ruta: str | Path = "",
+                              nombre: str = NOMBRE_PREDETERMINADO,
+                              subcarpetas: Iterable[str] | None = None,
+                              ) -> dict[str, Any]:
+        """Alias del comando 'crear archivo'."""
+        return self.crear_archivo(ruta, nombre, subcarpetas)
+
+    def copiar_codigo(self, ruta: str | Path = "",
+                      nombre: str = NOMBRE_PREDETERMINADO,
+                      subcarpetas: Iterable[str] | None = None,
+                      ) -> dict[str, Any]:
+        """Copia el codigo real de TLLDCD/src a los archivos destino.
+
+        Recorre TLLDCD/src y, para cada archivo de codigo, copia su
+        contenido integro al archivo correspondiente de la carpeta creada,
+        usando ``RFPRMN.copiar_codigo``. Solo procesa archivos de codigo.
+        """
+        resultado = self.crear_carpeta(ruta, nombre, subcarpetas)
+        if not resultado.get("ok"):
+            resultado["comando"] = COMANDO_COPIAR
+            return resultado
+        origen = Path(RUTA_FUENTE_PREDETERMINADA)
+        destino_raiz = Path(resultado["raiz"])
+        copiados = 0
+        omitidos = 0
+        errores = 0
+        if origen.is_dir():
+            for dirpath, dirnames, filenames in os.walk(origen):
+                dirnames[:] = [d for d in dirnames
+                               if d not in _EXCLUIR_CARPETAS]
+                try:
+                    rel = Path(dirpath).relative_to(origen)
+                except ValueError:
+                    continue
+                target_dir = (destino_raiz / rel if rel.parts
+                              else destino_raiz)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for nombre_archivo in filenames:
+                    ext = Path(nombre_archivo).suffix.lower()
+                    if ext not in CODIGO_EXTS:
+                        omitidos += 1
+                        continue
+                    archivo_origen = Path(dirpath) / nombre_archivo
+                    archivo_destino = target_dir / nombre_archivo
+                    try:
+                        self.rfprmn.copiar_codigo(
+                            str(archivo_origen), str(archivo_destino))
+                        copiados += 1
+                    except Exception:  # noqa: BLE001 - se omite y sigue
+                        errores += 1
+        resultado["comando"] = COMANDO_COPIAR
+        resultado["archivos_copiados"] = copiados
+        resultado["archivos_omitidos"] = omitidos
+        resultado["errores"] = errores
+        return resultado
+
+    def comando_copiar_codigo(self, ruta: str | Path = "",
+                              nombre: str = NOMBRE_PREDETERMINADO,
+                              subcarpetas: Iterable[str] | None = None,
+                              ) -> dict[str, Any]:
+        """Alias del comando 'copiar codigo'."""
+        return self.copiar_codigo(ruta, nombre, subcarpetas)
+
     def crear_red_neuronal(
         self, ruta: str | Path = "",
         nombre: str = NOMBRE_RED_PREDETERMINADO,
@@ -830,6 +960,16 @@ class ConstructorLucIA:
             return {"ok": False, "comando": comando,
                     "error": f"Comando no soportado: {comando!r}. "
                              f"Disponibles: {', '.join(self.COMANDOS)}"}
+        if comando == COMANDO_COPIAR:
+            return self.copiar_codigo(
+                datos.get("ruta") or RUTA_PREDETERMINADA,
+                datos.get("nombre") or NOMBRE_PREDETERMINADO,
+                datos.get("subcarpetas"))
+        if comando == COMANDO_ARCHIVO:
+            return self.crear_archivo(
+                datos.get("ruta") or RUTA_PREDETERMINADA,
+                datos.get("nombre") or NOMBRE_PREDETERMINADO,
+                datos.get("subcarpetas"))
         if comando == COMANDO_TODO:
             return self.crear_todo()
         if comando == COMANDO_MTBGT:
@@ -874,6 +1014,34 @@ def comando_crear_carpeta(ruta: str | Path = "",
                           subcarpetas: Iterable[str] | None = None) -> dict[str, Any]:
     """Alias con la ruta y el nombre predeterminados."""
     return crear_carpeta(ruta, nombre, subcarpetas)
+
+
+def crear_archivo(ruta: str | Path = "",
+                  nombre: str = NOMBRE_PREDETERMINADO,
+                  subcarpetas: Iterable[str] | None = None) -> dict[str, Any]:
+    """Crea las carpetas y los archivos de codigo vacios de TLLDCD/src."""
+    return obtener_constructor().crear_archivo(ruta, nombre, subcarpetas)
+
+
+def comando_crear_archivo(ruta: str | Path = "",
+                         nombre: str = NOMBRE_PREDETERMINADO,
+                         subcarpetas: Iterable[str] | None = None) -> dict[str, Any]:
+    """Alias del comando 'crear archivo'."""
+    return crear_archivo(ruta, nombre, subcarpetas)
+
+
+def copiar_codigo(ruta: str | Path = "",
+                  nombre: str = NOMBRE_PREDETERMINADO,
+                  subcarpetas: Iterable[str] | None = None) -> dict[str, Any]:
+    """Copia el codigo real de TLLDCD/src a la carpeta creada."""
+    return obtener_constructor().copiar_codigo(ruta, nombre, subcarpetas)
+
+
+def comando_copiar_codigo(ruta: str | Path = "",
+                         nombre: str = NOMBRE_PREDETERMINADO,
+                         subcarpetas: Iterable[str] | None = None) -> dict[str, Any]:
+    """Alias del comando 'copiar codigo'."""
+    return copiar_codigo(ruta, nombre, subcarpetas)
 
 
 def crear_red_neuronal(ruta: str | Path = "",
@@ -974,6 +1142,17 @@ def formatear_resultado(resultado: Mapping[str, Any]) -> str:
     if archivos:
         lineas.append(
             "Archivos       : " + ", ".join(Path(a).name for a in archivos))
+    creados_archivos = resultado.get("archivos_creados")
+    if creados_archivos is not None:
+        lineas.append(
+            f"Archivos creados: {creados_archivos} "
+            f"(omitidos: {resultado.get('archivos_omitidos', 0)})")
+    copiados = resultado.get("archivos_copiados")
+    if copiados is not None:
+        lineas.append(
+            f"Archivos copiados: {copiados} "
+            f"(omitidos: {resultado.get('archivos_omitidos', 0)}, "
+            f"errores: {resultado.get('errores', 0)})")
     for paso in resultado.get("pasos", []):
         lineas.append(f"  {paso.get('paso', '?'):>2}. {paso.get('carpeta', '')}")
     if resultado.get("advertencia"):
@@ -992,7 +1171,7 @@ def main(argv: list[str] | None = None) -> int:
     if argumentos:
         resultado = ejecutar_orden(" ".join(argumentos))
     else:
-        resultado = crear_carpeta()
+        resultado = crear_archivo()
     print(formatear_resultado(resultado))
     if pausa or (not argumentos and sys.stdin.isatty()):
         try:
@@ -1011,6 +1190,8 @@ __all__ = [
     "cargar_modulo_red", "localizar_lcbs_neuronal", "cargar_lcbs_neuronal",
     "formatear_resultado", "obtener_constructor", "ejecutar_orden",
     "crear_carpeta", "comando_crear_carpeta",
+    "crear_archivo", "comando_crear_archivo",
+    "copiar_codigo", "comando_copiar_codigo",
     "crear_red_neuronal", "comando_crear_red_neuronal",
     "crear_mtbgt", "comando_crear_mtbgt",
     "crear_todo", "comando_crear_todo",
@@ -1023,6 +1204,7 @@ __all__ = [
     "RUTA_RED_PREDETERMINADA", "NOMBRE_RED_PREDETERMINADO",
     "RUTA_MTBGT_PREDETERMINADA", "NOMBRE_MTBGT_PREDETERMINADO",
     "ARCHIVOS_MTBGT", "USAR_RED_NEURONAL",
-    "COMANDO_CARPETA", "COMANDO_RED", "COMANDO_MTBGT", "COMANDO_TODO",
+    "COMANDO_CARPETA", "COMANDO_ARCHIVO", "COMANDO_COPIAR", "COMANDO_RED",
+    "COMANDO_MTBGT", "COMANDO_TODO",
     "RFPRMN", "main", "__version__",
 ]
