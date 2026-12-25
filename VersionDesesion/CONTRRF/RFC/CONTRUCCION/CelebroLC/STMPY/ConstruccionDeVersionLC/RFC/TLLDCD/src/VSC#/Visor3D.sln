@@ -1,0 +1,33 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Visor3D", "Visor3Ddesarrollo\HerraMientas\Visor3D.csproj", "{7C16967B-D6E9-4393-9534-D065BDA58F00}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "VisorLinux", "Visor3Ddesarrollo\VisorLinux\VisorLinux.csproj", "{62AD287E-2DE2-42A1-8E14-F850F8B4427C}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Visor3DTests", "Visor3Ddesarrollo\Tests\Visor3DTests.csproj", "{C1A9A18F-1B3D-42FB-B022-E34F93F1D0F3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7C16967B-D6E9-4393-9534-D065BDA58F00}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C16967B-D6E9-4393-9534-D065BDA58F00}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C16967B-D6E9-4393-9534-D065BDA58F00}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C16967B-D6E9-4393-9534-D065BDA58F00}.Release|Any CPU.Build.0 = Release|Any CPU
+		{62AD287E-2DE2-42A1-8E14-F850F8B4427C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{62AD287E-2DE2-42A1-8E14-F850F8B4427C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{62AD287E-2DE2-42A1-8E14-F850F8B4427C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{62AD287E-2DE2-42A1-8E14-F850F8B4427C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1A9A18F-1B3D-42FB-B022-E34F93F1D0F3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1A9A18F-1B3D-42FB-B022-E34F93F1D0F3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1A9A18F-1B3D-42FB-B022-E34F93F1D0F3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1A9A18F-1B3D-42FB-B022-E34F93F1D0F3}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

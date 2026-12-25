@@ -1,6 +1,6 @@
 {
   "modulo": "BKLC",
-  "generado": "2026-12-25T22:29:27.861964+00:00",
+  "generado": "2026-12-25T22:32:38.604845+00:00",
   "valida": true,
   "bloques": [
     {
@@ -466,6 +466,84 @@
       },
       "hash_previo": "708e5f072d985ae21542f9192733d1e90e58ab46a92867860fe3dbb156d98a22",
       "hash": "8428a97babb7353d43d0d509661bb9c7b49c2bc5954b06f2cf4d13e4f48ea343"
+    },
+    {
+      "indice": 12,
+      "marca_tiempo": "2026-12-25T22:32:38.604707+00:00",
+      "datos": {
+        "tipo": "ArChivosLC",
+        "modulo": "ArChivosLC",
+        "descripcion": "Inventario de 12231 archivos de codigo (python 10959, csharp 590, gdscript 646, gdshader 36) en WoldVirtualP2P3D",
+        "uuid_sesion": "bklc-inventario",
+        "carpeta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario",
+        "json": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario\\ArChivosLC.json",
+        "resumen_lenguajes": {
+          "python": 10959,
+          "csharp": 590,
+          "gdscript": 646,
+          "gdshader": 36
+        },
+        "total_archivos": 12231,
+        "directorios": {
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": {
+            "total": 5605,
+            "lenguajes": {
+              "python": 5291,
+              "gdscript": 166,
+              "csharp": 139,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": {
+            "total": 96,
+            "lenguajes": {
+              "python": 96
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": {
+            "total": 0,
+            "lenguajes": {}
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": {
+            "total": 68,
+            "lenguajes": {
+              "python": 68
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": {
+            "total": 931,
+            "lenguajes": {
+              "python": 358,
+              "gdscript": 212,
+              "csharp": 352,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/SistemaPrincipal/PRY/Archivo": {
+            "total": 4070,
+            "lenguajes": {
+              "csharp": 99,
+              "gdscript": 268,
+              "python": 3685,
+              "gdshader": 18
+            }
+          }
+        },
+        "generado_utc": "2026-12-25T22:29:27.788615+00:00",
+        "excluidos_carpetas": [
+          ".git",
+          ".godot",
+          ".venv",
+          "ConsTructorBKPRCN",
+          "__pycache__",
+          "bin",
+          "node_modules",
+          "obj",
+          "venv"
+        ]
+      },
+      "hash_previo": "8428a97babb7353d43d0d509661bb9c7b49c2bc5954b06f2cf4d13e4f48ea343",
+      "hash": "ffc4a89439b18121d018f0d41e64f07016d3c1af73f833ff065699b4c2249770"
     }
   ]
 }
