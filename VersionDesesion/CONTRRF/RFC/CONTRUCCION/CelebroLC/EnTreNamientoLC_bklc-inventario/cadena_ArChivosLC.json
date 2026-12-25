@@ -1,6 +1,6 @@
 {
   "modulo": "BKLC",
-  "generado": "2026-12-25T22:48:15.241137+00:00",
+  "generado": "2026-12-25T23:07:37.458147+00:00",
   "valida": true,
   "bloques": [
     {
@@ -466,6 +466,83 @@
       },
       "hash_previo": "081a41536033d68f97c8379511f9a1df707f013d636e761dd13f025045aeeb07",
       "hash": "acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8"
+    },
+    {
+      "indice": 12,
+      "marca_tiempo": "2026-12-25T23:07:37.457936+00:00",
+      "datos": {
+        "tipo": "ArChivosLC",
+        "modulo": "ArChivosLC",
+        "uuid_sesion": "bklc-inventario",
+        "carpeta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario",
+        "json": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario\\ArChivosLC.json",
+        "resumen_lenguajes": {
+          "python": 10959,
+          "csharp": 590,
+          "gdscript": 646,
+          "gdshader": 36
+        },
+        "total_archivos": 12231,
+        "directorios": {
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": {
+            "total": 5605,
+            "lenguajes": {
+              "python": 5291,
+              "gdscript": 166,
+              "csharp": 139,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": {
+            "total": 96,
+            "lenguajes": {
+              "python": 96
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": {
+            "total": 0,
+            "lenguajes": {}
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": {
+            "total": 68,
+            "lenguajes": {
+              "python": 68
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": {
+            "total": 931,
+            "lenguajes": {
+              "python": 358,
+              "gdscript": 212,
+              "csharp": 352,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/SistemaPrincipal/PRY/Archivo": {
+            "total": 4070,
+            "lenguajes": {
+              "csharp": 99,
+              "gdscript": 268,
+              "python": 3685,
+              "gdshader": 18
+            }
+          }
+        },
+        "generado_utc": "2026-12-25T22:48:15.164377+00:00",
+        "excluidos_carpetas": [
+          ".git",
+          ".godot",
+          ".venv",
+          "ConsTructorBKPRCN",
+          "__pycache__",
+          "bin",
+          "node_modules",
+          "obj",
+          "venv"
+        ]
+      },
+      "hash_previo": "acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8",
+      "hash": "365eee058d574704e711bba412e98979fbdb88b7612dd2ea53f164149ce13b9b"
     }
   ]
 }

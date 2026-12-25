@@ -85,7 +85,6 @@ BKLC (Blockchain Local) es el nucleo del sistema. Define:
 - **NeuronaPrincipal**: neurona artificial con vector de entrada, pesos, entrenamiento 50/50 CPU/GPU, y subsistemas.
 - **ArChivosLC**: inventario de archivos de codigo del proyecto (este documento).
 - **CicloInforme**: convierte INFO_<uuid>.md en pesos neuronales y genera CICLO_<uuid>.py.
-- **LC_constructor**: flujo actual; crea la estructura en ConstruccionDeVersionLC/RFC/TLLDCD (carpetas, archivos de codigo y codigo copiado). El flujo anterior de archivos vacios por lenguaje queda comentado.
 - **Documentacion**: genera INFO_<uuid>.md con la definicion del codigo en espanol e ingles.
 
 ## Subsistemas de NeuronaPrincipal
@@ -98,9 +97,9 @@ BKLC (Blockchain Local) es el nucleo del sistema. Define:
 
 ## Registro en blockchain
 
-- Bloque creado: indice 11
-- Hash del bloque: `acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8`
-- Hash previo: `081a41536033d68f97c8379511f9a1df707f013d636e761dd13f025045aeeb07`
+- Bloque creado: indice 12
+- Hash del bloque: `365eee058d574704e711bba412e98979fbdb88b7612dd2ea53f164149ce13b9b`
+- Hash previo: `acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8`
 - Cadena guardada en: `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\CelebroLC\EnTreNamientoLC_bklc-inventario\cadena_ArChivosLC.json`
 - Validez de la cadena: True
 

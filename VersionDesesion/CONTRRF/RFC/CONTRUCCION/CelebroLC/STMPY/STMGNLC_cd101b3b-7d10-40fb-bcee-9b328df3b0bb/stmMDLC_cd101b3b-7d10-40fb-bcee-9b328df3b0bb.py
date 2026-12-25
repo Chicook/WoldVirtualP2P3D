@@ -1988,10 +1988,6 @@ def main():
             print("Comando no reconocido. Escribe: borrar, aceptado o reinicio")
 
 
-
-
-
 if __name__ == "__main__":
 
     raise SystemExit(main())
-
