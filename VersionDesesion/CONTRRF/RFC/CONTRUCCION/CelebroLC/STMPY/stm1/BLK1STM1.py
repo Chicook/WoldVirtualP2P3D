@@ -50,7 +50,7 @@ if not getattr(_sys, "_chpy_registrado", False):
             _shutil.rmtree(_sobrante, ignore_errors=True)
 
     _atexit.register(_limpiar_chpy)
-    _sys._chpy_registrado = True
+    setattr(_sys, "_chpy_registrado", True)
 
 # ------------------------------------------------------------------ modulos del proyecto
 # [TEMPORAL] Los modulos siguientes todavia no existen en este arbol de
@@ -470,7 +470,9 @@ def configurar_salida() -> None:
                 continue
             codificacion = (flujo.encoding or "").lower().replace("-", "")
             if codificacion != "utf8":
-                flujo.reconfigure(encoding="utf-8", errors="replace")
+                reconstruir = getattr(flujo, "reconfigure", None)
+                if callable(reconstruir):
+                    reconstruir(encoding="utf-8", errors="replace")
         except Exception:
             pass
 

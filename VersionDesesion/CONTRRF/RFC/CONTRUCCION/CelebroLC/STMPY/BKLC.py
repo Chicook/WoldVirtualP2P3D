@@ -361,6 +361,36 @@ from datetime import datetime, timezone  # marca de tiempo de los bloques
 from pathlib import Path  # rutas de los modulos y del fichero de cadena
 
 from typing import Any, Callable  # tipos genericos
+# ------------------------------------------------------------------ modulos stm2
+# Los 10 modulos auxiliares de stm2 quedan importados al cargar BKLC.py.
+_RAIZ_STMPY = Path(__file__).resolve().parent
+if str(_RAIZ_STMPY) not in sys.path:
+    sys.path.insert(0, str(_RAIZ_STMPY))
+from stm2 import (  # noqa: E402
+    BLK1STM2,
+    BLK2STM2,
+    BLK3STM2,
+    BLK4STM2,
+    BLK5STM2,
+    BLK6STM2,
+    BLK7STM2,
+    BLK8STM2,
+    BLK9STM2,
+    BLK10STM2,
+)
+# Los 10 modulos iniciales de stm1 tambien quedan importados al cargar BKLC.py.
+from stm1 import (  # noqa: E402
+    BLK1STM1,
+    BLK2STM1,
+    BLK3STM1,
+    BLK4STM1,
+    BLK5STM1,
+    BLK6STM1,
+    BLK7STM1,
+    BLK8STM1,
+    BLK9STM1,
+    BLK10STM1,
+)
 
 
 
@@ -2915,6 +2945,185 @@ class NeuronaPrincipal:
     IO = Archivos
 
     ES = Archivos
+
+
+    # -------------------------------------------------------------- subsistema 0d
+    # subsistema 0d: modulos de stm2 que faltan (BLK4STM2..BLK10STM2)
+    class ModulosSTM2:
+        """Subsistema de los modulos stm2 que faltan: BLK4STM2..BLK10STM2.
+
+        Avisos, Filtros y Archivos ya importan BLK1STM2, BLK2STM2 y BLK3STM2.
+        Esta clase importa los modulos restantes y crea un bloque nuevo en la
+        blockchain principal con la informacion de cada modulo y sus funciones.
+
+        Funciones:
+          - `importar(recargar=False)`: subrutina de importacion; carga cada
+            modulo de `MODULOS` por importlib (con respaldo por ruta de
+            archivo) y guarda el resultado en `_cache` para no repetirlo.
+          - `describir(modulos=None)`: devuelve por modulo el archivo, la
+            descripcion y sus funciones y clases con sus metodos.
+          - `crear_bloque(guardar=True)`: agrega un bloque a `BlockchainSTM`
+            con la informacion anterior y guarda la cadena y el bloque como
+            JSON en `ConsTructorBKPRCN/ctrmd`.
+          - `cerrar_ctrmd()`: borra al cerrar la sesion los JSON creados por
+            esta clase en ctrmd (no toca otros archivos de ctrmd).
+        """
+
+        MODULOS: tuple[str, ...] = tuple(f"BLK{i}STM2" for i in range(4, 11))
+        NOMBRE_CADENA = "cadena_modulos_stm2.json"
+        NOMBRE_BLOQUE = "bloque_modulos_stm2.json"
+        _cache: dict[str, Any] = {}
+        _errores: dict[str, str] = {}
+
+        @classmethod
+        def _raiz_stmpy(cls) -> Path:
+            return Path(__file__).resolve().parent
+
+        @classmethod
+        def _ruta_ctrmd(cls) -> Path:
+            return cls._raiz_stmpy() / "ConsTructorBKPRCN" / "ctrmd"
+
+        @classmethod
+        def _ruta_modulo(cls, nombre: str) -> Path:
+            return cls._raiz_stmpy() / "stm2" / f"{nombre}.py"
+
+        @classmethod
+        def importar(cls, recargar: bool = False) -> dict[str, Any]:
+            """Subrutina de importacion de los modulos BLK4STM2..BLK10STM2."""
+            import importlib
+            import importlib.util
+
+            raiz = str(cls._raiz_stmpy())
+            if raiz not in sys.path:
+                sys.path.insert(0, raiz)
+            cls._errores = {}
+            for nombre in cls.MODULOS:
+                if not recargar and nombre in cls._cache:
+                    continue
+                try:
+                    if recargar and nombre in sys.modules:
+                        cls._cache[nombre] = importlib.reload(sys.modules[nombre])
+                    else:
+                        cls._cache[nombre] = importlib.import_module(f"stm2.{nombre}")
+                except Exception as err:
+                    ruta = cls._ruta_modulo(nombre)
+                    if ruta.is_file():
+                        try:
+                            especificacion = importlib.util.spec_from_file_location(
+                                f"stm2_{nombre}", ruta
+                            )
+                            if especificacion is None or especificacion.loader is None:
+                                raise ImportError(f"no se puede cargar {ruta.name}")
+                            modulo = importlib.util.module_from_spec(especificacion)
+                            especificacion.loader.exec_module(modulo)
+                            cls._cache[nombre] = modulo
+                            continue
+                        except Exception as err_ruta:
+                            err = err_ruta
+                    cls._errores[nombre] = f"{type(err).__name__}: {err}"
+            return {n: m for n, m in cls._cache.items() if n in cls.MODULOS}
+
+        @classmethod
+        def describir(cls, modulos: dict[str, Any] | None = None) -> dict[str, Any]:
+            """Resume cada modulo: archivo, descripcion, funciones y clases."""
+            if modulos is None:
+                modulos = cls.importar()
+            resultado: dict[str, Any] = {}
+            for nombre in cls.MODULOS:
+                ruta = cls._ruta_modulo(nombre)
+                entrada: dict[str, Any] = {
+                    "modulo": nombre,
+                    "archivo": f"stm2/{nombre}.py",
+                    "ruta": str(ruta),
+                    "importado": nombre in modulos,
+                    "descripcion": "",
+                    "funciones": {},
+                    "clases": {},
+                }
+                try:
+                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+                except (OSError, SyntaxError) as err:
+                    entrada["error"] = f"{type(err).__name__}: {err}"
+                    resultado[nombre] = entrada
+                    continue
+                texto_doc = (ast.get_docstring(arbol) or "").strip()
+                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
+                for nodo in arbol.body:
+                    if isinstance(nodo, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        argumentos = ", ".join(a.arg for a in nodo.args.args)
+                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
+                    elif isinstance(nodo, ast.ClassDef):
+                        metodos = {
+                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
+                            for hijo in nodo.body
+                            if isinstance(hijo, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        }
+                        entrada["clases"][nodo.name] = metodos
+                resultado[nombre] = entrada
+            return resultado
+
+        @classmethod
+        def _registrar_cierre(cls) -> None:
+            import atexit
+
+            if not getattr(sys, "_modulos_stm2_ctrmd_registrado", False):
+                atexit.register(cls.cerrar_ctrmd)
+                setattr(sys, "_modulos_stm2_ctrmd_registrado", True)
+
+        @classmethod
+        def cerrar_ctrmd(cls) -> None:
+            """Borra solo los JSON creados por esta clase en ctrmd."""
+            ctrmd = cls._ruta_ctrmd()
+            for nombre in (cls.NOMBRE_CADENA, cls.NOMBRE_BLOQUE):
+                try:
+                    (ctrmd / nombre).unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        @classmethod
+        def crear_bloque(cls, guardar: bool = True) -> dict[str, Any]:
+            """Crea un bloque nuevo en la blockchain con los modulos y funciones."""
+            modulos = cls.importar()
+            descripcion = cls.describir(modulos)
+            total_funciones = sum(
+                len(info["funciones"]) + sum(len(metodos) for metodos in info["clases"].values())
+                for info in descripcion.values()
+            )
+            datos = {
+                "tipo": "modulos_stm2",
+                "modulo": "NeuronaPrincipal.ModulosSTM2",
+                "descripcion": (
+                    "Modulos stm2 que faltaban en NeuronaPrincipal "
+                    "(BLK4STM2..BLK10STM2) con sus funciones y clases"
+                ),
+                "total_modulos": len(modulos),
+                "total_funciones": total_funciones,
+                "modulos": descripcion,
+                "errores": dict(cls._errores),
+                "creado_utc": datetime.now(timezone.utc).isoformat(),
+            }
+            bk = BlockchainSTM()
+            bloque = bk.cadena.agregar_bloque(datos)
+            resultado: dict[str, Any] = {
+                "bloque": bloque.como_diccionario(),
+                "valida": bk.validar(),
+                "total_bloques": len(bk.cadena.bloques),
+                "modulos": list(modulos),
+                "errores": dict(cls._errores),
+                "rutas": {},
+            }
+            if guardar:
+                ctrmd = cls._ruta_ctrmd()
+                ctrmd.mkdir(parents=True, exist_ok=True)
+                cls._registrar_cierre()
+                ruta_cadena = bk.guardar(ctrmd / cls.NOMBRE_CADENA)
+                ruta_bloque = ctrmd / cls.NOMBRE_BLOQUE
+                ruta_bloque.write_text(
+                    json.dumps(resultado, indent=2, ensure_ascii=False, default=str),
+                    encoding="utf-8",
+                )
+                resultado["rutas"] = {"cadena": str(ruta_cadena), "bloque": str(ruta_bloque)}
+            return resultado
 
 
 
