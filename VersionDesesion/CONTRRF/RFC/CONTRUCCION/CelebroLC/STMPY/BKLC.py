@@ -3342,6 +3342,267 @@ class NeuronaPrincipal:
                 return instancia
             return getattr(instancia, partes[1])(*args, **kwargs)
 
+    # -------------------------------------------------------------- subsistema 0f
+    class _NucleoSTM:
+        """Base de los nucleos stm1 y stm2.
+
+        La subrutina anidada `Cache` evita repetir el analisis AST y las
+        busquedas de cada modulo. Cada subclase declara su carpeta, sus
+        modulos y sus capacidades concretas.
+        """
+
+        CARPETA: str = ""
+        NOMBRES: tuple[str, ...] = ()
+        _CARGADOS: dict[str, Any] = {}
+        CAPACIDADES: dict[str, tuple[str, str, str]] = {}
+        _CACHE: Any = None
+        _ULTIMOS_ERRORES: dict[str, str] = {}
+
+        class Cache:
+            """Subrutina de cache para descripciones y errores."""
+
+            def __init__(self) -> None:
+                self._valores: dict[str, Any] = {}
+                self.aciertos: int = 0
+                self.fallos: int = 0
+
+            def obtener(self, clave: str, fabrica: Any) -> Any:
+                """Devuelve el valor guardado o lo crea una sola vez."""
+                if clave in self._valores:
+                    self.aciertos += 1
+                    return self._valores[clave]
+                self.fallos += 1
+                self._valores[clave] = fabrica()
+                return self._valores[clave]
+
+            def tiene(self, clave: str) -> bool:
+                """Indica si la clave ya esta en cache."""
+                return clave in self._valores
+
+            def limpiar(self) -> None:
+                """Vacia la cache."""
+                self._valores.clear()
+
+        @classmethod
+        def _cache(cls) -> Any:
+            cache = cls.__dict__.get("_CACHE")
+            if cache is None:
+                cache = cls.Cache()
+                cls._CACHE = cache
+            return cache
+
+        @classmethod
+        def _ruta_grupo(cls) -> Path:
+            return Path(__file__).resolve().parent / cls.CARPETA
+
+        @classmethod
+        def _ruta_modulo(cls, nombre: str) -> Path:
+            return cls._ruta_grupo() / f"{nombre}.py"
+
+        @classmethod
+        def cargar(cls, nombre: str | None = None, recargar: bool = False) -> Any:
+            """Devuelve un modulo del grupo o el diccionario completo."""
+            if nombre is None:
+                if recargar:
+                    for clave in cls.NOMBRES:
+                        cls.cargar(clave, recargar=True)
+                return dict(cls._CARGADOS)
+            if nombre not in cls._CARGADOS:
+                raise KeyError(
+                    f"Modulo {cls.CARPETA} desconocido: {nombre}. Usa uno de {cls.NOMBRES}"
+                )
+            if recargar:
+                import importlib
+
+                cls._CARGADOS[nombre] = importlib.reload(cls._CARGADOS[nombre])
+                cls._cache().limpiar()
+            return cls._CARGADOS[nombre]
+
+        @classmethod
+        def _construir_descripcion(cls) -> dict[str, Any]:
+            import inspect
+
+            cls._ULTIMOS_ERRORES = {}
+            resultado: dict[str, Any] = {}
+            for nombre in cls.NOMBRES:
+                ruta = cls._ruta_modulo(nombre)
+                entrada: dict[str, Any] = {
+                    "modulo": nombre,
+                    "archivo": f"{cls.CARPETA}/{nombre}.py",
+                    "ruta": str(ruta),
+                    "importado": nombre in cls._CARGADOS,
+                    "descripcion": "",
+                    "funciones": {},
+                    "clases": {},
+                }
+                try:
+                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+                except (OSError, SyntaxError) as err:
+                    cls._ULTIMOS_ERRORES[nombre] = f"{type(err).__name__}: {err}"
+                    entrada["error"] = cls._ULTIMOS_ERRORES[nombre]
+                    resultado[nombre] = entrada
+                    continue
+                texto_doc = (ast.get_docstring(arbol) or "").strip()
+                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
+                for nodo in arbol.body:
+                    if isinstance(nodo, ast.FunctionDef) and not nodo.name.startswith("_"):
+                        argumentos = ", ".join(a.arg for a in nodo.args.args)
+                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
+                    elif isinstance(nodo, ast.ClassDef):
+                        metodos = {
+                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
+                            for hijo in nodo.body
+                            if isinstance(hijo, ast.FunctionDef)
+                            and not hijo.name.startswith("_")
+                        }
+                        entrada["clases"][nodo.name] = metodos
+                modulo = cls._CARGADOS[nombre]
+                for atributo in dir(modulo):
+                    if atributo.startswith("_") or atributo in entrada["funciones"]:
+                        continue
+                    valor = getattr(modulo, atributo)
+                    if not (inspect.isfunction(valor) or inspect.ismethod(valor)):
+                        continue
+                    try:
+                        firma = str(inspect.signature(valor))
+                    except (TypeError, ValueError):
+                        firma = "(...)"
+                    entrada["funciones"][atributo] = f"{atributo}{firma}"
+                resultado[nombre] = entrada
+            return resultado
+
+        @classmethod
+        def describir(cls) -> dict[str, Any]:
+            """Resume los modulos; usa la subrutina Cache tras la primera vez."""
+            cache = cls._cache()
+            if not cache.tiene("descripcion"):
+                cache.obtener("descripcion", cls._construir_descripcion)
+            return dict(cache.obtener("descripcion", dict))
+
+        @classmethod
+        def info(cls) -> dict[str, Any]:
+            """Devuelve contadores y errores del grupo."""
+            descripcion = cls.describir()
+            return {
+                "modulo": f"NeuronaPrincipal.{cls.__name__}",
+                "ruta": str(cls._ruta_grupo()),
+                "total_modulos": len(cls.NOMBRES),
+                "total_funciones": sum(
+                    len(info["funciones"]) for info in descripcion.values()
+                ),
+                "total_clases": sum(
+                    len(info["clases"]) for info in descripcion.values()
+                ),
+                "capacidades": len(cls.CAPACIDADES),
+                "errores": dict(cls._ULTIMOS_ERRORES),
+            }
+
+        @classmethod
+        def panel(cls) -> str:
+            """Devuelve un resumen corto del grupo."""
+            descripcion = cls.describir()
+            info = cls.info()
+            lineas = [
+                f"{cls.__name__} - {cls.CARPETA}",
+                f"Modulos: {info['total_modulos']} | funciones: {info['total_funciones']} "
+                f"| clases: {info['total_clases']} | capacidades: {info['capacidades']}",
+            ]
+            for nombre in cls.NOMBRES:
+                datos = descripcion[nombre]
+                lineas.append(
+                    f"  {nombre:<10} {datos['descripcion']} "
+                    f"({len(datos['funciones'])} funciones, {len(datos['clases'])} clases)"
+                )
+            return "\n".join(lineas)
+
+        @classmethod
+        def capacidades(cls) -> dict[str, dict[str, str]]:
+            """Lista las acciones disponibles y su modulo."""
+            return {
+                nombre: {"modulo": modulo, "tipo": tipo, "objetivo": objetivo}
+                for nombre, (modulo, tipo, objetivo) in cls.CAPACIDADES.items()
+            }
+
+        @classmethod
+        def ejecutar(cls, capacidad: str, *args: Any, **kwargs: Any) -> Any:
+            """Ejecuta una capacidad concreta del grupo."""
+            if capacidad not in cls.CAPACIDADES:
+                raise KeyError(
+                    f"Capacidad {cls.__name__} desconocida: {capacidad}. "
+                    f"Disponibles: {tuple(cls.CAPACIDADES)}"
+                )
+            nombre, tipo, objetivo = cls.CAPACIDADES[capacidad]
+            modulo = cls.cargar(nombre)
+            if tipo == "funcion":
+                return getattr(modulo, objetivo)(*args, **kwargs)
+            partes = objetivo.split(".")
+            instancia = getattr(modulo, partes[0])()
+            if len(partes) == 1:
+                return instancia
+            return getattr(instancia, partes[1])(*args, **kwargs)
+
+    # -------------------------------------------------------------- subsistema 0g
+    class ModulosSTM1(_NucleoSTM):
+        """Nucleo stm1: los 10 bloques iniciales del sistema."""
+
+        CARPETA = "stm1"
+        NOMBRES = tuple(f"BLK{i}STM1" for i in range(1, 11))
+        _CARGADOS = {
+            "BLK1STM1": BLK1STM1,
+            "BLK2STM1": BLK2STM1,
+            "BLK3STM1": BLK3STM1,
+            "BLK4STM1": BLK4STM1,
+            "BLK5STM1": BLK5STM1,
+            "BLK6STM1": BLK6STM1,
+            "BLK7STM1": BLK7STM1,
+            "BLK8STM1": BLK8STM1,
+            "BLK9STM1": BLK9STM1,
+            "BLK10STM1": BLK10STM1,
+        }
+        CAPACIDADES = {
+            "cli_defensa": ("BLK1STM1", "clase", "CLI"),
+            "cli_escaneo": ("BLK2STM1", "clase", "CLI"),
+            "app_defensa": ("BLK3STM1", "clase", "AplicacionCLI"),
+            "compatibilidad": ("BLK4STM1", "clase", "TablaCompatibilidad"),
+            "subsistemas": ("BLK5STM1", "clase", "GestorSubsistemas"),
+            "plataforma": ("BLK6STM1", "clase", "DetectorPlataforma"),
+            "marcado": ("BLK7STM1", "clase", "AnalizadorMarcado"),
+            "bytecode": ("BLK8STM1", "clase", "MetadatosBytecode"),
+            "osx": ("BLK9STM1", "clase", "SoporteOSX"),
+            "constructor": ("BLK10STM1", "clase", "ConsTructorBKPRCN"),
+        }
+
+    # -------------------------------------------------------------- subsistema 0h
+    class NucleoSTM2(_NucleoSTM):
+        """Nucleo stm2: los 10 modulos auxiliares del sistema."""
+
+        CARPETA = "stm2"
+        NOMBRES = tuple(f"BLK{i}STM2" for i in range(1, 11))
+        _CARGADOS = {
+            "BLK1STM2": BLK1STM2,
+            "BLK2STM2": BLK2STM2,
+            "BLK3STM2": BLK3STM2,
+            "BLK4STM2": BLK4STM2,
+            "BLK5STM2": BLK5STM2,
+            "BLK6STM2": BLK6STM2,
+            "BLK7STM2": BLK7STM2,
+            "BLK8STM2": BLK8STM2,
+            "BLK9STM2": BLK9STM2,
+            "BLK10STM2": BLK10STM2,
+        }
+        CAPACIDADES = {
+            "avisos": ("BLK1STM2", "clase", "GestorAvisos"),
+            "filtros": ("BLK2STM2", "clase", "GestorFiltros"),
+            "io": ("BLK3STM2", "clase", "GestorIO"),
+            "blockchain_estado": ("BLK4STM2", "funcion", "estado_blockchain"),
+            "blockchain_proceso": ("BLK5STM2", "clase", "GestorProcesoBlockchain"),
+            "requisitos": ("BLK6STM2", "clase", "VerificadorRequisitos"),
+            "dependencias": ("BLK7STM2", "clase", "GestorDependenciasDev"),
+            "entorno_python": ("BLK8STM2", "clase", "EntornoPythonDev"),
+            "config_dev": ("BLK9STM2", "clase", "CentralizadorConfigDev"),
+            "vscode": ("BLK10STM2", "clase", "ActualizadorVSCode"),
+        }
+
     # -------------------------------------------------------------- subsistema 1
 
     class Contexto:
