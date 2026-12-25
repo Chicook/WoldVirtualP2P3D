@@ -78,147 +78,68 @@ VENV_RECURSOS = {
     "venv/scripts/nt/venvlauncher.exe", "venv/scripts/nt/venvwlauncher.exe",
 }
 
+# Importa el empaquetador del modulo STM BLK1STM3 (clase EmpaquetadorRuntimeLucIA).
+import importlib.util as _importlib_util
+
+_RUTA_BLK1STM3 = (
+    Path(__file__).resolve().parents[2]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK1STM3.py"
+)
+
+
+def _cargar_blk1stm3():
+    """Carga stm3/BLK1STM3.py por ruta de archivo y lo registra en sys.modules."""
+    import sys
+
+    clave = "_stm_blk1stm3"
+    if clave in sys.modules:
+        return sys.modules[clave]
+    spec = _importlib_util.spec_from_file_location(clave, _RUTA_BLK1STM3)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK1STM3}")
+    modulo = _importlib_util.module_from_spec(spec)
+    sys.modules[clave] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+_empaquetador = _cargar_blk1stm3().EmpaquetadorRuntimeLucIA(
+    python_base=PYTHON_BASE,
+    cerebro_base=CEREBRO_BASE,
+    salida=SALIDA,
+    version=VERSION,
+    abi=ABI,
+)
+
+
 def licencia(ruta: Path) -> bool:
-    return any(
-        parte.lower().startswith(("license", "licence", "copying", "copyright", "notice"))
-        for parte in ruta.parts
-    )
+    """True si alguna parte de la ruta es de licencia/copyright."""
+    return _empaquetador.licencia(ruta)
+
 
 def release(ruta: Path) -> bool:
-    nombre = ruta.name.lower()
-    modulo = nombre.split(".", 1)[0]
-    if modulo.endswith("_d") or ruta.suffix.lower() in {".pdb", ".pyc", ".pyo"}:
-        return False
-    etiqueta = re.search(r"\.(cp[^.]+)\.", nombre)
-    if etiqueta and etiqueta.group(1) != ABI:
-        return False
-    if ruta.suffix.lower() in {".pyd", ".dll", ".exe"}:
-        if modulo.startswith(("_test", "test_")) or modulo.endswith(("_test", "_tests")):
-            return False
-    return not (nombre.startswith("test_") or nombre == "conftest.py")
+    """True si el archivo es valido para publicar en el ZIP de release."""
+    return _empaquetador.release(ruta)
+
 
 def comprobar_ruta(ruta: Path, base: Path) -> None:
     """No seguir symlinks/junctions ni empaquetar contenido fuera de la fuente."""
-    relativa = ruta.relative_to(base)
-    actual = base
-    for parte in ("", *relativa.parts):
-        actual = actual / parte if parte else actual
-        if actual.is_symlink() or actual.is_junction():
-            raise ValueError(f"Enlace no permitido: {actual}")
-    if not ruta.resolve().is_relative_to(base.resolve()):
-        raise ValueError(f"Ruta fuera de la fuente: {ruta}")
+    _empaquetador.comprobar_ruta(ruta, base)
+
 
 def recorrer(directorio: Path, base: Path):
-    comprobar_ruta(directorio, base)
-    if not directorio.is_dir():
-        raise FileNotFoundError(f"Falta directorio requerido: {directorio}")
-    for ruta in sorted(directorio.iterdir(), key=lambda p: p.name.casefold()):
-        if ruta.name.lower() in OMITIR_DIRECTORIOS:
-            continue
-        comprobar_ruta(ruta, base)
-        if ruta.is_dir():
-            yield from recorrer(ruta, base)
-        elif ruta.is_file() and release(ruta):
-            yield ruta
+    """Recorre el directorio en orden estable y devuelve archivos release."""
+    yield from _empaquetador.recorrer(directorio, base)
+
 
 def seleccionar() -> dict[str, Path]:
-    archivos: dict[str, Path] = {}
-    nombres: set[str] = set()
-
-    def agregar(ruta: Path, base: Path, prefijo: str) -> None:
-        comprobar_ruta(ruta, base)
-        if not ruta.is_file():
-            raise FileNotFoundError(f"Falta archivo requerido: {ruta}")
-        nombre = prefijo + "/" + ruta.relative_to(base).as_posix()
-        if nombre.casefold() in nombres:
-            raise ValueError(f"Entrada ZIP duplicada: {nombre}")
-        nombres.add(nombre.casefold())
-        archivos[nombre] = ruta
-
-    for nombre in PYTHON_RAIZ:
-        agregar(PYTHON_BASE / nombre, PYTHON_BASE, "python")
-    runtimes = sorted(p for p in PYTHON_BASE.glob("vcruntime*.dll") if release(p))
-    if not runtimes:
-        raise FileNotFoundError("No hay vcruntime*.dll release en el Python base")
-    for ruta in runtimes:
-        agregar(ruta, PYTHON_BASE, "python")
-
-    for ruta in recorrer(PYTHON_BASE / "DLLs", PYTHON_BASE):
-        if ruta.suffix.lower() not in {".dll", ".pyd"}:
-            continue
-        if ruta.name.lower().startswith(("_tkinter", "tcl", "tk", "libtommath")):
-            continue
-        agregar(ruta, PYTHON_BASE, "python")
-
-    lib = PYTHON_BASE / "Lib"
-    for ruta in recorrer(lib, PYTHON_BASE):
-        relativa = ruta.relative_to(lib)
-        if ruta.name.lower() in {"sitecustomize.py", "usercustomize.py"}:
-            continue
-        if (ruta.suffix.lower() in EXTENSIONES_STDLIB
-                or relativa.as_posix() in VENV_RECURSOS or licencia(relativa)):
-            agregar(ruta, PYTHON_BASE, "python")
-
-    site = lib / "site-packages"
-    for nombre in SITE_DIRECTORIOS:
-        seleccionados = 0
-        for ruta in recorrer(site / nombre, PYTHON_BASE):
-            relativa = ruta.relative_to(site)
-            # comtypes/gen contiene wrappers generados en esta máquina. Mantener
-            # solo el inicializador para regenerarlos en el equipo de destino.
-            if relativa.parts[:2] == ("comtypes", "gen") and relativa.as_posix() != "comtypes/gen/__init__.py":
-                continue
-            if (ruta.suffix.lower() in EXTENSIONES_RUNTIME or ruta.name == "py.typed"
-                    or relativa.as_posix() in RECURSOS_SITE or licencia(relativa)):
-                agregar(ruta, PYTHON_BASE, "python")
-                seleccionados += 1
-        if not seleccionados:
-            raise ValueError(f"Paquete permitido sin archivos de runtime: {nombre}")
-    for nombre in SITE_MODULOS:
-        agregar(site / nombre, PYTHON_BASE, "python")
-    for patron in SITE_BINARIOS:
-        coincidencias = sorted(p for p in site.glob(patron) if release(p))
-        if not coincidencias:
-            raise FileNotFoundError(f"Falta extensión release {ABI}: {patron}")
-        for ruta in coincidencias:
-            agregar(ruta, PYTHON_BASE, "python")
-
-    # Nombre de distribución normalizado, no un prefijo abierto (numpy != numpy_extra).
-    for nombre in DISTRIBUCIONES:
-        coincidencias = [
-            p for p in site.glob("*.dist-info")
-            if re.sub(r"[-_.]+", "_", p.name.split("-", 1)[0].lower()) == nombre
-        ]
-        if len(coincidencias) != 1:
-            raise ValueError(f"Se esperaba un único dist-info de {nombre}: {coincidencias}")
-        for ruta in recorrer(coincidencias[0], PYTHON_BASE):
-            # direct_url puede revelar rutas locales o credenciales de instalación.
-            if ruta.name.lower() != "direct_url.json":
-                agregar(ruta, PYTHON_BASE, "python")
-
-    for nombre in CEREBRO_ARCHIVOS:
-        agregar(CEREBRO_BASE / nombre, CEREBRO_BASE, "celebro_3D")
-    # Fallar antes de escribir si faltan piezas básicas para arrancar el runtime.
-    for nombre in (
-        "python/Lib/os.py", "python/Lib/encodings/__init__.py",
-        "python/Lib/site.py", "python/DLLs/_socket.pyd", "python/DLLs/_ssl.pyd",
-        "python/DLLs/_ctypes.pyd", "python/DLLs/libssl-3.dll",
-        "python/DLLs/libcrypto-3.dll", "python/DLLs/libffi-8.dll",
-        "python/Lib/site-packages/certifi/cacert.pem",
-    ):
-        if nombre not in archivos:
-            raise FileNotFoundError(f"Runtime incompleto: {nombre}")
-    return dict(sorted(archivos.items()))
+    """Devuelve {nombre_entrada_zip: ruta_fuente} ordenado."""
+    return _empaquetador.seleccionar()
 
 
 def escribir(zip_salida: zipfile.ZipFile, nombre: str, contenido: bytes) -> None:
-    # Orden y fecha fijos: las mismas fuentes producen el mismo ZIP.
-    entrada = zipfile.ZipInfo(nombre, date_time=(1980, 1, 1, 0, 0, 0))
-    entrada.create_system = 3
-    entrada.external_attr = 0o100644 << 16
-    zip_salida.writestr(
-        entrada, contenido, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9,
-    )
+    """Escribe una entrada del ZIP con fecha y permisos fijos."""
+    _empaquetador.escribir(zip_salida, nombre, contenido)
 
 def main() -> None:
     archivos = seleccionar()
