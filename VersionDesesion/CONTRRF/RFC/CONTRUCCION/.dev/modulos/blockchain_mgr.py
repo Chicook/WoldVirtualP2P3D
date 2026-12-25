@@ -81,18 +81,12 @@ def estado_blockchain(puerto: int = PUERTO_BLOCKCHAIN_DEFECTO) -> Dict[str, Any]
         "ruta_script": resultado.ruta_script,
     }
 
-
-
 def detener_blockchain() -> int:
     """Detiene el servidor oficial de blockchain con GestorProcesoBlockchain."""
     return GestorProcesoBlockchain(
         puerto=PUERTO_BLOCKCHAIN_DEFECTO,
         pid_file=PID_FILE_BLOCKCHAIN,
         ).detener()
-
-
-
-
 
 def iniciar_blockchain(
     puerto: int = PUERTO_BLOCKCHAIN_DEFECTO,
