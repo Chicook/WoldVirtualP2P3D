@@ -9,6 +9,9 @@ Centraliza y orquesta:
 - Reconstrucción y ciclo de vida del Visor 3D C# WPF (Visor3D.csproj)
 - Jerarquía general de rutas canónicas
 """
+# El paquete modulos vive en .dev/.sistemas/modulos y se resuelve en ejecucion.
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import argparse
@@ -110,106 +113,35 @@ from modulos import (  # noqa: E402
     formatear_informe_temporales,
 )
 
+# El informe lo genera el modulo STM stm3/BLK4STM3.py (InformeGeneralEntorno).
+import importlib.util as _importlib_util
+from pathlib import Path as _Path
+from typing import Any as _Any
+
+_RUTA_BLK4STM3 = (
+    _Path(__file__).resolve().parents[2]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK4STM3.py"
+)
+_clave = "_stm_blk4stm3"
+_blk4: _Any
+if _clave in sys.modules:
+    _blk4 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK4STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK4STM3}")
+    _blk4 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk4
+    _spec.loader.exec_module(_blk4)
 
 @auditar_operacion_entorno("informe_general")
 def mostrar_informe() -> None:
     """Muestra el estado completo y unificado de rutas, servicios y visor."""
-    print("=" * 76)
-    print("  SISTEMA GENERAL DE RUTAS Y SERVICIOS WOLDVIRTUALP2P3D (.dev)")
-    print("=" * 76)
-
-    # 0. Aislamiento y Contención de Fronteras
-    validador = ValidadorFronteraSegura()
-    frontera_ok, violaciones = validador.auditar_todo_el_arbol()
-    st_frontera = "[OK] AISLADO" if frontera_ok else "[FALLO] ESCAPE"
-    print(f"\n--- [0] CONTENCIÓN DE FRONTERAS Y ZERO TRUST ({st_frontera}) ---")
-    print(f"  Raíz autorizada: {REPO_ROOT}")
-    diag_venv = GestorVenvSeguro.verificar_integridad_entorno()
-    st_venv = "[OK] AISLADO EN .DEV" if diag_venv["es_contenido_en_dev"] else "[EXTERNO / SISTEMA]"
-    print(f"  Intérprete Python: {diag_venv['interprete_activo']} ({st_venv})")
-    if not frontera_ok:
-        for v in violaciones:
-            print(f"  [ALERTA] {v}")
-    else:
-        print("  [OK] Todas las rutas del ecosistema residen estrictamente dentro de la jerarquía.")
-
-    # 1. Rutas del Entorno
-    print("\n--- [1] JERARQUÍA DE DIRECTORIOS Y CONFIGURACIÓN (.dev) ---")
-    rutas_info = [
-        ("Raíz Repositorio", REPO_ROOT, REPO_ROOT.is_dir()),
-        ("Versión de Sesión", VERSION_DIR, VERSION_DIR.is_dir()),
-        ("CONTRRF", CONTRRF_DIR, CONTRRF_DIR.is_dir()),
-        ("RFC", RFC_DIR, RFC_DIR.is_dir()),
-        ("CONTRUCCION", CONTRUCCION_DIR, CONTRUCCION_DIR.is_dir()),
-        ("Carpeta .dev", DEV_DIR, DEV_DIR.is_dir()),
-        ("Python base (.python)", PYTHON_DIR, PYTHON_DIR.is_dir()),
-        ("Python ejecutable", PYTHON_EXE, PYTHON_EXE.is_file()),
-        ("Pythonw ejecutable", PYTHONW_EXE, PYTHONW_EXE.is_file()),
-        ("Entorno venv", VENV_DIR, VENV_DIR.is_dir()),
-        ("Config VS Code (.vscode)", VSCODE_DIR, (VSCODE_DIR / "settings.json").is_file()),
-        ("Config Pytest (.dev/pytest.ini)", DEV_PYTEST_INI, DEV_PYTEST_INI.is_file()),
-        ("Config GitHub (.dev/.github)", GITHUB_DIR, (GITHUB_DIR / "workflows").is_dir()),
-        ("Config Trae (.dev/.trae)", TRAE_DIR, TRAE_DIR.is_dir()),
-        ("Caché Pytest (.pytest_cache)", PYTEST_CACHE_DIR, PYTEST_CACHE_DIR.is_dir()),
-        ("Taller TLLDCD src", TLLDCD_SRC, TLLDCD_SRC.is_dir()),
-        ("STM_RFC STM_RFPRMN", STM_RFC_DIR, STM_RFC_DIR.is_dir()),
-        ("Sistema Principal PRY", PRY_DIR, PRY_DIR.is_dir()),
-    ]
-    for nombre, ruta, existe in rutas_info:
-        estado = "[OK]" if existe else "[FALTA]"
-        print(f"  {estado:<8} {nombre:<32} -> {ruta}")
-
-    # 2. Servidor Blockchain Oficial
-    print("\n--- [2] SERVIDOR BLOCKCHAIN OFICIAL (STM_BKCH · Puerto 8545) ---")
-    st_bkch = estado_blockchain()
-    puerto_bkch = "[ONLINE]" if st_bkch["abierto"] else "[OFFLINE]"
-    print(f"  {puerto_bkch:<10} Puerto TCP 8545: {'Escuchando' if st_bkch['abierto'] else 'Cerrado/Inactivo'}")
-    print(f"  {'[OK]' if st_bkch['script_existe'] else '[FALTA]':<10} Script: {st_bkch['ruta_script']}")
-    print(f"  {'[OK]' if st_bkch['ledger_ok'] else '[FALTA]':<10} Ledger oficial: {st_bkch['detalle_ledger']}")
-    if st_bkch["responde_http"]:
-        info = st_bkch["info_http"]
-        print(f"  [INFO]     Bloques en memoria: {info.get('total_bloques', '?')} | Estado: {info.get('estado', 'OK')}")
-
-    # 3. Servidor LucIA 3D
-    print("\n--- [3] SERVIDOR CEREBRO LUCIA 3D (Puente TCP · Puerto 8765) ---")
-    st_lucia = estado_lucia()
-    puerto_lucia = "[ONLINE]" if st_lucia["abierto"] else "[OFFLINE]"
-    print(f"  {puerto_lucia:<10} Puerto TCP 8765: {'Escuchando' if st_lucia['abierto'] else 'Cerrado/Inactivo'}")
-    print(f"  {'[OK]' if st_lucia['script_existe'] else '[FALTA]':<10} Script: {st_lucia['ruta_script']}")
-    ollama_str = "Activo" if st_lucia["ollama_activo"] else "Desconectado"
-    print(f"  {'[OK]' if st_lucia['ollama_activo'] else '[AVISO]':<10} Ollama (127.0.0.1:11434): {ollama_str}")
-    if st_lucia["modelos_ollama"]:
-        print(f"  [INFO]     Modelos Ollama disponibles: {', '.join(st_lucia['modelos_ollama'][:5])}")
-
-    # 4. Visor 3D (.NET 8 WPF)
-    print("\n--- [4] VISOR 3D (LCDMWoldVirtualP2P3Dv2.8.4 · .NET 8 WPF) ---")
-    st_visor = estado_visor()
-    print(f"  {'[OK]' if st_visor['dotnet_disponible'] else '[FALTA]':<10} Compilador .NET: {st_visor['dotnet_version']}")
-    print(f"  {'[OK]' if st_visor['csproj_existe'] else '[FALTA]':<10} Proyecto C#: {st_visor['ruta_csproj']}")
-    dll_status = "[OK]" if st_visor["dll_compilada"] else "[NO COMPILADO]"
-    print(f"  {dll_status:<10} Ensamblado DLL: {st_visor['ruta_dll']}")
-    if st_visor["dll_fecha_mod"]:
-        print(f"  [INFO]     Última modificación: {st_visor['dll_fecha_mod']}")
-    print(f"  {'[OK]' if st_visor['godot_proy_existe'] else '[FALTA]':<10} Proyecto Godot 3D: {st_visor['ruta_godot_proy']}")
-    modulos_sesion = list(SEGURIDAD_SESION_UNICA_DIR.glob("*.cs")) if SEGURIDAD_SESION_UNICA_DIR.is_dir() else []
-    print(f"  {'[OK]' if SEGURIDAD_SESION_UNICA_DIR.is_dir() else '[FALTA]':<10} Seguridad Sesión Única: {SEGURIDAD_SESION_UNICA_DIR} ({len(modulos_sesion)} módulos CS)")
-
-    print("\n" + "=" * 76)
-    print("  COMANDOS DISPONIBLES:")
-    print("    python gestor_entorno.py sincronizar          (Aplica variables y config VSCode)")
-    print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
-    print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
-    print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
-    print("    python gestor_entorno.py temporales [listar|crear <nombre>|limpiar]")
-    print("    python gestor_entorno.py vista-previa <exe> [args]  (Extracción del paquete en .dev)")
-    print("    python gestor_entorno.py blockchain [iniciar|detener|reiniciar|estado]")
-    print("    python gestor_entorno.py lucia [iniciar|detener|reiniciar|estado]")
-    print("    python gestor_entorno.py traer-github         (Trae .github de la raíz a .dev/.github)")
-    print("    python gestor_entorno.py traer-trae           (Trae .trae de la raíz a .dev/.trae)")
-    print("    python gestor_entorno.py todo                 (Sincroniza, inicia servicios y compila)")
-    print("    python gestor_entorno.py pytest               (Ejecuta suite de pruebas)")
-    print("=" * 76)
-
+    generador = _blk4.InformeGeneralEntorno(repo_root=REPO_ROOT)
+    try:
+        generador.mostrar_informe(generador.ejecutar())
+    finally:
+        generador.cerrar()
 
 @asegurar_frontera
 @auditar_operacion_entorno("comando_todo")

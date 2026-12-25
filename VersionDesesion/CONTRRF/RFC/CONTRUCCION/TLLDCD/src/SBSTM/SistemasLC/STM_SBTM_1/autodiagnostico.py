@@ -10,262 +10,40 @@ Permite a LucIA inspeccionar en profundidad su propio sistema en tiempo real:
 """
 from __future__ import annotations
 
-import ctypes
-import os
+import importlib.util as _importlib_util
 import sys
-import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 SRC_DIR: Path = Path(__file__).resolve().parents[2]
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 
-def _ram_proceso_mb() -> float:
-    """RAM real del proceso via GetProcessMemoryInfo (struct Win64 correcto)."""
-    try:
-        import ctypes  # noqa: F811
-        class _MemInfo(ctypes.Structure):
-            _fields_ = [
-                ("cb", ctypes.c_ulong),
-                ("PageFaultCount", ctypes.c_ulong),
-                ("PeakWorkingSetSize", ctypes.c_size_t),
-                ("WorkingSetSize", ctypes.c_size_t),
-                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                ("PagefileUsage", ctypes.c_size_t),
-                ("PeakPagefileUsage", ctypes.c_size_t),
-            ]
-        mi = _MemInfo()
-        mi.cb = ctypes.sizeof(mi)
-        try:
-            _gpm = ctypes.windll.psapi.GetProcessMemoryInfo
-            _gpm.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
-            _gpm.restype = ctypes.c_int
-            _gcp = ctypes.windll.kernel32.GetCurrentProcess
-            _gcp.argtypes = []
-            _gcp.restype = ctypes.c_void_p
-            ok = _gpm(_gcp(), ctypes.byref(mi), mi.cb)
-        except Exception:
-            ok = 0
-        if not ok or mi.WorkingSetSize == 0:
-            return -1.0
-        return round(mi.WorkingSetSize / (1024 * 1024), 2)
-    except Exception:
-        return -1.0
+_RUTA_BLK7STM3 = (
+    Path(__file__).resolve().parents[5]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK7STM3.py"
+)
+_clave = "_stm_blk7stm3"
+_blk7: Any
+if _clave in sys.modules:
+    _blk7 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK7STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK7STM3}")
+    _blk7 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk7
+    _spec.loader.exec_module(_blk7)
+
+_ram_proceso_mb = _blk7._ram_proceso_mb
 
 
-class AutodiagnosticoLucIA:
-    """Motor de inspección introspectiva del sistema LucIA."""
+class AutodiagnosticoLucIA(_blk7.AutodiagnosticoLucIA):
+    """Motor de inspeccion introspectiva; la logica vive en BLK7STM3."""
 
     def __init__(self, src_dir: Optional[Path] = None) -> None:
-        self.src_dir = src_dir or SRC_DIR
-
-    def inspeccionar_blockchain(self) -> Dict[str, Any]:
-        """Evalúa el estado del servidor blockchain BKSVCB y ledger."""
-        try:
-            from STM_BKCH.stm_bkch1.BKSVCB import CelebroBlockchain
-            bks = CelebroBlockchain()
-            valida, err = bks.validar_cadena()
-            return {
-                "estado": "OPERATIVO" if valida else "ERROR",
-                "bloques": len(bks.cadena),
-                "valida": valida,
-                "error": err,
-                "txs_pendientes": len(bks.transacciones_pendientes),
-            }
-        except Exception as exc:
-            return {"estado": "FALLO", "error": str(exc)[:120]}
-
-    def inspeccionar_red_neuronal(self) -> Dict[str, Any]:
-        """Evalúa las 50 neuronas y transductor de pesos."""
-        try:
-            from STM_BKCH.stm_bkch1.compat_local import get_conversor_pesos
-            conv = get_conversor_pesos()
-            total_n = len(conv.neuronas)
-            test_resp = conv.procesar_consulta_a_pesos("autodiagnostico sinaptico")
-            # Distribucion por capa (5 capas x 10): prueba de que las 50 estan en sesion
-            capas: Dict[str, int] = {}
-            for n in conv.neuronas:
-                nid = str(n.get("id", "?"))
-                capa = "".join(c for c in nid if not c.isdigit())
-                capas[capa] = capas.get(capa, 0) + 1
-            pesos_nulos = sum(1 for n in conv.neuronas if not n.get("peso"))
-            return {
-                "estado": "OPERATIVO" if total_n >= 50 else "DEGRADADO",
-                "total_neuronas": total_n,
-                "distribucion_capas": capas,
-                "pesos_sin_actualizar": pesos_nulos,
-                "pasos_sesion": getattr(conv, "pasos_sesion", -1),
-                "deriva_acumulada": round(float(conv.deriva_acumulada), 6),
-                "tono_inferido": test_resp.get("tono_cognitivo", "desconocido"),
-                "valencia_inferida": test_resp.get("estado_emocional", 0.0),
-            }
-        except Exception as exc:
-            return {"estado": "FALLO", "error": str(exc)[:120]}
-
-    def inspeccionar_modelos_ia(self) -> Dict[str, Any]:
-        """Detecta backends de IA local (Ollama) y OpenRouter."""
-        resultado: Dict[str, Any] = {
-            "ollama_activo": False,
-            "modelos_locales": [],
-            "openrouter_activo": False,
-            "modelos_free_total": 0,
-        }
-        try:
-            import json
-            import urllib.request
-            req = urllib.request.Request("http://localhost:11434/api/tags")
-            with urllib.request.urlopen(req, timeout=1.5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                # Filtra nombres únicos preservando orden y excluyendo tags duplicados
-                vistos = set()
-                locales = []
-                for m in data.get("models", []):
-                    nm = m.get("name", "")
-                    if nm and nm not in vistos:
-                        vistos.add(nm)
-                        locales.append(nm)
-                resultado["modelos_locales"] = locales
-                resultado["ollama_activo"] = True
-        except Exception:
-            pass
-
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_1.IAFREE import get_cliente_iafree
-            cliente = get_cliente_iafree()
-            resultado["openrouter_activo"] = bool(cliente.esta_autenticado())
-            resultado["modelos_free_total"] = len(cliente.gestor.listar_modelos())
-        except Exception:
-            pass
-        return resultado
-
-    def inspeccionar_presion_memoria(self) -> Dict[str, Any]:
-        """Mide la huella RAM actual del proceso Python en MB."""
-        mb = _ram_proceso_mb()
-        estado = "OPTIMO" if 0 <= mb < 150 else ("ADVERTENCIA" if mb < 300 else "CRITICO")
-        return {
-            "ram_mb": mb,
-            "estado": estado,
-            "limite_mb": 150,
-        }
-
-    def inspeccionar_integridad_archivos(self, max_lineas: int = 450) -> Dict[str, Any]:
-        """Verifica que ningún archivo .py en src/ exceda el límite de 450 líneas."""
-        archivos_excedidos: List[Dict[str, Any]] = []
-        total_py = 0
-        for py_path in self.src_dir.rglob("*.py"):
-            total_py += 1
-            try:
-                lineas = len(py_path.read_text(encoding="utf-8", errors="replace").splitlines())
-                if lineas > max_lineas:
-                    archivos_excedidos.append({
-                        "archivo": str(py_path.relative_to(self.src_dir)),
-                        "lineas": lineas,
-                    })
-            except Exception:
-                pass
-        return {
-            "total_archivos_py": total_py,
-            "archivos_excedidos": archivos_excedidos,
-            "limite_respetado": len(archivos_excedidos) == 0,
-        }
-
-    def inspeccionar_errores_recientes(self) -> Dict[str, Any]:
-        """Consulta el GestorErroresSistema centralizado."""
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_1.gestor_errores import obtener_gestor_errores
-            res = obtener_gestor_errores().resumen_errores()
-            return {
-                "total_errores_registrados": res.get("total", 0),
-                "ultimos": res.get("errores", [])[-5:],
-            }
-        except Exception:
-            return {"total_errores_registrados": 0, "ultimos": []}
-
-    def inspeccionar_subsistemas_extra(self) -> Dict[str, Any]:
-        """IPFS, voz, RAG/conocimiento, memoria de sesion, watchdog y vault."""
-        extra: Dict[str, Any] = {}
-        try:
-            from STMIPFS.SBSTMPYIPFS import ipfs_launcher
-            extra["ipfs"] = "MODULO_OK"
-        except Exception as exc:
-            extra["ipfs"] = f"NO_DISPONIBLE ({str(exc)[:60]})"
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_3 import voice_engine  # noqa
-            extra["voz"] = "DISPONIBLE"
-        except Exception:
-            extra["voz"] = "NO_DISPONIBLE"
-        try:
-            from STM_IA.STM_Informacion import conocimiento
-            cdir = getattr(conocimiento, "CONOCIMIENTO_DIR", None)
-            ndocs = len(list(cdir.glob("*"))) if cdir else -1
-            extra["rag_docs"] = ndocs
-        except Exception:
-            extra["rag_docs"] = -1
-        try:
-            from STM_CH.STM_herramientas.rutas import PSNRL_DIR
-            nses = len(list(Path(PSNRL_DIR).glob("memoria_*.json")))
-            extra["memorias_sesion"] = nses
-        except Exception:
-            extra["memorias_sesion"] = -1
-        try:
-            import threading
-            extra["watchdog_vivo"] = any(
-                t.name.startswith("Watchdog") or "watchdog" in t.name.lower()
-                for t in threading.enumerate()
-            )
-        except Exception:
-            extra["watchdog_vivo"] = False
-        try:
-            from STM_SGR.STM_CNX.vault_openrouter import obtener_key
-            extra["vault_key"] = bool(obtener_key())
-        except Exception:
-            try:
-                import os
-                extra["vault_key"] = bool(os.getenv("OPENROUTER_API_KEY"))
-            except Exception:
-                extra["vault_key"] = False
-        return extra
-
-    def ejecutar_diagnostico_completo(self) -> Dict[str, Any]:
-        """Ejecuta todos los análisis introspectivos y devuelve el reporte consolidado."""
-        t0 = time.perf_counter()
-        bkch = self.inspeccionar_blockchain()
-        neural = self.inspeccionar_red_neuronal()
-        ia = self.inspeccionar_modelos_ia()
-        archivos = self.inspeccionar_integridad_archivos()
-        errores = self.inspeccionar_errores_recientes()
-        memoria = self.inspeccionar_presion_memoria()
-        extra = self.inspeccionar_subsistemas_extra()
-        duracion_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-
-        ia_ok = bool(ia.get("ollama_activo") or ia.get("openrouter_activo"))
-        salud_general = (
-            bkch.get("estado") == "OPERATIVO"
-            and neural.get("estado") == "OPERATIVO"
-            and archivos.get("limite_respetado") is True
-            and errores.get("total_errores_registrados", 0) == 0
-            and memoria.get("estado") in ("OPTIMO", "ADVERTENCIA")
-            and ia_ok
-        )
-
-        return {
-            "version": "2026.6.1",
-            "timestamp": time.time(),
-            "duracion_ms": duracion_ms,
-            "salud_general": "OPTIMO" if salud_general else "DEGRADADO",
-            "blockchain": bkch,
-            "red_neuronal": neural,
-            "modelos_ia": ia,
-            "integridad_codigo": archivos,
-            "errores_runtime": errores,
-            "presion_memoria": memoria,
-            "subsistemas_extra": extra,
-        }
+        super().__init__(src_dir=src_dir or SRC_DIR)
 
     def generar_resumen_texto(self) -> str:
         """Genera un resumen técnico riguroso y conciso para responder al usuario."""

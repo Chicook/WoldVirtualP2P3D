@@ -13,12 +13,10 @@ ante cualquier anomalia falla en cerrado (exit 2).
 from __future__ import annotations
 
 import argparse
-import hashlib
-import shutil
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+RAIZ = Path(__file__).resolve().parents[2]
 SRC = RAIZ / "TLLDCD" / "src"
 CANONICA = SRC / "LC_STM" / "red_neuronal"
 COPIAS = (
@@ -29,49 +27,33 @@ EXCEPCIONES = {
     "SLRN/procesador_voz_neuronal.py": "ancla _MODELS_DIR propia de cada arbol",
 }
 
+# Las funciones viven en el modulo STM stm3/BLK5STM3.py.
+import importlib.util as _importlib_util
+from typing import Any as _Any
 
-def _hash(ruta: Path) -> str:
-    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+_RUTA_BLK5STM3 = (
+    Path(__file__).resolve().parents[2]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK5STM3.py"
+)
+_clave = "_stm_blk5stm3"
+_blk5: _Any
+if _clave in sys.modules:
+    _blk5 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK5STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK5STM3}")
+    _blk5 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk5
+    _spec.loader.exec_module(_blk5)
 
-
-def _relativos(raiz: Path) -> dict[str, str]:
-    return {p.relative_to(raiz).as_posix(): _hash(p) for p in raiz.rglob("*.py")}
-
-
-def revisar() -> dict[str, list[str]]:
-    if not CANONICA.is_dir():
-        raise SystemExit(f"canonica ausente: {CANONICA}")
-    canon = _relativos(CANONICA)
-    informe: dict[str, list[str]] = {"deriva": [], "sobrantes": [], "faltantes": [], "excepciones": []}
-    for copia in COPIAS:
-        actual = _relativos(copia)
-        etiqueta = copia.relative_to(SRC).as_posix()
-        for rel, sha in canon.items():
-            if rel in EXCEPCIONES:
-                informe["excepciones"].append(f"{etiqueta}:{rel}")
-                continue
-            if rel not in actual:
-                informe["faltantes"].append(f"{etiqueta}:{rel}")
-            elif actual[rel] != sha:
-                informe["deriva"].append(f"{etiqueta}:{rel}")
-        for rel in sorted(set(actual) - set(canon)):
-            informe["sobrantes"].append(f"{etiqueta}:{rel}")
-    return informe
-
-
-def _copiar(origen: Path, destino: Path) -> None:
-    try:
-        shutil.copyfile(origen, destino)
-    except PermissionError:
-        # En el sandbox el proceso Python recibe EACCES en estos arboles aunque la ACL
-        # permita escribir; PowerShell usa otro token y si puede.
-        import subprocess
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             f"Copy-Item -LiteralPath '{origen}' -Destination '{destino}' -Force"],
-            check=True, capture_output=True,
-        )
-
+_SYNC = _blk5.SincronizadorRedNeuronal(
+    raiz=RAIZ, canonica=CANONICA, copias=COPIAS, excepciones=EXCEPCIONES
+)
+_hash = _SYNC.hash_archivo
+_relativos = _SYNC.hashes_relativos
+revisar = _SYNC.revisar
+_copiar = _SYNC.copiar
 
 def aplicar() -> int:
     canon = _relativos(CANONICA)
@@ -89,9 +71,10 @@ def aplicar() -> int:
     print(f"copiados: {copiados}")
     return 0
 
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Sincroniza los arboles duplicados de red_neuronal desde la copia canonica."
+    )
     parser.add_argument("--aplicar", action="store_true", help="sincroniza canonica -> copias")
     args = parser.parse_args(argv)
     if args.aplicar:
@@ -107,7 +90,6 @@ def main(argv: list[str] | None = None) -> int:
     pendiente = len(informe["deriva"]) + len(informe["faltantes"])
     print("estado:", "SINCRONIZADO" if not pendiente else f"DERIVA ({pendiente})")
     return 0 if not pendiente else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

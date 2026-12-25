@@ -378,6 +378,19 @@ from stm2 import (  # noqa: E402
     BLK9STM2,
     BLK10STM2,
 )
+# Los 10 modulos de stm3 quedan importados al cargar BKLC.py.
+from stm3 import (  # noqa: E402
+    BLK1STM3,
+    BLK2STM3,
+    BLK3STM3,
+    BLK4STM3,
+    BLK5STM3,
+    BLK6STM3,
+    BLK7STM3,
+    BLK8STM3,
+    BLK9STM3,
+    BLK10STM3,
+)
 # Los 10 modulos iniciales de stm1 tambien quedan importados al cargar BKLC.py.
 from stm1 import (  # noqa: E402
     BLK1STM1,
@@ -3126,6 +3139,208 @@ class NeuronaPrincipal:
             return resultado
 
 
+
+    # -------------------------------------------------------------- subsistema 0e
+    # subsistema 0e: modulos de stm3 (BLK1STM3..BLK10STM3)
+    class ModulosSTM3:
+        """Subsistema stm3: carga, describe y ejecuta sus capacidades.
+
+        Los 10 modulos ya estan importados al cargar BKLC.py. Esta clase los
+        agrupa y ofrece una entrada concreta a cada capacidad del sistema.
+
+        Funciones:
+          - `cargar(nombre=None, recargar=False)`: devuelve un modulo o todos;
+            usa el modulo ya importado y solo recarga si se pide.
+          - `describir()`: resume archivo, descripcion, funciones y clases de
+            cada modulo. El resultado queda en cache.
+          - `info()`: cuenta modulos, funciones, clases y errores.
+          - `panel()`: devuelve el resumen en texto para la consola.
+          - `capacidades()`: lista las acciones disponibles y su modulo.
+          - `ejecutar(capacidad, *args, **kwargs)`: ejecuta una capacidad
+            concreta; no se llama sola al importar.
+        """
+
+        NOMBRES: tuple[str, ...] = tuple(f"BLK{i}STM3" for i in range(1, 11))
+        _CARGADOS: dict[str, Any] = {
+            "BLK1STM3": BLK1STM3,
+            "BLK2STM3": BLK2STM3,
+            "BLK3STM3": BLK3STM3,
+            "BLK4STM3": BLK4STM3,
+            "BLK5STM3": BLK5STM3,
+            "BLK6STM3": BLK6STM3,
+            "BLK7STM3": BLK7STM3,
+            "BLK8STM3": BLK8STM3,
+            "BLK9STM3": BLK9STM3,
+            "BLK10STM3": BLK10STM3,
+        }
+        _DESCRIPCION: dict[str, Any] = {}
+        _ERRORES: dict[str, str] = {}
+
+        CAPACIDADES: dict[str, tuple[str, str, str]] = {
+            "empaquetar_runtime": ("BLK1STM3", "clase", "EmpaquetadorRuntimeLucIA.ejecutar"),
+            "comparar_renders": ("BLK2STM3", "clase", "GeneradorComparacion.ejecutar"),
+            "construir_rig": ("BLK3STM3", "clase", "NeuronaConstruccionRig.ejecutar"),
+            "informe_entorno": ("BLK4STM3", "clase", "InformeGeneralEntorno.ejecutar"),
+            "revisar_red": ("BLK5STM3", "funcion", "revisar"),
+            "sincronizar_red": ("BLK5STM3", "clase", "SincronizadorRedNeuronal.ejecutar"),
+            "accesores": ("BLK6STM3", "clase", "AccesoresSBSTM"),
+            "autodiagnostico": ("BLK7STM3", "funcion", "ejecutar_diagnostico"),
+            "datos_autodiagnostico": ("BLK7STM3", "funcion", "obtener_datos_diagnostico"),
+            "comandos_refactor": ("BLK8STM3", "clase", "ComandosRefactorSBSTM"),
+            "registrar_comandos": ("BLK8STM3", "funcion", "registrar_comandos_subsistema_neural"),
+            "despachar_comando": ("BLK9STM3", "funcion", "despachar"),
+            "ayuda_comandos": ("BLK9STM3", "funcion", "ayuda_texto"),
+            "analizar_emocion": ("BLK10STM3", "funcion", "analizar_emocion"),
+            "prosodia": ("BLK10STM3", "funcion", "modular_prosodia"),
+        }
+
+        @classmethod
+        def _ruta_stm3(cls) -> Path:
+            return Path(__file__).resolve().parent / "stm3"
+
+        @classmethod
+        def _ruta_modulo(cls, nombre: str) -> Path:
+            return cls._ruta_stm3() / f"{nombre}.py"
+
+        @classmethod
+        def cargar(cls, nombre: str | None = None, recargar: bool = False) -> Any:
+            """Devuelve un modulo de stm3 o el diccionario completo."""
+            if nombre is None:
+                if recargar:
+                    for clave in cls.NOMBRES:
+                        cls.cargar(clave, recargar=True)
+                return dict(cls._CARGADOS)
+            if nombre not in cls._CARGADOS:
+                raise KeyError(
+                    f"Modulo stm3 desconocido: {nombre}. Usa uno de {cls.NOMBRES}"
+                )
+            if recargar:
+                import importlib
+
+                cls._CARGADOS[nombre] = importlib.reload(cls._CARGADOS[nombre])
+                cls._DESCRIPCION.clear()
+            return cls._CARGADOS[nombre]
+
+        @classmethod
+        def describir(cls) -> dict[str, Any]:
+            """Resume cada modulo: archivo, descripcion, funciones y clases."""
+            if cls._DESCRIPCION:
+                return dict(cls._DESCRIPCION)
+            import inspect
+
+            cls._ERRORES = {}
+            for nombre in cls.NOMBRES:
+                ruta = cls._ruta_modulo(nombre)
+                entrada: dict[str, Any] = {
+                    "modulo": nombre,
+                    "archivo": f"stm3/{nombre}.py",
+                    "ruta": str(ruta),
+                    "descripcion": "",
+                    "funciones": {},
+                    "clases": {},
+                }
+                try:
+                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+                except (OSError, SyntaxError) as err:
+                    cls._ERRORES[nombre] = f"{type(err).__name__}: {err}"
+                    entrada["error"] = cls._ERRORES[nombre]
+                    cls._DESCRIPCION[nombre] = entrada
+                    continue
+                texto_doc = (ast.get_docstring(arbol) or "").strip()
+                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
+                for nodo in arbol.body:
+                    if isinstance(nodo, ast.FunctionDef) and not nodo.name.startswith("_"):
+                        argumentos = ", ".join(a.arg for a in nodo.args.args)
+                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
+                    elif isinstance(nodo, ast.ClassDef):
+                        metodos = {
+                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
+                            for hijo in nodo.body
+                            if isinstance(hijo, ast.FunctionDef)
+                            and not hijo.name.startswith("_")
+                        }
+                        entrada["clases"][nodo.name] = metodos
+                # Incluye alias de funciones que no aparecen como def en el AST.
+                modulo = cls._CARGADOS[nombre]
+                for atributo in dir(modulo):
+                    if atributo.startswith("_") or atributo in entrada["funciones"]:
+                        continue
+                    valor = getattr(modulo, atributo)
+                    if not (inspect.isfunction(valor) or inspect.ismethod(valor)):
+                        continue
+                    try:
+                        firma = str(inspect.signature(valor))
+                    except (TypeError, ValueError):
+                        firma = "(...)"
+                    entrada["funciones"][atributo] = f"{atributo}{firma}"
+                cls._DESCRIPCION[nombre] = entrada
+            return dict(cls._DESCRIPCION)
+
+        @classmethod
+        def info(cls) -> dict[str, Any]:
+            """Devuelve los contadores y errores del subsistema stm3."""
+            descripcion = cls.describir()
+            return {
+                "modulo": "NeuronaPrincipal.ModulosSTM3",
+                "ruta": str(cls._ruta_stm3()),
+                "total_modulos": len(cls.NOMBRES),
+                "total_funciones": sum(
+                    len(info["funciones"]) for info in descripcion.values()
+                ),
+                "total_clases": sum(
+                    len(info["clases"]) for info in descripcion.values()
+                ),
+                "capacidades": len(cls.CAPACIDADES),
+                "errores": dict(cls._ERRORES),
+            }
+
+        @classmethod
+        def panel(cls) -> str:
+            """Devuelve un resumen corto de los modulos y sus capacidades."""
+            descripcion = cls.describir()
+            info = cls.info()
+            lineas = [
+                "STM3 - subsistemas de LucIA",
+                f"Modulos: {info['total_modulos']} | funciones: {info['total_funciones']} "
+                f"| clases: {info['total_clases']} | capacidades: {info['capacidades']}",
+            ]
+            for nombre in cls.NOMBRES:
+                datos = descripcion[nombre]
+                lineas.append(
+                    f"  {nombre:<10} {datos['descripcion']} "
+                    f"({len(datos['funciones'])} funciones, {len(datos['clases'])} clases)"
+                )
+            return "\n".join(lineas)
+
+        @classmethod
+        def capacidades(cls) -> dict[str, dict[str, str]]:
+            """Lista las acciones disponibles y el modulo que las implementa."""
+            return {
+                nombre: {"modulo": modulo, "tipo": tipo, "objetivo": objetivo}
+                for nombre, (modulo, tipo, objetivo) in cls.CAPACIDADES.items()
+            }
+
+        @classmethod
+        def ejecutar(cls, capacidad: str, *args: Any, **kwargs: Any) -> Any:
+            """Ejecuta una capacidad concreta de stm3.
+
+            No se ejecuta al importar. El llamador decide el momento y los
+            argumentos. Si la capacidad no existe, lanza KeyError.
+            """
+            if capacidad not in cls.CAPACIDADES:
+                raise KeyError(
+                    f"Capacidad stm3 desconocida: {capacidad}. "
+                    f"Disponibles: {tuple(cls.CAPACIDADES)}"
+                )
+            nombre, tipo, objetivo = cls.CAPACIDADES[capacidad]
+            modulo = cls.cargar(nombre)
+            if tipo == "funcion":
+                return getattr(modulo, objetivo)(*args, **kwargs)
+            partes = objetivo.split(".")
+            instancia = getattr(modulo, partes[0])()
+            if len(partes) == 1:
+                return instancia
+            return getattr(instancia, partes[1])(*args, **kwargs)
 
     # -------------------------------------------------------------- subsistema 1
 

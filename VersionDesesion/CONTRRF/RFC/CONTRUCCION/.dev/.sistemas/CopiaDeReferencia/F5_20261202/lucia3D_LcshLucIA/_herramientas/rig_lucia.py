@@ -1,7 +1,10 @@
+# bpy y mathutils solo existen dentro de Blender; Pylance no los resuelve.
+# pyright: reportMissingImports=false
 import bpy
 import json
 import os
 from mathutils import Matrix, Vector
+from typing import Any
 
 # ============================================================================
 # Rigging de LucIA con el esqueleto Mixamo (Blender headless).
@@ -33,78 +36,40 @@ ALTO = 1.75
 log = {}
 
 
-def bbox(me):
-    xs = [v.co.x for v in me.vertices]
-    ys = [v.co.y for v in me.vertices]
-    zs = [v.co.z for v in me.vertices]
-    return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
+# El trabajo lo hace el modulo STM stm3/BLK3STM3.py (NeuronaConstruccionRig).
+import importlib.util as _importlib_util
+import sys as _sys
+from pathlib import Path as _Path
 
+_RUTA_BLK3STM3 = (
+    _Path(__file__).resolve().parents[6]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK3STM3.py"
+)
+_clave = "_stm_blk3stm3"
+_blk3: Any
+if _clave in _sys.modules:
+    _blk3 = _sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK3STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK3STM3}")
+    _blk3 = _importlib_util.module_from_spec(_spec)
+    _sys.modules[_clave] = _blk3
+    _spec.loader.exec_module(_blk3)
 
-def transformar(me, M):
-    for v in me.vertices:
-        v.co = M @ v.co
-    if me.shape_keys:
-        for kb in me.shape_keys.key_blocks:
-            for pt in kb.data:
-                pt.co = M @ pt.co
-
-
-def corto(n):
-    for pre in ("mixamorig8:", "mixamorig:", "mixamorig8_", "mixamorig_"):
-        if n.startswith(pre):
-            return n[len(pre):]
-    return n
-
-
-CONTINUA = {
-    "Hips": "Spine", "Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Neck",
-    "Neck": "Head", "Head": "HeadTop_End",
-    "LeftShoulder": "LeftArm", "LeftArm": "LeftForeArm", "LeftForeArm": "LeftHand",
-    "RightShoulder": "RightArm", "RightArm": "RightForeArm", "RightForeArm": "RightHand",
-    "LeftUpLeg": "LeftLeg", "LeftLeg": "LeftFoot", "LeftFoot": "LeftToeBase", "LeftToeBase": "LeftToe_End",
-    "RightUpLeg": "RightLeg", "RightLeg": "RightFoot", "RightFoot": "RightToeBase", "RightToeBase": "RightToe_End",
-}
-
-
-def continuacion(nombre):
-    c = corto(nombre)
-    if c in CONTINUA:
-        return CONTINUA[c]
-    # dedos: Xxx1 -> Xxx2 -> Xxx3 -> Xxx4
-    if len(c) > 1 and c[-1] in "123":
-        return c[:-1] + str(int(c[-1]) + 1)
-    return None
-
-
-bpy.ops.wm.open_mainfile(filepath=BLEND)
-cuerpo = bpy.data.objects["cuerpo"]
-me = cuerpo.data
-transformar(me, cuerpo.matrix_world)
-cuerpo.matrix_world = Matrix.Identity(4)
-mn, mx = bbox(me)
-escala = ALTO / (mx[2] - mn[2])
-transformar(me, Matrix.Scale(escala, 4) @ Matrix.Translation((0.0, 0.0, -mn[2])))
-bpy.context.view_layer.update()
-mn, mx = bbox(me)
-log["malla"] = {"min": [round(v, 4) for v in mn], "max": [round(v, 4) for v in mx]}
-log["shape_keys"] = [k.name for k in me.shape_keys.key_blocks]
-
-bpy.ops.import_scene.gltf(filepath=SKEL)
-arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-for o in list(bpy.data.objects):
-    if o.type == "MESH" and o is not cuerpo:
-        bpy.data.objects.remove(o, do_unlink=True)
-
-bpy.ops.object.select_all(action="DESELECT")
-arm.select_set(True)
-bpy.context.view_layer.objects.active = arm
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+# Misma neurona y mismos datos que el resto del script espera usar.
+_neurona = _blk3.NeuronaConstruccionRig(
+    blend=BLEND, skel=SKEL, salida=OUT, work=WORK, alto=ALTO,
+)
+bbox = _neurona.bbox
+transformar = _neurona.transformar
+corto = _neurona.corto
+continuacion = _neurona.continuacion
+cuerpo, me = _neurona.preparar_malla(bpy, Matrix, log)
+arm = _neurona.importar_esqueleto(bpy, cuerpo)
 
 # ---------------------------------------------------------- corregir longitudes
-antes = {}
-for b in arm.data.bones:
-    antes[corto(b.name)] = round(b.length, 3)
-
+antes = {corto(b.name): round(b.length, 3) for b in arm.data.bones}
 bpy.ops.object.mode_set(mode="EDIT")
 ebs = arm.data.edit_bones
 por_corto = {corto(eb.name): eb for eb in ebs}
@@ -112,19 +77,17 @@ por_corto = {corto(eb.name): eb for eb in ebs}
 corregidos = 0
 for nombre_c, eb in por_corto.items():
     destino = continuacion(eb.name)
-    largo = None
-    if destino and destino in por_corto:
-        destino_eb = por_corto[destino]
-        if destino_eb.parent == eb:
-            largo = (destino_eb.head - eb.head).length
-    if largo is None or largo < 1e-4:
-        direccion = (eb.tail - eb.head)
+    destino_eb = por_corto.get(destino) if destino else None
+    largo = 0.0
+    if destino_eb is not None and destino_eb.parent == eb:
+        largo = (destino_eb.head - eb.head).length
+    if destino_eb is not None and largo >= 1e-4:
+        eb.tail = eb.head + (destino_eb.head - eb.head).normalized() * largo
+    else:
+        direccion = eb.tail - eb.head
         if direccion.length < 1e-9:
             direccion = Vector((0.0, 0.0, 1.0))
-        largo = 0.05
-        eb.tail = eb.head + direccion.normalized() * largo
-    else:
-        eb.tail = eb.head + (destino_eb.head - eb.head).normalized() * largo
+        eb.tail = eb.head + direccion.normalized() * 0.05
     corregidos += 1
 
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -220,11 +183,14 @@ bpy.ops.wm.save_as_mainfile(filepath=WORK)
 # Vincular la acción Mixamo (con slot, Blender 5) para que se exporte
 accion = bpy.data.actions.get("mixamo.com")
 if accion is not None:
-    if arm.animation_data is None:
+    anim = arm.animation_data
+    if anim is None:
         arm.animation_data_create()
-    arm.animation_data.action = accion
-    if hasattr(accion, "slots") and len(accion.slots) > 0:
-        arm.animation_data.action_slot = accion.slots[0]
+        anim = arm.animation_data
+    if anim is not None:
+        anim.action = accion
+        if hasattr(accion, "slots") and len(accion.slots) > 0:
+            anim.action_slot = accion.slots[0]
     log["accion_mixamo"] = accion.name
     log["accion_frames"] = [round(v, 1) for v in accion.frame_range]
 log["acciones"] = [a.name for a in bpy.data.actions]
