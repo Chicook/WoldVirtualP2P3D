@@ -340,3 +340,6 @@ Pregunta: hola como estas
 
 ## qwen2.5:7b — OK
 Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f
