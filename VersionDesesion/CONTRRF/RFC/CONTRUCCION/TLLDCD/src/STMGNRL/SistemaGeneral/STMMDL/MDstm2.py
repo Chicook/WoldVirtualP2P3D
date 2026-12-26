@@ -88,6 +88,7 @@ _arrancar_watchdog: Optional[Callable[..., None]] = None
 _hablar_voz: Optional[Callable[..., None]] = None
 _RFPRMN: Any = None
 LucIAConstructor: Any = None
+RevisorLC: Any = None
 EstiloTerminalLucIA: Any = None
 GestorJSONLucIA: Any = None
 GestorHRTLucIA: Any = None
@@ -96,6 +97,9 @@ formatear_respuesta_lucia: Optional[Callable[..., None]] = None
 badge_turno: Optional[Callable[..., None]] = None
 panel_ayuda_comandos: Optional[Callable[[], None]] = None
 limpiar_rutas_stmch: Callable[[], Dict[str, Any]] = lambda: {"borrados": 0}
+# [ES] Clase CelebroLC de mainLCSTM.py (fuente de CelebroLC.Chat).
+# [EN] CelebroLC class from mainLCSTM.py (source of CelebroLC.Chat).
+CelebroLC: Any = None
 
 
 def configurar_dependencias(**deps: Any) -> None:
@@ -185,7 +189,16 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         self.constructor_lucia: Any = (
             LucIAConstructor() if LucIAConstructor is not None else None
         )
+        self.revisor_lc: Any = RevisorLC() if RevisorLC is not None else None
         self.comunidad: Any = Comunidad() if Comunidad is not None else None
+        # [ES] Persistencia de la conversacion en CelebroLC/Chat/LCchat_<uuid>.md.
+        # [EN] Conversation persistence in CelebroLC/Chat/LCchat_<uuid>.md.
+        self.chat_lc: Any = None
+        if CelebroLC is not None:
+            try:
+                self.chat_lc = CelebroLC.Chat()
+            except Exception:
+                self.chat_lc = None
         atexit.register(self.cerrar_sistema)
 
     # ------------------------------------------------------------------ #
@@ -203,6 +216,35 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             print(construccion.get("texto", ""))
             return True
         return False
+
+    def _atender_revision(self, texto: str) -> bool:
+        """[ES] Atiende ``revision LC <directorio>``; devuelve True si fue el comando.
+        [EN] Handles ``revision LC <directory>``; returns True if it was the command.
+        """
+        if self.revisor_lc is None:
+            return False
+        try:
+            if not self.revisor_lc.es_comando(texto):
+                return False
+        except Exception:
+            return False
+        directorio = self.revisor_lc.directorio_en(texto)
+        if not directorio:
+            try:
+                directorio = input("Directorio a revisar: ").strip().strip("\"'")
+            except (KeyboardInterrupt, EOFError):
+                print()
+                return True
+        if not directorio:
+            print("  Uso: revision LC <directorio>")
+            return True
+        try:
+            resultado = self.revisor_lc.analizar(directorio)
+        except Exception as error:
+            print(f"  [Revision LC] Error: {type(error).__name__}: {error}")
+            return True
+        print(resultado.get("texto", ""))
+        return True
 
     @staticmethod
     def _inicializar_subsistema_opcional(
@@ -420,13 +462,23 @@ class OrquestadorSistemaLucIA(SelectorModelos):
 
         [EN] Runs the full zero-cost cognitive turn pipeline with STYLOS rendering.
         """
+        prompt_original = prompt
+        if self._atender_revision(prompt):
+            return
         if self._atender_constructor(prompt):
             return
 
         prompt = self._contexto_capacidades(prompt)
+        # [ES] Repasa el .md del chat y lo inyecta para responder coherente.
+        # [EN] Reviews the chat .md and injects it for a coherent answer.
+        if self.chat_lc is not None:
+            try:
+                prompt = self.chat_lc.prompt_coherente(prompt)
+            except Exception:
+                pass
         self.turno_actual += 1
         t_inicio = time.perf_counter()
-        estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt)
+        estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt_original)
         estado_previo["sesion_id"] = self.sesion_id
         respuesta = ""
         modelo_usado = "Reflejo-Interno"
@@ -451,7 +503,16 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                 modelo_usado = mod_id
 
         if not respuesta:
-            respuesta = self._generar_reflejo_interno(prompt, estado_previo)
+            # [ES] Sin modelo: responde leyendo el .md (coherente con el historial).
+            # [EN] No model: answers reading the .md (coherent with the history).
+            if self.chat_lc is not None:
+                try:
+                    respuesta = self.chat_lc.respuesta_sin_modelo(prompt_original)
+                    modelo_usado = "Chat-Memoria-MD"
+                except Exception:
+                    respuesta = ""
+            if not respuesta:
+                respuesta = self._generar_reflejo_interno(prompt, estado_previo)
         elif (
             _RPLC_DISPONIBLE
             and reprocesar_con_metricas is not None
@@ -467,6 +528,14 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         else:
             print(f"\nLucIA [{modelo_usado}] ▶ {respuesta}\n")
 
+        # [ES] Registra el turno en CelebroLC/Chat/LCchat_<uuid>.md.
+        # [EN] Records the turn in CelebroLC/Chat/LCchat_<uuid>.md.
+        if self.chat_lc is not None:
+            try:
+                self.chat_lc.registrar(prompt_original, respuesta)
+            except Exception:
+                pass
+
         if emitir_voz and _VOZ_DISPONIBLE and _hablar_voz is not None:
             _hablar_voz(respuesta, esperar=False)
 
@@ -474,7 +543,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
         if self.memoria:
             try:
                 self.memoria.registrar_turno(
-                    prompt,
+                    prompt_original,
                     respuesta,
                     tono=estado_previo.get("tono_cognitivo", ""),
                     valencia=float(estado_previo.get("estado_emocional", 0.0)),
@@ -487,7 +556,7 @@ class OrquestadorSistemaLucIA(SelectorModelos):
 
         threading.Thread(
             target=self._post_turno_async,
-            args=(prompt, respuesta, modelo_usado, self.turno_actual),
+            args=(prompt_original, respuesta, modelo_usado, self.turno_actual),
             daemon=True,
         ).start()
         self._imprimir_telemetria_turno(duracion_ms, "async-tx", modelo_usado)
@@ -671,6 +740,8 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                 )
                 print(f"  {col}{msg}\033[0m")
                 continue
+            if self._atender_revision(entrada):
+                continue
             if self._atender_constructor(entrada):
                 continue
             if cmd in _COMANDOS_RFPRMN:
@@ -688,11 +759,21 @@ class OrquestadorSistemaLucIA(SelectorModelos):
                 pass
             self.procesar_turno_dialogo(entrada)
         self.activa = False
+        if getattr(self, "chat_lc", None) is not None:
+            try:
+                self.chat_lc.cerrar()
+            except Exception:
+                pass
 
     def cerrar_sistema(self) -> None:
         """[ES] Cierre ordenado: minado de bloques pendientes y conservación de datos (H1).
         [EN] Graceful shutdown: mines pending blocks and preserves local data (H1).
         """
+        if getattr(self, "chat_lc", None) is not None:
+            try:
+                self.chat_lc.cerrar()
+            except Exception:
+                pass
         with self.lock:
             if not self.servidor_bks:
                 return

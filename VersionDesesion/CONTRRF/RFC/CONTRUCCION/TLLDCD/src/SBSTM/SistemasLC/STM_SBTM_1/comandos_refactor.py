@@ -11,70 +11,34 @@ con capacidades directas para:
 """
 from __future__ import annotations
 
-import json
+import importlib.util as _importlib_util
+import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from SBSTM.SistemasLC.STM_SBTM_1.comandos import registrar_comando
-from SBSTM.SistemasLC.STM_SBTM_3.subsistema_neural import LCTRABAJANDO_DIR, get_subsistema_neural
+from SBSTM.SistemasLC.STM_SBTM_3.subsistema_neural import get_subsistema_neural
 
 
-def _cmd_refactor_infra(args: str, contexto: Any = None) -> str:
-    """Refactoriza un modulo de la infraestructura guardando el resultado en LCtrabajando."""
-    archivo = (args or "").strip()
-    if not archivo:
-        return "[refactor_infra] Uso: /refactor_infra <nombre_o_ruta_de_archivo>"
-    sub = get_subsistema_neural(arrancar_socket=False)
-    res = sub.refactorizar_infra(archivo)
-    if res.get("ok"):
-        return (
-            f"[refactor_infra] EXITO:\n"
-            f"  - Original : {res.get('archivo_original')} ({res.get('lineas_original')} lineas)\n"
-            f"  - Generado : {res.get('archivo_generado')} ({res.get('lineas_refactor')} lineas)\n"
-            f"  - Informe  : {res.get('informe')}\n"
-            f"  - Destino  : {LCTRABAJANDO_DIR}"
-        )
-    return f"[refactor_infra] FALLO: {res.get('motivo', 'Error desconocido')}"
+_RUTA_BLK8STM3 = (
+    Path(__file__).resolve().parents[5]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK8STM3.py"
+)
+_clave = "_stm_blk8stm3"
+_blk8: Any
+if _clave in sys.modules:
+    _blk8 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK8STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK8STM3}")
+    _blk8 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk8
+    _spec.loader.exec_module(_blk8)
 
-
-def _cmd_refactor_metaverso(args: str, contexto: Any = None) -> str:
-    """Refactoriza un script o escena del metaverso Godot hacia LCtrabajando."""
-    archivo = (args or "").strip()
-    if not archivo:
-        return "[refactor_metaverso] Uso: /refactor_metaverso <nombre_script_gd_o_escena>"
-    sub = get_subsistema_neural(arrancar_socket=False)
-    res = sub.refactorizar_metaverso(archivo)
-    if res.get("ok"):
-        return (
-            f"[refactor_metaverso] EXITO:\n"
-            f"  - Original : {res.get('archivo_original')} ({res.get('lineas_original')} lineas)\n"
-            f"  - Generado : {res.get('archivo_generado')} ({res.get('lineas_refactor')} lineas)\n"
-            f"  - Informe  : {res.get('informe')}\n"
-            f"  - Destino  : {LCTRABAJANDO_DIR}"
-        )
-    return f"[refactor_metaverso] FALLO: {res.get('motivo', 'Error desconocido')}"
-
-
-def _cmd_partir(args: str, contexto: Any = None) -> str:
-    """Particiona un archivo grande (> 450 lineas) en subpartes en LCtrabajando."""
-    partes = (args or "").strip().split(None, 1)
-    if not partes:
-        return "[partir] Uso: /partir <archivo> [limite_lineas=450]"
-    archivo = partes[0]
-    limite = int(partes[1]) if len(partes) > 1 and partes[1].isdigit() else 450
-    sub = get_subsistema_neural(arrancar_socket=False)
-    res = sub.refactorizador.partir_modulo_grande(archivo, limite_lineas=limite)
-    if res.get("ok"):
-        if not res.get("particionado"):
-            return f"[partir] {res.get('motivo')}"
-        return (
-            f"[partir] EXITO:\n"
-            f"  - Parte 1: {res.get('p1')}\n"
-            f"  - Parte 2: {res.get('p2')}\n"
-            f"  - Plan   : {res.get('plan')}\n"
-            f"  - Destino: {LCTRABAJANDO_DIR}"
-        )
-    return f"[partir] FALLO: {res.get('motivo')}"
+_cmd_refactor_infra = _blk8._cmd_refactor_infra
+_cmd_refactor_metaverso = _blk8._cmd_refactor_metaverso
+_cmd_partir = _blk8._cmd_partir
 
 
 def _cmd_entrenar_vector(args: str, contexto: Any = None) -> str:

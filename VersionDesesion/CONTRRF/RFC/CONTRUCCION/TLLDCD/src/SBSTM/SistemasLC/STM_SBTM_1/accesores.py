@@ -2,70 +2,39 @@
 from __future__ import annotations
 
 import logging
+import sys
 from typing import Any, Dict, Final, List, Optional
 
 logger: logging.Logger = logging.getLogger("WoldVirtualP2P3D.CMFG.SBSTM")
 
 # ─── INTEGRACIÓN SUBSISTEMA RPLC (Reprocesador Lingüístico-Cognitivo) ──────────
-def obtener_procesador_rplc() -> Optional[Any]:
-    """
-    Devuelve la instancia singleton de ProcesadorRPLC.
-    RPLC convierte la respuesta bruta de OpenRouter en la voz propia de LucIA
-    pasándola por 3 capas: vectorización → transformación sináptica → reformulación.
-    """
-    try:
-        from SBSTM.SistemasLC.STM_SBTM_2.RPLC import get_procesador_rplc
-        return get_procesador_rplc()
-    except Exception as _err:
-        logger.warning("[SBSTM] RPLC no disponible: %s", _err)
-        return None
+# Los accesores viven en el modulo STM stm3/BLK6STM3.py.
+import importlib.util as _importlib_util
+from pathlib import Path as _Path
+from typing import Any as _Any
 
+_RUTA_BLK6STM3 = (
+    _Path(__file__).resolve().parents[5]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK6STM3.py"
+)
+_clave = "_stm_blk6stm3"
+_blk6: _Any
+if _clave in sys.modules:
+    _blk6 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK6STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK6STM3}")
+    _blk6 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk6
+    _spec.loader.exec_module(_blk6)
 
-def reprocesar_respuesta_lucia(texto_bruto: str, contexto_neuronal: Optional[Dict[str, Any]] = None) -> str:
-    """
-    Conveniencia: pasa el texto crudo de OpenRouter por el pipeline RPLC
-    y devuelve la respuesta reformulada en la voz propia de LucIA.
-    Si RPLC no está disponible, devuelve el texto original sin modificar.
-    """
-    try:
-        from SBSTM.SistemasLC.STM_SBTM_2.RPLC import reprocesar_para_lucia
-        return reprocesar_para_lucia(texto_bruto, contexto_neuronal)
-    except Exception:
-        return texto_bruto
-
-
-# ─── INTEGRACIÓN SUBSISTEMA IAFREE (MODELOS GRATUITOS OPENROUTER) ──────────────
-def obtener_servicio_iafree() -> Optional[Any]:
-    """Devuelve el cliente singleton de inferencia gratuita OpenRouter."""
-    try:
-        from SBSTM.SistemasLC.STM_SBTM_1.IAFREE import get_cliente_iafree
-        return get_cliente_iafree()
-    except Exception as _err:
-        logger.warning("[SBSTM] IAFREE no disponible: %s", _err)
-        return None
-
-
-# ─── INTEGRACIÓN SUBSISTEMA STYLOS (ESTILOS Y TARJETAS DE TERMINAL) ─────────────
-def obtener_motor_stylos() -> Optional[Any]:
-    """Devuelve la clase EstiloTerminalLucIA del motor de estilos visuales."""
-    try:
-        from SBSTM.SistemasLC.STM_SBTM_3.STYLOS import EstiloTerminalLucIA
-        return EstiloTerminalLucIA
-    except Exception as _err:
-        logger.warning("[SBSTM] STYLOS no disponible: %s", _err)
-        return None
-
-
-# ─── VOICE ENGINE (VOZ JUVENIL DE LUCIA) ──────────────────────────────────────
-def obtener_motor_voz() -> Optional[Any]:
-    """Retorna la instancia global del motor de voz de LucIA."""
-    try:
-        from SBSTM.SistemasLC.STM_SBTM_3.voice_engine import get_voice_engine
-        return get_voice_engine()
-    except Exception as _err:
-        logger.warning("[SBSTM] Voice engine no disponible: %s", _err)
-        return None
-
+_ACCESORES = _blk6.AccesoresSBSTM()
+obtener_procesador_rplc = _ACCESORES.obtener_procesador_rplc
+reprocesar_respuesta_lucia = _ACCESORES.reprocesar_respuesta_lucia
+obtener_servicio_iafree = _ACCESORES.obtener_servicio_iafree
+obtener_motor_stylos = _ACCESORES.obtener_motor_stylos
+obtener_motor_voz = _ACCESORES.obtener_motor_voz
 
 def reproducir_voz_lucia(texto: str, esperar: bool = False, emocion: Optional[float] = None) -> None:
     """Reproduce texto con la voz juvenil oficial de LucIA (es-ES-ElviraNeural)."""
@@ -75,7 +44,6 @@ def reproducir_voz_lucia(texto: str, esperar: bool = False, emocion: Optional[fl
     except Exception as _err:
         logger.debug("[SBSTM] Reproduccion de voz omitida: %s", _err)
 
-
 def cancelar_voz_lucia() -> None:
     """Interrumpe inmediatamente cualquier emision sonora de LucIA."""
     try:
@@ -83,7 +51,6 @@ def cancelar_voz_lucia() -> None:
         cancel_speech()
     except Exception as _err:
         logger.debug("[SBSTM] Cancelacion de voz omitida: %s", _err)
-
 
 # ─── PUERTAS A REGISTROS CENTRALIZADOS ─────────────────────────────────────────
 class GestorJSONLucIA:
@@ -111,7 +78,6 @@ class GestorJSONLucIA:
         except Exception:
             return "STM_JSON error"
 
-
 class GestorHRTLucIA:
     """Puerta del orquestador al manifiesto STM_HRTS/pyproject.toml."""
     def __init__(self) -> None:
@@ -126,7 +92,6 @@ class GestorHRTLucIA:
             return self.registro.linea_estado() if self.registro else "STM_HRTS no disponible"
         except Exception:
             return "STM_HRTS error"
-
 
 # ─── EXPORTACIONES PUBLICAS OFICIALES DEL PAQUETE ────────────────────────────
 __all__: Final[List[str]] = [

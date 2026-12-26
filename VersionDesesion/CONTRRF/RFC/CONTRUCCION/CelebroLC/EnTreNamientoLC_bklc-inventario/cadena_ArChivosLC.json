@@ -1,0 +1,548 @@
+{
+  "modulo": "BKLC",
+  "generado": "2026-12-25T23:07:37.458147+00:00",
+  "valida": true,
+  "bloques": [
+    {
+      "indice": 0,
+      "marca_tiempo": "2026-12-25T22:48:15.228044+00:00",
+      "datos": {
+        "tipo": "genesis",
+        "modulo": "BKLC"
+      },
+      "hash_previo": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "d22850804196e8357d6a3527c1a6323fbf061795270253c2458ce8cd67e90012"
+    },
+    {
+      "indice": 1,
+      "marca_tiempo": "2026-12-25T22:48:15.229753+00:00",
+      "datos": {
+        "origen": "stm1/BLK1STM1.py",
+        "modulo": "BLK1STM1",
+        "descripcion": "Linea de ordenes de defensa basada en la clase CLI.",
+        "uso": "CLI().cmd_iocs / cmd_escanear / cmd_historial / cmd_vigilar / cmd_blindar",
+        "hash_modulo": "b40ab1f78c8ff725fafa3ff93db094bc092586134e5e35a855f07cd08b4940b4",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK1STM1 - MODULO DE LINEA DE ORDENES DE DEFENSA",
+          "",
+          "QUE HACE:",
+          "  Recibe ordenes (iocs, escanear, historial, vigilar, blindar),",
+          "  llama al motor de defensa y muestra el resultado en texto o JSON.",
+          "  Cada orden es un metodo de la clase CLI.",
+          "",
+          "COMO SE USA:",
+          "  importar:   from stm1.BLK1STM1 import CLI",
+          "  ordenes:    CLI().cmd_iocs(args)",
+          "              CLI().cmd_escanear(args)",
+          "              CLI().cmd_historial(args)",
+          "              CLI().cmd_vigilar(args)",
+          "              CLI().cmd_blindar(args)",
+          "  info:       CLI().cmd_info(args)  (muestra este recuadro)",
+          "  codigo de retorno: 0 si todo va bien, 1 si hay hallazgos o alertas.",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques tipo",
+          "  blockchain. Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "d22850804196e8357d6a3527c1a6323fbf061795270253c2458ce8cd67e90012",
+      "hash": "e02619061f7d36c9d368007e22bdd730edff6c71cfcf0d2ffaa75ba1c7982217"
+    },
+    {
+      "indice": 2,
+      "marca_tiempo": "2026-12-25T22:48:15.231469+00:00",
+      "datos": {
+        "origen": "stm1/BLK2STM1.py",
+        "modulo": "BLK2STM1",
+        "descripcion": "Linea de ordenes de integridad, cuarentena y control basada en la clase CLI.",
+        "uso": "CLI().cmd_sellar / cmd_integridad / cmd_cuarentena / cmd_puerta / cmd_arranque / cmd_servicio / cmd_firma / cmd_estado / cmd_informe",
+        "hash_modulo": "538a273789e261dd029eb7a6732364c1f6c2ce0d128a5fd9db68ba39c9960943",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK2STM1 - MODULO DE LINEA DE ORDENES DE INTEGRIDAD Y CONTROL",
+          "",
+          "QUE HACE:",
+          "  Recibe ordenes (sellar, integridad, cuarentena, puerta, arranque,",
+          "  servicio, firma, estado, informe) y muestra el resultado en texto o",
+          "  JSON. Cada orden es un metodo de la clase CLI.",
+          "",
+          "COMO SE USA:",
+          "  importar:   from stm1.BLK2STM1 import CLI",
+          "  ordenes:    CLI().cmd_sellar(args)",
+          "              CLI().cmd_integridad(args)",
+          "              CLI().cmd_cuarentena(args)",
+          "              CLI().cmd_puerta(args)",
+          "              CLI().cmd_arranque(args)",
+          "              CLI().cmd_servicio(args)",
+          "              CLI().cmd_firma(args)",
+          "              CLI().cmd_estado(args)",
+          "              CLI().cmd_informe(args)",
+          "  info:       CLI().cmd_info(args)  (muestra este recuadro)",
+          "  codigo de retorno: 0 si todo va bien, 1 si hay hallazgos, alertas o",
+          "  bloqueo, 2 si faltan datos obligatorios.",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques tipo",
+          "  blockchain. Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "e02619061f7d36c9d368007e22bdd730edff6c71cfcf0d2ffaa75ba1c7982217",
+      "hash": "a1306779377a204baa249061e786ee1edec669a913aa1eb9b9bd3deeee3981f0"
+    },
+    {
+      "indice": 3,
+      "marca_tiempo": "2026-12-25T22:48:15.233314+00:00",
+      "datos": {
+        "origen": "stm1/BLK3STM1.py",
+        "modulo": "BLK3STM1",
+        "descripcion": "Lector y despachador de ordenes; conecta las ordenes con BLK1STM1 y BLK2STM1.",
+        "uso": "python -m stm1.BLK3STM1 <orden> | main([\"estado\"]) | orden info para este panel",
+        "hash_modulo": "f42517f0940a70f57b2c9bc74651c40ae86aeee7e7dfe81aa1418ac150d2f06b",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK3STM1 - LECTOR Y DESPACHADOR DE ORDENES",
+          "",
+          "QUE HACE:",
+          "  Construye el lector de argumentos (argparse) con todas las ordenes",
+          "  del subsistema defensivo (iocs, escanear, historial, vigilar,",
+          "  blindar, sellar, integridad, cuarentena, puerta, arranque, servicio,",
+          "  firma, estado, informe, info), conecta cada orden con su metodo",
+          "  cmd_* de BLK1STM1 o BLK2STM1 y ejecuta la orden elegida.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python -m stm1.BLK3STM1 <orden> [opciones]",
+          "  panel:      python -m stm1.BLK3STM1 info",
+          "  en codigo:  from stm1.BLK3STM1 import main",
+          "              codigo = main([\"estado\"])",
+          "  ayuda:      python -m stm1.BLK3STM1 --help",
+          "  codigo de retorno: el de la orden ejecutada (0 bien, 1 problemas,",
+          "  2 faltan datos).",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "a1306779377a204baa249061e786ee1edec669a913aa1eb9b9bd3deeee3981f0",
+      "hash": "18b5c21c256dd69467acd66b9a75da9ce98398f978a97ca4932d3a1810d13490"
+    },
+    {
+      "indice": 4,
+      "marca_tiempo": "2026-12-25T22:48:15.234593+00:00",
+      "datos": {
+        "origen": "stm1/BLK4STM1.py",
+        "modulo": "BLK4STM1",
+        "descripcion": "Tabla de compatibilidad Python 2 <-> Python 3 para pickle, con clase TablaCompatibilidad y CLI.",
+        "uso": "python stm1/BLK4STM1.py mapear|revertir|resumen|info",
+        "hash_modulo": "21bdf084353bc5cfe13b58c433cb257fa8c5b76a069c06185bda505dae34f85d",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK4STM1 - COMPATIBILIDAD DE NOMBRES PYTHON 2 <-> PYTHON 3",
+          "",
+          "QUE HACE:",
+          "  Copia de _compat_pickle de CPython. Traduce nombres de modulos y",
+          "  simbolos de Python 2 a Python 3 (y al reves) para que pickle lea y",
+          "  escriba datos antiguos. Tablas: IMPORT_MAPPING, NAME_MAPPING y sus",
+          "  inversas. Clase TablaCompatibilidad unifica las busquedas con cache",
+          "  perezosa de las tablas inversas. Clase CLI da las ordenes.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK4STM1.py mapear --modulo __builtin__ --nombre xrange",
+          "              python stm1/BLK4STM1.py revertir --modulo builtins --nombre range",
+          "              python stm1/BLK4STM1.py resumen",
+          "              python stm1/BLK4STM1.py info",
+          "  en codigo:  from stm1.BLK4STM1 import TablaCompatibilidad",
+          "              t = TablaCompatibilidad()",
+          "              t.mapear_nombre('__builtin__', 'xrange')  -> ('builtins', 'range')",
+          "  compat:     IMPORT_MAPPING, NAME_MAPPING, REVERSE_IMPORT_MAPPING,",
+          "              REVERSE_NAME_MAPPING se mantienen para pickle.",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "18b5c21c256dd69467acd66b9a75da9ce98398f978a97ca4932d3a1810d13490",
+      "hash": "eb9e5fa8197f326faba02e94eed48fb0b23f38e61d0368522e943a79c76954a1"
+    },
+    {
+      "indice": 5,
+      "marca_tiempo": "2026-12-25T22:48:15.235623+00:00",
+      "datos": {
+        "origen": "stm1/BLK5STM1.py",
+        "modulo": "BLK5STM1",
+        "descripcion": "Cargador perezoso de subsistemas opcionales; clase GestorSubsistemas con decoradores resiliente y cacheado.",
+        "uso": "from stm1.BLK5STM1 import GestorSubsistemas | python stm1/BLK5STM1.py info",
+        "hash_modulo": "32dfe7a3d5c56fd361f90d981def93d396267b4b79816960551067ef5c8db827",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK5STM1 - CARGADOR DE SUBSISTEMAS OPCIONALES",
+          "",
+          "QUE HACE:",
+          "  Carga subsistemas opcionales (RFPRMN, IAFREE, STYLOS, RPLC, voz,",
+          "  SelectorModelos, accesores, IALOCAL, watchdog, memoria) y helpers",
+          "  (vault OpenRouter, blockchain, conversor de pesos, sesion p2p,",
+          "  rutas STM_CH). Si algo falta, no falla: lo anota y sigue.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK5STM1.py info",
+          "              python stm1/BLK5STM1.py resumen",
+          "  en codigo:  from stm1.BLK5STM1 import GestorSubsistemas",
+          "              g = GestorSubsistemas()",
+          "              g.cargar('STYLOS')        -> disponible / valores",
+          "              g.resumen()               -> estado de cada subsistema",
+          "              g.init_stmch_rutas()      -> True/False",
+          "  gestor:     obtener_gestor() devuelve el gestor unico del modulo.",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "eb9e5fa8197f326faba02e94eed48fb0b23f38e61d0368522e943a79c76954a1",
+      "hash": "0d8c8d9f8bf4efc886b7976bb27e1bdbd1ad9dfd2e743827f86e4fbb45830778"
+    },
+    {
+      "indice": 6,
+      "marca_tiempo": "2026-12-25T22:48:15.236562+00:00",
+      "datos": {
+        "origen": "stm1/BLK6STM1.py",
+        "modulo": "BLK6STM1",
+        "descripcion": "Detector de plataforma: datos ObjC en iOS y datos genericos en el resto, con clase DetectorPlataforma.",
+        "uso": "DetectorPlataforma().detectar() | python stm1/BLK6STM1.py detectar|info",
+        "hash_modulo": "252f7317f6605703ba6f98153264eded6fd7363bd5972f6bffdfc8e48b2095f9",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK6STM1 - DETECTOR DE PLATAFORMA Y DISPOSITIVO",
+          "",
+          "QUE HACE:",
+          "  Detecta el sistema operativo y, en iOS, el dispositivo concreto",
+          "  (sistema, version, modelo y si es simulador) usando el runtime",
+          "  Objective-C con ctypes. En otros sistemas da datos genericos con",
+          "  la libreria estandar platform. Nunca falla si falta algo.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK6STM1.py detectar",
+          "              python stm1/BLK6STM1.py detectar --json",
+          "              python stm1/BLK6STM1.py info",
+          "  en codigo:  from stm1.BLK6STM1 import DetectorPlataforma",
+          "              d = DetectorPlataforma()",
+          "              d.detectar()        -> diccionario de la plataforma",
+          "              d.detectar_ios()    -> datos ObjC o None",
+          "              d.es_ios() / d.es_simulador()",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "0d8c8d9f8bf4efc886b7976bb27e1bdbd1ad9dfd2e743827f86e4fbb45830778",
+      "hash": "192d7529729609e859f0a8cbb2fdf1550773f5907e6410d3c173f6ce2ce30740"
+    },
+    {
+      "indice": 7,
+      "marca_tiempo": "2026-12-25T22:48:15.237556+00:00",
+      "datos": {
+        "origen": "stm1/BLK7STM1.py",
+        "modulo": "BLK7STM1",
+        "descripcion": "Analizador de declaraciones SGML/HTML con clases anidadas Posicion, Patrones y Resultado.",
+        "uso": "AnalizadorMarcado().analizar(texto) | python stm1/BLK7STM1.py analizar|info",
+        "hash_modulo": "ebfe32a4746de320d65728dd289dac87180290b84594b8587591b8695142c7b2",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK7STM1 - ANALIZADOR DE MARCADO SGML/HTML",
+          "",
+          "QUE HACE:",
+          "  Detecta declaraciones <!...> en un texto: comentarios, secciones",
+          "  marcadas (CDATA y variantes de MS Office), DOCTYPE con subconjunto",
+          "  interno, ELEMENT, ATTLIST, ENTITY y NOTATION. Devuelve eventos con",
+          "  tipo, datos, linea y desplazamiento. Clases anidadas: Posicion,",
+          "  Patrones (regex en cache) y Resultado (eventos y cuentas).",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK7STM1.py analizar --texto \"<!-- hola -->\"",
+          "              python stm1/BLK7STM1.py analizar --fichero pagina.html",
+          "              python stm1/BLK7STM1.py info",
+          "  en codigo:  from stm1.BLK7STM1 import AnalizadorMarcado",
+          "              a = AnalizadorMarcado()",
+          "              eventos = a.analizar(texto)",
+          "              a.resumen()   -> total y cuentas por tipo",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "192d7529729609e859f0a8cbb2fdf1550773f5907e6410d3c173f6ce2ce30740",
+      "hash": "7c5a9aec8d2a9c86a9ac7aea64e9254073a8ffc0153eb811e1f35b80ca15d6d3"
+    },
+    {
+      "indice": 8,
+      "marca_tiempo": "2026-12-25T22:48:15.238638+00:00",
+      "datos": {
+        "origen": "stm1/BLK8STM1.py",
+        "modulo": "BLK8STM1",
+        "descripcion": "Metadatos de opcodes del bytecode con clases anidadas Datos, Indices y Validador.",
+        "uso": "MetadatosBytecode().numero('RESUME') | python stm1/BLK8STM1.py opcode|validar|info",
+        "hash_modulo": "322e35a3ad116359dbfd41223cce9c20a22acd7b362c65d9bbddaeb90bed6ce2",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK8STM1 - METADATOS DE OPCODES DEL BYTECODE",
+          "",
+          "QUE HACE:",
+          "  Guarda los metadatos de opcodes (opmap, especializaciones y numeros",
+          "  especializados) y da consultas rapidas: numero por nombre, nombre por",
+          "  numero, especializaciones de un opcode base, base de una",
+          "  especializacion, si lleva argumento y si es instrumentado. Clases",
+          "  anidadas: Datos, Indices (mapas derivados en cache) y Validador.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK8STM1.py opcode --nombre resume",
+          "              python stm1/BLK8STM1.py opcode --numero 42",
+          "              python stm1/BLK8STM1.py validar",
+          "              python stm1/BLK8STM1.py info",
+          "  en codigo:  from stm1.BLK8STM1 import MetadatosBytecode",
+          "              m = MetadatosBytecode()",
+          "              m.numero('BINARY_OP')            -> 42",
+          "              m.especializaciones('BINARY_OP') -> tupla de nombres",
+          "              m.base('BINARY_OP_ADD_INT')      -> 'BINARY_OP'",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "7c5a9aec8d2a9c86a9ac7aea64e9254073a8ffc0153eb811e1f35b80ca15d6d3",
+      "hash": "2d7e4d59cf33fc7f5d0d205d39335dd9f7a8a6ebde0ef958f4cda0fe0cb7b909"
+    },
+    {
+      "indice": 9,
+      "marca_tiempo": "2026-12-25T22:48:15.239915+00:00",
+      "datos": {
+        "origen": "stm1/BLK9STM1.py",
+        "modulo": "BLK9STM1",
+        "descripcion": "Soporte de compilacion macOS con clase SoporteOSX y clases anidadas Sonda y Ajustador.",
+        "uso": "SoporteOSX().customize_config_vars(vars) | python stm1/BLK9STM1.py resumen|info",
+        "hash_modulo": "8ae41428ba03ded87cae715a8a2194bf41528266388c6b69529c3de0a8003532",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK9STM1 - SOPORTE DE COMPILACION PARA MACOS",
+          "",
+          "QUE HACE:",
+          "  Adaptacion de _osx_support de CPython. Ayuda a compilar en macOS:",
+          "  busca ejecutables y herramientas (clang, xcrun), lee la version del",
+          "  sistema, limpia banderas -arch y -isysroot de CFLAGS/LDFLAGS/CPPFLAGS,",
+          "  corrige los argumentos del compilador y calcula la plataforma.",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK9STM1.py resumen",
+          "              python stm1/BLK9STM1.py info",
+          "  en codigo:  from stm1.BLK9STM1 import SoporteOSX",
+          "              s = SoporteOSX()",
+          "              s.get_system_version()          -> '14.5' o ''",
+          "              s.supports_arm64_builds()       -> True/False",
+          "              s.customize_config_vars(vars)   -> vars ajustadas",
+          "              s.compiler_fixup(compiler_so, cc_args)",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "2d7e4d59cf33fc7f5d0d205d39335dd9f7a8a6ebde0ef958f4cda0fe0cb7b909",
+      "hash": "b63ada8a7840db1ebc30d88faa3b73da254aac1b58ac5774e0c1593a5e4377f8"
+    },
+    {
+      "indice": 10,
+      "marca_tiempo": "2026-12-25T22:48:15.240860+00:00",
+      "datos": {
+        "origen": "stm1/BLK10STM1.py",
+        "modulo": "BLK10STM1",
+        "descripcion": "ABCMeta completo y ConsTructorBKPRCN: instancia BLK1..BLK9 y crea CNT_<UUID>.",
+        "uso": "ConsTructorBKPRCN() | python stm1/BLK10STM1.py info",
+        "hash_modulo": "59d2a0957a534e76e87d1d51560d4ba7233c4f11d671de8e222ccdc1c8eff297",
+        "cadena_modulo_valida": true,
+        "texto_info": [
+          "BLK10STM1 - ABCMeta Y CONSTRUCTOR BKPRCN",
+          "",
+          "QUE HACE:",
+          "  ABCMeta: metaclass de clases abstractas (metodos abstractos, registro",
+          "  de subclases virtuales y caches de isinstance/issubclass).",
+          "  ConsTructorBKPRCN: importa los 9 modulos anteriores (BLK1..BLK9),",
+          "  instancia la clase principal de cada uno y crea la carpeta CNT_<UUID>",
+          "  con BLK1STM1.json..BLK9STM1.json (creacion de cada modulo),",
+          "  manifiesto.json y bloque.json (hash SHA-256).",
+          "",
+          "COMO SE USA:",
+          "  terminal:   python stm1/BLK10STM1.py info",
+          "  en codigo:  from stm1.BLK10STM1 import ConsTructorBKPRCN",
+          "              c = ConsTructorBKPRCN()          # crea CNT_<UUID>",
+          "              c = ConsTructorBKPRCN('salida')  # en otra carpeta",
+          "              c.nombre, c.carpeta, c.instancias, c.resumen()",
+          "",
+          "BLOCKCHAIN:",
+          "  El bloque de informacion se guarda en una CadenaBloques local.",
+          "  Su identidad es el hash SHA-256 que se muestra abajo."
+        ]
+      },
+      "hash_previo": "b63ada8a7840db1ebc30d88faa3b73da254aac1b58ac5774e0c1593a5e4377f8",
+      "hash": "081a41536033d68f97c8379511f9a1df707f013d636e761dd13f025045aeeb07"
+    },
+    {
+      "indice": 11,
+      "marca_tiempo": "2026-12-25T22:48:15.241071+00:00",
+      "datos": {
+        "tipo": "ArChivosLC",
+        "modulo": "ArChivosLC",
+        "descripcion": "Inventario de 12231 archivos de codigo (python 10959, csharp 590, gdscript 646, gdshader 36) en WoldVirtualP2P3D",
+        "uuid_sesion": "bklc-inventario",
+        "carpeta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario",
+        "json": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario\\ArChivosLC.json",
+        "resumen_lenguajes": {
+          "python": 10959,
+          "csharp": 590,
+          "gdscript": 646,
+          "gdshader": 36
+        },
+        "total_archivos": 12231,
+        "directorios": {
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": {
+            "total": 5605,
+            "lenguajes": {
+              "python": 5291,
+              "gdscript": 166,
+              "csharp": 139,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": {
+            "total": 96,
+            "lenguajes": {
+              "python": 96
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": {
+            "total": 0,
+            "lenguajes": {}
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": {
+            "total": 68,
+            "lenguajes": {
+              "python": 68
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": {
+            "total": 931,
+            "lenguajes": {
+              "python": 358,
+              "gdscript": 212,
+              "csharp": 352,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/SistemaPrincipal/PRY/Archivo": {
+            "total": 4070,
+            "lenguajes": {
+              "csharp": 99,
+              "gdscript": 268,
+              "python": 3685,
+              "gdshader": 18
+            }
+          }
+        },
+        "generado_utc": "2026-12-25T22:48:15.164377+00:00",
+        "excluidos_carpetas": [
+          ".git",
+          ".godot",
+          ".venv",
+          "ConsTructorBKPRCN",
+          "__pycache__",
+          "bin",
+          "node_modules",
+          "obj",
+          "venv"
+        ]
+      },
+      "hash_previo": "081a41536033d68f97c8379511f9a1df707f013d636e761dd13f025045aeeb07",
+      "hash": "acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8"
+    },
+    {
+      "indice": 12,
+      "marca_tiempo": "2026-12-25T23:07:37.457936+00:00",
+      "datos": {
+        "tipo": "ArChivosLC",
+        "modulo": "ArChivosLC",
+        "uuid_sesion": "bklc-inventario",
+        "carpeta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario",
+        "json": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\EnTreNamientoLC_bklc-inventario\\ArChivosLC.json",
+        "resumen_lenguajes": {
+          "python": 10959,
+          "csharp": 590,
+          "gdscript": 646,
+          "gdshader": 36
+        },
+        "total_archivos": 12231,
+        "directorios": {
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": {
+            "total": 5605,
+            "lenguajes": {
+              "python": 5291,
+              "gdscript": 166,
+              "csharp": 139,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": {
+            "total": 96,
+            "lenguajes": {
+              "python": 96
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": {
+            "total": 0,
+            "lenguajes": {}
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": {
+            "total": 68,
+            "lenguajes": {
+              "python": 68
+            }
+          },
+          "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": {
+            "total": 931,
+            "lenguajes": {
+              "python": 358,
+              "gdscript": 212,
+              "csharp": 352,
+              "gdshader": 9
+            }
+          },
+          "VersionDesesion/SistemaPrincipal/PRY/Archivo": {
+            "total": 4070,
+            "lenguajes": {
+              "csharp": 99,
+              "gdscript": 268,
+              "python": 3685,
+              "gdshader": 18
+            }
+          }
+        },
+        "generado_utc": "2026-12-25T22:48:15.164377+00:00",
+        "excluidos_carpetas": [
+          ".git",
+          ".godot",
+          ".venv",
+          "ConsTructorBKPRCN",
+          "__pycache__",
+          "bin",
+          "node_modules",
+          "obj",
+          "venv"
+        ]
+      },
+      "hash_previo": "acd5d831121bd9be77635172bbf14d73b14f25d8f2d1afebf344441d62e8dab8",
+      "hash": "365eee058d574704e711bba412e98979fbdb88b7612dd2ea53f164149ce13b9b"
+    }
+  ]
+}
