@@ -1,0 +1,53 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "RFPRMN (Fachada .dev)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/../STM_RFC/STM_RFPRMN/RFPRMN.py",
+            "python": "${workspaceFolder}/.python/python.exe",
+            "args": [
+                "--arranque"
+            ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}/../STM_RFC/STM_RFPRMN"
+        },
+        {
+            "name": "Gestor Entorno (.dev)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/gestor_entorno.py",
+            "python": "${workspaceFolder}/.python/python.exe",
+            "args": [
+                "sincronizar"
+            ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Pytest (.dev)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "python": "${workspaceFolder}/.python/python.exe",
+            "args": [
+                "-c",
+                "${workspaceFolder}/pytest.ini",
+                "-o",
+                "cache_dir=${workspaceFolder}/.pytest_cache"
+            ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}
