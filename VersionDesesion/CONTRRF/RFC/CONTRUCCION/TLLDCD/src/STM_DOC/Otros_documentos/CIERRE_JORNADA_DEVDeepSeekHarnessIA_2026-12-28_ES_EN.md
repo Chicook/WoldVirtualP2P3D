@@ -41,9 +41,9 @@
 - **Build:** `dotnet build` de `Visor3D` con `ArtifactsPath` en `.SisTema/tmp`:
   **0 errores** (21 advertencias, incluidas `NU1900` por la red).
 - **Tests nuevos:** `Visor3DTests` compila con **0 errores**. La ejecución del host
-  de pruebas no se pudo completar en este entorno: primero faltaba el runtime
-  `Microsoft.WindowsDesktop.App 8.0.0` y, con roll-forward, el `testhost` falló con
-  **acceso denegado** al abrir el proceso padre. No se declaran verdes.
+  de pruebas no se pudo completar: con el runtime `Microsoft.WindowsDesktop.App`
+  8.0.31 instalado en `E:` el `testhost` sigue fallando con **acceso denegado** al
+  abrir el proceso padre (restricción del entorno). No se declaran verdes.
 - **Runtime LucIA:** el empaquetador generó en `.SisTema/tmp` un ZIP de
   **57,08 MiB**, `v2.9.12 / cp315-win_amd64`, **2159 archivos + manifest.json**.
   `BKSVCB.py`, `bksvcb_net.py`, `servidor_oficial.py` y `STM_HRTS/seguridad.py`
@@ -105,9 +105,10 @@ environment errors.
 - PCK guard: canonical PCK → exit 0; divergent `ce040262…` PCK → exit 1.
 - `dotnet build` of `Visor3D` with `ArtifactsPath` in `.SisTema/tmp`: 0 errors
   (21 warnings, including `NU1900` network warnings).
-- New tests compile with 0 errors, but the test host could not run here: missing
-  `Microsoft.WindowsDesktop.App 8.0.0`, and with roll-forward the `testhost`
-  failed with access denied opening the parent process. Not declared green.
+- New tests compile with 0 errors, but the test host could not run here: even with
+  the `Microsoft.WindowsDesktop.App` 8.0.31 runtime in `E:`, `testhost` fails with
+  access denied opening the parent process (environment restriction). Not declared
+  green.
 - LucIA runtime: 57.08 MiB ZIP, `v2.9.12 / cp315-win_amd64`, 2159 files plus
   `manifest.json`; `BKSVCB.py`, `bksvcb_net.py`, `servidor_oficial.py` and
   `STM_HRTS/seguridad.py` match source hashes; `servidor_lucia.py --help` exited 0

@@ -25,8 +25,9 @@
 > probado en `.SisTema/tmp` (2159 archivos, 57,08 MiB, smoke de
 > `servidor_lucia.py --help` exit 0); copiarlo a `rebuild287` está bloqueado por ACL.
 > B4: `SesionP2PSelector` y pruebas añadidas; compila con 0 errores, pero el host de
-> pruebas no pudo ejecutarse (acceso denegado / runtime 8.0 ausente). B5: matriz
-> completada en §1.4. B6 pendiente de cierre.
+> pruebas no pudo ejecutarse (acceso denegado del entorno al abrir el proceso padre,
+> incluso con el runtime 8.0.31 de `E:`). B5: matriz completada en §1.4. B6: cierre
+> en `STM_DOC/Otros_documentos/CIERRE_JORNADA_DEVDeepSeekHarnessIA_2026-12-28_ES_EN.md`.
 
 ---
 
