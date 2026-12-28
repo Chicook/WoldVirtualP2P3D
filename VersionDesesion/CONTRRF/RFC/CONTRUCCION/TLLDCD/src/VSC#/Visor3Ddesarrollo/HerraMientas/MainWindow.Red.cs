@@ -745,9 +745,7 @@ namespace Visor3D
             var anterior = CmbSesionesP2P.SelectedItem as SesionP2PCliente.SesionRemota;
             CmbSesionesP2P.Items.Clear();
 
-            var vivas = lista
-                .Where(s => !string.Equals(s.Estado, "llena", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            var vivas = SesionP2PSelector.Elegibles(lista);
 
             if (vivas.Count == 0)
             {
@@ -757,7 +755,7 @@ namespace Visor3D
             }
 
             foreach (var sesion in vivas) CmbSesionesP2P.Items.Add(sesion);
-            if (anterior is not null && vivas.Contains(anterior))
+            if (SesionP2PSelector.DebeConservarSeleccion(vivas, anterior))
                 CmbSesionesP2P.SelectedItem = anterior;
             else
                 CmbSesionesP2P.SelectedIndex = -1;
