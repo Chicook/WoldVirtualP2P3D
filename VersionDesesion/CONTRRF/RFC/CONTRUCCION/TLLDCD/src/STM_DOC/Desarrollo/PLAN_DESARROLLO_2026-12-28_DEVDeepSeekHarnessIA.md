@@ -19,11 +19,14 @@
 | **Estado del árbol** | limpio antes de añadir este documento; el build local no pudo medirse por un ACL sobre `obj` (§2.4) |
 | **Naturaleza** | planificación con evidencia estática y de Git; no es una ejecución |
 
-> **Avance de ejecución (2026-12-28, tras B0–B2):** B0 fijado y B1/B2 aplicados en
-> el commit `fbece191`. La guarda PCK se probó con
-> `-t:WoldVerificarAnclaPck`: el PCK canónico termina con exit 0 y el divergente
-> (`ce040262…`) con exit 1. El build completo sigue bloqueado por ACL sobre `obj`.
-> B3–B6 quedan pendientes.
+> **Avance de ejecución (2026-12-28):** B0–B5 avanzados. B1/B2 quedaron en
+> `fbece191` (la guarda PCK pasa con el canónico y falla con `ce040262…`). B3:
+> empaquetador versionado en `SRC/STM_HRTS/empaquetado/crear_paquete_lucia.py`,
+> probado en `.SisTema/tmp` (2159 archivos, 57,08 MiB, smoke de
+> `servidor_lucia.py --help` exit 0); copiarlo a `rebuild287` está bloqueado por ACL.
+> B4: `SesionP2PSelector` y pruebas añadidas; compila con 0 errores, pero el host de
+> pruebas no pudo ejecutarse (acceso denegado / runtime 8.0 ausente). B5: matriz
+> completada en §1.4. B6 pendiente de cierre.
 
 ---
 
@@ -166,18 +169,19 @@ con sus pruebas, no como un merge de la rama completa.
 
 ### 1.4 Commits de `DevDevinIA` que más afectan a esta rama
 
-| Commit | Pieza | ¿Equivalencia encontrada en `DevDeepSeekHarnessIA`? |
-|---|---|---|
-| `cbc53c43` | estado de sesión validado en `Red.gd` | **Sí**: `sesion_validada`, `_objetivo_validado`, `guardar_validacion`, `limpiar_validacion` están en `SRC/MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd` |
-| `2d85b5b8` | OTA transaccional con rollback | **Sí**: `AplicarConRollback` y el bloque `.old`/`:rollback` están en `STM_actualizar/UpdateApplier.cs` |
-| `b460cd5d` | `MotorCadenaInvitacion`, `RegistroNodos`, `SenalInvitacion` | **No** por nombre en este árbol |
-| `b460cd5d`, `a16cec61`, `de3e4b40` | `CredencialesLocales`, `AltaUsuarioCli`, `--alta-usuario` | **No** por nombre en este árbol |
-| `2f2c535b` … `8b9249df` | `/senal`, rutas DAO autorizadas, credencial `X-WVP-Invitacion` | **No** por nombre en este árbol |
-| `db4632e7` | puerto P2P por instancia y sin segundo túnel | Pendiente de verificación funcional en esta rama |
-| — (solo en DeepSeek) | `CmbSesionesP2P` y `SesionP2PCliente` | **Sí**; sin pruebas propias localizadas |
+| Commit | Pieza | Equivalencia en `DevDeepSeekHarnessIA` | Decisión B5 |
+|---|---|---|---|
+| `cbc53c43` | estado de sesión validado en `Red.gd` | **Sí**: `sesion_validada`, `_objetivo_validado`, `guardar_validacion`, `limpiar_validacion` en `SRC/MTBGT/WoldVirtualP2P3D/gdscrip/Red.gd` | **No portar**; conservar y verificar test |
+| `2d85b5b8` | OTA transaccional con rollback | **Sí**: `AplicarConRollback` y `.old`/`:rollback` en `STM_actualizar/UpdateApplier.cs` | **No portar**; conservar y verificar tests |
+| `b460cd5d` | `MotorCadenaInvitacion`, `RegistroNodos`, `SenalInvitacion` | **No** por nombre; hay `X-WVP-Invitacion` parcial en `RedP2PServicio.cs` | **No portar en bloque hoy**; revisar contrato con el test rojo del PR #264 |
+| `b460cd5d`, `a16cec61`, `de3e4b40` | `CredencialesLocales`, `AltaUsuarioCli`, `--alta-usuario` | **No** por nombre en este árbol | **Candidato a portar** como bloque aislado (P1) |
+| `2f2c535b` … `8b9249df` | `/senal`, rutas DAO autorizadas, `X-WVP-Invitacion` | **Parcial**: cabecera y `CabecerasSeguras` existen; no hay `MotorCadena` ni `/api/senal` | **No portar en bloque**; separar contrato y pruebas |
+| `db4632e7` | puerto P2P por instancia y sin segundo túnel | **Parcial**: `RedP2PServicio` acepta `iniciarTunelPropio` y `puertoLocal`, pero `MainWindow.Red.cs:572` usa el constructor por defecto (`true`) | **Verificar y adaptar**; candidato P1 |
+| — (solo en DeepSeek) | `CmbSesionesP2P` y `SesionP2PCliente` | **Sí**; hoy se añadieron `SesionP2PSelector` y `SesionP2PSelectorTests.cs` | **Mantener en esta rama**, probar y no portar a Devin hoy |
 
 > «No por nombre» significa que la búsqueda nominal no encontró esa pieza; antes de
 > portar hay que verificar si existe una equivalencia funcional con otro nombre.
+> La columna «Decisión B5» es la propuesta de esta jornada, no una orden de merge.
 
 ---
 
