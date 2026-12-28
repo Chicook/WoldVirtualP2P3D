@@ -1,0 +1,39 @@
+{
+	"bloques_dao": [
+		{
+			"bloque": 1,
+			"estacion": "identidad",
+			"hash": "4e6997d0abfecadf7328c441a8f1cc3a538f5b6687b719685ecee35dcf586b3a",
+			"nick": "chatgpt",
+			"nombre": "Identidad",
+			"timestamp": "2026-11-18 00:14:15"
+		},
+		{
+			"bloque": 2,
+			"estacion": "cuenta_unica",
+			"hash": "b5d80e2678ad927c2da314953a5a7cf6eaccc632ff3db3f3d6e9b53b9aa5b208",
+			"nick": "chatgpt",
+			"nombre": "Cuenta única",
+			"timestamp": "2026-11-18 00:14:37"
+		},
+		{
+			"bloque": 3,
+			"estacion": "huella_equipo",
+			"hash": "0548645e053c0946c4ab691c0a23f95a261d238f0502f352e8abdb5d753c9075",
+			"nick": "chatgpt",
+			"nombre": "Huella del equipo",
+			"timestamp": "2026-11-18 00:14:59"
+		},
+		{
+			"bloque": 4,
+			"estacion": "firma_sesion",
+			"hash": "575fc8bcde7b1679b05511c6cc861fbc7d6fb7d25a529116d191824e6979412c",
+			"nick": "chatgpt",
+			"nombre": "Firma de sesión",
+			"timestamp": "2026-11-18 00:15:21"
+		}
+	],
+	"cuenta_hash": "575fc8bcde7b1679b05511c6cc861fbc7d6fb7d25a529116d191824e6979412c",
+	"fecha_actualizacion": "2026-11-18 00:15:21",
+	"nick": "chatgpt"
+}

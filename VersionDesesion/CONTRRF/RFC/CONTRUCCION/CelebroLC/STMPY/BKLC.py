@@ -64,3807 +64,68 @@ Se puede importar sin ejecutar nada: solo define clases y funciones.
 
 # ---------------------------------------------------------- entorno virtual
 
-# Entorno del proyecto: python-3.14.7 (copia del Python de uv) y venv (entorno
+# Entorno del proyecto: Python 3.15 en E:\CelebroLC\python\3.15 y el venv en
 
-# virtual con acceso a los paquetes del sistema, como torch). Al iniciar
+# E:\CelebroLC\lucIA (entorno virtual con acceso a los paquetes del sistema).
 
-# BKLC.py se activa venv: si el proceso no usa ese Python, se relanza con el.
+# Al iniciar BKLC.py se activa lucIA: si el proceso no usa ese Python, se
+
+# relanza con el.
 
 # ----------------------------------------------------------
 
-
-
-import os as _os_venv
-
-import site as _site_venv
-
-import subprocess as _subprocess_venv
-
-import sys as _sys_venv
-
-from pathlib import Path as _Path_venv
-
-
-
-_RAIZ_PROYECTO = _Path_venv(__file__).resolve().parent
-
-_PY_VENV = _RAIZ_PROYECTO / "venv" / "Scripts" / "python.exe"
-
-
-
-
-
-class ActivadorEntornoVenv:
-
-    """Activa el entorno virtual venv del proyecto sin salir de Python.
-
-
-
-    Subrutinas concretas:
-
-      - existe_venv: comprueba que venv/Scripts/python.exe existe.
-
-      - ya_relanzado: lee la variable STMPY_VENV_ACTIVO.
-
-      - python_actual_es_venv: compara sys.executable con el Python del venv.
-
-      - puede_relanzar: evita relanzar cuando no se puede reconstruir el
-
-        comando actual (por ejemplo con `python -c`).
-
-      - construir_entorno: prepara VIRTUAL_ENV, PATH y la marca de relanzado.
-
-      - construir_argumentos: resuelve la ruta del script actual.
-
-      - relanzar: ejecuta el mismo comando con el Python del venv y sale.
-
-      - activar_en_proceso: si el relanzado falla, agrega el site-packages
-
-        del venv y ajusta el entorno del proceso actual.
-
-      - activar: decide que subrutina usar y activa el entorno.
-
-    """
-
-    VARIABLE_ACTIVO = "STMPY_VENV_ACTIVO"
-
-    MARCAS_SIN_RELANZAR = ("-c",)
-
-
-
-    def __init__(self, raiz_proyecto: _Path_venv | None = None) -> None:
-
-        self.raiz_proyecto = (_Path_venv(raiz_proyecto) if raiz_proyecto
-
-                              else _RAIZ_PROYECTO)
-
-        self.carpeta_venv = self.raiz_proyecto / "venv"
-
-        self.python_venv = self.carpeta_venv / "Scripts" / "python.exe"
-
-        self.site_packages = self.carpeta_venv / "Lib" / "site-packages"
-
-
-
-    def existe_venv(self) -> bool:
-
-        """Indica si el Python del entorno virtual esta en disco."""
-
-        return self.python_venv.is_file()
-
-
-
-    def ya_relanzado(self) -> bool:
-
-        """Indica si este proceso ya paso por un relanzado."""
-
-        return _os_venv.environ.get(self.VARIABLE_ACTIVO) == "1"
-
-
-
-    def python_actual_es_venv(self) -> bool:
-
-        """Indica si sys.executable es el Python del entorno virtual."""
-
-        try:
-
-            return (_Path_venv(_sys_venv.executable).resolve()
-
-                    == self.python_venv.resolve())
-
-        except OSError:
-
-            return False
-
-
-
-    def puede_relanzar(self) -> bool:
-
-        """Indica si el comando actual se puede reconstruir y relanzar."""
-
-        return (bool(_sys_venv.argv)
-
-                and _sys_venv.argv[0] not in self.MARCAS_SIN_RELANZAR)
-
-
-
-    def construir_entorno(self) -> dict[str, str]:
-
-        """Devuelve el entorno del hijo con VIRTUAL_ENV y PATH del venv."""
-
-        entorno = dict(_os_venv.environ)
-
-        entorno[self.VARIABLE_ACTIVO] = "1"
-
-        entorno["VIRTUAL_ENV"] = str(self.carpeta_venv)
-
-        entorno["PATH"] = (str(self.python_venv.parent) + _os_venv.pathsep
-
-                           + entorno.get("PATH", ""))
-
-        return entorno
-
-
-
-    def construir_argumentos(self) -> list[str]:
-
-        """Devuelve los argumentos actuales con la ruta del script resuelta."""
-
-        argumentos = list(_sys_venv.argv)
-
-        if argumentos and _Path_venv(argumentos[0]).is_file():
-
-            argumentos[0] = str(_Path_venv(argumentos[0]).resolve())
-
-        return argumentos
-
-
-
-    def relanzar(self) -> None:
-
-        """Repite el comando actual con el Python del venv y termina."""
-
-        resultado = _subprocess_venv.run(
-
-            [str(self.python_venv), *self.construir_argumentos()],
-
-            env=self.construir_entorno())
-
-        raise SystemExit(resultado.returncode)
-
-
-
-    def activar_en_proceso(self) -> bool:
-
-        """Activa el venv en el proceso actual sin relanzar.
-
-
-
-        Agrega venv/Lib/site-packages a sys.path y define VIRTUAL_ENV y PATH.
-
-        Devuelve True si pudo agregar el site-packages del venv.
-
-        """
-
-        if not self.site_packages.is_dir():
-
-            return False
-
-        ruta = str(self.site_packages)
-
-        if ruta not in _sys_venv.path:
-
-            _sys_venv.path.insert(0, ruta)
-
-        _site_venv.addsitedir(ruta)  # procesa los ficheros .pth del venv
-
-        _os_venv.environ["VIRTUAL_ENV"] = str(self.carpeta_venv)
-
-        _os_venv.environ["PATH"] = (str(self.python_venv.parent) + _os_venv.pathsep
-
-                                    + _os_venv.environ.get("PATH", ""))
-
-        return True
-
-
-
-    def activar(self) -> None:
-
-        """Activa el entorno virtual venv al iniciar BKLC.py.
-
-
-
-        Si el proceso actual ya usa el Python del venv, no hace nada. Si no,
-
-        relanza el mismo comando con ese Python. Si el relanzado falla, activa
-
-        el venv en el proceso actual.
-
-        """
-
-        if self.ya_relanzado() or not self.existe_venv():
-
-            return
-
-        if self.python_actual_es_venv():
-
-            return
-
-        if self.puede_relanzar():
-
-            try:
-
-                self.relanzar()
-
-            except OSError:
-
-                pass
-
-        self.activar_en_proceso()
-
-
-
-
-
-_ACTIVADOR_ENTORNO = ActivadorEntornoVenv()
-
-
-
-
-
-def _activar_entorno() -> None:
-
-    """Atajo de modulo para activar el entorno virtual venv."""
-
-    _ACTIVADOR_ENTORNO.activar()
-
-
-
-
-
+# ---------------------------------------------------------- entorno virtual
+# El activador vive en el modulo independiente stm4/BLK1STM4.py.
+# Importacion refactorizada desde el modulo independiente stm4/BLK9STM4.py.
+import argparse, ast, atexit, functools, hashlib, importlib.util, json, math, os, random, re, shutil, sys, textwrap, uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+_RAIZ_PROYECTO = Path(__file__).resolve().parent
+_LCSTMBLK = _RAIZ_PROYECTO / "LCstmblk"
+for _p in (str(_LCSTMBLK), str(_RAIZ_PROYECTO)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from LCstmblk.stm4.BLK9STM4 import NeuronaPrincipal as _NeuronaPrincipalBase
+
+_atexit, _shutil, _sys, _Path = atexit, shutil, sys, Path
+_entorno_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK1STM4", _LCSTMBLK / "stm4" / "BLK1STM4.py")
+_archivos_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK3STM4", _LCSTMBLK / "stm4" / "BLK3STM4.py")
+_refactor_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK4STM4", _LCSTMBLK / "stm4" / "BLK4STM4.py")
+_pesos_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK5STM4", _LCSTMBLK / "stm4" / "BLK5STM4.py")
+_archivos6_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK6STM4", _LCSTMBLK / "stm4" / "BLK6STM4.py")
+_contexto_modulo = _NeuronaPrincipalBase.importar_modulo("stm4.BLK7STM4", _LCSTMBLK / "stm4" / "BLK7STM4.py")
+ActivadorEntornoVenv = _entorno_modulo.ActivadorEntornoVenv
+_activar_entorno = _entorno_modulo.activar_entorno
 if __name__ == "__main__":
-
     _activar_entorno()
 
-
-
-# ------------------------------------------------------------------ imports
-
-import argparse  # lee las opciones de la linea de ordenes
-
-import ast  # lee clases y funciones del codigo para el INFO_<uuid>.md
-
-import functools  # conserva el nombre de los metodos decorados
-
-import hashlib  # calcula el SHA-256 de cada bloque
-
-import importlib.util  # carga un modulo de stm1 por su ruta de fichero
-
-import json  # imprime y guarda la cadena
-
-import math  # tanh para la activacion de la neurona
-
-import os  # añade las carpetas de DLL de Intel al PATH antes de importar torch
-
-import random  # genera los pesos iniciales
-
-import re  # lee la variante y la huella del ciclo anterior en el .md
-
-import sys  # salida de pantalla y codificacion
-
-import uuid  # identificador unico del INFO_<uuid>.md
-
-import textwrap  # parte las lineas largas del panel
-
-from datetime import datetime, timezone  # marca de tiempo de los bloques
-
-from pathlib import Path  # rutas de los modulos y del fichero de cadena
-
-from typing import Any, Callable  # tipos genericos
-# ------------------------------------------------------------------ modulos stm2
-# Los 10 modulos auxiliares de stm2 quedan importados al cargar BKLC.py.
-_RAIZ_STMPY = Path(__file__).resolve().parent
-if str(_RAIZ_STMPY) not in sys.path:
-    sys.path.insert(0, str(_RAIZ_STMPY))
-from stm2 import (  # noqa: E402
-    BLK1STM2,
-    BLK2STM2,
-    BLK3STM2,
-    BLK4STM2,
-    BLK5STM2,
-    BLK6STM2,
-    BLK7STM2,
-    BLK8STM2,
-    BLK9STM2,
-    BLK10STM2,
-)
-# Los 10 modulos de stm3 quedan importados al cargar BKLC.py.
-from stm3 import (  # noqa: E402
-    BLK1STM3,
-    BLK2STM3,
-    BLK3STM3,
-    BLK4STM3,
-    BLK5STM3,
-    BLK6STM3,
-    BLK7STM3,
-    BLK8STM3,
-    BLK9STM3,
-    BLK10STM3,
-)
-# Los 10 modulos iniciales de stm1 tambien quedan importados al cargar BKLC.py.
-from stm1 import (  # noqa: E402
-    BLK1STM1,
-    BLK2STM1,
-    BLK3STM1,
-    BLK4STM1,
-    BLK5STM1,
-    BLK6STM1,
-    BLK7STM1,
-    BLK8STM1,
-    BLK9STM1,
-    BLK10STM1,
-)
-
-
-
-# ------------------------------------------------------------------ cache pyc
-
-# Los .pyc del proyecto no se guardan en __pycache__ junto al codigo: se
-
-# guardan en ConsTructorBKPRCN/CHPY mientras el programa se ejecuta y se
-
-# borran al terminar (la carpeta queda vacia). Se consigue con
-
-# sys.pycache_prefix, que le dice a Python donde escribir los .pyc.
-
-import atexit as _atexit, shutil as _shutil, sys as _sys
-
-from pathlib import Path as _Path
-
-
-
-# ================================================================== neurona principal
-
-class NeuronaPrincipal:
-
-    """Neurona principal del sistema: perceptron de 2 capas con contexto.
-
-
-
-    Que hace:
-
-      - `Contexto` (clase anidada): lee el estado del sistema principal
-
-        (la cadena de BKLC, los 10 bloques de stm1 y los bloques de
-
-        stm2/BLK1STM2.py y stm2/BLK2STM2.py) y lo convierte en un vector de
-
-        numeros de entrada.
-
-      - `Pesos` (clase anidada): genera los pesos iniciales aleatorios con
-
-        una semilla, y sabe guardarlos, cargarlos y borrarlos de un JSON.
-
-      - `Activacion` (clase anidada): funcion tanh usada entre capas.
-
-      - `Avisos` (clase anidada): importa `stm2/BLK1STM2.py` y expone sus
-
-        funciones principales (cargar, gestor, avisar, panel, info). Su
-
-        bloque de informacion entra en el contexto y en el entrenamiento.
-
-      - `Filtros` (clase anidada): importa `stm2/BLK2STM2.py` y expone sus
-
-        funciones principales (cargar, gestor, filtrar, panel, info). Su
-
-        bloque de informacion entra en el contexto y en el entrenamiento.
-
-      - `Archivos` (clase anidada): importa `stm2/BLK3STM2.py` y expone sus
-
-        funciones principales (cargar, gestor, panel, info). Su bloque de
-
-        informacion entra en el contexto y en el entrenamiento.
-
-      - `Datos` (clase anidada): crea los ejemplos de entrenamiento a
-
-        partir de la informacion del propio sistema (bloques de stm1).
-
-      - `Acelerador` (clase anidada): envia los calculos a la tarjeta
-
-        grafica si hay GPU (torch CUDA/MPS); si no, calcula en CPU.
-
-      - `Documentacion` (clase anidada): escribe INFO_<uuid>.md en la raiz
-
-        del proyecto con la definicion en español e ingles del codigo y el
-
-        resultado de la neurona. Deja un solo archivo (borra el anterior).
-
-      - `PesosNeuronalesSTMLC` (clase anidada): reune en
-
-        ConsTructorBKPRCN/PSNRLS todos los pesos neuronales que genera el
-
-        sistema (BKLC, conversor PSNRCV, STM_CH/PSNRL, LCtrabajando, etc.).
-
-      - La neurona guarda sus pesos y una ficha por neurona en
-
-        ConsTructorBKPRCN/PSNRLS solo durante la ejecucion, y las borra al
-
-        terminar la sesion (atexit). CHPY queda solo para la cache de
-
-        Python (.pyc).
-
-
-
-    Uso:
-
-        from BKLC import NeuronaPrincipal
-
-        n = NeuronaPrincipal()      # genera contexto y pesos iniciales
-
-        salida = n.activar()        # valor entre -1 y 1
-
-        n.estado()                  # resumen de contexto, pesos y salida
-
-    """
-
-
-
-    NOMBRE = "NeuronaPrincipal"
-
-    CAPA_OCULTA = 4  # numero de neuronas de la capa oculta
-
-
-
-    # -------------------------------------------------------------- 
-
-    # subsistema 0
-
-    #---------------------------------------------------------------
-
-
-
-    class Avisos:
-
-        """Subsistema de avisos: importa stm2/BLK1STM2.py y usa sus funciones.
-
-
-
-        Importa el modulo de avisos del proyecto de forma perezosa (solo
-
-        cuando se usa) y expone sus funciones principales:
-
-          - `cargar()`: devuelve el modulo stm2.BLK1STM2 importado.
-
-          - `gestor()`: devuelve una instancia nueva de su clase principal
-
-            `GestorAvisos`.
-
-          - `avisar()`: emite un aviso con el gestor y devuelve el resultado.
-
-          - `panel()`: devuelve el recuadro de informacion del modulo.
-
-          - `info()`: resumen del modulo (ruta, clases y hash del bloque).
-
-        La neurona lee su bloque de informacion para el contexto, para los
-
-        ejemplos de entrenamiento y para definir el modulo en el .md.
-
-        """
-
-
-
-        RUTA = Path(__file__).resolve().parent / "stm2" / "BLK1STM2.py"
-
-
-
-        @staticmethod
-
-        def cargar() -> Any:
-
-            """Importa `stm2/BLK1STM2.py` y devuelve el modulo."""
-
-            raiz = str(Path(__file__).resolve().parent)
-
-            if raiz not in sys.path:
-
-                sys.path.insert(0, raiz)
-
-            import importlib  # import perezoso
-
-            return importlib.import_module("stm2.BLK1STM2")
-
-
-
-        @classmethod
-
-        def gestor(cls) -> Any:
-
-            """Devuelve una instancia nueva de `GestorAvisos` (clase principal)."""
-
-            return cls.cargar().GestorAvisos()
-
-
-
-        @classmethod
-
-        def avisar(cls, mensaje: str, accion: str = "default") -> dict[str, Any]:
-
-            """Emite un aviso con el modulo importado y devuelve el resultado.
-
-
-
-            Si `accion` no es "default", aplica `simplefilter(accion)` antes.
-
-            Devuelve {emitido, aviso, ficheros_ctrmd} o {emitido: False, error}.
-
-            """
-
-            gestor = cls.gestor()
-
-            if accion and accion != "default":
-
-                gestor.simplefilter(accion, UserWarning)
-
-            try:
-
-                aviso = gestor.avisar(mensaje, UserWarning)
-
-            except UserWarning as error:
-
-                return {"emitido": False, "error": str(error), "ficheros_ctrmd": []}
-
-            return {
-
-                "emitido": aviso is not None,
-
-                "aviso": aviso.como_diccionario() if aviso is not None else None,
-
-                "ficheros_ctrmd": list(gestor._contexto.ficheros),
-
-            }
-
-
-
-        @classmethod
-
-        def panel(cls) -> str:
-
-            """Devuelve el panel de informacion de `stm2/BLK1STM2.py`."""
-
-            return str(cls.cargar()._panel_info()["panel"])
-
-
-
-        @classmethod
-
-        def info(cls) -> dict[str, Any]:
-
-            """Resumen del modulo importado: ruta, clases y hash del bloque."""
-
-            modulo = cls.cargar()
-
-            cadena = modulo.cadena_de_informacion()
-
-            bloque = cadena.ultimo()
-
-            return {
-
-                "modulo": "stm2/BLK1STM2.py",
-
-                "ruta": str(cls.RUTA),
-
-                "clase_principal": "GestorAvisos",
-
-                "clases": ["GestorAvisos", "Aviso", "Contexto"],
-
-                "bloque_hash": bloque.hash,
-
-                "valida": cadena.es_valida(),
-
-            }
-
-
-
-        
-
-    # --------------------------------------------------------------
-
-    # subsistema 0a: inventario de archivos fuente de la sesion
-
-    # --------------------------------------------------------------
-
-    class ArChivosLC:
-
-        """Subsistema de inventario de archivos fuente de una sesion.
-
-
-
-        Crea la carpeta de sesion ``EnTreNamientoLC_<uuid>`` dentro de la raiz
-
-        indicada y escribe en ella ``ArChivosLC.json`` con la lista filtrada de
-
-        archivos fuente del proyecto (.py, .cs, .gd) y metadatos por archivo.
-
-
-
-        Uso:
-
-            from BKLC import NeuronaPrincipal
-
-            ruta_json = NeuronaPrincipal.ArChivosLC.generar_json(raiz, sesion_uuid)
-
-        """
-
-
-
-        EXTENSIONES = {".py": "python", ".cs": "csharp", ".gd": "gdscript",
-
-                      ".gdshader": "gdshader"}
-
-        CARPETAS_EXCLUIDAS = {"venv", ".venv", "__pycache__", ".git", ".godot",
-
-                              "bin", "obj", "ConsTructorBKPRCN", "node_modules"}
-
-        NOMBRE_JSON = "ArChivosLC.json"
-
-
-
-        class EnTreNamientoLC:
-
-            """Resuelve y crea la carpeta de sesion ``raiz/EnTreNamientoLC_<uuid>``."""
-
-
-
-            def __init__(self, raiz, sesion_uuid):
-
-                self.raiz = Path(raiz).resolve()
-
-                self.sesion_uuid = str(sesion_uuid)
-
-                self.ruta = self.raiz / ("EnTreNamientoLC_" + self.sesion_uuid)
-
-
-
-            def crear(self):
-
-                self.ruta.mkdir(parents=True, exist_ok=True)
-
-                return self.ruta
-
-
-
-            def resolver(self):
-
-                return self.ruta
-
-
-
-        # Alias de compatibilidad.
-
-        CarpetaSesion = EnTreNamientoLC
-
-
-
-        @classmethod
-
-        def _raiz_proyecto(cls):
-
-            """Devuelve la raiz del proyecto (donde esta VersionDesesion)."""
-
-            actual = Path(__file__).resolve().parent
-
-            for _ in range(12):
-
-                if (actual / "VersionDesesion").is_dir():
-
-                    return actual
-
-                if actual.parent == actual:
-
-                    break
-
-                actual = actual.parent
-
-            return Path.cwd()
-
-
-
-        def __init__(self, raiz=None, sesion_uuid=None):
-
-            if raiz is None:
-
-                raiz = type(self)._raiz_proyecto()
-
-            self.raiz = Path(raiz).resolve()
-
-            self.sesion_uuid = (str(sesion_uuid) if sesion_uuid is not None
-
-                                else str(uuid.uuid4()))
-
-
-
-        @classmethod
-
-        def _dentro_de_raiz(cls, ruta, raiz):
-
-            try:
-
-                Path(ruta).resolve().relative_to(Path(raiz).resolve())
-
-                return True
-
-            except (ValueError, OSError):
-
-                return False
-
-
-
-        @classmethod
-
-        def listar_archivos(cls, raiz, calcular_sha256=True):
-
-            raiz = Path(raiz).resolve()
-
-            resultado = []
-
-            for dirpath, dirnames, filenames in os.walk(raiz):
-
-                dirnames[:] = [d for d in dirnames
-
-                               if d not in cls.CARPETAS_EXCLUIDAS]
-
-                for nombre in filenames:
-
-                    ruta = Path(dirpath) / nombre
-
-                    sufijo = ruta.suffix.lower()
-
-                    if sufijo not in cls.EXTENSIONES:
-
-                        continue
-
-                    try:
-
-                        rel = ruta.resolve().relative_to(raiz)
-
-                    except (ValueError, OSError):
-
-                        continue
-
-                    if not cls._dentro_de_raiz(ruta, raiz):
-
-                        continue
-
-                    entrada = {
-
-                        "ruta": rel.as_posix(),
-
-                        "lenguaje": cls.EXTENSIONES[sufijo],
-
-                        "bytes": ruta.stat().st_size,
-
-                    }
-
-                    if calcular_sha256:
-
-                        h = hashlib.sha256()
-
-                        try:
-
-                            with ruta.open("rb") as fichero:
-
-                                for bloque in iter(lambda: fichero.read(65536), b""):
-
-                                    h.update(bloque)
-
-                        except OSError:
-
-                            continue
-
-                        entrada["sha256"] = h.hexdigest()
-
-                    resultado.append(entrada)
-
-            resultado.sort(key=lambda e: e["ruta"])
-
-            return resultado
-
-
-
-        @classmethod
-
-        def generar_json(cls, raiz, sesion_uuid, calcular_sha256=True,
-
-                         excluidos_carpetas=None):
-
-            if raiz is None:
-
-                raiz = cls._raiz_proyecto()
-
-            raiz_escaneo = Path(raiz).resolve()
-
-            if excluidos_carpetas is None:
-
-                excluidos_carpetas = sorted(cls.CARPETAS_EXCLUIDAS)
-
-            # La carpeta de sesion se crea siempre en CelebroLC.
-
-            carpeta_padre = Path(__file__).resolve().parent.parent
-
-            carpeta = cls.EnTreNamientoLC(carpeta_padre, sesion_uuid)
-
-            carpeta.crear()
-
-            archivos = cls.listar_archivos(raiz_escaneo,
-
-                                           calcular_sha256=calcular_sha256)
-
-            resumen = {"python": 0, "csharp": 0, "gdscript": 0,
-
-                      "gdshader": 0}
-
-            for archivo in archivos:
-
-                resumen[archivo["lenguaje"]] = resumen.get(
-
-                    archivo["lenguaje"], 0) + 1
-
-            for lenguaje in ("python", "csharp", "gdscript", "gdshader"):
-
-                resumen.setdefault(lenguaje, 0)
-
-            documento = {
-
-                "uuid": str(sesion_uuid),
-
-                "generado_utc": datetime.now(timezone.utc).isoformat(),
-
-                "raiz": (raiz_escaneo.name or raiz_escaneo.as_posix()),
-
-                "resumen_lenguajes": resumen,
-
-                "excluidos_carpetas": list(excluidos_carpetas),
-
-                "archivos": archivos,
-
-            }
-
-            destino = carpeta.resolver() / cls.NOMBRE_JSON
-
-            destino.write_text(
-
-                json.dumps(documento, indent=2, ensure_ascii=False),
-
-                encoding="utf-8",
-
-            )
-
-            return destino
-
-
-
-        def construir(self):
-
-            return type(self).generar_json(self.raiz, self.sesion_uuid)
-
-
-
-        @staticmethod
-
-        def verificar_json(ruta_json, carpetas_excluidas=None):
-
-            if carpetas_excluidas is None:
-
-                carpetas_excluidas = {"venv", ".venv", "__pycache__", ".git",
-
-                                      ".godot", "bin", "obj",
-
-                                      "ConsTructorBKPRCN", "node_modules"}
-
-            ruta = Path(ruta_json)
-
-            datos = json.loads(ruta.read_text(encoding="utf-8"))
-
-            assert "uuid" in datos
-
-            assert "archivos" in datos
-
-            for archivo in datos["archivos"]:
-
-                partes = Path(archivo["ruta"]).parts
-
-                assert not (set(partes) & carpetas_excluidas), archivo["ruta"]
-
-                assert archivo["lenguaje"] in ("python", "csharp", "gdscript",
-
-                                               "gdshader")
-
-            return True
-
-
-
-        @classmethod
-
-        def prueba_rapida(cls, raiz=None, sesion_uuid=None):
-
-            import tempfile
-
-            if raiz is None:
-
-                try:
-
-                    raiz = Path(tempfile.mkdtemp(prefix="archivos_lc_"))
-
-                except (FileNotFoundError, PermissionError, OSError):
-
-                    raiz = Path("E:/WoldVirtualP2P3D/tmp/archivos_lc_" + str(uuid.uuid4()))
-
-                    raiz.mkdir(parents=True, exist_ok=True)
-
-            else:
-
-                raiz = Path(raiz)
-
-            raiz.mkdir(parents=True, exist_ok=True)
-
-            if sesion_uuid is None:
-
-                sesion_uuid = str(uuid.uuid4())
-
-            (raiz / "ejemplo.py").write_text("print('hola')\n", encoding="utf-8")
-
-            sub = raiz / "sub"
-
-            sub.mkdir(exist_ok=True)
-
-            (sub / "script.cs").write_text("class X {}\n", encoding="utf-8")
-
-            (sub / "juego.gd").write_text("extends Node\n", encoding="utf-8")
-
-            (sub / "shader.gdshader").write_text("shader_type canvas_item;\n",
-
-                                                encoding="utf-8")
-
-            excl = raiz / "__pycache__"
-
-            excl.mkdir(exist_ok=True)
-
-            (excl / "basura.py").write_text("x=1\n", encoding="utf-8")
-
-            destino = cls.generar_json(raiz, sesion_uuid)
-
-            cls.verificar_json(destino)
-
-            datos = json.loads(destino.read_text(encoding="utf-8"))
-
-            rutas = [a["ruta"] for a in datos["archivos"]]
-
-            assert "ejemplo.py" in rutas
-
-            assert "sub/script.cs" in rutas
-
-            assert "sub/juego.gd" in rutas
-
-            assert "sub/shader.gdshader" in rutas
-
-            assert not any("__pycache__" in r for r in rutas)
-
-            resultado = {"ok": True, "json": str(destino), "archivos": len(rutas)}
-
-            # limpiar la carpeta de prueba para no acumular archivos
-
-            import shutil as _shutil_lc
-
-            try:
-
-                _shutil_lc.rmtree(raiz)
-
-            except OSError:
-
-                pass
-
-            return resultado
-
-
-
-        @classmethod
-
-        def registrar_bloque(cls, sesion_uuid="bklc-inventario"):
-
-            """Crea un bloque en la blockchain con el resumen de la carpeta
-
-            y genera un .md con un articulo detallado del codigo.
-
-            """
-
-            import shutil as _sh
-
-            raiz_proyecto = cls._raiz_proyecto()
-
-            carpeta_sesion = (raiz_proyecto / "VersionDesesion" / "CONTRRF"
-
-                             / "RFC" / "CONTRUCCION" / "CelebroLC"
-
-                             / f"EnTreNamientoLC_{sesion_uuid}")
-
-            carpeta_sesion.mkdir(parents=True, exist_ok=True)
-
-            json_path = carpeta_sesion / "ArChivosLC.json"
-
-            if not json_path.exists():
-
-                json_path = Path(cls.generar_json(None, sesion_uuid,
-
-                                                 calcular_sha256=True))
-
-                json_path = Path(json_path)
-
-            inventario = json.loads(json_path.read_text(encoding="utf-8"))
-
-            directorios = [
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD",
-
-                "VersionDesesion/SistemaPrincipal/PRY/Archivo",
-
-            ]
-
-            nombres_cortos = {
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": ".dev",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": "CelebroLC",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": "Refactorizacion",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": "STM_RFC",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": "TLLDCD",
-
-                "VersionDesesion/SistemaPrincipal/PRY/Archivo": "SistemaPrincipal/PRY/Archivo",
-
-            }
-
-            descripcion_dirs = {
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": "Entorno de desarrollo y copias de trabajo. Contiene variantes del sistema (fix-ipc, stm_bkch) usadas para pruebas de integracion de procesos (IPC).",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": "Nucleo del sistema neuronal. Contiene BKLC.py (blockchain local, neurona principal, subsistemas), stm1 (10 bloques iniciales), stm2 (bloques auxiliares) y la carpeta de sesion EnTreNamientoLC.",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": "Version refactorizada del sistema. Contiene src/LC_STM (red neuronal RF_SL, RFSL), src/STM_DOC (documentacion modular), src/VSC# (visor 3D).",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": "Sistema de gestion de archivos y modelos. Contiene STM_RFPRMN (gestion, descarga, fragmentos, analisis, modelos, pesos, calidad, comentarios).",
-
-                "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": "Visor 3D de escritorio (C# / WPF). Contiene el visor 3D, herramientas, chat, tuneles SSH, actualizador, tests.",
-
-                "VersionDesesion/SistemaPrincipal/PRY/Archivo": "Archivo principal del proyecto. Contiene Comunidad, DocPrincipal, y copias de seguridad (WoldVirtualP2P3D).",
-
-            }
-
-            resumen_dirs = {}
-
-            for d in directorios:
-
-                cnt = sum(1 for a in inventario["archivos"]
-
-                          if a["ruta"].startswith(d))
-
-                langs = {}
-
-                for a in inventario["archivos"]:
-
-                    if a["ruta"].startswith(d):
-
-                        langs[a["lenguaje"]] = langs.get(a["lenguaje"], 0) + 1
-
-                resumen_dirs[d] = {"total": cnt, "lenguajes": langs}
-
-            # Crear bloque en la blockchain
-
-            bc = BlockchainSTM()
-
-            # Cargar cadena existente si hay
-
-            cadena_path = carpeta_sesion / "cadena_ArChivosLC.json"
-
-            if cadena_path.exists():
-
-                try:
-
-                    bc.cargar(cadena_path)
-
-                except Exception:
-
-                    pass
-
-            datos_bloque = {
-
-                "tipo": "ArChivosLC",
-
-                "modulo": "ArChivosLC",
-
-                "descripcion": (f"Inventario de {len(inventario['archivos'])} archivos de codigo "
-
-                               f"(python {inventario['resumen_lenguajes'].get('python', 0)}, "
-
-                               f"csharp {inventario['resumen_lenguajes'].get('csharp', 0)}, "
-
-                               f"gdscript {inventario['resumen_lenguajes'].get('gdscript', 0)}, "
-
-                               f"gdshader {inventario['resumen_lenguajes'].get('gdshader', 0)}) "
-
-                               f"en {inventario['raiz']}"),
-
-                "uuid_sesion": sesion_uuid,
-
-                "carpeta": str(carpeta_sesion),
-
-                "json": str(json_path),
-
-                "resumen_lenguajes": inventario["resumen_lenguajes"],
-
-                "total_archivos": len(inventario["archivos"]),
-
-                "directorios": resumen_dirs,
-
-                "generado_utc": inventario["generado_utc"],
-
-                "excluidos_carpetas": inventario["excluidos_carpetas"],
-
-            }
-
-            bloque = bc.cadena.agregar_bloque(datos_bloque)
-
-            bc.guardar(cadena_path)
-
-            # Generar el .md con el articulo detallado
-
-            md_path = carpeta_sesion / f"ARTICULO_ArChivosLC_{sesion_uuid}.md"
-
-            articulo = []
-
-            articulo.append("# ArChivosLC - Inventario y Analisis del Codigo del Proyecto")
-
-            articulo.append("")
-
-            articulo.append(f"**UUID de sesion:** `{sesion_uuid}`")
-
-            articulo.append(f"**Generado (UTC):** {inventario['generado_utc']}")
-
-            articulo.append(f"**Raiz analizada:** `{inventario['raiz']}`")
-
-            articulo.append(f"**Total de archivos de codigo:** {len(inventario['archivos'])}")
-
-            articulo.append("")
-
-            articulo.append("## Resumen por lenguaje")
-
-            articulo.append("")
-
-            articulo.append("| Lenguaje | Archivos |")
-
-            articulo.append("|----------|----------|")
-
-            for lang, cnt in inventario["resumen_lenguajes"].items():
-
-                articulo.append(f"| {lang} | {cnt} |")
-
-            articulo.append("")
-
-            articulo.append("## Carpetas excluidas")
-
-            articulo.append("")
-
-            articulo.append(", ".join(inventario["excluidos_carpetas"]))
-
-            articulo.append("")
-
-            articulo.append("## Analisis por directorio")
-
-            articulo.append("")
-
-            for d in directorios:
-
-                info = resumen_dirs[d]
-
-                articulo.append(f"### {nombres_cortos[d]}")
-
-                articulo.append(f"_Ruta: `{d}`_")
-
-                articulo.append("")
-
-                articulo.append(descripcion_dirs.get(d, ""))
-
-                articulo.append("")
-
-                articulo.append(f"- Archivos de codigo: {info['total']}")
-
-                for lang, cnt in info["lenguajes"].items():
-
-                    articulo.append(f"  - {lang}: {cnt}")
-
-                articulo.append("")
-
-            articulo.append("## Descripcion del sistema BKLC")
-
-            articulo.append("")
-
-            articulo.append("BKLC (Blockchain Local) es el nucleo del sistema. Define:")
-
-            articulo.append("")
-
-            articulo.append("- **CadenaBlockchain**: cadena de bloques SHA-256 enlazados por hash, con bloque genesis.")
-
-            articulo.append("- **BlockchainSTM**: cadena principal que carga los 10 modulos de stm1 (BLK1STM1..BLK10STM1), cada uno con su descripcion, uso y hash propio.")
-
-            articulo.append("- **NeuronaPrincipal**: neurona artificial con vector de entrada, pesos, entrenamiento 50/50 CPU/GPU, y subsistemas.")
-
-            articulo.append("- **ArChivosLC**: inventario de archivos de codigo del proyecto (este documento).")
-
-            articulo.append("- **CicloInforme**: convierte INFO_<uuid>.md en pesos neuronales y genera CICLO_<uuid>.py.")
-            articulo.append("- **LC_constructor**: flujo actual; crea la estructura en ConstruccionDeVersionLC/RFC/TLLDCD (carpetas, archivos de codigo y codigo copiado). El flujo anterior de archivos vacios por lenguaje queda comentado.")
-
-            articulo.append("- **Documentacion**: genera INFO_<uuid>.md con la definicion del codigo en espanol e ingles.")
-
-            articulo.append("")
-
-            articulo.append("## Subsistemas de NeuronaPrincipal")
-
-            articulo.append("")
-
-            articulo.append("1. **Neurona principal**: vector, pesos, entrenamiento, salida.")
-
-            articulo.append("2. **PesosNeuronalesSTMLC**: envio de pesos a la cadena.")
-
-            articulo.append("3. **CicloInforme**: conversion de .md a pesos y generacion de CICLO_<uuid>.py.")
-
-            articulo.append("4. **Documentacion**: generacion de INFO_<uuid>.md.")
-
-            articulo.append("5. **ArChivosLC**: inventario de archivos de codigo (este).")
-
-            articulo.append("")
-
-            articulo.append("## Registro en blockchain")
-
-            articulo.append("")
-
-            articulo.append(f"- Bloque creado: indice {bloque.indice}")
-
-            articulo.append(f"- Hash del bloque: `{bloque.hash}`")
-
-            articulo.append(f"- Hash previo: `{bloque.hash_previo}`")
-
-            articulo.append(f"- Cadena guardada en: `{cadena_path}`")
-
-            articulo.append(f"- Validez de la cadena: {bc.validar()}")
-
-            articulo.append("")
-
-            articulo.append("## Archivos de codigo registrados (muestra)")
-
-            articulo.append("")
-
-            articulo.append("Primeros 20 archivos del inventario:")
-
-            articulo.append("")
-
-            for a in inventario["archivos"][:20]:
-
-                articulo.append(f"- `{a['ruta']}` ({a['lenguaje']}, {a['bytes']} bytes)")
-
-            articulo.append("")
-
-            articulo.append("---")
-
-            articulo.append("")
-
-            articulo.append("Fin del articulo / End of article")
-
-            md_path.write_text("\n".join(articulo), encoding="utf-8")
-
-            return {
-
-                "bloque": bloque.indice,
-
-                "hash": bloque.hash,
-
-                "cadena": str(cadena_path),
-
-                "articulo": str(md_path),
-
-                "total_archivos": len(inventario["archivos"]),
-
-            }
-
-
-
-
-
-    # --------------------------------------------------------------
-
-    # subsistema 0b: refactorizacion de versiones (srcSTM_<uuid>)
-
-    # --------------------------------------------------------------
-
-    class NeuronaDeRefactorizacion:
-
-        """Subsistema de refactorizacion de versiones.
-
-
-
-        Crea la carpeta ``srcSTM_<uuid>`` en STMPY y reune en ella:
-
-          - Los archivos de ``ConstruccionDeVersionLC/RFC/Refactorizacion``.
-
-          - Una carpeta ``actualizacionPreliminar_<uuid>`` con la
-
-            distribucion (jerarquia) de ``EnTreNamientoLC_bklc-inventario``.
-
-
-
-        Uso:
-
-            NeuronaPrincipal.NeuronaDeRefactorizacion.crear()
-
-            NeuronaPrincipal.NeuronaDeRefactorizacion.crear(sesion_uuid=...)
-
-        """
-
-
-
-        @staticmethod
-
-        def _raiz_stmpy() -> Path:
-
-            return Path(__file__).resolve().parent
-
-
-
-        @classmethod
-
-        def _raiz_proyecto(cls):
-
-            """Devuelve la raiz del proyecto (donde esta VersionDesesion/CONTRRF)."""
-
-            actual = Path(__file__).resolve().parent
-
-            for _ in range(12):
-
-                if (actual / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "CelebroLC").is_dir():
-
-                    return actual
-
-                if actual.parent == actual:
-
-                    break
-
-                actual = actual.parent
-
-            return Path.cwd()
-
-
-
-        @classmethod
-
-        def crear(cls, sesion_uuid=None):
-
-            """Crea srcSTM_<uuid> con la refactorizacion y la actualizacion preliminar."""
-
-            import shutil as _shutil
-
-            import uuid as _uuid
-
-            if sesion_uuid is None:
-
-                sesion_uuid = str(_uuid.uuid4())
-
-            stmpy = cls._raiz_stmpy()
-
-            src_dir = stmpy / f"srcSTM_{sesion_uuid}"
-
-            src_dir.mkdir(parents=True, exist_ok=True)
-
-
-
-            # 1. Reunir archivos de ConstruccionDeVersionLC/RFC/Refactorizacion
-
-            ref_dir = (stmpy / "ConstruccionDeVersionLC" / "RFC"
-
-                      / "Refactorizacion")
-
-            if ref_dir.exists():
-
-                for item in ref_dir.iterdir():
-
-                    destino = src_dir / item.name
-
-                    if item.is_dir():
-
-                        if destino.exists():
-
-                            _shutil.rmtree(destino, ignore_errors=True)
-
-                        _shutil.copytree(item, destino, dirs_exist_ok=True)
-
-                    else:
-
-                        _shutil.copy2(item, destino)
-
-
-
-            # 2. Crear actualizacionPreliminar_<uuid> con la distribucion
-
-            #    de EnTreNamientoLC_bklc-inventario
-
-            carpeta_actualizacion = src_dir / f"actualizacionPreliminar_{sesion_uuid}"
-
-            carpeta_actualizacion.mkdir(parents=True, exist_ok=True)
-
-            inv_dir = (cls._raiz_proyecto() / "VersionDesesion" / "CONTRRF"
-
-                      / "RFC" / "CONTRUCCION" / "CelebroLC"
-
-                      / "EnTreNamientoLC_bklc-inventario")
-
-            if inv_dir.exists():
-
-                for item in inv_dir.iterdir():
-
-                    destino = carpeta_actualizacion / item.name
-
-                    if item.is_dir():
-
-                        if destino.exists():
-
-                            _shutil.rmtree(destino, ignore_errors=True)
-
-                        _shutil.copytree(item, destino, dirs_exist_ok=True)
-
-                    else:
-
-                        _shutil.copy2(item, destino)
-
-
-
-            # 3. Crear bloque en la blockchain (si existe la cadena)
-
-            try:
-
-                bc = BlockchainSTM()
-
-                cadena_path = (cls._raiz_proyecto() / "VersionDesesion"
-
-                              / "CONTRRF" / "RFC" / "CONTRUCCION"
-
-                              / "CelebroLC" / "EnTreNamientoLC_bklc-inventario"
-
-                              / "cadena_ArChivosLC.json")
-
-                if cadena_path.exists():
-
-                    try:
-
-                        bc.cargar(cadena_path)
-
-                    except Exception:
-
-                        pass
-
-                datos_bloque = {
-
-                    "tipo": "NeuronaDeRefactorizacion",
-
-                    "modulo": "NeuronaDeRefactorizacion",
-
-                    "uuid_sesion": sesion_uuid,
-
-                    "carpeta_src": str(src_dir),
-
-                    "carpeta_actualizacion": str(carpeta_actualizacion),
-
-                    "descripcion": (f"Refactorizacion srcSTM_{sesion_uuid}: "
-
-                                   f"reune ConstruccionDeVersionLC/RFC/Refactorizacion "
-
-                                   f"y actualizacionPreliminar_{sesion_uuid} "
-
-                                   f"con la distribucion de "
-
-                                   f"EnTreNamientoLC_bklc-inventario"),
-
-                }
-
-                bloque = bc.cadena.agregar_bloque(datos_bloque)
-
-                bc.guardar(cadena_path)
-
-            except Exception:
-
-                bloque = None
-
-
-
-            return {
-
-                "sesion_uuid": sesion_uuid,
-
-                "src_dir": str(src_dir),
-
-                "carpeta_actualizacion": str(carpeta_actualizacion),
-
-                "bloque": (bloque.indice if bloque else None),
-
-            }
-
-
-
-    # --------------------------------------------------------------
-
-    # subsistema 0c: generacion de bloques en la blockchain
-
-    # --------------------------------------------------------------
-
-    class GenerarBloqueLC:
-
-        """Subsistema de generacion de bloques en la blockchain.
-
-
-
-        Envuelve el modulo ``Bloque.GenerarBloqueLC`` (ubicado en la carpeta
-
-        ``Bloque`` junto a BKLC.py) y expone su funcion de generacion de
-
-        bloques.
-
-
-
-        Uso:
-
-            NeuronaPrincipal.GenerarBloqueLC.generar()
-
-            NeuronaPrincipal.GenerarBloqueLC.generar(sesion_uuid="...")
-
-        """
-
-
-
-        @staticmethod
-
-        def _raiz_stmpy() -> Path:
-
-            return Path(__file__).resolve().parent
-
-
-
-        @classmethod
-
-        def cargar(cls):
-
-            """Importa ``Bloque.GenerarBloqueLC`` como modulo y lo devuelve."""
-
-            raiz = str(cls._raiz_stmpy())
-
-            if raiz not in sys.path:
-
-                sys.path.insert(0, raiz)
-
-            import importlib  # import perezoso
-
-            return importlib.import_module("Bloque.GenerarBloqueLC")
-
-
-
-        @classmethod
-
-        def generar(cls, sesion_uuid="bklc-inventario"):
-
-            """Genera un bloque en la blockchain y el articulo .md."""
-
-            modulo = cls.cargar()
-
-            return modulo.generar(sesion_uuid)
-
-
-
-
-
-    class PesosNeuronalesSTMLC:
-
-
-
-
-
-        """Subsistema de pesos: reune en PSNRLS todos los pesos del sistema.
-
-
-
-        Destino unico: ``CelebroLC/STMPY/ConsTructorBKPRCN/PSNRLS``.
-
-
-
-        Origenes que envia:
-
-          - `NeuronaPrincipal` y su `RedNeuronal` (pesos y fichas por neurona).
-
-          - Conversor PSNRCV (`persistir_pesos_en_psnrl`) y su RF_EN/RF_SL.
-
-          - Carpetas ``PSNRL``, ``PSNRLS`` y ``.modelos`` de todo
-
-            ``CONTRUCCION`` (mainLCSTM, BKSVCB, STM_SBTM_3, celebro_3D,
-
-            Refactorizacion).
-
-          - ``LCtrabajando`` (pesos_runtime_lucia_*.npz/.json), ``STM_CH``,
-
-            ``STMIPFS`` y ``ConsTructorBKPRCN/ctrmd``.
-
-
-
-        Funciones:
-
-          - `destino()`: carpeta PSNRLS (la crea si no existe).
-
-          - `origenes()`: carpetas del sistema donde hay pesos.
-
-          - `es_peso(ruta)`: dice si un fichero es de pesos neuronales.
-
-          - `enviar_archivo(ruta, etiqueta)`: copia un fichero a PSNRLS.
-
-          - `enviar_desde_carpetas()`: barre los origenes y copia los pesos.
-
-          - `enviar_desde_neurona(neurona)`: guarda pesos y fichas de BKLC.
-
-          - `enviar_desde_conversor(conversor, etiqueta)`: guarda PSNRCV.
-
-          - `enviar_desde_ficha(etiqueta, datos)`: escribe una ficha JSON.
-
-          - `redirigir()`: cambia en memoria la carpeta de pesos de los
-
-            modulos cargados para que escriban directo en PSNRLS. Tambien
-
-            desvia los snapshots que `EntrenadorPesosRuntime` escribe en
-
-            LCtrabajando hacia PSNRLS.
-
-          - `reubicar(mover)`: cambia la ubicacion de los pesos: los pasa
-
-            de su origen (PSNRL, LCtrabajando, .modelos) a PSNRLS, y con
-
-            `mover=True` borra el fichero de origen.
-
-          - `enviar_todo(neurona, conversor, fichas)`: lo envia todo,
-
-            redirige la escritura, copia y reubica los pesos.
-
-          - `inventario()` / `resumen()`: lista lo que hay en PSNRLS.
-
-        """
-
-
-
-        NOMBRE = "ConsTructorBKPRCN/PSNRLS"
-
-        INDICE = "_indice_pesos_stmlc.json"
-
-        SUFIJOS_PESO = (".npz", ".pkl", ".pt", ".pth")
-
-        CLAVES_JSON = ("peso", "psnrl", "neurona", "red_neuronal",
-
-                       "checkpoint", "refuerzo")
-
-        CARPETAS_PESO = ("PSNRL", "PSNRLS", ".modelos")
-
-        MOVER_CARPETAS = ("PSNRL", "PSNRLS", ".modelos", "LCtrabajando")
-
-        EXCLUIR = {"python-3.14.7", "venv", ".venv", "site-packages",
-
-                   "__pycache__", ".git", "node_modules", "lucIA", ".dev",
-
-                   "Lib", "Include", "obj", "bin"}
-
-        MAX_BYTES = 512 * 1024 * 1024
-
-
-
-        @staticmethod
-
-        def _stmpy() -> Path:
-
-            """Devuelve la carpeta de BKLC.py (CelebroLC/STMPY)."""
-
-            return Path(__file__).resolve().parent
-
-
-
-        @classmethod
-
-        def _construccion(cls) -> Path:
-
-            """Devuelve la carpeta CONTRUCCION (raiz del sistema)."""
-
-            return cls._stmpy().parents[1]
-
-
-
-        @classmethod
-
-        def destino(cls) -> Path:
-
-            """Devuelve la carpeta PSNRLS y la crea si no existe."""
-
-            carpeta = cls._stmpy() / "ConsTructorBKPRCN" / "PSNRLS"
-
-            carpeta.mkdir(parents=True, exist_ok=True)
-
-            return carpeta
-
-
-
-        @staticmethod
-
-        def _sanear(texto: str) -> str:
-
-            """Convierte un texto en etiqueta valida para un nombre de fichero."""
-
-            return re.sub(r"[^A-Za-z0-9]+", "_", str(texto)).strip("_")[:60] or "origen"
-
-
-
-        @classmethod
-
-        def es_peso(cls, ruta: Any) -> bool:
-
-            """True si `ruta` es un fichero de pesos neuronales."""
-
-            try:
-
-                ruta = Path(ruta)
-
-                if not ruta.is_file() or ruta.name == cls.INDICE:
-
-                    return False
-
-                nombre = ruta.name.lower()
-
-                sufijo = ruta.suffix.lower()
-
-                if sufijo in cls.SUFIJOS_PESO:
-
-                    return True
-
-                if sufijo == ".json":
-
-                    return any(clave in nombre for clave in cls.CLAVES_JSON)
-
-                return False
-
-            except OSError:
-
-                return False
-
-
-
-        @classmethod
-
-        def origenes(cls) -> list[Path]:
-
-            """Devuelve las carpetas del sistema donde aparecen pesos."""
-
-            base = cls._construccion()
-
-            destino = cls.destino().resolve()
-
-            encontrados: list[Path] = []
-
-            vistos: set[Path] = set()
-
-
-
-            def _anadir(carpeta: Path) -> None:
-
-                try:
-
-                    resuelta = Path(carpeta).resolve()
-
-                except OSError:
-
-                    return
-
-                if (Path(carpeta).is_dir() and resuelta != destino
-
-                        and resuelta not in vistos
-
-                        and destino not in resuelta.parents):
-
-                    vistos.add(resuelta)
-
-                    encontrados.append(Path(carpeta))
-
-
-
-            for raiz, dirs, _ in os.walk(base):
-
-                dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
-
-                ruta = Path(raiz)
-
-                try:
-
-                    if ruta.resolve() == destino:
-
-                        dirs[:] = []
-
-                        continue
-
-                except OSError:
-
-                    continue
-
-                if ruta.name in cls.CARPETAS_PESO:
-
-                    _anadir(ruta)
-
-                    dirs[:] = []
-
-
-
-            for extra in (
-
-                base / "LCtrabajando",
-
-                base / "TLLDCD" / "src" / "STM_CH",
-
-                base / "TLLDCD" / "src" / "STMIPFS" / "SBSTMPYIPFS",
-
-                base / "TLLDCD" / "src" / "STMIPFS" / ".ipfs" / "datos",
-
-                base / "CelebroLC" / "STMPY" / "ConsTructorBKPRCN" / "ctrmd",
-
-            ):
-
-                _anadir(extra)
-
-            return encontrados
-
-
-
-        @classmethod
-
-        def enviar_archivo(cls, ruta: Any, etiqueta: str = "") -> dict[str, Any]:
-
-            """Copia un fichero de pesos a PSNRLS con prefijo de su origen."""
-
-            origen = Path(ruta)
-
-            try:
-
-                if not cls.es_peso(origen):
-
-                    return {"ok": False, "origen": str(origen),
-
-                            "estado": "omitido", "motivo": "no es fichero de pesos"}
-
-                destino_dir = cls.destino()
-
-                if origen.resolve().parent == destino_dir.resolve():
-
-                    return {"ok": True, "origen": str(origen), "destino": str(origen),
-
-                            "estado": "ya_en_destino", "bytes": origen.stat().st_size}
-
-                datos = origen.stat()
-
-                if datos.st_size > cls.MAX_BYTES:
-
-                    return {"ok": False, "origen": str(origen), "estado": "omitido",
-
-                            "motivo": f"demasiado grande ({datos.st_size} bytes)"}
-
-                prefijo = (cls._sanear(etiqueta) + "__") if etiqueta else ""
-
-                destino = destino_dir / (prefijo + origen.name)
-
-                if destino.is_file():
-
-                    actual = destino.stat()
-
-                    if (actual.st_size == datos.st_size
-
-                            and actual.st_mtime_ns == datos.st_mtime_ns):
-
-                        return {"ok": True, "origen": str(origen),
-
-                                "destino": str(destino), "estado": "igual",
-
-                                "bytes": datos.st_size}
-
-                _shutil.copy2(str(origen), str(destino))
-
-                return {"ok": True, "origen": str(origen), "destino": str(destino),
-
-                        "estado": "copiado", "bytes": datos.st_size}
-
-            except Exception as error:
-
-                return {"ok": False, "origen": str(origen), "estado": "error",
-
-                        "motivo": f"{type(error).__name__}: {error}"}
-
-
-
-        @classmethod
-
-        def enviar_desde_carpetas(cls) -> dict[str, Any]:
-
-            """Barre los origenes del sistema y copia sus pesos en PSNRLS."""
-
-            base = cls._construccion()
-
-            destino = cls.destino()
-
-            origenes = cls.origenes()
-
-            copiados: list[str] = []
-
-            iguales: list[str] = []
-
-            errores: list[dict[str, Any]] = []
-
-            procesados: set[Path] = set()
-
-            for origen in origenes:
-
-                try:
-
-                    etiqueta = str(origen.resolve().relative_to(base))
-
-                except ValueError:
-
-                    etiqueta = origen.name
-
-                for raiz, dirs, ficheros in os.walk(origen):
-
-                    dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
-
-                    for nombre in sorted(ficheros):
-
-                        fichero = Path(raiz) / nombre
-
-                        try:
-
-                            resuelto = fichero.resolve()
-
-                        except OSError:
-
-                            continue
-
-                        if resuelto in procesados:
-
-                            continue
-
-                        procesados.add(resuelto)
-
-                        res = cls.enviar_archivo(fichero, etiqueta)
-
-                        if res.get("ok") and res.get("estado") == "copiado":
-
-                            copiados.append(res["destino"])
-
-                        elif res.get("ok") and res.get("estado") == "igual":
-
-                            iguales.append(res["destino"])
-
-                        elif res.get("estado") == "error":
-
-                            errores.append(res)
-
-            cls._escribir_indice()
-
-            return {
-
-                "ok": not errores,
-
-                "carpetas": [str(o) for o in origenes],
-
-                "copiados": len(copiados),
-
-                "iguales": len(iguales),
-
-                "errores": errores,
-
-                "total": len(cls.inventario()),
-
-                "destino": str(destino),
-
-            }
-
-
-
-        @classmethod
-
-        def redirigir(cls) -> dict[str, Any]:
-
-            """Redirige la escritura de pesos de los modulos cargados a PSNRLS.
-
-
-
-            Cambia en memoria las constantes de carpeta de pesos de los
-
-            modulos ya importados (`subsistema_neural.PSNRL_DIR`,
-
-            `pesos_ipfs.PSNRL`, `STM_herramientas.rutas.PSNRL_DIR`) para que
-
-            los pesos que generen dentro del flujo de CelebroLC aparezcan
-
-            directamente en PSNRLS.
-
-            """
-
-            destino = cls.destino()
-
-            cambios: list[str] = []
-
-            planes = (
-
-                ("subsistema_neural", "PSNRL_DIR"),
-
-                ("pesos_ipfs", "PSNRL"),
-
-                ("rutas", "PSNRL_DIR"),
-
-            )
-
-            for nombre, atributo in planes:
-
-                for clave, modulo in list(sys.modules.items()):
-
-                    if modulo is None:
-
-                        continue
-
-                    if clave != nombre and not clave.endswith("." + nombre):
-
-                        continue
-
-                    if nombre == "rutas" and "STM_herramientas" not in clave:
-
-                        continue
-
-                    if not hasattr(modulo, atributo):
-
-                        continue
-
-                    try:
-
-                        if Path(getattr(modulo, atributo)).resolve() == destino.resolve():
-
-                            continue
-
-                        setattr(modulo, atributo, destino)
-
-                        cambios.append(f"{clave}.{atributo}")
-
-                    except Exception:
-
-                        continue
-
-            try:
-
-                cambios.extend(cls._redirigir_lctrabajando(destino))
-
-            except Exception:
-
-                pass
-
-            return {"ok": True, "destino": str(destino), "redirigidos": cambios}
-
-
-
-        @classmethod
-
-        def _redirigir_lctrabajando(cls, destino: Path) -> list[str]:
-
-            """Desvia a PSNRLS los snapshots de pesos que se escriben en LCtrabajando.
-
-
-
-            Envuelve `EntrenadorPesosRuntime.guardar_pesos_runtime` del modulo
-
-            `subsistema_neural` cargado: el snapshot que escribe en
-
-            LCtrabajando se copia a PSNRLS y se borra de LCtrabajando.
-
-            Devuelve los nombres de los metodos envueltos.
-
-            """
-
-            cambios: list[str] = []
-
-            for clave, modulo in list(sys.modules.items()):
-
-                if modulo is None:
-
-                    continue
-
-                if clave != "subsistema_neural" and not clave.endswith(".subsistema_neural"):
-
-                    continue
-
-                entrenador = getattr(modulo, "EntrenadorPesosRuntime", None)
-
-                if entrenador is None:
-
-                    continue
-
-                original = getattr(entrenador, "guardar_pesos_runtime", None)
-
-                if original is None:
-
-                    continue
-
-                if getattr(original, "_destino_psnrls", None) == destino:
-
-                    continue
-
-
-
-                def _guardar(self, pesos, metadatos, _original=original,
-
-                             _destino=destino):
-
-                    rutas = dict(_original(self, pesos, metadatos) or {})
-
-                    for nombre in ("npz_trabajando", "json_trabajando"):
-
-                        ruta = rutas.get(nombre)
-
-                        if not ruta:
-
-                            continue
-
-                        origen = Path(ruta)
-
-                        copia = _destino / origen.name
-
-                        try:
-
-                            if not origen.is_file():
-
-                                continue
-
-                            if (not copia.is_file()
-
-                                    or copia.stat().st_size != origen.stat().st_size):
-
-                                _shutil.copy2(str(origen), str(copia))
-
-                            origen.unlink()
-
-                            rutas[nombre] = str(copia)
-
-                        except OSError:
-
-                            continue
-
-                    return rutas
-
-
-
-                _guardar._destino_psnrls = destino
-
-                try:
-
-                    setattr(entrenador, "guardar_pesos_runtime", _guardar)
-
-                    cambios.append(
-
-                        f"{clave}.EntrenadorPesosRuntime.guardar_pesos_runtime")
-
-                except Exception:
-
-                    continue
-
-            return cambios
-
-
-
-        @classmethod
-
-        def _es_movible(cls, origen: Path) -> bool:
-
-            """True si `origen` esta en una carpeta de pesos fuera de CelebroLC."""
-
-            try:
-
-                resuelto = origen.resolve()
-
-            except OSError:
-
-                return False
-
-            celebro = cls._construccion() / "CelebroLC"
-
-            if resuelto == celebro or celebro in resuelto.parents:
-
-                return False
-
-            return any(parte in cls.MOVER_CARPETAS for parte in resuelto.parts)
-
-
-
-        @classmethod
-
-        def reubicar(cls, mover: bool = True) -> dict[str, Any]:
-
-            """Cambia la ubicacion de los pesos: de su origen a PSNRLS.
-
-
-
-            Barre los origenes. Copia cada peso a PSNRLS si aun no esta y,
-
-            con `mover=True`, borra el fichero de origen solo si la copia en
-
-            PSNRLS existe y tiene el mismo tamano. Mueve los pesos de
-
-            `PSNRL`, `PSNRLS`, `.modelos` y `LCtrabajando` que esten fuera de
-
-            CelebroLC; los de dentro de CelebroLC solo se copian.
-
-            """
-
-            base = cls._construccion()
-
-            destino = cls.destino()
-
-            movidos: list[dict[str, str]] = []
-
-            copiados = 0
-
-            errores: list[dict[str, Any]] = []
-
-            for origen in cls.origenes():
-
-                try:
-
-                    etiqueta = str(origen.resolve().relative_to(base))
-
-                except ValueError:
-
-                    etiqueta = origen.name
-
-                for raiz, dirs, ficheros in os.walk(origen):
-
-                    dirs[:] = [d for d in dirs if d not in cls.EXCLUIR]
-
-                    for nombre in sorted(ficheros):
-
-                        fichero = Path(raiz) / nombre
-
-                        if not cls.es_peso(fichero) or not cls._es_movible(fichero):
-
-                            continue
-
-                        res = cls.enviar_archivo(fichero, etiqueta)
-
-                        if not res.get("ok"):
-
-                            errores.append(res)
-
-                            continue
-
-                        copia = Path(res["destino"])
-
-                        if copia.resolve().parent != destino.resolve():
-
-                            continue
-
-                        if res.get("estado") == "copiado":
-
-                            copiados += 1
-
-                        if not mover:
-
-                            continue
-
-                        try:
-
-                            if copia.stat().st_size != fichero.stat().st_size:
-
-                                continue
-
-                            fichero.unlink()
-
-                            movidos.append({"origen": str(fichero),
-
-                                            "destino": str(copia)})
-
-                        except OSError as error:
-
-                            errores.append({"ok": False, "origen": str(fichero),
-
-                                            "estado": "error",
-
-                                            "motivo": f"{type(error).__name__}: {error}"})
-
-            cls._escribir_indice()
-
-            return {"ok": not errores, "mover": mover, "copiados": copiados,
-
-                    "movidos": len(movidos), "detalle": movidos[:50],
-
-                    "errores": errores, "destino": str(destino),
-
-                    "total": len(cls.inventario())}
-
-
-
-        @classmethod
-
-        def enviar_desde_neurona(cls, neurona: Any) -> dict[str, Any]:
-
-            """Guarda en PSNRLS los pesos y las neuronas de `NeuronaPrincipal`."""
-
-            if neurona is None:
-
-                return {"ok": False, "motivo": "neurona no indicada"}
-
-            try:
-
-                ruta_pesos = neurona.guardar_pesos()
-
-                carpeta = neurona.guardar_neuronas()
-
-                fichas_red = 0
-
-                red = getattr(neurona, "red", None)
-
-                if red is not None:
-
-                    fichas_red = len(red.guardar(carpeta))
-
-                return {"ok": True, "pesos": str(ruta_pesos),
-
-                        "carpeta": str(carpeta), "red_neuronal": fichas_red}
-
-            except Exception as error:
-
-                return {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
-
-
-
-        @classmethod
-
-        def enviar_desde_conversor(cls, conversor: Any = None,
-
-                                   etiqueta: str = "blockchain_ledger") -> dict[str, Any]:
-
-            """Guarda en PSNRLS los pesos del conversor PSNRCV y su RF_EN/RF_SL."""
-
-            if conversor is None:
-
-                return {"ok": False, "motivo": "conversor no indicado"}
-
-            try:
-
-                resultado = conversor.persistir_pesos_en_psnrl(
-
-                    etiqueta=etiqueta, psnrl_dir=cls.destino())
-
-                if isinstance(resultado, (tuple, list)):
-
-                    rutas = [str(r) for r in resultado]
-
-                else:
-
-                    rutas = [str(resultado)]
-
-                return {"ok": True, "etiqueta": etiqueta, "rutas": rutas}
-
-            except Exception as error:
-
-                return {"ok": False, "etiqueta": etiqueta,
-
-                        "motivo": f"{type(error).__name__}: {error}"}
-
-
-
-        @classmethod
-
-        def enviar_desde_ficha(cls, etiqueta: str,
-
-                               datos: dict[str, Any]) -> dict[str, Any]:
-
-            """Escribe en PSNRLS una ficha JSON con pesos o metadatos."""
-
-            try:
-
-                destino = cls.destino() / f"ficha_{cls._sanear(etiqueta)}.json"
-
-                ficha = {
-
-                    "origen": "PesosNeuronalesSTMLC",
-
-                    "etiqueta": etiqueta,
-
-                    "fecha": datetime.now(timezone.utc).isoformat(),
-
-                    "datos": datos if isinstance(datos, dict) else {"valor": datos},
-
-                }
-
-                destino.write_text(
-
-                    json.dumps(ficha, indent=2, ensure_ascii=False, default=str),
-
-                    encoding="utf-8")
-
-                cls._escribir_indice()
-
-                return {"ok": True, "destino": str(destino)}
-
-            except Exception as error:
-
-                return {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
-
-
-
-        @classmethod
-
-        def inventario(cls) -> list[dict[str, Any]]:
-
-            """Lista los ficheros de pesos que hay en PSNRLS."""
-
-            carpeta = cls.destino()
-
-            fichas: list[dict[str, Any]] = []
-
-            try:
-
-                hijos = sorted(carpeta.iterdir(), key=lambda p: p.name.lower())
-
-            except OSError:
-
-                return fichas
-
-            for hijo in hijos:
-
-                if not hijo.is_file() or hijo.name == cls.INDICE:
-
-                    continue
-
-                try:
-
-                    fichas.append({"fichero": hijo.name, "bytes": hijo.stat().st_size})
-
-                except OSError:
-
-                    continue
-
-            return fichas
-
-
-
-        @classmethod
-
-        def _escribir_indice(cls) -> Path:
-
-            """Escribe en PSNRLS el indice con todos los pesos reunidos."""
-
-            carpeta = cls.destino()
-
-            fichas = cls.inventario()
-
-            indice = {
-
-                "origen": "PesosNeuronalesSTMLC",
-
-                "fecha": datetime.now(timezone.utc).isoformat(),
-
-                "destino": str(carpeta),
-
-                "total": len(fichas),
-
-                "bytes": sum(f["bytes"] for f in fichas),
-
-                "ficheros": fichas,
-
-            }
-
-            ruta = carpeta / cls.INDICE
-
-            ruta.write_text(json.dumps(indice, indent=2, ensure_ascii=False), encoding="utf-8")
-
-            return ruta
-
-
-
-        @classmethod
-
-        def enviar_todo(cls, neurona: Any = None, conversor: Any = None,
-
-                        etiqueta_conversor: str = "blockchain_ledger",
-
-                        fichas: dict[str, Any] | None = None,
-
-                        mover: bool = True) -> dict[str, Any]:
-
-            """Envia a PSNRLS todos los pesos neuronales disponibles del sistema.
-
-
-
-            Orden: redirige la escritura de pesos de los modulos cargados,
-
-            guarda neurona principal y su RedNeuronal, conversor PSNRCV y su
-
-            RF_EN/RF_SL, fichas sueltas, barrido de carpetas PSNRL/PSNRLS y,
-
-            con `mover=True`, reubica los pesos de su origen a PSNRLS.
-
-            """
-
-            resultado: dict[str, Any] = {"ok": True, "destino": str(cls.destino())}
-
-            try:
-
-                resultado["redireccion"] = cls.redirigir()
-
-            except Exception as error:
-
-                resultado["redireccion"] = {
-
-                    "ok": False, "motivo": f"{type(error).__name__}: {error}"}
-
-            if neurona is not None:
-
-                resultado["neurona"] = cls.enviar_desde_neurona(neurona)
-
-            if conversor is not None:
-
-                resultado["conversor"] = cls.enviar_desde_conversor(
-
-                    conversor, etiqueta_conversor)
-
-            if fichas:
-
-                resultado["fichas"] = [
-
-                    cls.enviar_desde_ficha(etiqueta, datos)
-
-                    for etiqueta, datos in fichas.items()
-
-                ]
-
-            resultado["carpetas"] = cls.enviar_desde_carpetas()
-
-            if mover:
-
-                try:
-
-                    resultado["reubicacion"] = cls.reubicar(mover=True)
-
-                except Exception as error:
-
-                    resultado["reubicacion"] = {
-
-                        "ok": False, "motivo": f"{type(error).__name__}: {error}"}
-
-            resultado["total"] = len(cls.inventario())
-
-            for parte in ("neurona", "conversor", "reubicacion"):
-
-                if isinstance(resultado.get(parte), dict) and not resultado[parte].get("ok"):
-
-                    resultado["ok"] = False
-
-            if isinstance(resultado.get("fichas"), list):
-
-                resultado["ok"] = (resultado["ok"]
-
-                                    and all(f.get("ok") for f in resultado["fichas"]))
-
-            return resultado
-
-
-
-        @classmethod
-
-        def resumen(cls) -> dict[str, Any]:
-
-            """Devuelve el resumen de los pesos reunidos en PSNRLS."""
-
-            fichas = cls.inventario()
-
-            return {
-
-                "nombre": cls.NOMBRE,
-
-                "destino": str(cls.destino()),
-
-                "total": len(fichas),
-
-                "bytes": sum(f["bytes"] for f in fichas),
-
-                "ficheros": [f["fichero"] for f in fichas],
-
-            }
-
-
-
-
-
-    # -------------------------------------------------------------- 
-
-    # subsistema 0b
-
-    # --------------------------------------------------------------
-
-    
-
-    class Filtros:
-
-        """Subsistema de filtros: importa stm2/BLK2STM2.py y usa sus funciones.
-
-
-
-        Importa el modulo de filtros y presentacion de avisos de forma
-
-        perezosa (solo cuando se usa) y expone sus funciones principales:
-
-          - `cargar()`: devuelve el modulo stm2.BLK2STM2 importado.
-
-          - `gestor()`: devuelve una instancia nueva de su clase principal
-
-            `GestorFiltros`.
-
-          - `filtrar()`: valida y añade un filtro con el gestor y devuelve
-
-            el resultado (incluido el fichero de ctrmd si se registro).
-
-          - `panel()`: devuelve el recuadro de informacion del modulo.
-
-          - `info()`: resumen del modulo (ruta, clases y hash del bloque).
-
-        La neurona lee su bloque de informacion para el contexto, para los
-
-        ejemplos de entrenamiento y para explicarlo en el .md tras procesar
-
-        los pesos neuronales.
-
-        """
-
-
-
-        RUTA = Path(__file__).resolve().parent / "stm2" / "BLK2STM2.py"
-
-
-
-        @staticmethod
-
-        def cargar() -> Any:
-
-            """Importa `stm2/BLK2STM2.py` y devuelve el modulo."""
-
-            raiz = str(Path(__file__).resolve().parent)
-
-            if raiz not in sys.path:
-
-                sys.path.insert(0, raiz)
-
-            import importlib  # import perezoso
-
-            return importlib.import_module("stm2.BLK2STM2")
-
-
-
-        @classmethod
-
-        def gestor(cls) -> Any:
-
-            """Devuelve una instancia nueva de `GestorFiltros`."""
-
-            return cls.cargar().GestorFiltros()
-
-
-
-        @classmethod
-
-        def filtrar(cls, accion: str = "default", mensaje: str = "",
-
-                    categoria: str = "UserWarning", modulo: str = "",
-
-                    linea: int = 0, append: bool = False) -> dict[str, Any]:
-
-            """Valida y añade un filtro con el modulo importado.
-
-
-
-            Devuelve el resumen de filterwarnings (con la ruta de ctrmd) o
-
-            {"error": "..."} si los datos del filtro no son validos.
-
-            """
-
-            modulo_filtros = cls.cargar()
-
-            gestor = cls.gestor()
-
-            try:
-
-                return dict(gestor.filterwarnings(
-
-                    accion, mensaje, modulo_filtros._resolver_categoria(categoria),
-
-                    modulo, linea, append))
-
-            except (ValueError, TypeError) as error:
-
-                return {"error": str(error)}
-
-
-
-        @classmethod
-
-        def panel(cls) -> str:
-
-            """Devuelve el panel de informacion de `stm2/BLK2STM2.py`."""
-
-            return str(cls.cargar()._panel_info()["panel"])
-
-
-
-        @classmethod
-
-        def info(cls) -> dict[str, Any]:
-
-            """Resumen del modulo importado: ruta, clases y hash del bloque."""
-
-            modulo = cls.cargar()
-
-            cadena = modulo.cadena_de_informacion()
-
-            bloque = cadena.ultimo()
-
-            return {
-
-                "modulo": "stm2/BLK2STM2.py",
-
-                "ruta": str(cls.RUTA),
-
-                "clase_principal": "GestorFiltros",
-
-                "clases": ["GestorFiltros", "Aviso"],
-
-                "bloque_hash": bloque.hash,
-
-                "valida": cadena.es_valida(),
-
-            }
-
-
-
-    # -------------------------------------------------------------- subsistema 0c
-
-    class Archivos:
-
-        """Subsistema de entrada/salida: importa stm2/BLK3STM2.py y usa sus funciones.
-
-
-
-        Importa el modulo de archivos y carpetas de forma perezosa y expone
-
-        sus funciones principales:
-
-          - `cargar()`: devuelve el modulo stm2.BLK3STM2 importado.
-
-          - `gestor()`: devuelve una instancia nueva de su clase principal
-
-            `GestorIO`.
-
-          - `panel()`: devuelve el recuadro de informacion del modulo.
-
-          - `info()`: resumen del modulo (ruta, clases y hash del bloque).
-
-        La neurona lee su bloque de informacion para el contexto, para los
-
-        ejemplos de entrenamiento y para explicarlo en el .md.
-
-        """
-
-
-
-        RUTA = Path(__file__).resolve().parent / "stm2" / "BLK3STM2.py"
-
-
-
-        @staticmethod
-
-        def cargar() -> Any:
-
-            """Importa `stm2/BLK3STM2.py` y devuelve el modulo."""
-
-            raiz = str(Path(__file__).resolve().parent)
-
-            if raiz not in sys.path:
-
-                sys.path.insert(0, raiz)
-
-            import importlib  # import perezoso
-
-            return importlib.import_module("stm2.BLK3STM2")
-
-
-
-        @classmethod
-
-        def gestor(cls) -> Any:
-
-            """Devuelve una instancia nueva de `GestorIO`."""
-
-            return cls.cargar().GestorIO()
-
-
-
-        @classmethod
-
-        def panel(cls) -> str:
-
-            """Devuelve el panel de informacion de `stm2/BLK3STM2.py`."""
-
-            return str(cls.cargar()._panel_info()["panel"])
-
-
-
-        @classmethod
-
-        def info(cls) -> dict[str, Any]:
-
-            """Resumen del modulo importado: ruta, clases y hash del bloque."""
-
-            modulo = cls.cargar()
-
-            cadena = modulo.cadena_de_informacion()
-
-            bloque = cadena.ultimo()
-
-            return {
-
-                "modulo": "stm2/BLK3STM2.py",
-
-                "ruta": str(cls.RUTA),
-
-                "clase_principal": "GestorIO",
-
-                "clases": ["GestorIO", "GestorArchivos"],
-
-                "bloque_hash": bloque.hash,
-
-                "valida": cadena.es_valida(),
-
-            }
-
-
-
-    # Alias de nombres posibles para el subsistema de E/S.
-
-    EntradaSalida = Archivos
-
-    IO = Archivos
-
-    ES = Archivos
-
-
-    # -------------------------------------------------------------- subsistema 0d
-    # subsistema 0d: modulos de stm2 que faltan (BLK4STM2..BLK10STM2)
-    class ModulosSTM2:
-        """Subsistema de los modulos stm2 que faltan: BLK4STM2..BLK10STM2.
-
-        Avisos, Filtros y Archivos ya importan BLK1STM2, BLK2STM2 y BLK3STM2.
-        Esta clase importa los modulos restantes y crea un bloque nuevo en la
-        blockchain principal con la informacion de cada modulo y sus funciones.
-
-        Funciones:
-          - `importar(recargar=False)`: subrutina de importacion; carga cada
-            modulo de `MODULOS` por importlib (con respaldo por ruta de
-            archivo) y guarda el resultado en `_cache` para no repetirlo.
-          - `describir(modulos=None)`: devuelve por modulo el archivo, la
-            descripcion y sus funciones y clases con sus metodos.
-          - `crear_bloque(guardar=True)`: agrega un bloque a `BlockchainSTM`
-            con la informacion anterior y guarda la cadena y el bloque como
-            JSON en `ConsTructorBKPRCN/ctrmd`.
-          - `cerrar_ctrmd()`: borra al cerrar la sesion los JSON creados por
-            esta clase en ctrmd (no toca otros archivos de ctrmd).
-        """
-
-        MODULOS: tuple[str, ...] = tuple(f"BLK{i}STM2" for i in range(4, 11))
-        NOMBRE_CADENA = "cadena_modulos_stm2.json"
-        NOMBRE_BLOQUE = "bloque_modulos_stm2.json"
-        _cache: dict[str, Any] = {}
-        _errores: dict[str, str] = {}
-
-        @classmethod
-        def _raiz_stmpy(cls) -> Path:
-            return Path(__file__).resolve().parent
-
-        @classmethod
-        def _ruta_ctrmd(cls) -> Path:
-            return cls._raiz_stmpy() / "ConsTructorBKPRCN" / "ctrmd"
-
-        @classmethod
-        def _ruta_modulo(cls, nombre: str) -> Path:
-            return cls._raiz_stmpy() / "stm2" / f"{nombre}.py"
-
-        @classmethod
-        def importar(cls, recargar: bool = False) -> dict[str, Any]:
-            """Subrutina de importacion de los modulos BLK4STM2..BLK10STM2."""
-            import importlib
-            import importlib.util
-
-            raiz = str(cls._raiz_stmpy())
-            if raiz not in sys.path:
-                sys.path.insert(0, raiz)
-            cls._errores = {}
-            for nombre in cls.MODULOS:
-                if not recargar and nombre in cls._cache:
-                    continue
-                try:
-                    if recargar and nombre in sys.modules:
-                        cls._cache[nombre] = importlib.reload(sys.modules[nombre])
-                    else:
-                        cls._cache[nombre] = importlib.import_module(f"stm2.{nombre}")
-                except Exception as err:
-                    ruta = cls._ruta_modulo(nombre)
-                    if ruta.is_file():
-                        try:
-                            especificacion = importlib.util.spec_from_file_location(
-                                f"stm2_{nombre}", ruta
-                            )
-                            if especificacion is None or especificacion.loader is None:
-                                raise ImportError(f"no se puede cargar {ruta.name}")
-                            modulo = importlib.util.module_from_spec(especificacion)
-                            especificacion.loader.exec_module(modulo)
-                            cls._cache[nombre] = modulo
-                            continue
-                        except Exception as err_ruta:
-                            err = err_ruta
-                    cls._errores[nombre] = f"{type(err).__name__}: {err}"
-            return {n: m for n, m in cls._cache.items() if n in cls.MODULOS}
-
-        @classmethod
-        def describir(cls, modulos: dict[str, Any] | None = None) -> dict[str, Any]:
-            """Resume cada modulo: archivo, descripcion, funciones y clases."""
-            if modulos is None:
-                modulos = cls.importar()
-            resultado: dict[str, Any] = {}
-            for nombre in cls.MODULOS:
-                ruta = cls._ruta_modulo(nombre)
-                entrada: dict[str, Any] = {
-                    "modulo": nombre,
-                    "archivo": f"stm2/{nombre}.py",
-                    "ruta": str(ruta),
-                    "importado": nombre in modulos,
-                    "descripcion": "",
-                    "funciones": {},
-                    "clases": {},
-                }
-                try:
-                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
-                except (OSError, SyntaxError) as err:
-                    entrada["error"] = f"{type(err).__name__}: {err}"
-                    resultado[nombre] = entrada
-                    continue
-                texto_doc = (ast.get_docstring(arbol) or "").strip()
-                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
-                for nodo in arbol.body:
-                    if isinstance(nodo, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        argumentos = ", ".join(a.arg for a in nodo.args.args)
-                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
-                    elif isinstance(nodo, ast.ClassDef):
-                        metodos = {
-                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
-                            for hijo in nodo.body
-                            if isinstance(hijo, (ast.FunctionDef, ast.AsyncFunctionDef))
-                        }
-                        entrada["clases"][nodo.name] = metodos
-                resultado[nombre] = entrada
-            return resultado
-
-        @classmethod
-        def _registrar_cierre(cls) -> None:
-            import atexit
-
-            if not getattr(sys, "_modulos_stm2_ctrmd_registrado", False):
-                atexit.register(cls.cerrar_ctrmd)
-                setattr(sys, "_modulos_stm2_ctrmd_registrado", True)
-
-        @classmethod
-        def cerrar_ctrmd(cls) -> None:
-            """Borra solo los JSON creados por esta clase en ctrmd."""
-            ctrmd = cls._ruta_ctrmd()
-            for nombre in (cls.NOMBRE_CADENA, cls.NOMBRE_BLOQUE):
-                try:
-                    (ctrmd / nombre).unlink(missing_ok=True)
-                except OSError:
-                    pass
-
-        @classmethod
-        def crear_bloque(cls, guardar: bool = True) -> dict[str, Any]:
-            """Crea un bloque nuevo en la blockchain con los modulos y funciones."""
-            modulos = cls.importar()
-            descripcion = cls.describir(modulos)
-            total_funciones = sum(
-                len(info["funciones"]) + sum(len(metodos) for metodos in info["clases"].values())
-                for info in descripcion.values()
-            )
-            datos = {
-                "tipo": "modulos_stm2",
-                "modulo": "NeuronaPrincipal.ModulosSTM2",
-                "descripcion": (
-                    "Modulos stm2 que faltaban en NeuronaPrincipal "
-                    "(BLK4STM2..BLK10STM2) con sus funciones y clases"
-                ),
-                "total_modulos": len(modulos),
-                "total_funciones": total_funciones,
-                "modulos": descripcion,
-                "errores": dict(cls._errores),
-                "creado_utc": datetime.now(timezone.utc).isoformat(),
-            }
-            bk = BlockchainSTM()
-            bloque = bk.cadena.agregar_bloque(datos)
-            resultado: dict[str, Any] = {
-                "bloque": bloque.como_diccionario(),
-                "valida": bk.validar(),
-                "total_bloques": len(bk.cadena.bloques),
-                "modulos": list(modulos),
-                "errores": dict(cls._errores),
-                "rutas": {},
-            }
-            if guardar:
-                ctrmd = cls._ruta_ctrmd()
-                ctrmd.mkdir(parents=True, exist_ok=True)
-                cls._registrar_cierre()
-                ruta_cadena = bk.guardar(ctrmd / cls.NOMBRE_CADENA)
-                ruta_bloque = ctrmd / cls.NOMBRE_BLOQUE
-                ruta_bloque.write_text(
-                    json.dumps(resultado, indent=2, ensure_ascii=False, default=str),
-                    encoding="utf-8",
-                )
-                resultado["rutas"] = {"cadena": str(ruta_cadena), "bloque": str(ruta_bloque)}
-            return resultado
-
-
-
-    # -------------------------------------------------------------- subsistema 0e
-    # subsistema 0e: modulos de stm3 (BLK1STM3..BLK10STM3)
-    class ModulosSTM3:
-        """Subsistema stm3: carga, describe y ejecuta sus capacidades.
-
-        Los 10 modulos ya estan importados al cargar BKLC.py. Esta clase los
-        agrupa y ofrece una entrada concreta a cada capacidad del sistema.
-
-        Funciones:
-          - `cargar(nombre=None, recargar=False)`: devuelve un modulo o todos;
-            usa el modulo ya importado y solo recarga si se pide.
-          - `describir()`: resume archivo, descripcion, funciones y clases de
-            cada modulo. El resultado queda en cache.
-          - `info()`: cuenta modulos, funciones, clases y errores.
-          - `panel()`: devuelve el resumen en texto para la consola.
-          - `capacidades()`: lista las acciones disponibles y su modulo.
-          - `ejecutar(capacidad, *args, **kwargs)`: ejecuta una capacidad
-            concreta; no se llama sola al importar.
-        """
-
-        NOMBRES: tuple[str, ...] = tuple(f"BLK{i}STM3" for i in range(1, 11))
-        _CARGADOS: dict[str, Any] = {
-            "BLK1STM3": BLK1STM3,
-            "BLK2STM3": BLK2STM3,
-            "BLK3STM3": BLK3STM3,
-            "BLK4STM3": BLK4STM3,
-            "BLK5STM3": BLK5STM3,
-            "BLK6STM3": BLK6STM3,
-            "BLK7STM3": BLK7STM3,
-            "BLK8STM3": BLK8STM3,
-            "BLK9STM3": BLK9STM3,
-            "BLK10STM3": BLK10STM3,
-        }
-        _DESCRIPCION: dict[str, Any] = {}
-        _ERRORES: dict[str, str] = {}
-
-        CAPACIDADES: dict[str, tuple[str, str, str]] = {
-            "empaquetar_runtime": ("BLK1STM3", "clase", "EmpaquetadorRuntimeLucIA.ejecutar"),
-            "comparar_renders": ("BLK2STM3", "clase", "GeneradorComparacion.ejecutar"),
-            "construir_rig": ("BLK3STM3", "clase", "NeuronaConstruccionRig.ejecutar"),
-            "informe_entorno": ("BLK4STM3", "clase", "InformeGeneralEntorno.ejecutar"),
-            "revisar_red": ("BLK5STM3", "funcion", "revisar"),
-            "sincronizar_red": ("BLK5STM3", "clase", "SincronizadorRedNeuronal.ejecutar"),
-            "accesores": ("BLK6STM3", "clase", "AccesoresSBSTM"),
-            "autodiagnostico": ("BLK7STM3", "funcion", "ejecutar_diagnostico"),
-            "datos_autodiagnostico": ("BLK7STM3", "funcion", "obtener_datos_diagnostico"),
-            "comandos_refactor": ("BLK8STM3", "clase", "ComandosRefactorSBSTM"),
-            "registrar_comandos": ("BLK8STM3", "funcion", "registrar_comandos_subsistema_neural"),
-            "despachar_comando": ("BLK9STM3", "funcion", "despachar"),
-            "ayuda_comandos": ("BLK9STM3", "funcion", "ayuda_texto"),
-            "analizar_emocion": ("BLK10STM3", "funcion", "analizar_emocion"),
-            "prosodia": ("BLK10STM3", "funcion", "modular_prosodia"),
-        }
-
-        @classmethod
-        def _ruta_stm3(cls) -> Path:
-            return Path(__file__).resolve().parent / "stm3"
-
-        @classmethod
-        def _ruta_modulo(cls, nombre: str) -> Path:
-            return cls._ruta_stm3() / f"{nombre}.py"
-
-        @classmethod
-        def cargar(cls, nombre: str | None = None, recargar: bool = False) -> Any:
-            """Devuelve un modulo de stm3 o el diccionario completo."""
-            if nombre is None:
-                if recargar:
-                    for clave in cls.NOMBRES:
-                        cls.cargar(clave, recargar=True)
-                return dict(cls._CARGADOS)
-            if nombre not in cls._CARGADOS:
-                raise KeyError(
-                    f"Modulo stm3 desconocido: {nombre}. Usa uno de {cls.NOMBRES}"
-                )
-            if recargar:
-                import importlib
-
-                cls._CARGADOS[nombre] = importlib.reload(cls._CARGADOS[nombre])
-                cls._DESCRIPCION.clear()
-            return cls._CARGADOS[nombre]
-
-        @classmethod
-        def describir(cls) -> dict[str, Any]:
-            """Resume cada modulo: archivo, descripcion, funciones y clases."""
-            if cls._DESCRIPCION:
-                return dict(cls._DESCRIPCION)
-            import inspect
-
-            cls._ERRORES = {}
-            for nombre in cls.NOMBRES:
-                ruta = cls._ruta_modulo(nombre)
-                entrada: dict[str, Any] = {
-                    "modulo": nombre,
-                    "archivo": f"stm3/{nombre}.py",
-                    "ruta": str(ruta),
-                    "descripcion": "",
-                    "funciones": {},
-                    "clases": {},
-                }
-                try:
-                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
-                except (OSError, SyntaxError) as err:
-                    cls._ERRORES[nombre] = f"{type(err).__name__}: {err}"
-                    entrada["error"] = cls._ERRORES[nombre]
-                    cls._DESCRIPCION[nombre] = entrada
-                    continue
-                texto_doc = (ast.get_docstring(arbol) or "").strip()
-                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
-                for nodo in arbol.body:
-                    if isinstance(nodo, ast.FunctionDef) and not nodo.name.startswith("_"):
-                        argumentos = ", ".join(a.arg for a in nodo.args.args)
-                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
-                    elif isinstance(nodo, ast.ClassDef):
-                        metodos = {
-                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
-                            for hijo in nodo.body
-                            if isinstance(hijo, ast.FunctionDef)
-                            and not hijo.name.startswith("_")
-                        }
-                        entrada["clases"][nodo.name] = metodos
-                # Incluye alias de funciones que no aparecen como def en el AST.
-                modulo = cls._CARGADOS[nombre]
-                for atributo in dir(modulo):
-                    if atributo.startswith("_") or atributo in entrada["funciones"]:
-                        continue
-                    valor = getattr(modulo, atributo)
-                    if not (inspect.isfunction(valor) or inspect.ismethod(valor)):
-                        continue
-                    try:
-                        firma = str(inspect.signature(valor))
-                    except (TypeError, ValueError):
-                        firma = "(...)"
-                    entrada["funciones"][atributo] = f"{atributo}{firma}"
-                cls._DESCRIPCION[nombre] = entrada
-            return dict(cls._DESCRIPCION)
-
-        @classmethod
-        def info(cls) -> dict[str, Any]:
-            """Devuelve los contadores y errores del subsistema stm3."""
-            descripcion = cls.describir()
-            return {
-                "modulo": "NeuronaPrincipal.ModulosSTM3",
-                "ruta": str(cls._ruta_stm3()),
-                "total_modulos": len(cls.NOMBRES),
-                "total_funciones": sum(
-                    len(info["funciones"]) for info in descripcion.values()
-                ),
-                "total_clases": sum(
-                    len(info["clases"]) for info in descripcion.values()
-                ),
-                "capacidades": len(cls.CAPACIDADES),
-                "errores": dict(cls._ERRORES),
-            }
-
-        @classmethod
-        def panel(cls) -> str:
-            """Devuelve un resumen corto de los modulos y sus capacidades."""
-            descripcion = cls.describir()
-            info = cls.info()
-            lineas = [
-                "STM3 - subsistemas de LucIA",
-                f"Modulos: {info['total_modulos']} | funciones: {info['total_funciones']} "
-                f"| clases: {info['total_clases']} | capacidades: {info['capacidades']}",
-            ]
-            for nombre in cls.NOMBRES:
-                datos = descripcion[nombre]
-                lineas.append(
-                    f"  {nombre:<10} {datos['descripcion']} "
-                    f"({len(datos['funciones'])} funciones, {len(datos['clases'])} clases)"
-                )
-            return "\n".join(lineas)
-
-        @classmethod
-        def capacidades(cls) -> dict[str, dict[str, str]]:
-            """Lista las acciones disponibles y el modulo que las implementa."""
-            return {
-                nombre: {"modulo": modulo, "tipo": tipo, "objetivo": objetivo}
-                for nombre, (modulo, tipo, objetivo) in cls.CAPACIDADES.items()
-            }
-
-        @classmethod
-        def ejecutar(cls, capacidad: str, *args: Any, **kwargs: Any) -> Any:
-            """Ejecuta una capacidad concreta de stm3.
-
-            No se ejecuta al importar. El llamador decide el momento y los
-            argumentos. Si la capacidad no existe, lanza KeyError.
-            """
-            if capacidad not in cls.CAPACIDADES:
-                raise KeyError(
-                    f"Capacidad stm3 desconocida: {capacidad}. "
-                    f"Disponibles: {tuple(cls.CAPACIDADES)}"
-                )
-            nombre, tipo, objetivo = cls.CAPACIDADES[capacidad]
-            modulo = cls.cargar(nombre)
-            if tipo == "funcion":
-                return getattr(modulo, objetivo)(*args, **kwargs)
-            partes = objetivo.split(".")
-            instancia = getattr(modulo, partes[0])()
-            if len(partes) == 1:
-                return instancia
-            return getattr(instancia, partes[1])(*args, **kwargs)
-
-    # -------------------------------------------------------------- subsistema 0f
-    class _NucleoSTM:
-        """Base de los nucleos stm1 y stm2.
-
-        La subrutina anidada `Cache` evita repetir el analisis AST y las
-        busquedas de cada modulo. Cada subclase declara su carpeta, sus
-        modulos y sus capacidades concretas.
-        """
-
-        CARPETA: str = ""
-        NOMBRES: tuple[str, ...] = ()
-        _CARGADOS: dict[str, Any] = {}
-        CAPACIDADES: dict[str, tuple[str, str, str]] = {}
-        _CACHE: Any = None
-        _ULTIMOS_ERRORES: dict[str, str] = {}
-
-        class Cache:
-            """Subrutina de cache para descripciones y errores."""
-
-            def __init__(self) -> None:
-                self._valores: dict[str, Any] = {}
-                self.aciertos: int = 0
-                self.fallos: int = 0
-
-            def obtener(self, clave: str, fabrica: Any) -> Any:
-                """Devuelve el valor guardado o lo crea una sola vez."""
-                if clave in self._valores:
-                    self.aciertos += 1
-                    return self._valores[clave]
-                self.fallos += 1
-                self._valores[clave] = fabrica()
-                return self._valores[clave]
-
-            def tiene(self, clave: str) -> bool:
-                """Indica si la clave ya esta en cache."""
-                return clave in self._valores
-
-            def limpiar(self) -> None:
-                """Vacia la cache."""
-                self._valores.clear()
-
-        @classmethod
-        def _cache(cls) -> Any:
-            cache = cls.__dict__.get("_CACHE")
-            if cache is None:
-                cache = cls.Cache()
-                cls._CACHE = cache
-            return cache
-
-        @classmethod
-        def _ruta_grupo(cls) -> Path:
-            return Path(__file__).resolve().parent / cls.CARPETA
-
-        @classmethod
-        def _ruta_modulo(cls, nombre: str) -> Path:
-            return cls._ruta_grupo() / f"{nombre}.py"
-
-        @classmethod
-        def cargar(cls, nombre: str | None = None, recargar: bool = False) -> Any:
-            """Devuelve un modulo del grupo o el diccionario completo."""
-            if nombre is None:
-                if recargar:
-                    for clave in cls.NOMBRES:
-                        cls.cargar(clave, recargar=True)
-                return dict(cls._CARGADOS)
-            if nombre not in cls._CARGADOS:
-                raise KeyError(
-                    f"Modulo {cls.CARPETA} desconocido: {nombre}. Usa uno de {cls.NOMBRES}"
-                )
-            if recargar:
-                import importlib
-
-                cls._CARGADOS[nombre] = importlib.reload(cls._CARGADOS[nombre])
-                cls._cache().limpiar()
-            return cls._CARGADOS[nombre]
-
-        @classmethod
-        def _construir_descripcion(cls) -> dict[str, Any]:
-            import inspect
-
-            cls._ULTIMOS_ERRORES = {}
-            resultado: dict[str, Any] = {}
-            for nombre in cls.NOMBRES:
-                ruta = cls._ruta_modulo(nombre)
-                entrada: dict[str, Any] = {
-                    "modulo": nombre,
-                    "archivo": f"{cls.CARPETA}/{nombre}.py",
-                    "ruta": str(ruta),
-                    "importado": nombre in cls._CARGADOS,
-                    "descripcion": "",
-                    "funciones": {},
-                    "clases": {},
-                }
-                try:
-                    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
-                except (OSError, SyntaxError) as err:
-                    cls._ULTIMOS_ERRORES[nombre] = f"{type(err).__name__}: {err}"
-                    entrada["error"] = cls._ULTIMOS_ERRORES[nombre]
-                    resultado[nombre] = entrada
-                    continue
-                texto_doc = (ast.get_docstring(arbol) or "").strip()
-                entrada["descripcion"] = texto_doc.splitlines()[0] if texto_doc else ""
-                for nodo in arbol.body:
-                    if isinstance(nodo, ast.FunctionDef) and not nodo.name.startswith("_"):
-                        argumentos = ", ".join(a.arg for a in nodo.args.args)
-                        entrada["funciones"][nodo.name] = f"{nodo.name}({argumentos})"
-                    elif isinstance(nodo, ast.ClassDef):
-                        metodos = {
-                            hijo.name: f"{hijo.name}({', '.join(a.arg for a in hijo.args.args)})"
-                            for hijo in nodo.body
-                            if isinstance(hijo, ast.FunctionDef)
-                            and not hijo.name.startswith("_")
-                        }
-                        entrada["clases"][nodo.name] = metodos
-                modulo = cls._CARGADOS[nombre]
-                for atributo in dir(modulo):
-                    if atributo.startswith("_") or atributo in entrada["funciones"]:
-                        continue
-                    valor = getattr(modulo, atributo)
-                    if not (inspect.isfunction(valor) or inspect.ismethod(valor)):
-                        continue
-                    try:
-                        firma = str(inspect.signature(valor))
-                    except (TypeError, ValueError):
-                        firma = "(...)"
-                    entrada["funciones"][atributo] = f"{atributo}{firma}"
-                resultado[nombre] = entrada
-            return resultado
-
-        @classmethod
-        def describir(cls) -> dict[str, Any]:
-            """Resume los modulos; usa la subrutina Cache tras la primera vez."""
-            cache = cls._cache()
-            if not cache.tiene("descripcion"):
-                cache.obtener("descripcion", cls._construir_descripcion)
-            return dict(cache.obtener("descripcion", dict))
-
-        @classmethod
-        def info(cls) -> dict[str, Any]:
-            """Devuelve contadores y errores del grupo."""
-            descripcion = cls.describir()
-            return {
-                "modulo": f"NeuronaPrincipal.{cls.__name__}",
-                "ruta": str(cls._ruta_grupo()),
-                "total_modulos": len(cls.NOMBRES),
-                "total_funciones": sum(
-                    len(info["funciones"]) for info in descripcion.values()
-                ),
-                "total_clases": sum(
-                    len(info["clases"]) for info in descripcion.values()
-                ),
-                "capacidades": len(cls.CAPACIDADES),
-                "errores": dict(cls._ULTIMOS_ERRORES),
-            }
-
-        @classmethod
-        def panel(cls) -> str:
-            """Devuelve un resumen corto del grupo."""
-            descripcion = cls.describir()
-            info = cls.info()
-            lineas = [
-                f"{cls.__name__} - {cls.CARPETA}",
-                f"Modulos: {info['total_modulos']} | funciones: {info['total_funciones']} "
-                f"| clases: {info['total_clases']} | capacidades: {info['capacidades']}",
-            ]
-            for nombre in cls.NOMBRES:
-                datos = descripcion[nombre]
-                lineas.append(
-                    f"  {nombre:<10} {datos['descripcion']} "
-                    f"({len(datos['funciones'])} funciones, {len(datos['clases'])} clases)"
-                )
-            return "\n".join(lineas)
-
-        @classmethod
-        def capacidades(cls) -> dict[str, dict[str, str]]:
-            """Lista las acciones disponibles y su modulo."""
-            return {
-                nombre: {"modulo": modulo, "tipo": tipo, "objetivo": objetivo}
-                for nombre, (modulo, tipo, objetivo) in cls.CAPACIDADES.items()
-            }
-
-        @classmethod
-        def ejecutar(cls, capacidad: str, *args: Any, **kwargs: Any) -> Any:
-            """Ejecuta una capacidad concreta del grupo."""
-            if capacidad not in cls.CAPACIDADES:
-                raise KeyError(
-                    f"Capacidad {cls.__name__} desconocida: {capacidad}. "
-                    f"Disponibles: {tuple(cls.CAPACIDADES)}"
-                )
-            nombre, tipo, objetivo = cls.CAPACIDADES[capacidad]
-            modulo = cls.cargar(nombre)
-            if tipo == "funcion":
-                return getattr(modulo, objetivo)(*args, **kwargs)
-            partes = objetivo.split(".")
-            instancia = getattr(modulo, partes[0])()
-            if len(partes) == 1:
-                return instancia
-            return getattr(instancia, partes[1])(*args, **kwargs)
-
-    # -------------------------------------------------------------- subsistema 0g
-    class ModulosSTM1(_NucleoSTM):
-        """Nucleo stm1: los 10 bloques iniciales del sistema."""
-
-        CARPETA = "stm1"
-        NOMBRES = tuple(f"BLK{i}STM1" for i in range(1, 11))
-        _CARGADOS = {
-            "BLK1STM1": BLK1STM1,
-            "BLK2STM1": BLK2STM1,
-            "BLK3STM1": BLK3STM1,
-            "BLK4STM1": BLK4STM1,
-            "BLK5STM1": BLK5STM1,
-            "BLK6STM1": BLK6STM1,
-            "BLK7STM1": BLK7STM1,
-            "BLK8STM1": BLK8STM1,
-            "BLK9STM1": BLK9STM1,
-            "BLK10STM1": BLK10STM1,
-        }
-        CAPACIDADES = {
-            "cli_defensa": ("BLK1STM1", "clase", "CLI"),
-            "cli_escaneo": ("BLK2STM1", "clase", "CLI"),
-            "app_defensa": ("BLK3STM1", "clase", "AplicacionCLI"),
-            "compatibilidad": ("BLK4STM1", "clase", "TablaCompatibilidad"),
-            "subsistemas": ("BLK5STM1", "clase", "GestorSubsistemas"),
-            "plataforma": ("BLK6STM1", "clase", "DetectorPlataforma"),
-            "marcado": ("BLK7STM1", "clase", "AnalizadorMarcado"),
-            "bytecode": ("BLK8STM1", "clase", "MetadatosBytecode"),
-            "osx": ("BLK9STM1", "clase", "SoporteOSX"),
-            "constructor": ("BLK10STM1", "clase", "ConsTructorBKPRCN"),
-        }
-
-    # -------------------------------------------------------------- subsistema 0h
-    class NucleoSTM2(_NucleoSTM):
-        """Nucleo stm2: los 10 modulos auxiliares del sistema."""
-
-        CARPETA = "stm2"
-        NOMBRES = tuple(f"BLK{i}STM2" for i in range(1, 11))
-        _CARGADOS = {
-            "BLK1STM2": BLK1STM2,
-            "BLK2STM2": BLK2STM2,
-            "BLK3STM2": BLK3STM2,
-            "BLK4STM2": BLK4STM2,
-            "BLK5STM2": BLK5STM2,
-            "BLK6STM2": BLK6STM2,
-            "BLK7STM2": BLK7STM2,
-            "BLK8STM2": BLK8STM2,
-            "BLK9STM2": BLK9STM2,
-            "BLK10STM2": BLK10STM2,
-        }
-        CAPACIDADES = {
-            "avisos": ("BLK1STM2", "clase", "GestorAvisos"),
-            "filtros": ("BLK2STM2", "clase", "GestorFiltros"),
-            "io": ("BLK3STM2", "clase", "GestorIO"),
-            "blockchain_estado": ("BLK4STM2", "funcion", "estado_blockchain"),
-            "blockchain_proceso": ("BLK5STM2", "clase", "GestorProcesoBlockchain"),
-            "requisitos": ("BLK6STM2", "clase", "VerificadorRequisitos"),
-            "dependencias": ("BLK7STM2", "clase", "GestorDependenciasDev"),
-            "entorno_python": ("BLK8STM2", "clase", "EntornoPythonDev"),
-            "config_dev": ("BLK9STM2", "clase", "CentralizadorConfigDev"),
-            "vscode": ("BLK10STM2", "clase", "ActualizadorVSCode"),
-        }
-
-    # -------------------------------------------------------------- subsistema 1
-
-    class Contexto:
-
-        """Subsistema de contexto: convierte el estado del sistema en vector.
-
-
-
-        Entradas que produce (15 en total):
-
-          0: bloques de la cadena / 13 (normalizado)
-
-          1: 1.0 si la cadena es valida, 0.0 si no
-
-          2: modulos incluidos / 13 (normalizado)
-
-          3..12: un valor por cada modulo BLK1..BLK10, sacado de los 4
-
-                 primeros hex del hash de su bloque dividido por 65535.
-
-          13: valor del modulo importado stm2/BLK1STM2.py, sacado de los
-
-              4 primeros hex del hash de su bloque de informacion.
-
-          14: valor del modulo importado stm2/BLK2STM2.py, sacado de los
-
-              4 primeros hex del hash de su bloque de informacion.
-
-        """
-
-
-
-        def __init__(self) -> None:
-
-            self.modulos = list(MODULOS_INICIALES)
-
-            self.modulos_stm2 = ["BLK1STM2", "BLK2STM2", "BLK3STM2"]
-
-
-
-        def construir(self) -> tuple[list[float], list[str]]:
-
-            """Devuelve (vector de entradas, nombre de cada entrada)."""
-
-            vector: list[float] = []
-
-            nombres: list[str] = []
-
-            # La cadena principal se construye al pedir el contexto.
-
-            bk = BlockchainSTM()
-
-            resumen = bk.resumen()
-
-            total = len(self.modulos) + len(self.modulos_stm2) + 1  # genesis + modulos
-
-            vector.append(float(resumen.get("bloques", 0)) / max(total, 1))
-
-            nombres.append("bloques")
-
-            vector.append(1.0 if resumen.get("valida") else 0.0)
-
-            nombres.append("valida")
-
-            vector.append(float(len(resumen.get("modulos", []))) / max(total, 1))
-
-            nombres.append("modulos")
-
-            # Un valor por modulo a partir de los 4 primeros hex de su hash.
-
-            for nombre in self.modulos:
-
-                bloque = bk.bloque_de_modulo(nombre)
-
-                valor = 0.0
-
-                if bloque is not None and bloque.hash:
-
-                    try:
-
-                        valor = int(bloque.hash[:4], 16) / 65535.0
-
-                    except ValueError:
-
-                        valor = 0.0
-
-                vector.append(valor)
-
-                nombres.append(nombre)
-
-            # Valor de cada modulo importado de stm2 a partir de su bloque.
-
-            cargadores = {
-
-                "BLK1STM2": NeuronaPrincipal.Avisos,
-
-                "BLK2STM2": NeuronaPrincipal.Filtros,
-
-                "BLK3STM2": NeuronaPrincipal.Archivos,
-
-            }
-
-            for nombre_stm2 in self.modulos_stm2:
-
-                valor_stm2 = 0.0
-
-                try:
-
-                    modulo_stm2 = cargadores[nombre_stm2].cargar()
-
-                    bloque_stm2 = modulo_stm2.cadena_de_informacion().ultimo()
-
-                    valor_stm2 = int(bloque_stm2.hash[:4], 16) / 65535.0
-
-                except Exception:
-
-                    valor_stm2 = 0.0  # si falta el modulo, caracteristica neutra
-
-                vector.append(valor_stm2)
-
-                nombres.append(nombre_stm2)
-
-            return vector, nombres
-
-
+_raiz_celebro = _NeuronaPrincipalBase.raiz_celebro
+def _raiz_sistema() -> Path:
+    root = _raiz_celebro()
+    return root if (root / "STMPY").is_dir() and (root / ".dev").is_dir() else root.parent
+def _tll_src() -> Path:
+    base = _raiz_sistema()
+    for c in (base / "TLLDCD" / "src", base / "STMPY" / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src"):
+        if c.is_dir():
+            return c
+    return base / "TLLDCD" / "src"
+
+class NeuronaPrincipal(_NeuronaPrincipalBase):
+    """NeuronaPrincipal extendida sobre stm4.BLK9STM4.NeuronaPrincipal."""
+    from LCstmblk.stm4.BLK2STM4 import Avisos, Filtros, Archivos, EntradaSalida, IO, ES
+    ArChivosLC = _archivos6_modulo.ArChivosLC
+    NeuronaDeRefactorizacion = _refactor_modulo.NeuronaDeRefactorizacion
+    PesosNeuronalesSTMLC = _pesos_modulo.PesosNeuronalesSTMLC
+    PesosNeuronalesSTM4 = _pesos_modulo.PesosNeuronalesSTM4
+    Contexto = _contexto_modulo.Contexto
 
     # -------------------------------------------------------------- subsistema 2
 
-    class Pesos:
-
-        """Subsistema de pesos: genera, guarda y borra los pesos iniciales.
-
-
-
-        Red de 2 capas:
-
-          w_oculta[i][j] : peso de la entrada i a la oculta j
-
-          b_oculta[j]    : sesgo de la oculta j
-
-          w_salida[j]    : peso de la oculta j a la salida
-
-          b_salida       : sesgo de la salida
-
-        Los valores iniciales salen de `random.Random(semilla)` entre -0.5
-
-        y 0.5. Con la misma semilla salen los mismos pesos.
-
-        """
-
-
-
-        def __init__(self, n_entradas: int, n_ocultas: int, semilla: int = 20261223) -> None:
-
-            azar = random.Random(semilla)
-
-            self.semilla = semilla
-
-            self.n_entradas = n_entradas
-
-            self.n_ocultas = n_ocultas
-
-            self.w_oculta = [
-
-                [azar.uniform(-0.5, 0.5) for _ in range(n_ocultas)]
-
-                for _ in range(n_entradas)
-
-            ]
-
-            self.b_oculta = [azar.uniform(-0.5, 0.5) for _ in range(n_ocultas)]
-
-            self.w_salida = [azar.uniform(-0.5, 0.5) for _ in range(n_ocultas)]
-
-            self.b_salida = azar.uniform(-0.5, 0.5)
-
-
-
-        def a_diccionario(self) -> dict[str, Any]:
-
-            """Devuelve los pesos como diccionario para guardarlos en JSON."""
-
-            return {
-
-                "semilla": self.semilla,
-
-                "n_entradas": self.n_entradas,
-
-                "n_ocultas": self.n_ocultas,
-
-                "w_oculta": self.w_oculta,
-
-                "b_oculta": self.b_oculta,
-
-                "w_salida": self.w_salida,
-
-                "b_salida": self.b_salida,
-
-            }
-
-
-
-        @classmethod
-
-        def desde_diccionario(cls, datos: dict[str, Any]) -> "NeuronaPrincipal.Pesos":
-
-            """Reconstruye los pesos a partir de un diccionario del JSON."""
-
-            pesos = cls(int(datos.get("n_entradas", 1)), int(datos.get("n_ocultas", 1)),
-
-                        int(datos.get("semilla", 0)))
-
-            pesos.w_oculta = datos.get("w_oculta", pesos.w_oculta)
-
-            pesos.b_oculta = datos.get("b_oculta", pesos.b_oculta)
-
-            pesos.w_salida = datos.get("w_salida", pesos.w_salida)
-
-            pesos.b_salida = float(datos.get("b_salida", pesos.b_salida))
-
-            return pesos
-
-
-
-        def guardar(self, ruta: Path) -> Path:
-
-            """Guarda los pesos en el fichero JSON `ruta` (crea la carpeta)."""
-
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-
-            ruta.write_text(
-
-                json.dumps(self.a_diccionario(), indent=2, ensure_ascii=False),
-
-                encoding="utf-8",
-
-            )
-
-            return ruta
-
-
-
-        @staticmethod
-
-        def eliminar(ruta: Path) -> bool:
-
-            """Borra el fichero de pesos si existe. Devuelve True si lo borro."""
-
-            try:
-
-                if ruta.exists():
-
-                    ruta.unlink()
-
-                    return True
-
-            except OSError:
-
-                pass
-
-            return False
+    # subsistema 2: importado desde el modulo independiente stm4/BLK10STM4.py.
+    from LCstmblk.stm4.BLK10STM4 import Pesos, SubrutinaMemoriaMD
 
 
 
@@ -3908,8 +169,8 @@ class NeuronaPrincipal:
 
 
 
-        def __init__(self, contexto: "NeuronaPrincipal.Contexto") -> None:
-
+        def __init__(self, contexto: Any) -> None:
+    
             self.contexto = contexto
 
 
@@ -4560,7 +821,7 @@ class NeuronaPrincipal:
 
                 pass
 
-            carpeta_stm = self.raiz / "stm1"
+            carpeta_stm = self.raiz / "LCstmblk" / "stm1"
 
             for ruta in sorted(carpeta_stm.glob("BLK*STM1.py")):
 
@@ -4572,7 +833,7 @@ class NeuronaPrincipal:
 
                     pass
 
-            carpeta_stm2 = self.raiz / "stm2"
+            carpeta_stm2 = self.raiz / "LCstmblk" / "stm2"
 
             for ruta in sorted(carpeta_stm2.glob("BLK*STM2.py")):
 
@@ -4786,7 +1047,7 @@ class NeuronaPrincipal:
 
                     sys.path.insert(0, raiz_texto)
 
-                for ruta_mod in sorted((self.raiz / "stm2").glob("BLK*STM2.py")):
+                for ruta_mod in sorted((self.raiz / "LCstmblk" / "stm2").glob("BLK*STM2.py")):
 
                     try:
 
@@ -5506,6 +1767,16 @@ class NeuronaPrincipal:
 
                 pass
 
+            # Procesa los pesos de PSNRLS en VRAM y RAM, lo describe en el .md y vacia la carpeta.
+
+            try:
+
+                NeuronaPrincipal.procesar_y_limpiar_psnrls(ruta)
+
+            except Exception:
+
+                pass
+
             datos = {
 
                 "uuid": uuid_md,
@@ -5858,7 +2129,11 @@ class NeuronaConstructorLCcode:
 
 
 
-    LC_CONSTRUCTOR = RAIZ.parents[1] / "STM_RFC" / "STM_RFPRMN" / "LC_constructor.py"
+    LC_CONSTRUCTOR = next((c for c in (
+    RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "LCconstructor" / "LC_constructor.py",
+    RAIZ.parent / "STM_RFC" / "STM_RFPRMN" / "LC_constructor.py",
+    RAIZ.parent.parent / "STM_RFC" / "STM_RFPRMN" / "LC_constructor.py",
+) if c.is_file()), RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "LCconstructor" / "LC_constructor.py")
 
 
 
@@ -5932,7 +2207,8 @@ class NeuronaConstructorLCcode:
 
         try:
 
-            resultado = LC.crear_archivo()
+            resultado = (LC.crear_archivo() if hasattr(LC, "crear_archivo")
+                         else LC.crear_carpeta())
 
         except Exception as error:
 
@@ -5972,7 +2248,11 @@ class NeuronaArchivosVaciosLC:
 
 
 
-    RFPRMN_MOD = RAIZ.parents[1] / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py"
+    RFPRMN_MOD = next((c for c in (
+    RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "RFPRMN.py",
+    RAIZ.parent / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py",
+    RAIZ.parent.parent / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py",
+) if c.is_file()), RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "RFPRMN.py")
 
 
 
@@ -6144,7 +2424,7 @@ class NeuronaEspejoTLLDCD:
     codigo; el resto se omite.
     """
 
-    TLLDCD_SRC = RAIZ.parents[1] / "TLLDCD" / "src"
+    TLLDCD_SRC = next((c for c in (RAIZ.parent.parent / "TLLDCD" / "src", RAIZ / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src") if c.is_dir()), RAIZ / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src")
     CODIGO_EXTS = {
         ".py", ".cs", ".gd", ".gdshader", ".html", ".css", ".js", ".ts",
         ".jsx", ".tsx", ".xaml", ".bat", ".ps1", ".sh", ".cpp", ".c", ".h",
@@ -6212,7 +2492,7 @@ class NeuronaAnalisisCodigoLC:
     fragmento en su lugar.
     """
 
-    TLLDCD_SRC = RAIZ.parents[1] / "TLLDCD" / "src"
+    TLLDCD_SRC = next((c for c in (RAIZ.parent.parent / "TLLDCD" / "src", RAIZ / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src") if c.is_dir()), RAIZ / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src")
     MAX_LINEAS = 300
     CODIGO_EXTS = NeuronaEspejoTLLDCD.CODIGO_EXTS
     EXCLUIR_CARPETAS = NeuronaEspejoTLLDCD.EXCLUIR_CARPETAS
@@ -6282,7 +2562,11 @@ class NeuronaRefactorLC:
     alimentando la ruta automaticamente.
     """
 
-    RFPRMN_MOD = RAIZ.parents[1] / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py"
+    RFPRMN_MOD = next((c for c in (
+    RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "RFPRMN.py",
+    RAIZ.parent / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py",
+    RAIZ.parent.parent / "STM_RFC" / "STM_RFPRMN" / "RFPRMN.py",
+) if c.is_file()), RAIZ / "ConstruccionDeVersionLC" / "RFC" / "STMRFC" / "STMRFPRMNLC" / "RFPRMN.py")
 
     @classmethod
     def cargar(cls):
@@ -7719,7 +4003,17 @@ if __name__ == "__main__":
 
     def ruta_psnrls() -> Path:
 
-        """Devuelve la carpeta de neuronas de ejecucion: ConsTructorBKPRCN/PSNRLS."""
+        """Devuelve la carpeta unica de pesos: ConsTructorBKPRCN/PSNRLS."""
+
+        return _CHPY.parent / "PSNRLS"
+
+
+
+    @staticmethod
+
+    def ruta_psnrls_procesados() -> Path:
+
+        """Alias de la carpeta unica de pesos: ConsTructorBKPRCN/PSNRLS."""
 
         return _CHPY.parent / "PSNRLS"
 
@@ -8044,6 +4338,414 @@ if __name__ == "__main__":
                 except OSError:
 
                     pass
+
+
+
+    @staticmethod
+
+    def _extraer_pesos_archivo(ruta: Path) -> list[float]:
+
+        """Extrae valores numericos de un archivo de pesos en PSNRLS."""
+
+        valores: list[float] = []
+
+        def _recolectar(obj: Any) -> None:
+
+            if len(valores) >= 8192:
+
+                return
+
+            if isinstance(obj, bool):
+
+                return
+
+            if isinstance(obj, (int, float)):
+
+                v = float(obj)
+
+                if math.isfinite(v):
+
+                    valores.append(v)
+
+            elif isinstance(obj, (list, tuple)):
+
+                for elem in obj:
+
+                    _recolectar(elem)
+
+            elif isinstance(obj, dict):
+
+                for elem in obj.values():
+
+                    _recolectar(elem)
+
+        sufijo = ruta.suffix.lower()
+
+        try:
+
+            if sufijo == ".json":
+
+                datos = json.loads(ruta.read_text(encoding="utf-8", errors="ignore"))
+
+                _recolectar(datos)
+
+            elif sufijo == ".npz":
+
+                import numpy as np  # type: ignore
+
+                with np.load(ruta, allow_pickle=False) as arc:
+
+                    for k in arc.files:
+
+                        arr = arc[k].ravel().astype(float).tolist()
+
+                        for v in arr:
+
+                            if len(valores) >= 8192:
+
+                                break
+
+                            if math.isfinite(v):
+
+                                valores.append(v)
+
+            elif sufijo == ".pkl":
+
+                import pickle
+
+                with ruta.open("rb") as f:
+
+                    obj = pickle.load(f)
+
+                _recolectar(obj)
+
+        except Exception:
+
+            valores = []
+
+        if not valores:
+
+            try:
+
+                crudo = ruta.read_bytes()[:2048]
+
+                valores = [b / 255.0 for b in crudo]
+
+            except OSError:
+
+                valores = []
+
+        return valores
+
+
+
+    @classmethod
+
+    def procesar_y_limpiar_psnrls(cls, informe_ruta: str | Path | None = None) -> dict[str, Any]:
+
+        """Lee pesos de origen, procesa en VRAM y RAM, guarda procesados en destino y describe en el .md.
+
+        Al cerrar la sesion, `limpiar_psnrls()` (atexit) vacia ambas rutas.
+
+        """
+
+        origen = cls.ruta_psnrls()
+
+        destino = cls.ruta_psnrls_procesados()
+
+        resumen: dict[str, Any] = {
+
+            "origen": str(origen),
+
+            "destino": str(destino),
+
+            "carpeta": str(origen),
+
+            "archivos": [],
+
+            "total_archivos": 0,
+
+            "total_valores": 0,
+
+            "dispositivo_vram": "cpu",
+
+            "descripcion_vram": "CPU (sin GPU usable)",
+
+            "guardados": 0,
+
+            "limpiado": False,
+
+        }
+
+        if not origen.is_dir():
+
+            return resumen
+
+        destino.mkdir(parents=True, exist_ok=True)
+
+
+
+        nombre_disp, torch_mod = cls.Acelerador.dispositivo()
+
+        hay_vram = torch_mod is not None and nombre_disp != "cpu"
+
+        resumen["dispositivo_vram"] = nombre_disp if hay_vram else "cpu"
+
+        resumen["descripcion_vram"] = (
+
+            cls.Acelerador.nombre_dispositivo(nombre_disp, torch_mod)
+
+            if hay_vram
+
+            else "CPU (sin GPU usable)"
+
+        )
+
+
+
+        archivos = sorted(p for p in origen.rglob("*") if p.is_file())
+
+        for ruta in archivos:
+
+            rel = str(ruta.relative_to(origen))
+
+            try:
+
+                tamano = ruta.stat().st_size
+
+            except OSError:
+
+                tamano = 0
+
+            valores = cls._extraer_pesos_archivo(ruta)
+
+            n = len(valores)
+
+            # Procesamiento en RAM (Python puro).
+
+            if n > 0:
+
+                media_ram = sum(valores) / n
+
+                norma_ram = math.sqrt(sum(v * v for v in valores))
+
+                min_ram = min(valores)
+
+                max_ram = max(valores)
+
+                pesos_proc_ram = [round(math.tanh(v), 6) for v in valores[:256]]
+
+            else:
+
+                media_ram = norma_ram = min_ram = max_ram = 0.0
+
+                pesos_proc_ram = []
+
+            # Procesamiento en VRAM (si hay GPU con PyTorch).
+
+            media_vram: float | None = None
+
+            norma_vram: float | None = None
+
+            activacion_vram: float | None = None
+
+            pesos_proc_vram: list[float] | None = None
+
+            if hay_vram and torch_mod is not None and n > 0:
+
+                try:
+
+                    t = torch_mod.tensor(valores, dtype=torch_mod.float32, device=nombre_disp)
+
+                    t_act = torch_mod.tanh(t)
+
+                    media_vram = float(t.mean().item())
+
+                    norma_vram = float(torch_mod.linalg.norm(t).item())
+
+                    activacion_vram = float(t_act.mean().item())
+
+                    pesos_proc_vram = [round(float(x), 6) for x in t_act[:256].cpu().tolist()]
+
+                except Exception:
+
+                    hay_vram = False
+
+                    resumen["dispositivo_vram"] = "cpu"
+
+                    resumen["descripcion_vram"] = "CPU (fallback tras error VRAM)"
+
+            ficha = {
+
+                "archivo": rel,
+
+                "bytes": tamano,
+
+                "valores": n,
+
+                "ram_media": media_ram,
+
+                "ram_norma": norma_ram,
+
+                "ram_min": min_ram,
+
+                "ram_max": max_ram,
+
+                "vram_media": media_vram,
+
+                "vram_norma": norma_vram,
+
+                "vram_tanh": activacion_vram,
+
+                "dispositivo_vram": resumen["dispositivo_vram"],
+
+                "pesos_procesados": pesos_proc_vram if pesos_proc_vram is not None else pesos_proc_ram,
+
+            }
+
+            # Guarda el peso procesado en LCstmblk/ConsTructorBKPRCN/PSNRLS.
+
+            nombre_out = re.sub(r"[^A-Za-z0-9._-]+", "_", rel).strip("_") or "peso"
+
+            ruta_out = destino / f"{nombre_out}_procesado.json"
+
+            try:
+
+                ruta_out.write_text(
+
+                    json.dumps(ficha, indent=2, ensure_ascii=False),
+
+                    encoding="utf-8",
+
+                )
+
+                resumen["guardados"] += 1
+
+            except OSError:
+
+                pass
+
+            resumen["archivos"].append({k: v for k, v in ficha.items() if k != "pesos_procesados"})
+
+            resumen["total_valores"] += n
+
+        resumen["total_archivos"] = len(resumen["archivos"])
+
+
+
+        try:
+
+            (destino / "_indice_procesados.json").write_text(
+
+                json.dumps(resumen, indent=2, ensure_ascii=False),
+
+                encoding="utf-8",
+
+            )
+
+        except OSError:
+
+            pass
+
+
+
+        # Escribe la descripcion en el .md (INFO_<uuid>.md).
+
+        ruta_md: Path | None = (
+
+            Path(informe_ruta) if informe_ruta is not None else cls.CicloInforme.ultimo_informe()
+
+        )
+
+        if ruta_md is not None and ruta_md.is_file():
+
+            marca_ini = "<!-- PSNRLS_VRAM_RAM_INICIO -->"
+
+            marca_fin = "<!-- PSNRLS_VRAM_RAM_FIN -->"
+
+            lineas = [
+
+                marca_ini,
+
+                "",
+
+                "## Procesamiento PSNRLS (VRAM + RAM)",
+
+                "",
+
+                f"- Origen: `{origen}`",
+
+                f"- Destino procesados: `{destino}`",
+
+                f"- Archivos procesados: {resumen['total_archivos']}",
+
+                f"- Pesos procesados guardados: {resumen['guardados']}",
+
+                f"- Total de valores de pesos: {resumen['total_valores']}",
+
+                f"- Dispositivo VRAM: {resumen['descripcion_vram']}",
+
+                "- Limpieza al cerrar sesion: ambas rutas vaciadas por `limpiar_psnrls()` (`atexit`).",
+
+                "",
+
+            ]
+
+            if resumen["archivos"]:
+
+                lineas.append("| Archivo | Bytes | Valores | RAM media | RAM norma | VRAM media | VRAM norma | VRAM tanh |")
+
+                lineas.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+
+                for item in resumen["archivos"]:
+
+                    vm = f"{item['vram_media']:.6f}" if item["vram_media"] is not None else "n/a"
+
+                    vn = f"{item['vram_norma']:.6f}" if item["vram_norma"] is not None else "n/a"
+
+                    vt = f"{item['vram_tanh']:.6f}" if item["vram_tanh"] is not None else "n/a"
+
+                    lineas.append(
+
+                        f"| `{item['archivo']}` | {item['bytes']} | {item['valores']} "
+
+                        f"| {item['ram_media']:.6f} | {item['ram_norma']:.6f} "
+
+                        f"| {vm} | {vn} | {vt} |"
+
+                    )
+
+            else:
+
+                lineas.append("_No habia archivos de pesos en PSNRLS de origen._")
+
+            lineas.extend(["", marca_fin])
+
+            bloque = "\n".join(lineas)
+
+            try:
+
+                texto_md = ruta_md.read_text(encoding="utf-8")
+
+                if marca_ini in texto_md and marca_fin in texto_md:
+
+                    antes = texto_md.split(marca_ini, 1)[0].rstrip()
+
+                    despues = texto_md.split(marca_fin, 1)[1].lstrip()
+
+                    nuevo = antes + "\n\n" + bloque + ("\n\n" + despues if despues else "\n")
+
+                else:
+
+                    nuevo = texto_md.rstrip() + "\n\n" + bloque + "\n"
+
+                ruta_md.write_text(nuevo, encoding="utf-8")
+
+            except OSError:
+
+                pass
+
+        return resumen
 
 
 
@@ -8678,78 +5380,9 @@ if __name__ == "__main__":
     # conviene editarlo a mano.
 
     # @@STMGNLC_INICIO@@
-    MODULOS_ACEPTADOS: tuple[str, ...] = ('cd101b3b-7d10-40fb-bcee-9b328df3b0bb',)
-    CARPETA_ACEPTADOS: str = 'cd101b3b-7d10-40fb-bcee-9b328df3b0bb'
-    MODULOS_EN_CARPETA: int = 1
-
-    # ------------------------------------------------ modulo aceptado
-    class STMGNLC_cd101b3b_7d10_40fb_bcee_9b328df3b0bb:
-        """Modulo aceptado con el comando aceptado (variante 1).
-
-        Archivo: STMGNLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb/stmMDLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.py
-        Lee ese archivo y devuelve sus datos del ciclo.
-        """
-
-        UUID = 'cd101b3b-7d10-40fb-bcee-9b328df3b0bb'
-        VARIANTE = 1
-        RUTA = 'STMGNLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb/stmMDLC_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.py'
-        INFORME = 'INFO_cd101b3b-7d10-40fb-bcee-9b328df3b0bb.md'
-
-        @classmethod
-        def ruta(cls) -> Path:
-            """Devuelve la ruta del archivo aceptado."""
-            return Path(__file__).resolve().parent / cls.RUTA
-
-        @classmethod
-        def cargar(cls):
-            """Carga el archivo aceptado como modulo y lo devuelve."""
-            ruta = cls.ruta()
-            if not ruta.is_file():
-                raise FileNotFoundError(ruta)
-            especificacion = importlib.util.spec_from_file_location(f"stmMDLC_{cls.UUID}", ruta)
-            if especificacion is None or especificacion.loader is None:
-                raise ImportError(ruta.name)
-            modulo = importlib.util.module_from_spec(especificacion)
-            especificacion.loader.exec_module(modulo)
-            return modulo
-
-        @classmethod
-        def datos(cls) -> dict:
-            """Devuelve los datos del ciclo del archivo aceptado."""
-            try:
-                datos = dict(cls.cargar().DATOS)
-            except Exception:
-                return {}
-            claves = ('uuid', 'informe', 'variante', 'salida', 'epocas', 'perdida_final')
-            return {clave: datos.get(clave) for clave in claves}
-
-        @classmethod
-        def huella(cls) -> str:
-            """Devuelve el SHA-256 del archivo aceptado (vacio si falta)."""
-            try:
-                return hashlib.sha256(cls.ruta().read_bytes()).hexdigest()
-            except OSError:
-                return ""
-
-        @classmethod
-        def resumen(cls) -> dict:
-            """Devuelve clase, uuid, variante, ruta, informe y datos."""
-            return {
-                "clase": cls.__name__,
-                "uuid": cls.UUID,
-                "variante": cls.VARIANTE,
-                "ruta": cls.RUTA,
-                "informe": cls.INFORME,
-                "huella": cls.huella(),
-                "datos": cls.datos(),
-            }
-
-        @classmethod
-        def ejecutar(cls) -> dict:
-            """Devuelve el resumen y confirma que el modulo se carga."""
-            resumen = cls.resumen()
-            resumen["cargado"] = bool(resumen["datos"])
-            return resumen
+    MODULOS_ACEPTADOS: tuple[str, ...] = ()
+    CARPETA_ACEPTADOS: str = ''
+    MODULOS_EN_CARPETA: int = 0
     # @@STMGNLC_FIN@@
 
 
@@ -8764,17 +5397,17 @@ _CHPY = _RAIZ / "ConsTructorBKPRCN" / "CHPY"
 
 if not getattr(_sys, "_chpy_registrado", False):
 
-    _sys.pycache_prefix = str(_CHPY)
+    setattr(_sys, "pycache_prefix", str(_CHPY))
 
     _CHPY.mkdir(parents=True, exist_ok=True)
 
 
 
-    def _pycache_sobrantes() -> list[_Path]:
+    def _pycache_sobrantes() -> list[Path]:
 
         """Devuelve todos los __pycache__ del proyecto salvo ConsTructorBKPRCN."""
 
-        resultado: list[_Path] = []
+        resultado: list[Path] = []
 
         for raiz_actual, dirs, _archivos in os.walk(_RAIZ):
 
@@ -8858,7 +5491,7 @@ if not getattr(_sys, "_chpy_registrado", False):
 
 # Carpeta con los modulos que aportan los bloques iniciales.
 
-CARPETA_MODULOS = Path(__file__).resolve().parent / "stm1"
+CARPETA_MODULOS = Path(__file__).resolve().parent / "LCstmblk" / "stm1"
 
 # Modulos que forman la cadena inicial, en orden.
 
@@ -9819,6 +6452,16 @@ def _ciclo_neuronal() -> str:
     try:
 
         NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(neurona=neurona)
+
+    except Exception:
+
+        pass
+
+    # Procesa los pesos de PSNRLS en VRAM y RAM, lo describe en el .md y vacia la carpeta.
+
+    try:
+
+        NeuronaPrincipal.procesar_y_limpiar_psnrls(neurona.informe.ruta)
 
     except Exception:
 
