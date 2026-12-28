@@ -1,0 +1,336 @@
+{
+  "generado_utc": "2026-12-04T11:57:55.6761255Z",
+  "objetivo": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src",
+  "archivos_cs": 321,
+  "totales": {
+    "async_void_sin_try": 13,
+    "catch_vacio": 29,
+    "marcadores": 12
+  },
+  "detalle": [
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\GodotConfig.cs",
+      "linea": 109,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\GodotHwndHost.cs",
+      "linea": 320,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\GodotHwndHost.cs",
+      "linea": 472,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\MainWindow.xaml.cs",
+      "linea": 294,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnLoaded(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\MainWindow.xaml.cs",
+      "linea": 3860,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\MainWindow.xaml.cs",
+      "linea": 2081,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\HerraMientas\\SeccionesMenu.cs",
+      "linea": 54,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void BtnSecciones_ReiniciarConexion_Click(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\p2pipfsCS\\EphemeralTunnelRunner.cs",
+      "linea": 72,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\p2pipfsCS\\IpfsManager.cs",
+      "linea": 199,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\RedP2P\\P2PNodo.cs",
+      "linea": 70,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\RedP2P\\P2PTunnelManager.cs",
+      "linea": 127,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\RedP2P\\P2PTunnelSupervisor.cs",
+      "linea": 7,
+      "tipo": "marcador:TODO",
+      "fragmento": "//    Supervisor unificado de TODOS los t\u00FAneles del ecosistema:"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\RedP2P\\SshTunnelWatchdog.cs",
+      "linea": 7,
+      "tipo": "marcador:TODO",
+      "fragmento": "//    Supervisi\u00F3n externa y centralizada de TODOS los slots de"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Seguridad\\ArranqueSeguro.cs",
+      "linea": 169,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Services\\VisorLog.cs",
+      "linea": 53,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\ArranqueSeguro.cs",
+      "linea": 151,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\GodotConfig.cs",
+      "linea": 109,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\GodotHwndHost.cs",
+      "linea": 384,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\MainWindow.xaml.cs",
+      "linea": 240,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnLoaded(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\MainWindow.xaml.cs",
+      "linea": 3738,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\ArranqueSeguro.cs",
+      "linea": 151,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\GodotConfig.cs",
+      "linea": 109,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\GodotHwndHost.cs",
+      "linea": 384,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\MainWindow.xaml.cs",
+      "linea": 242,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnLoaded(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\MainWindow.xaml.cs",
+      "linea": 3761,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Seguridad\\SeguridadSesionUnica\\IpcCanalSeguro.cs",
+      "linea": 496,
+      "tipo": "marcador:TODO",
+      "fragmento": "// TODO: Integrar con MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Seguridad\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Seguridad\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\VisorLinux\\Vistas\\VentanaPrincipal.Cuenta.cs",
+      "linea": 131,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void ArchivarRestos()"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\VisorLinux\\Vistas\\VentanaPrincipal.Cuenta.cs",
+      "linea": 144,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void ReiniciarCuenta()"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\VisorLinux\\Vistas\\VentanaPrincipal.Mundo.cs",
+      "linea": 188,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void LanzarComoAnfitrion()"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\VisorLinux\\Vistas\\VentanaPrincipal.Mundo.cs",
+      "linea": 201,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void LanzarComoInvitado()"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\p2pipfsCS\\EphemeralTunnelRunner.cs",
+      "linea": 65,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\p2pipfsCS\\IpfsManager.cs",
+      "linea": 199,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\RedP2P\\P2PNodo.cs",
+      "linea": 70,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\SeguridadSesionUnica\\IpcCanalSeguro.cs",
+      "linea": 496,
+      "tipo": "marcador:TODO",
+      "fragmento": "// TODO: Integrar con MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.5\\Services\\VisorLog.cs",
+      "linea": 53,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\p2pipfsCS\\EphemeralTunnelRunner.cs",
+      "linea": 65,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\p2pipfsCS\\IpfsManager.cs",
+      "linea": 199,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\RedP2P\\P2PNodo.cs",
+      "linea": 70,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\SeguridadSesionUnica\\IpcCanalSeguro.cs",
+      "linea": 496,
+      "tipo": "marcador:TODO",
+      "fragmento": "// TODO: Integrar con MotorAutorizacion.Autorizar(msg.TokenId, msg.Type)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\SeguridadSesionUnica\\SelloCuenta.cs",
+      "linea": 498,
+      "tipo": "marcador:XXX",
+      "fragmento": "// Agrupaci\u00F3n legible de 4 en 4 (ej. XXXX-XXXX-...)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\Actualizaciones\\LCDMWoldVirtualP2P3Dv2.8.6\\Services\\VisorLog.cs",
+      "linea": 53,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\HerraMientas\\GodotConfig.cs",
+      "linea": 109,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\HerraMientas\\GodotHwndHost.cs",
+      "linea": 312,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\HerraMientas\\MainWindow.xaml.cs",
+      "linea": 240,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnLoaded(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\HerraMientas\\MainWindow.xaml.cs",
+      "linea": 3738,
+      "tipo": "async_void_sin_try",
+      "fragmento": "async void OnConectarAmigoClicked(object sender, RoutedEventArgs e)"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\p2pipfsCS\\EphemeralTunnelRunner.cs",
+      "linea": 65,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\p2pipfsCS\\IpfsManager.cs",
+      "linea": 199,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\RedP2P\\P2PNodo.cs",
+      "linea": 70,
+      "tipo": "catch_vacio",
+      "fragmento": "catch { }"
+    },
+    {
+      "archivo": "VSC#\\Visor3Ddesarrollo\\WoldVirtual3DP2P3D\\Desarrollo\\RedP2P\\SshTunnelWatchdog.cs",
+      "linea": 7,
+      "tipo": "marcador:TODO",
+      "fragmento": "//    Supervisi\u00F3n externa y centralizada de TODOS los slots de"
+    }
+  ]
+}
