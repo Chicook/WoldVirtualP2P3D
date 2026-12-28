@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "registros": [
+    {
+      "origen": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\.dev\\tmp\\pytest_stmdef\\test_cuarentena_no_duplica_la_0\\a.py",
+      "copia": "67ab1a158bd1b617__a.py",
+      "sha256": "67ab1a158bd1b617d1fef22d86523018dadc4b7bfea7f595cd04c28199982ad9",
+      "bytes": 527,
+      "motivo": "x",
+      "fecha": "2026-11-17T14:00:30"
+    }
+  ],
+  "firma": "6a9c3eb0411ba8a585fcee110a8576fa4148b2fb0634c88cf123f8d3f2720388"
+}

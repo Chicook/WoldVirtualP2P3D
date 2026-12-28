@@ -1,0 +1,13 @@
+{
+  "algoritmo": "hmac-sha256",
+  "firma": "24eb16ca8de8fe2086a88d474cf5f05353a243f8970bb11703d4ea5895bf7290",
+  "sello": {
+    "version": 1,
+    "fecha": "2026-11-17T14:03:59+01:00",
+    "raiz": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\TLLDCD\\src",
+    "ficheros": {
+      "E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/pytest_stmdef_validacion/test_puerta_bloquea_si_el_sell0/critico.py": "1eba4dbd9cfcf594a9a99c3fa2da9b50f05899d721aa7e82795793d78c0e7904"
+    },
+    "omitidos": {}
+  }
+}

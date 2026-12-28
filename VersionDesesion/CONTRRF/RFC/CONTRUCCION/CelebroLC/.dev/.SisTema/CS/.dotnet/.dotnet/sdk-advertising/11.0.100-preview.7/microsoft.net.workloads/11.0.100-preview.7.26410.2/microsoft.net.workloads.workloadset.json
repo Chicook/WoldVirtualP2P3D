@@ -1,0 +1,20 @@
+{
+  "Microsoft.NET.Workload.Emscripten.Current": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Emscripten.net6": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Emscripten.net7": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Emscripten.net8": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Emscripten.net9": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Emscripten.net10": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.Android": "37.0.0-preview.7.2131/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.iOS": "26.5.11997-net11-p7/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.MacCatalyst": "26.5.11997-net11-p7/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.macOS": "26.5.11997-net11-p7/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.Maui": "11.0.0-preview.7.26406.9/11.0.100-preview.7",
+  "Microsoft.NET.Sdk.tvOS": "26.5.11997-net11-p7/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.Current": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.net6": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.net7": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.net8": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.net9": "11.0.100-preview.7.26381.103/11.0.100-preview.7",
+  "Microsoft.NET.Workload.Mono.ToolChain.net10": "11.0.100-preview.7.26381.103/11.0.100-preview.7"
+}
