@@ -1,0 +1,13 @@
+{
+  "v": "1.0",
+  "ts": "2026-11-18T02:03:25.9996157Z",
+  "equipo": "completo",
+  "necesario": {
+    "credenciales": false,
+    "perfil": false,
+    "llave": false,
+    "sello": false,
+    "motor": false
+  },
+  "accion": "acceso"
+}

@@ -1,0 +1,39 @@
+{
+	"bloques_dao": [
+		{
+			"bloque": 1,
+			"estacion": "identidad",
+			"hash": "d5b2770a55e4fb5c56cb1f16aca3859a0db8075cae26214bf45ff6ca9d8d7f39",
+			"nick": "PruebaDAO",
+			"nombre": "Identidad",
+			"timestamp": "2026-11-18 01:29:49"
+		},
+		{
+			"bloque": 2,
+			"estacion": "cuenta_unica",
+			"hash": "5b5fb4c20bb133a4082d6ab9bf64bbf4f98b077125bcd87ffbeddf3a96688b1e",
+			"nick": "PruebaDAO",
+			"nombre": "Cuenta única",
+			"timestamp": "2026-11-18 01:30:11"
+		},
+		{
+			"bloque": 3,
+			"estacion": "huella_equipo",
+			"hash": "271f52da3c4649e6b558eb0937744048fb5322e1449554260ffd139127e9dfc4",
+			"nick": "PruebaDAO",
+			"nombre": "Huella del equipo",
+			"timestamp": "2026-11-18 01:30:33"
+		},
+		{
+			"bloque": 4,
+			"estacion": "firma_sesion",
+			"hash": "97e0ca1ebb7b5d929b24d8f33b7c806c740ad6df7c47ae9fa886b8ae0fc6cb71",
+			"nick": "PruebaDAO",
+			"nombre": "Firma de sesión",
+			"timestamp": "2026-11-18 01:30:54"
+		}
+	],
+	"cuenta_hash": "97e0ca1ebb7b5d929b24d8f33b7c806c740ad6df7c47ae9fa886b8ae0fc6cb71",
+	"fecha_actualizacion": "2026-11-18 01:30:54",
+	"nick": "PruebaDAO"
+}
