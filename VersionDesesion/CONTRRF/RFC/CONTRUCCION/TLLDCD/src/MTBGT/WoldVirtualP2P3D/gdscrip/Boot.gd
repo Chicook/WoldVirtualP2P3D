@@ -54,7 +54,6 @@ var _sonda
 var _invitar_lucia := false
 var _iniciar_en_dao := false
 
-
 func _ready() -> void:
 	print("================================================================")
 	print("[Boot.gd] Arranque WoldVirtualP2P3D iniciado (Godot 4.7.2)")
@@ -259,14 +258,11 @@ func _reparar_avatar(cfg: ConfigFile, guardado: String, nick: String) -> String:
 	cfg.save("user://registro.cfg")
 	return guardado
 
-
-
 func _process(delta: float) -> void:
 	if not _cargando or _carga_label == null:
 		return
 	var puntos := int(Time.get_ticks_msec() / 400) % 4
 	_carga_label.text = _carga_texto + ".".repeat(puntos)
-
 
 ## El alta completa se vive dentro de la DAO (despacho, plaza, carrusel, espejo
 ## y portal). Antes de montar el mundo se libera la DAO del alta: la del mundo
