@@ -12,7 +12,7 @@ set "DEV=%CONSTRUCCION%\.dev"
 set "CS=%DEV%\CS"
 
 set "GODOT=%CS%\runtime\Godot\Godot_v4.7.2-stable_win64.exe"
-if not exist "%GODOT%" set "GODOT=%DEV%\rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
+if not exist "%GODOT%" set "GODOT=%DEV%\.SisTema\rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
 
 set "SERVER_EXE=%BASE_DIR%Servidor\bin\Debug\net8.0\WoldVirtualP2P3D.Servidor.exe"
 if not exist "%SERVER_EXE%" set "SERVER_EXE=%CS%\Publicacion\Servidor\WoldVirtualP2P3D.Servidor.exe"

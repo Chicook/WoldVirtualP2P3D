@@ -11,7 +11,7 @@ if not exist "%PY%" set "PY=E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONT
 
 set "SRV_LUCIA=%SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 set "SRV_BKCH=%SRC%\STM_BKCH\stm_bkch1\servidor_oficial.py"
-set "GODOT_EXE=E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
+set "GODOT_EXE=E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\.SisTema\rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
 set "PROYECTO_GODOT=%SRC%\MTBGT\WoldVirtualP2P3D"
 set "ESCENA=res://VistaPreviaRecepcion.tscn"
 

@@ -32,6 +32,8 @@
     <WoldVersion>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldVersion>
     <WoldMotor>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;motor&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldMotor>
     <WoldVersionFull>$(WoldVersion).0</WoldVersionFull>
+    <WoldPckSha256>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;pck_sha256&quot;\s*:\s*&quot;([0-9a-fA-F]{64})&quot;').Groups[1].Value.ToLowerInvariant())</WoldPckSha256>
+    <WoldPckBytes>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;pck_bytes&quot;\s*:\s*([0-9]+)').Groups[1].Value)</WoldPckBytes>
   </PropertyGroup>
 
   <Target Name="WoldGuardarFuenteVersion" BeforeTargets="PrepareForBuild">
