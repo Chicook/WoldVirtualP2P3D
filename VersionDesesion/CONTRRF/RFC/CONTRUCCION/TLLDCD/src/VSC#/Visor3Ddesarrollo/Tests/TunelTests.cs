@@ -96,6 +96,22 @@ namespace Visor3D.Tests
             Assert.False(gestor.Activo);
         }
 
+        // ── F0.2: túnel del motor (8911) ───────────────────────────────────────────────
+
+        [Fact]
+        public void El_supervisor_registra_el_tunel_del_motor_en_el_puerto_8911()
+        {
+            using var supervisor = new P2PTunnelSupervisor();
+
+            var slot = supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotMundo);
+
+            Assert.NotNull(slot);
+            Assert.Equal(8911, slot!.PuertoLocal);
+            // Sin este slot, un invitado no puede llegar al WebSocket del motor.
+            Assert.NotNull(supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotP2P));
+            Assert.NotNull(supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotWebNodo));
+        }
+
         // ── Catálogo único de proveedores ──────────────────────────────────────────────
 
         [Fact]

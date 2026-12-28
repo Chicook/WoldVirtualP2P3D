@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -90,7 +89,7 @@ namespace Visor3D
                 Directory.CreateDirectory(TestUserDir);
                 File.WriteAllText(Path.Combine(TestUserDir, "llave_acceso.json"), jsonContent, Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch { /* intencional: creación de usuario de prueba; best-effort */ }
         }
 
         private void OnDescargarLlaveClicked(object sender, RoutedEventArgs e)
@@ -133,7 +132,8 @@ namespace Visor3D
                     $"Copia de «La Llave» guardada correctamente en:\n{dialog.FileName}",
                     "Llave Exportada", MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 MessageBox.Show($"Error al exportar la llave:\n{ex.Message}",
                                 "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }

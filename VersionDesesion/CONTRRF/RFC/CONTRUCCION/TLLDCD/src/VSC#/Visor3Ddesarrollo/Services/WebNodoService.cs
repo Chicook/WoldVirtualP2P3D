@@ -70,6 +70,21 @@ namespace Visor3D.Services
             set => _publicTunnelUrl = value;
         }
 
+        /// <summary>Señal de invitación propia en JSON, servida en GET /api/senal.</summary>
+        public string? SenalJson { get; set; }
+
+        /// <summary>Proveedor dinámico de la señal; se evalúa en cada GET /api/senal y /api/p2p-status.</summary>
+        public Func<string?>? ProveedorSenalJson { get; set; }
+
+        /// <summary>Despachador en memoria de rutas DAO remotas autenticadas por invitación.</summary>
+        public Func<string, string, JsonElement, object?>? ProcesadorDao { get; set; }
+
+        /// <summary>URL pública del túnel del motor (8911), la que abre el mundo 3D.</summary>
+        public string? UrlMundo { get; set; }
+
+        /// <summary>Disparado cuando otro nodo publica su señal en este portal.</summary>
+        public event Action<string?>? SenalRecibida;
+
         /// <summary>True si el túnel del portal corre en modo degradado (SSH gratuito) vs Cloudflare (T2-06).</summary>
         public bool IsDegradedMode { get; set; }
 
@@ -928,10 +943,32 @@ namespace Visor3D.Services
                     return;
                 }
 
-                // /api/p2p-status es una señal pública de presencia. La URL de
-                // invitación solo se devuelve a quien ya presenta el token válido.
-                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
-                if (!consultaPresencia &&
+                // /api/p2p-status y /api/senal son señales públicas de presencia.
+                // La URL de invitación solo se devuelve a quien presenta token válido.
+                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase);
+                bool esRutaDao = path.Equals("/api/session/connect", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/register", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/heartbeat", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/dao/members", StringComparison.OrdinalIgnoreCase);
+                if (esRutaDao)
+                {
+                    string? invReq = req.QueryString["invitacion"];
+                    if (string.IsNullOrWhiteSpace(invReq))
+                        invReq = req.Headers["X-WVP-Invitacion"];
+                    bool autorizadoInv = TokenValido(invReq, TokenInvitacion);
+                    bool autorizadoToken = TokenValido(req.QueryString["token"], _apiToken);
+                    if (ProcesadorDao == null || (!autorizadoInv && !autorizadoToken))
+                    {
+                        res.StatusCode = 403;
+                        var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
+                        res.ContentType = "application/json";
+                        res.ContentLength64 = prohibido.Length;
+                        await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
+                        return;
+                    }
+                }
+                else if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
                     !TokenValido(req.QueryString["token"], _apiToken))
                 {
@@ -1049,16 +1086,90 @@ namespace Visor3D.Services
                     res.ContentLength64 = bytes.Length;
                     await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
+                else if (path == "/api/senal" && req.HttpMethod == "POST")
+                {
+                    using var lectorSenal = new StreamReader(req.InputStream, Encoding.UTF8);
+                    string cuerpoSenal = await lectorSenal.ReadToEndAsync();
+                    if (string.IsNullOrWhiteSpace(cuerpoSenal))
+                    {
+                        res.StatusCode = 400;
+                        var error = Encoding.UTF8.GetBytes("{\"error\":\"senal vacia\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = error.Length;
+                        await res.OutputStream.WriteAsync(error, 0, error.Length);
+                    }
+                    else
+                    {
+                        SenalRecibida?.Invoke(cuerpoSenal);
+                        var ok = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = ok.Length;
+                        await res.OutputStream.WriteAsync(ok, 0, ok.Length);
+                    }
+                }
+                else if (path == "/api/senal")
+                {
+                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "{}";
+                    var bytesSenal = Encoding.UTF8.GetBytes(senalViva);
+                    res.ContentType = "application/json; charset=utf-8";
+                    res.ContentLength64 = bytesSenal.Length;
+                    await res.OutputStream.WriteAsync(bytesSenal, 0, bytesSenal.Length);
+                }
+                else if (esRutaDao && ProcesadorDao != null)
+                {
+                    string cuerpoStr = "";
+                    if (req.HasEntityBody)
+                    {
+                        using var lectorDao = new StreamReader(req.InputStream, Encoding.UTF8);
+                        cuerpoStr = await lectorDao.ReadToEndAsync();
+                    }
+                    var bodyRemoto = InyectarMarcaRemota(cuerpoStr);
+                    object? respuestaDao = ProcesadorDao(req.HttpMethod.ToUpperInvariant(), path, bodyRemoto);
+                    if (respuestaDao == null)
+                    {
+                        res.StatusCode = 404;
+                        var err = Encoding.UTF8.GetBytes("{\"error\":\"not_found\"}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = err.Length;
+                        await res.OutputStream.WriteAsync(err, 0, err.Length);
+                    }
+                    else
+                    {
+                        var bytes = JsonSerializer.SerializeToUtf8Bytes(respuestaDao);
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    }
+                }
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
                     string? hostRaiz = req.QueryString["host"];
                     string? invitacionRecibida = req.QueryString["invitacion"];
                     bool puedeInvitar = TokenValido(invitacionRecibida, TokenInvitacion);
+                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "";
+                    object? senal = null;
+                    if (!string.IsNullOrWhiteSpace(senalViva))
+                    {
+                        try
+                        {
+                            using var docSenal = JsonDocument.Parse(senalViva);
+                            senal = docSenal.RootElement.Clone();
+                        }
+                        catch (JsonException)
+                        {
+                            senal = null;
+                        }
+                    }
+                    string urlMundoLimpia = string.IsNullOrWhiteSpace(UrlMundo)
+                        ? (string.IsNullOrWhiteSpace(tunnel) ? "" : tunnel.Replace("https://", "wss://").Replace("http://", "ws://"))
+                        : UrlMundo!;
                     var payload = new
                     {
                         online = !string.IsNullOrWhiteSpace(tunnel),
                         tunnel_url = tunnel,
+                        url_mundo = urlMundoLimpia,
+                        senal,
                         invitacion_url = puedeInvitar
                             ? ConstruirEnlaceInvitacion(tunnel, hostRaiz, TokenInvitacion)
                             : "",
@@ -1091,6 +1202,26 @@ namespace Visor3D.Services
                 try { ctx.Response.OutputStream.Close(); }
                 catch (Exception ex) { VisorLog.Error("WebNodo: error cerrando OutputStream", ex); }
             }
+        }
+
+        private static JsonElement InyectarMarcaRemota(string cuerpoJson)
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(cuerpoJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(cuerpoJson);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in doc.RootElement.EnumerateObject())
+                            dict[prop.Name] = prop.Value.Clone();
+                    }
+                }
+                catch (JsonException) { /* intencional: cuerpo JSON inválido se sustituye por objeto con marca remota */ }
+            }
+            dict["remoto"] = true;
+            return JsonSerializer.SerializeToElement(dict);
         }
 
         private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)

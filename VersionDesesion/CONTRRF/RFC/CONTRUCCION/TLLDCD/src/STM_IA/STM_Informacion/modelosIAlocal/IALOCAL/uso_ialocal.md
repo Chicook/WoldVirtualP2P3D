@@ -253,3 +253,93 @@ Pregunta: puedes  analizarte  a ti  misma  y darme  una opinion  objetiva?
 
 ## qwen2.5:7b — OK
 Pregunta: ¿que necesitarias  para  optimizar  la ram?
+
+## qwen2.5:7b — OK
+Pregunta: hola  lucia
+
+## qwen2.5:7b — OK
+Pregunta: Hola  lucia como estas
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [HISTORIAL DE CONVERSACION: recuerda estos turnos anteriores y responde usando lo que LucIA ya dijo]
+Usuario: Hola  luci
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a9049c86
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia., puedes  analizarte en profundidad  a  ti misma  y crear  un plan de desarrollo detallado de como  te  refac
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_888283de
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia ¿que tal te encuentras?
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_9bf01066
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_9bf01066
+
+## qwen2.5:7b — OK
+Pregunta: ¿lucia  como estas  hoy  de saluz  interna?
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia buenas  noches
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a8398c52
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a8398c52
+
+## qwen2.5:7b — OK
+Pregunta: hola  lucia
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_6c3718e4
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_6c3718e4
+
+## qwen2.5:7b — OK
+Pregunta: hola como estas
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f

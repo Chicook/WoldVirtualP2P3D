@@ -100,6 +100,8 @@ func _ready() -> void:
 	_sonda = Sonda.new()
 	_sonda.name = "Sonda"
 	add_child(_sonda)
+	# H1b: abrir el WebSocket del mundo (8911) al arrancar el visor, antes de cruzar a la isla.
+	_iniciar_red_mundo_temprana()
 
 	# Vista previa técnica del visor: usa un avatar de catálogo para mostrar la
 	# DAO aunque este perfil de prueba no tenga cuenta local. No guarda ni altera
@@ -155,6 +157,43 @@ func _ready() -> void:
 	print("[Boot] Recepción de LucIA en la DAO: alta en su despacho")
 	_cargar_nick_guardado()
 	_mostrar_onboarding()
+
+
+## H1b: Abre la red del mundo (8911) desde el arranque en la DAO para que otros visores
+## puedan conectarse al WebSocket del motor incluso antes de salir de la sede de LucIA.
+func _iniciar_red_mundo_temprana() -> void:
+	if _sonda == null or not is_instance_valid(_sonda):
+		return
+	var red := preload("res://gdscrip/Red.gd")
+	if red.sesion_validada():
+		return
+	var objetivo: Dictionary = red.resolver_objetivo()
+	if bool(objetivo.get("is_client", false)):
+		call_deferred("_intentar_conectar_cliente_temprano")
+	else:
+		objetivo["force_host"] = true
+		objetivo["port"] = red.puerto_ws_local()
+		var res_host: Dictionary = await _sonda.iniciar_transporte_temprano(objetivo)
+		if bool(res_host.get("ok", false)):
+			print("[Boot.gd] Red del mundo abierta al arrancar en puerto ", objetivo["port"])
+
+
+func _intentar_conectar_cliente_temprano() -> void:
+	if _sonda == null or not is_instance_valid(_sonda):
+		return
+	var red := preload("res://gdscrip/Red.gd")
+	for intento in 4:
+		if not is_inside_tree() or red.sesion_validada():
+			return
+		while is_inside_tree() and bool(_sonda.get("_abierta")):
+			await get_tree().create_timer(0.2).timeout
+		if not is_inside_tree() or red.sesion_validada():
+			return
+		var res: Dictionary = await _sonda.validar_conexion(6000)
+		if bool(res.get("ok", false)):
+			print("[Boot.gd] Red del mundo conectada tempranamente como cliente en la DAO.")
+			return
+		await get_tree().create_timer(3.0).timeout
 
 
 ## ¿Arranca para la autoprueba del visor (sin recepción)?

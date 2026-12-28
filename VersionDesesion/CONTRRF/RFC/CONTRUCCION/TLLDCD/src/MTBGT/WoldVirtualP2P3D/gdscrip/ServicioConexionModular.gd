@@ -53,9 +53,86 @@ func solicitar(metodo: String, ruta: String, datos: Dictionary = {}, sonda: Node
 		if transporte != null and transporte.has_method("solicitar_modular"):
 			return await transporte.call("solicitar_modular", metodo, ruta, datos)
 		return {"ok": false, "status": 503, "body": {"error": "No se encontró Sonda para reenviar al anfitrión."}}
+	var remoto := _resolver_destino_dao_remoto()
+	if not remoto.is_empty():
+		var resp_http := await _solicitar_http_remoto(metodo, ruta, datos,
+			str(remoto.get("base_url", "")), str(remoto.get("invitacion", "")))
+		if bool(resp_http.get("ok", false)) or int(resp_http.get("status", 0)) in [400, 403, 404]:
+			return resp_http
 	if OS.get_environment("WVP_LAUNCH_SERVER") == "1" or DirAccess.dir_exists_absolute(_raiz_ipc.path_join("requests")):
 		return await solicitud_local(metodo, ruta, datos)
 	return {"ok": false, "status": 503, "body": {"error": "No hay sesión conectada ni servidor DAO local."}}
+
+
+func _resolver_destino_dao_remoto() -> Dictionary:
+	var base_url := ""
+	var invitacion := ""
+	var rutas_sesion := [
+		"user://p2p_session.json",
+		OS.get_executable_path().get_base_dir().path_join("test_user_data/user/p2p_session.json"),
+		OS.get_executable_path().get_base_dir().path_join("p2p_session.json")
+	]
+	for ruta_cfg in rutas_sesion:
+		if FileAccess.file_exists(ruta_cfg):
+			var fa := FileAccess.open(ruta_cfg, FileAccess.READ)
+			if fa != null:
+				var parsed: Variant = JSON.parse_string(fa.get_as_text())
+				fa.close()
+				if parsed is Dictionary:
+					var d: Dictionary = parsed
+					if bool(d.get("esCliente", false)):
+						var p_url := str(d.get("peerUrl", "")).strip_edges()
+						invitacion = str(d.get("invitacion", "")).strip_edges()
+						if p_url.begins_with("http://") or p_url.begins_with("https://"):
+							base_url = p_url.split("?")[0].trim_suffix("/")
+						elif not str(d.get("remoteIp", "")).strip_edges().is_empty():
+							var rip := str(d.get("remoteIp", "")).strip_edges()
+							if Red.parece_dominio_publico(rip):
+								base_url = "https://" + rip
+							elif rip != "127.0.0.1" and rip != "localhost":
+								base_url = "http://%s:%d" % [rip, Red.PUERTO_PORTAL_MIN]
+					break
+	if base_url.is_empty():
+		var obj := Red.resolver_objetivo()
+		if bool(obj.get("is_client", false)):
+			var host := str(obj.get("host", "")).strip_edges()
+			invitacion = str(obj.get("invitacion", invitacion)).strip_edges()
+			if not host.is_empty() and host != "127.0.0.1" and host != "localhost":
+				if Red.parece_dominio_publico(host):
+					base_url = "https://" + host
+				else:
+					base_url = "http://%s:%d" % [host, Red.PUERTO_PORTAL_MIN]
+	if base_url.is_empty() or invitacion.is_empty():
+		return {}
+	return {"base_url": base_url, "invitacion": invitacion}
+
+
+func _solicitar_http_remoto(metodo: String, ruta: String, datos: Dictionary, base_url: String, invitacion: String) -> Dictionary:
+	if not is_inside_tree():
+		return {"ok": false, "status": 503, "body": {"error": "El servicio DAO aún no está en el árbol de escena."}}
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	add_child(http)
+	var sep := "&" if ruta.contains("?") else "?"
+	var url := "%s%s%sinvitacion=%s" % [base_url.trim_suffix("/"), ruta, sep, invitacion.uri_encode()]
+	var headers := PackedStringArray([
+		"Content-Type: application/json",
+		"X-WVP-Invitacion: " + invitacion
+	])
+	var verbo := HTTPClient.METHOD_POST if metodo.to_upper() == "POST" else HTTPClient.METHOD_GET
+	var cuerpo := JSON.stringify(datos) if verbo == HTTPClient.METHOD_POST else ""
+	var err := http.request(url, headers, verbo, cuerpo)
+	if err != OK:
+		http.queue_free()
+		return {"ok": false, "status": 503, "body": {"error": "No se pudo consultar WebNodo DAO (%d)." % err}}
+	var res: Array = await http.request_completed
+	http.queue_free()
+	var codigo := int(res[1]) if res.size() > 1 else 0
+	var texto := (res[3] as PackedByteArray).get_string_from_utf8() if res.size() > 3 else ""
+	var parsed: Variant = JSON.parse_string(texto) if not texto.is_empty() else {}
+	if parsed == null:
+		parsed = {"raw": texto}
+	return {"ok": codigo >= 200 and codigo < 300, "status": codigo, "body": parsed}
 
 
 func solicitud_local(metodo: String, ruta: String, datos: Dictionary = {}) -> Dictionary:
@@ -136,7 +213,7 @@ func _iniciar_servidor_si_corresponde() -> void:
 		return
 	var puerto := OS.get_environment("WVP_PORT").strip_edges()
 	if puerto.is_empty():
-		puerto = "8765"
+		puerto = "8766"
 	_pid_servidor = OS.create_process(ejecutable,
 		PackedStringArray(["--urls", "http://0.0.0.0:" + puerto]), false)
 	if _pid_servidor <= 0:

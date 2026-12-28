@@ -347,6 +347,7 @@ class EstiloTerminalLucIA:
             ("refactorizar", "Copia el contenido actual de PRY a RFC."),
             ("actualizar", "Reemplaza PRY con una nueva version de RFC."),
             ("IA local", "Analiza un archivo y crea un plan de refactorizacion."),
+            ("revision LC <dir>", "Analiza un directorio y muestra su informe."),
             ("cerrar", "Cierra LucIA usando el cierre normal del sistema."),
             ("salir / exit", "Guarda el checkpoint sinaptico en PSNRL y sincroniza con IPFS."),
         ]

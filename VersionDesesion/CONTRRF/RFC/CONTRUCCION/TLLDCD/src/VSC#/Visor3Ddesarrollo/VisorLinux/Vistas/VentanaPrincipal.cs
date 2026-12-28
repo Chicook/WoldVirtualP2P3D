@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -167,11 +167,11 @@ namespace Visor3D.Linux.Vistas
         private void CerrarTodo()
         {
             _reloj.Stop();
-            try { _chat?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { _relay?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { _red?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { _motor.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { _portal.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _chat?.Dispose(); } catch { /* intencional: dispose del chat; defensivo */ }
+            try { _relay?.Dispose(); } catch { /* intencional: dispose del relay; defensivo */ }
+            try { _red?.Dispose(); } catch { /* intencional: dispose de la red; defensivo */ }
+            try { _motor.Dispose(); } catch { /* intencional: dispose del motor; defensivo */ }
+            try { _portal.Dispose(); } catch { /* intencional: dispose del portal; defensivo */ }
             VisorLog.Info("[visor] Visor Linux cerrado.");
         }
 
@@ -264,7 +264,8 @@ namespace Visor3D.Linux.Vistas
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Estado($"No se pudo abrir el navegador: {ex.Message}", error: true);
             }
         }

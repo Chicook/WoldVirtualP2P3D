@@ -5,60 +5,37 @@ nombre -> funcion con ayuda integrada.
 """
 from __future__ import annotations
 
-import logging
-from typing import Any, Callable, Dict, Final, List, Optional, Tuple
-
-logger: logging.Logger = logging.getLogger("WoldVirtualP2P3D.CMFG.SBSTM")
+import importlib.util as _importlib_util
+import sys
+from pathlib import Path
+from typing import Any, Callable, Dict, Final, List, Optional
 
 ComandoFn = Callable[..., Optional[str]]
 
 _REGISTRO: Dict[str, Dict[str, Any]] = {}
 
 
-def registrar_comando(
-    nombre: str,
-    funcion: ComandoFn,
-    ayuda: str = "",
-    alias: Optional[List[str]] = None,
-) -> None:
-    """Registra un comando. Los alias apuntan a la misma funcion."""
-    entrada = {"funcion": funcion, "ayuda": ayuda or "(sin ayuda)"}
-    _REGISTRO[nombre.lower()] = entrada
-    for a in alias or []:
-        _REGISTRO[a.lower()] = entrada
+_RUTA_BLK9STM3 = (
+    Path(__file__).resolve().parents[5]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK9STM3.py"
+)
+_clave = "_stm_blk9stm3"
+_blk9: Any
+if _clave in sys.modules:
+    _blk9 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK9STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK9STM3}")
+    _blk9 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk9
+    _spec.loader.exec_module(_blk9)
 
-
-def _buscar_entrada(texto: str) -> Tuple[Optional[Dict[str, Any]], str, str]:
-    t = (texto or "").strip().lower()
-    if not t:
-        return None, "", ""
-    if t in _REGISTRO:
-        return _REGISTRO[t], t, ""
-    for cmd in sorted(_REGISTRO.keys(), key=len, reverse=True):
-        if t == cmd or t.startswith(cmd + " "):
-            args = (texto or "").strip()[len(cmd):].strip()
-            return _REGISTRO[cmd], cmd, args
-    partes = (texto or "").strip().split(None, 1)
-    if partes and partes[0].lower() in _REGISTRO:
-        args = partes[1] if len(partes) > 1 else ""
-        return _REGISTRO[partes[0].lower()], partes[0].lower(), args
-    return None, "", ""
-
-
-def despachar(texto: str, contexto: Any = None) -> Optional[str]:
-    """Ejecuta el comando si el texto coincide con un nombre registrado.
-
-    Devuelve el resultado de la funcion, o None si no es un comando.
-    Nunca lanza excepcion.
-    """
-    entrada, cmd, args = _buscar_entrada(texto)
-    if not entrada:
-        return None
-    try:
-        return entrada["funcion"](args, contexto)
-    except Exception as exc:
-        logger.warning("[comandos] '%s' fallo: %s", cmd, exc)
-        return f"[comando] error: {exc}"
+# Comparte el registro con BLK9 para que listar y es_comando vean lo mismo.
+_REGISTRO = _blk9._REGISTRO
+registrar_comando = _blk9.registrar_comando
+_buscar_entrada = _blk9._buscar_entrada
+despachar = _blk9.despachar
 
 
 def es_comando(texto: str) -> bool:
