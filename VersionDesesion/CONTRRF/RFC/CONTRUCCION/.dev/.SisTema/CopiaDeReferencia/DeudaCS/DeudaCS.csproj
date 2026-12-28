@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    DeudaCS — analizador estatico de deuda tecnica C# del taller.
+    Herramienta de .dev: obj/bin/NuGet se redirigen a .dev/_tmp_build para
+    no ensuciar el arbol y para poder compilar en sandboxes que niegan la
+    escritura en el arbol de fuentes. global.json local (rollForward
+    latestMajor) para no depender del SDK 8.0.400 ausente en esta maquina.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DeudaCS</AssemblyName>
+    <RootNamespace>WoldVirtual.Deuda</RootNamespace>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\..\_tmp_build\DeudaCS\obj\</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildProjectDirectory)\..\_tmp_build\DeudaCS\bin\</OutputPath>
+    <RestorePackagesPath>$(MSBuildProjectDirectory)\..\_tmp_build\nuget\</RestorePackagesPath>
+  </PropertyGroup>
+
+</Project>
