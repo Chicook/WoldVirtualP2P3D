@@ -10,7 +10,7 @@
 |---|---|
 | **Fecha de la jornada** | 2026-12-28 (Europe/Madrid) |
 | **Rama de trabajo** | `DevDeepSeekHarnessIA` |
-| **HEAD verificado** | `1a5dc802` — local = `origin/DevDeepSeekHarnessIA` |
+| **HEAD al redactar** | `1a5dc802` — el propio plan quedó commiteado en `9496d5ed` |
 | **Commits ya existentes hoy en esta rama** | 4 (13:03–13:10), reubicación de `.dev` |
 | **Línea analizada como referencia** | `origin/DevDevinIA` @ `425d43c3` |
 | **Contraparte del PR #264** | `DevGithubCopilot` @ `84e2c3d1` (según la API de GitHub) |
@@ -18,6 +18,12 @@
 | **Convención de rutas** | `SRC` = `VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src` · `DEV` = `VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev` |
 | **Estado del árbol** | limpio antes de añadir este documento; el build local no pudo medirse por un ACL sobre `obj` (§2.4) |
 | **Naturaleza** | planificación con evidencia estática y de Git; no es una ejecución |
+
+> **Avance de ejecución (2026-12-28, tras B0–B2):** B0 fijado y B1/B2 aplicados en
+> el commit `fbece191`. La guarda PCK se probó con
+> `-t:WoldVerificarAnclaPck`: el PCK canónico termina con exit 0 y el divergente
+> (`ce040262…`) con exit 1. El build completo sigue bloqueado por ACL sobre `obj`.
+> B3–B6 quedan pendientes.
 
 ---
 
