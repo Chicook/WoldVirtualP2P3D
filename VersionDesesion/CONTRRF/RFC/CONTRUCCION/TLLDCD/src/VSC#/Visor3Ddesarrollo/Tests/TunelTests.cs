@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Visor3D.RedP2P;
 using Xunit;
 
@@ -12,6 +15,8 @@ namespace Visor3D.Tests
     /// <c>plan_desarrollo_tuneles_efimeros_2026-12-07.md</c>):
     ///  · TT-21: barrido de huérfanos sin matar procesos ajenos y slots de PID independientes.
     ///  · TT-22: ciclo de vida seguro del gestor (arranque/parada idempotentes).
+    ///  · C7: barrido con PID reciclado real, slots por puerto frente al legado, backoff de
+    ///    reconexión desincronizado (E-FT2) y turno por proveedor (serializa los intentos).
     /// También cubre el catálogo único de proveedores (jitter y orden de preferencia).
     ///
     /// Ningún test toca el perfil real del usuario: los ficheros de PID van a un directorio
