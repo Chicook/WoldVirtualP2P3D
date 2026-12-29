@@ -738,7 +738,7 @@ el PR #203; `DevCursorIA` sin tocar; sin merge.
 | Fase | Tarea | Estado | Cierre |
 |---|---|---|---|
 | FT1 | **TT-11** slot por instancia | ✅ | **C2** · `Slot = $"p2p-{PuertoLocal}"` + barrido del legado `"p2p"` (migración). |
-| FT1 | **TT-12** persistir PID en el runner/WebNodo | 🟡 | PID en los llamadores (`"webnodo"`) y ahora en `TunnelModule` (`"servidor"`, **C4**); **no** dentro de `EphemeralTunnelRunner`. |
+| FT1 | **TT-12** persistir PID en el runner/WebNodo | ✅ | **C8** · el PID se persiste dentro de `EphemeralTunnelRunner.StartAsync` (slot aportado por el llamador) en cuanto arranca el cliente, y se olvida si no publica; `MainWindow` ya no persiste desde el llamador. |
 | FT1 | **TT-13** watchdog del túnel WebNodo | 🟡 | Solo en el monólito (`VigilarCaidaTunelWebNodo`); sin cambios por C1–C7. |
 | FT2 | **TT-14** catálogo único + jitter + mutex | ✅ | **C1** · consumido por `P2PTunnelManager`, `P2PWebNode` y `MainWindow` (candidatos + `ConJitter` + `AdquirirTurnoAsync`). |
 | FT2 | **TT-16** `TunnelModule` delega/persiste PID | ✅ | **C4** · registro de PID autocontenido (BCL) + `BarrerHuerfano`. |
@@ -746,7 +746,7 @@ el PR #203; `DevCursorIA` sin tocar; sin merge.
 | FT3 | **TT-15** health-check periódico | 🟡 | Solo en el monólito (sonda DNS/HTTP); sin cambios por C1–C7. |
 | FT3 | **TT-18** UI modo degradado | 🔴 | **C3** · la API (`P2PTunnelSupervisor.ObtenerEstadoModoGlobal`) se retiró con el motor muerto; pendiente reubicar si se necesita. |
 | FT3 | **TT-19** documentar/fijar fingerprint SSH | ✅ | **C1/C4** · `accept-new` en el catálogo y en todos los motores vivos + `TunnelModule`. |
-| FT3 | **TT-20** log a fichero con causa | 🟡 | `P2PTunnelManager` ya usa `TunelLog` (`%LOCALAPPDATA%\WoldVirtualP2P3D\logs\tunnel.log`); `TunnelModule` sigue en `Console.WriteLine`. |
+| FT3 | **TT-20** log a fichero con causa | ✅ | **C8** · `TunnelModule` (Servidor) registra con `TunelLog` (`%LOCALAPPDATA%\WoldVirtualP2P3D\logs\tunnel.log`, compartido por inclusión de fuente, patrón `VisorLinux`); sin `Console.WriteLine` perdidos en el servicio. |
 | FT4 | **TT-21** test barrido/PID independientes | ✅ | `TunelTests` base + **C7** (PID reciclado real, slot por puerto vs. legado). |
 | FT4 | **TT-22** test ciclo de vida | ✅ | `TunelTests` (`Detener_es_idempotente_y_no_deja_tunel_activo`). |
 | FT4 | **TT-23** regla QA antirregresión | ✅ | **C6** · `QA-TUNEL-MOTOR-UNICO` → 0 hallazgos; se excluye del escaneo la copia congelada `Desarrollo/`. |
@@ -827,6 +827,9 @@ Sin abrir alcance del PR #203; son cambios de la rama `DevTraeIA` centrados en c
   revisar exclusiones. Cierra N-06.
 - **C7 · Pruebas de conectividad.** Ampliar `TunelTests` con: barrido con PID reciclado real,
   slots independientes por puerto y una prueba de reconexión sin sincronía (E-FT1/E-FT2).
+- **C8 · Cerrar los avisos de la tabla.** Centralizar la persistencia de PID en
+  `EphemeralTunnelRunner` (TT-12) y hacer que `TunnelModule` registre a fichero con `TunelLog`
+  (TT-20). Cierra TT-12 y TT-20.
 
 #### 9.8.1 Estado de ejecución (29/12/2026 · rama `DevTraeIA`)
 
@@ -839,9 +842,11 @@ Sin abrir alcance del PR #203; son cambios de la rama `DevTraeIA` centrados en c
 | C5 · Unificar `MainWindow` | ✅ | El partial `MainWindow.Red.cs` está vacío: no hay duplicación activa de túnel (N-03 zanjado). |
 | C6 · Ejecutar el gate | ✅ | `QA-TUNEL-MOTOR-UNICO` → **0 hallazgos / LIMPIO**. Se excluye del escaneo la copia congelada `WoldVirtual3DP2P3D/Desarrollo/` (no compilada en el visor), con el mismo criterio que `Actualizaciones/`. |
 | C7 · Pruebas de conectividad | ✅ | `TunelTests`: barrido con PID reciclado real, slot por puerto frente al legado, backoff de reconexión desincronizado (E-FT2) y turno por proveedor. **10/10 en verde**. |
+| C8 · Cerrar los avisos TT-12/TT-20 | ✅ | `EphemeralTunnelRunner.StartAsync` persiste el PID del cliente al arrancar y lo olvida si no publica (slot del llamador); `MainWindow` deja de persistir desde el llamador y olvida el PID si el túnel no valida. `TunnelModule` escribe con `TunelLog` (`TunelLog.cs` compartido por `<Compile Include>`, patrón `VisorLinux`). Visor y Servidor: **0/0**. |
 
 Verificación: los tres proyectos afectados (`Visor3D`, `WoldVirtual.Servidor`, `Visor3DTests`)
-compilan con **0 errores y 0 warnings**; comandos reproducibles en §9.9.
+compilan con **0 errores y 0 warnings**, los tests de túneles quedan **10/10** y la puerta
+`QA-TUNEL-MOTOR-UNICO` sigue **ABIERTA (0 hallazgos / LIMPIO)**; comandos reproducibles en §9.9.
 
 ### 9.9 Verificación reproducible de túneles
 
