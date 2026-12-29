@@ -56,11 +56,20 @@ namespace Visor3D.RedP2P
         public const string ClaveCloudflare = "cloudflare";
         public const string ClaveLocalhostRun = "localhost.run";
         public const string ClaveServeo = "serveo.net";
+        public const string ClaveServeo443 = "serveo.net:443";
 
         // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
         /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
         public const string ArgsCloudflare =
             "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
+
+        /// <summary>
+        /// Variante de Cloudflare que fija la cabecera <c>Host</c> al puerto local. La necesitan
+        /// los portales locales (p. ej. el servidor Godot del WebNodo) que validan el Host; el
+        /// puerto aparece dos veces, así que el marcador <c>{0}</c> se repite.
+        /// </summary>
+        public const string ArgsCloudflareConHost =
+            "tunnel --no-autoupdate --url http://127.0.0.1:{0} --http-host-header 127.0.0.1:{0}";
 
         // OpenSSH: StrictHostKeyChecking=accept-new fija (TOFU) la clave de host al primer uso y
         // rechaza un cambio posterior. Antes era "=no" con UserKnownHostsFile=NUL, que ni
@@ -113,6 +122,10 @@ namespace Visor3D.RedP2P
             lista.Add(new ProveedorTunel(
                 ClaveServeo, "serveo.net", ssh,
                 $"{OpcionesSsh} -R 80:localhost:{{0}} serveo.net",
+                PatronServeo, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClaveServeo443, "serveo.net (443)", ssh,
+                $"{OpcionesSsh} -p 443 -R 80:localhost:{{0}} serveo.net",
                 PatronServeo, TimeoutSshMs, false));
 
             return lista;
