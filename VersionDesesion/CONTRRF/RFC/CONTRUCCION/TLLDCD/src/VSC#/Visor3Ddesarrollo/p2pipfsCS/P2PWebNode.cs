@@ -238,15 +238,13 @@ namespace Visor3D.Services.P2PIPFS
 
 
             // ÔöÇÔöÇ Opciones 2-4: SSH reverso (Serveo, localhost.run) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-            string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-            if (!File.Exists(sshExe)) sshExe = "ssh";
-
-            // Los candidatos SSH (argumentos, patrón y timeout) los aporta el catálogo único:
-            // una sola fuente de verdad frente a las copias divergentes (hallazgo H-08).
+            // Los candidatos SSH (ejecutable, argumentos, patrón y timeout) los aporta el
+            // catálogo único: una sola fuente de verdad frente a las copias divergentes (H-08).
             var candidates = CatalogoProveedoresTunel.ObtenerCandidatos()
-                .Where(c => !c.EsCloudflare)
+                .Where(c => !c.EsCloudflare && c.Ejecutable is not null)
                 .Select(c => new
                 {
+                    Exe  = c.Ejecutable!,
                     Name = c.Nombre,
                     Args = string.Format(c.PlantillaArgs, Port),
                     Pat  = c.PatronUrl,
@@ -258,7 +256,7 @@ namespace Visor3D.Services.P2PIPFS
                 if (token.IsCancellationRequested) return null;
                 LogStatus($"   ÔåÆ {c.Name}...");
 
-                string? url = await TryRunProcessTunnelAsync(sshExe, c.Args, c.Pat, c.Tmo, token);
+                string? url = await TryRunProcessTunnelAsync(c.Exe, c.Args, c.Pat, c.Tmo, token);
                 if (!string.IsNullOrEmpty(url))
                 {
                     LogStatus($"­ƒîì T├║nel activo ÔÇö {c.Name}: {url}");
