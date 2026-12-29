@@ -1019,6 +1019,48 @@ implementación, ejercitada por las pruebas y por el self-test fail-closed de ar
 
 ---
 
+## 10. Señalización P2P en cadena (añadido 2026-12-29, tras §9)
+
+**Petición.** *«Un sistema tipo blockchain: el usuario 1 se conecta, abre un túnel y lanza
+una señal; el siguiente usuario se conecta al usuario 1, crea un túnel y lanza una señal; y
+así sucesivamente.»* Sin servidor central.
+
+**Diseño (reutiliza el blindaje, no duplica motores).** La unidad es la **señal encadenada
+firmada** `SenalP2P`:
+
+| campo | papel (analogía bloque) |
+|---|---|
+| `Id` | SHA-256 de la forma canónica (sin firma) → identidad del eslabón |
+| `PadreId` | `Id` de la señal anterior → **enlace** de la cadena (vacío = génesis) |
+| `Secuencia` | posición (padre.Secuencia + 1) |
+| `Origen` / `Usuario` / `EmitidaUtc` / `ExpiraUtc` | metadatos y **TTL** (frescura) |
+| `ClavePublica` | clave ECDSA P-256 del emisor (viaja en la señal) |
+| `Firma` | ECDSA-SHA256 sobre la forma canónica → **verificable sin secreto compartido** |
+
+`CadenaSenales` (gestor fail-closed, en `RedP2P/`): `EmitirLocal` crea y firma la señal
+encadenada a la **cabeza** actual; `Importar` verifica formato, cotas, `Id` recomputado,
+firma ECDSA y frescura, y **audita como amenaza** todo rechazo; tope estricto
+`LimitesEntrada.MaxSenales = 256`.
+
+**Encadenamiento (flujo pedido).** `RedP2PServicio.ConectarConParAsync` **importa primero** la
+cadena del par y **después** llama a `EmitirSenalLocal()`: si la cadena está vacía, la señal es
+génesis (usuario 1); si ya se importó la del anfitrión, la señal propia enlaza con su cabeza
+(usuario 2 sobre 1; usuario 3 sobre 2; …). El **gossip** de la cadena viaja por el plano de
+control en las rutas `GET/POST /senal` de `P2PNodo` (misma credencial de sesión, mismas cotas)
+y en `SincronizarSenalesAsync` (bucle de 8 s): cada nodo importa las señales del par y le envía
+las locales que aún no conoce. La UI refleja cada eslabón en la barra de estado
+(`SenalCadenaNueva`).
+
+**Verificación.** `dotnet test Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true`
+→ **161/161 en verde** (153 previas + 8 nuevas de `CadenaSenalesTests`), 0 errores / 0 avisos:
+emisión génesis, encadenado A→B, rechazo de firma manipulada, de `Id` que no coincide, de
+padre con longitud inválida y de señal expirada, deduplicación por `Id` y cadena vacía.
+
+**Alcance.** Todo dentro de `DevTraeIA`; sin merge; `DevCursorIA` sin tocar. La persistencia de
+la cadena entre sesiones (más allá del TTL) queda como deuda futura, no entra aquí.
+
+---
+
 ## Anexo · Enlaces
 
 - PR #203: https://github.com/Chicook/WoldVirtualP2P3D/pull/203
