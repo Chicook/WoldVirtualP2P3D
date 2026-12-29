@@ -42,6 +42,7 @@ namespace Visor3D.Seguridad.Blindaje
         public const int MaxPresencias = 256;
         public const int MaxReplicas = 256;
         public const int MaxReplicaJson = 64 * 1024;
+        public const int MaxSenales = 256;
         public const int MaxDescargaActualizacion = 1536 * 1024 * 1024; // 1,5 GiB
         public const int MaxEntradasZip = 20000;
         public const long MaxBytesZip = 2L * 1024 * 1024 * 1024;
