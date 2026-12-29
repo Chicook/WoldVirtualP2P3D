@@ -1153,27 +1153,33 @@ namespace Visor3D.Services
         /// <summary>
         /// Construye el estado de presencia P2P que consume <c>/api/p2p-status</c>.
         /// La URL del túnel es información pública (el HUD la necesita para pintar
-        /// el botón «WebNodo»), pero el enlace de invitación a la sesión es secreto:
-        /// solo se emite ante una credencial de API válida o la propia invitación.
-        /// Fail-closed: sin túnel o sin credencial válida, la invitación queda vacía.
+        /// el botón «WebNodo»); el enlace de invitación a la sesión es secreto y
+        /// <b>solo</b> se emite cuando el llamador presenta la propia invitación de
+        /// sesión válida. El token de API es público (viaja en el HTML que sirve el
+        /// portal), de modo que presentarlo NO puede revelar el secreto de sesión.
+        /// Fail-closed: sin túnel o sin invitación de sesión válida, queda vacía.
         /// </summary>
+        /// <param name="tokenRecibido">Credencial de API presentada por el llamador.
+        /// Se acepta por contrato, pero <b>no</b> habilita la invitación: el token de
+        /// API es público y no puede gobernar el proxy WebSocket ni el plano P2P.</param>
+        /// <param name="apiToken">Token de API del portal (público). Se conserva para
+        /// que la prueba de separación de secretos demuestre que presentarlo no filtra
+        /// la invitación.</param>
         internal static (bool Online, string TunnelUrl, string InvitacionUrl, string Timestamp) ConstruirEstadoP2P(
             string? tunnel, string? hostRaiz, string? invitacionRecibida, string? tokenRecibido,
             string? tokenInvitacion, string? apiToken)
         {
             bool online = !string.IsNullOrWhiteSpace(tunnel);
             string tunnelUrl = tunnel?.Trim() ?? "";
-            bool tokenValido = !string.IsNullOrWhiteSpace(tokenRecibido) &&
-                               CriptoSegura.IgualesTiempoConstante(tokenRecibido, apiToken ?? "");
+
+            // La frontera de secreto es la propia invitación de sesión. Ni el token
+            // de API (público) ni la mera presencia en línea habilitan el enlace.
             bool invitacionValida = CriptoSegura.EsTokenHex(invitacionRecibida) &&
                                     CriptoSegura.IgualesTiempoConstante(invitacionRecibida, tokenInvitacion ?? "");
             string invitacion = "";
-            if (online && (tokenValido || invitacionValida))
-            {
-                string token = invitacionValida ? invitacionRecibida! : (tokenInvitacion ?? "");
-                if (CriptoSegura.EsTokenHex(token))
-                    invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, token);
-            }
+            if (online && invitacionValida)
+                invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, invitacionRecibida!);
+
             return (online, tunnelUrl, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
         }
 

@@ -1,7 +1,7 @@
 using System;
-using System.Security.Cryptography;
 using Visor3D.Seguridad.SesionUnica;
 using Xunit;
+using static Visor3D.Tests.Comun.DatosPrueba;
 
 namespace Visor3D.Tests
 {
@@ -13,9 +13,6 @@ namespace Visor3D.Tests
     /// </summary>
     public class IpcCanalSeguroTests
     {
-        private static string NonceB64()
-            => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-
         private static TokenSesion EmitirTokenValido()
         {
             var sello = new ResultadoRevision(EstadoVerificacionSello.Valido, null, "prueba");
@@ -29,7 +26,7 @@ namespace Visor3D.Tests
             Type    = type,
             TokenId = tokenId,
             Payload = "{}",
-            Nonce   = nonce ?? NonceB64()
+            Nonce   = nonce ?? NonceBase64()
         };
 
         [Fact]
@@ -130,7 +127,7 @@ namespace Visor3D.Tests
         public void Nonce_repetido_se_deniega_por_replay()
         {
             var token = EmitirTokenValido();
-            string nonce = NonceB64();
+            string nonce = NonceBase64();
 
             var primera = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.ConsultarEstadoSello), token.Id, nonce));
@@ -146,7 +143,7 @@ namespace Visor3D.Tests
         public void La_respuesta_conserva_el_nonce_del_mensaje()
         {
             var token = EmitirTokenValido();
-            string nonce = NonceB64();
+            string nonce = NonceBase64();
 
             var resp = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.ConsultarAuditoria), token.Id, nonce));

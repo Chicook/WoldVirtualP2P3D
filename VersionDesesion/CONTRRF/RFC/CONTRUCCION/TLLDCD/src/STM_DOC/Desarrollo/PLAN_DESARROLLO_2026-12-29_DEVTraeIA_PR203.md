@@ -663,6 +663,39 @@ gh pr checks 203 --repo Chicook/WoldVirtualP2P3D
 `stm-def`/`stm-qa` con resultado real o decisión escrita; comentario punto por punto en
 el PR #203; `DevCursorIA` sin tocar; sin merge.
 
+### 6.1 Resultados medidos (B6) — 2026-12-29
+
+`HEAD` = `3a0a006f`; PR #203 `OPEN` · `MERGEABLE` / `CLEAN` · `CHANGES_REQUESTED`;
+divergencia `origin/DevCursorIA...origin/DevTraeIA` = `0 143`.
+
+| paso | comando | resultado | exit |
+|---|---|---|---|
+| 0 | `git rev-parse` · `gh pr view` · `rev-list --left-right` | rama y PR confirmados | 0 |
+| 1 | `dotnet test Visor3DTests.csproj` (compila `Visor3D` + `Visor3DTests`) | build sin errores | 0 |
+| 2 | suite xUnit completa | **153/153** superadas, 0 con error | 0 |
+| 3 | `python -m pytest …` | **BLOQUEADO**: `No module named pytest`; además `tests/STM_test3/test_stm_def.py` **no existe** | 1 |
+| 4 | `python -m STM_HRTS.STM_DEF puerta` | `PUERTA: ABIERTA` (5 hallazgos MEDIA/BAJA, ninguno ALTA) | 0 |
+| 4 | `STM_QA puerta --reglas QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC` | `LIMPIO` | 0 |
+| 5 | `gh pr checks 203` | `no checks reported on the 'DevTraeIA' branch` (estructural) | 1 |
+
+**Bloqueo corregido durante B6 (paso 4).** `python -m STM_HRTS.STM_DEF puerta` abortaba con
+`ImportError: cannot import name 'session' from 'STM_HRTS.STM_DEF.utils'`. Causa:
+`STM_DEF/__main__.py` importaba al arrancar `utils.clients`, `utils.http_session`, `utils.net`
+y `utils.session` (los tres primeros son ficheros vacíos; `session.py` ya no existe en el
+árbol). Esos nombres eran el camuflaje del cargador remoto y su import ejecutaría el cuerpo
+*antes* de cualquier comprobación —lo que el propio `STM_HRTS/README.md` (línea 19) documenta
+como retirado—. Arreglo: retirar esos cuatro imports de arranque, dejando `utils/session.py`
+fuera (higiene intencional, §B6/H2). Verificado: `puerta` → `ABIERTA` (exit 0),
+`import STM_HRTS.STM_DEF.__main__` correcto y ejecución directa del fichero correcta.
+
+**Hallazgo abierto (H2, confirmado con evidencia).** `tests/STM_test3/test_stm_def.py` no
+existe, y tanto `test_stm_def_puerta.py` como `test_stm_def_arranque.py` lo cargan con
+`importlib…exec_module`, por lo que **no pueden ni importarse**. Lo denuncian además
+`rutas_ignoradas.txt` (línea 17, que exige que toda entrada exista) y el escaneo
+(`config.allowlist_obsoleta`, MEDIA). Resolución según §H2: restaurarlo
+(p. ej. `git checkout origin/DevCursorIA -- <ruta>`) o retirar la referencia del workflow y
+justificarlo en el PR. **Pendiente de decisión.**
+
 ---
 
 ## 7. Definición de terminado (extracto de la revisión)
@@ -868,11 +901,104 @@ python -m STM_HRTS.STM_QA puerta --reglas QA-TUNEL-MOTOR-UNICO
 rg -n -- "-R\s+80:|--no-autoupdate" "VSC#/Visor3Ddesarrollo" -g "*.cs"
 ```
 
+#### 9.9.1 Resultados medidos — 2026-12-29
+
+| paso | comando | resultado | exit |
+|---|---|---|---|
+| 1 | `dotnet test --filter …~TunelTests` | **10/10** superadas | 0 |
+| 2 | `STM_QA puerta --reglas QA-TUNEL-MOTOR-UNICO` | `LIMPIO`, 0 hallazgos, 0 regresiones | 0 |
+| 3 | inventario `-R 80:` / `--no-autoupdate` en `VSC#/Visor3Ddesarrollo` (`*.cs`) | 17 coincidencias, **solo** en las tres fuentes esperadas | — |
+
+Detalle del paso 3 (17 líneas): catálogo fuente única `RedP2P/CatalogoProveedoresTunel.cs`
+(líneas 64, 72, 126, 130, 134); motor del Servidor BCL `…/Servidor/Modulos/Tuneles/TunnelModule.cs`
+(línea 125); y la copia congelada `WoldVirtual3DP2P3D/Desarrollo/…` (`P2PWebNode.cs`,
+`SshTunnelWatchdog.cs`, `P2PTunnelManager.cs`, `MainWindow.xaml.cs`), no compilada en el visor y
+excluida del escaneo. No aparece ninguna copia nueva fuera de esas tres.
+
 ### 9.10 Nota de alcance
 
 Esta sección **documenta** el estado y la evolución; **no** modifica código de producto ni
 ejecuta runtime contra los proveedores. Las modificaciones propuestas (C1–C7) quedan para los
 bloques de ejecución, **siempre dentro de `DevTraeIA`**, con una tarea = un commit.
+
+### 9.11 Corrección de los 344 diagnósticos del IDE y refactor modular de pruebas
+
+Añadido 2026-12-29 (bloque de tarde). Origen: volcado de diagnósticos del servidor de lenguaje
+(`muhammad-sammy.csharp`) sobre `Visor3DTests`, con 344 entradas
+(`CS0103`×301, `CS0246`×24, `CS0234`×16, `CS8130`×2, `CS1503`×1).
+
+#### 9.11.1 Causa raíz (confirmada con evidencia)
+
+Los diagnósticos **no** son errores del código de pruebas. Son la cascada de una build fallida
+del proyecto **referenciado**: al evaluar el `ProjectReference` a `Visor3D.csproj` en modo
+design-time, el guard fail-closed `ValidateLuciaRuntime` (líneas 285–289 de `Visor3D.csproj`)
+exige el runtime autónomo de LucIA (`…\.dev\rebuild287\lucia_runtime.zip`, **inexistente** en la
+rama) y **corta** la compilación. Como `Visor3D` no resuelve, todo `Visor3DTests` aparece con
+«el tipo o el espacio de nombres `Visor3D.Seguridad|Services|RedP2P|Update` no existe» →
+`CS0234`/`CS0246`/`CS0103` en cascada.
+
+Reproducción directa de la causa:
+
+```bash
+$env:DOTNET_ROLL_FORWARD='LatestMajor'
+dotnet msbuild "VSC#/Visor3Ddesarrollo/HerraMientas/Visor3D.csproj" -t:ValidateLuciaRuntime
+# error : La distribucion requiere el runtime autonomo de LucIA: …lucia_runtime.zip …
+#         Solo los tests pueden omitirlo con SkipGodotAssets=true.
+```
+
+#### 9.11.2 Arreglo (mínimo, sin debilitar el guard)
+
+En `VSC#/Directory.Build.props` se añade un valor por defecto que **solo** activa
+`SkipGodotAssets` cuando la compilación es de herramientas de IDE
+(`DesignTimeBuild`/`BuildingInsideVisualStudio`). La build de distribución **no** define esas
+propiedades, de modo que el guard `ValidateLuciaRuntime` **sigue fail-closed** donde importa.
+Centralizarlo aquí evita repetir la condición en cada `.csproj`.
+
+Verificación: design-time → resuelve y compila; build de distribución → **sigue cortando** con
+el error de LucIA (comportamiento intencional preservado).
+
+#### 9.11.3 Refactor modular y mejora de eficiencia
+
+Se elimina la duplicación estructural de las pruebas extrayendo tres utilidades a
+`Tests/Comun/` (fuente única, sin dependencias de producto):
+
+| Helper | Qué centraliza | Eficiencia |
+|---|---|---|
+| `DirectorioTemporal.cs` | Crear carpeta temporal con GUID + limpieza en `finally` | Un `using` sustituye el trío `GetTempPath`+`Guid`+`try/finally` |
+| `ServidorHttpPrueba.cs` | Reserva de puerto libre + bucle `HttpListener` de N peticiones | La respuesta se decide por **índice** (`Func<int,Respuesta>`): se eliminan las variables mutables compartidas entre hilos |
+| `DatosPrueba.cs` | Constantes transversales (tokens, nonce, nombre del binario) | Una sola definición de cada token (antes copiado por fichero) |
+
+Ficheros de prueba refactorizados (siete): `BlindajeTests`, `SesionSemillaManagerTests`,
+`ReplicadorEstadoMundoTests`, `TunelTests`, `IpcCanalSeguroTests`, `SesionSeguraTests` y
+`WebNodoReleaseTests`. Resultado: build de la solución **0 errores**; suite `151/153` (los 2
+fallos restantes son preexistentes y se corrigen en §9.11.4).
+
+#### 9.11.4 Defecto de seguridad corregido (separación de secretos)
+
+`SesionSeguraTests` presentaba **2 fallos preexistentes** (confirmados contra el baseline con
+`git stash`):
+
+- `T02_El_token_publico_de_la_api_no_revela_la_invitacion_de_sesion`
+- `El_tunel_es_publico_pero_la_invitacion_no`
+
+Causa: [`WebNodoService.ConstruirEstadoP2P`](../../../VSC%23/Visor3Ddesarrollo/Services/WebNodoService.cs#L1153-L1184)
+emitía el enlace de invitación cuando `tokenValido` (el llamador presenta el **token público** de
+la API) **o** `invitacionValida`. Lo correcto —según los tests **y** el self-test de arranque
+`SeguridadSelfTest` "Test 25"— es emitirlo **solo** con la invitación de sesión válida: el token
+de API es público (viaja en el HTML del portal) y no debe revelar el secreto que gobierna el
+proxy WebSocket, el plano `/p2p` y la API del nodo.
+
+Arreglo (en `ConstruirEstadoP2P`): la frontera de secreto pasa a ser **exclusivamente** la
+invitación de sesión (`online && invitacionValida`); se elimina la rama `tokenValido` y su
+variable. La firma conserva `tokenRecibido`/`apiToken` para que la prueba de separación de
+secretos pueda demostrar que presentar el token público **no** filtra la invitación (documentado
+en el XML de la función).
+
+Verificación: `Visor3DTests` → **153/153 en verde**, **0 errores y 0 avisos**. Se corrige también
+el aviso preexistente `xUnit1031` de `DescubrimientoP2PTests` (test convertido a `async Task`).
+Nota de impacto: el handler real de `/api/p2p-status` (líneas 1119–1132) no invoca
+`ConstruirEstadoP2P`; la corrección zanja la divergencia entre la política documentada y la
+implementación, ejercitada por las pruebas y por el self-test fail-closed de arranque.
 
 ---
 

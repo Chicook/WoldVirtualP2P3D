@@ -4,6 +4,7 @@ using Visor3D.Seguridad.Blindaje;
 using Visor3D.Seguridad.SesionUnica;
 using Visor3D.Services;
 using Xunit;
+using static Visor3D.Tests.Comun.DatosPrueba;
 
 namespace Visor3D.Tests
 {
@@ -25,9 +26,6 @@ namespace Visor3D.Tests
     /// </remarks>
     public sealed class SesionSeguraTests
     {
-        private const string TokenValido = "0123456789abcdef0123456789abcdef";
-        private const string OtroToken = "fedcba9876543210fedcba9876543210";
-
         [Fact]
         public void T01_Fail_closed_una_credencial_esperada_vacia_nunca_autoriza()
         {

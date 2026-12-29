@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
+using Visor3D.Tests.Comun;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -88,84 +89,70 @@ namespace Visor3D.Tests
         [Fact]
         public void Rutas_confinadas_y_nombres_seguros()
         {
-            string raiz = Path.Combine(Path.GetTempPath(), "wvp3d_blindaje_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(raiz);
-            try
-            {
-                string dentro = RutasSeguras.CombinarBajoRaiz(raiz, "a/b.txt");
-                Assert.True(RutasSeguras.EsRutaContenida(raiz, dentro, out _));
-                Assert.False(RutasSeguras.EsRutaContenida(Path.Combine(raiz, "otra"), dentro, out _));
+            using var temporal = new DirectorioTemporal("wvp3d_blindaje");
+            string raiz = temporal.Ruta;
 
-                Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "../fuera.txt"));
-                Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "/absoluto.txt"));
-                Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "C:\\disco.txt"));
-                Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "CON"));
-                Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "a/../b"));
+            string dentro = RutasSeguras.CombinarBajoRaiz(raiz, "a/b.txt");
+            Assert.True(RutasSeguras.EsRutaContenida(raiz, dentro, out _));
+            Assert.False(RutasSeguras.EsRutaContenida(Path.Combine(raiz, "otra"), dentro, out _));
 
-                Assert.True(RutasSeguras.EsNombreArchivoSeguro("archivo.txt"));
-                Assert.False(RutasSeguras.EsNombreArchivoSeguro(".."));
-                Assert.False(RutasSeguras.EsNombreArchivoSeguro("a/b"));
-                Assert.False(RutasSeguras.EsNombreArchivoSeguro("NUL"));
-                Assert.Equal("default", RutasSeguras.SanearNombreArchivo("../x\x01y", "default"));
+            Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "../fuera.txt"));
+            Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "/absoluto.txt"));
+            Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "C:\\disco.txt"));
+            Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "CON"));
+            Assert.Throws<InvalidDataException>(() => RutasSeguras.CombinarBajoRaiz(raiz, "a/../b"));
 
-                Assert.False(RutasSeguras.EsDirectorioSeguroParaBorrado(Path.GetPathRoot(raiz), out _));
-                Assert.True(RutasSeguras.EsDirectorioSeguroParaBorrado(raiz, out _));
-                RutasSeguras.EliminarDirectorioSeguro(raiz);
-                Assert.False(Directory.Exists(raiz));
-            }
-            finally
-            {
-                try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); }
-                catch { }
-            }
+            Assert.True(RutasSeguras.EsNombreArchivoSeguro("archivo.txt"));
+            Assert.False(RutasSeguras.EsNombreArchivoSeguro(".."));
+            Assert.False(RutasSeguras.EsNombreArchivoSeguro("a/b"));
+            Assert.False(RutasSeguras.EsNombreArchivoSeguro("NUL"));
+            Assert.Equal("default", RutasSeguras.SanearNombreArchivo("../x\x01y", "default"));
+
+            Assert.False(RutasSeguras.EsDirectorioSeguroParaBorrado(Path.GetPathRoot(raiz), out _));
+            Assert.True(RutasSeguras.EsDirectorioSeguroParaBorrado(raiz, out _));
+            RutasSeguras.EliminarDirectorioSeguro(raiz);
+            Assert.False(Directory.Exists(raiz));
         }
 
         [Fact]
         public void Zip_seguro_rechaza_zip_slip_y_enlaces_simbolicos()
         {
-            string raiz = Path.Combine(Path.GetTempPath(), "wvp3d_zip_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(raiz);
-            try
+            using var temporal = new DirectorioTemporal("wvp3d_zip");
+            string raiz = temporal.Ruta;
+
+            using (var malo = new MemoryStream())
             {
-                using (var malo = new MemoryStream())
-                {
-                    using (var za = new ZipArchive(malo, ZipArchiveMode.Create, true))
-                        za.CreateEntry("../evil.txt");
-                    malo.Position = 0;
-                    Assert.Throws<InvalidDataException>(() =>
-                        RutasSeguras.ExtraerZipSeguro(malo, raiz, 1024, 1024, 10));
-                }
-
-                using (var enlace = new MemoryStream())
-                {
-                    using (var za = new ZipArchive(enlace, ZipArchiveMode.Create, true))
-                    {
-                        var e = za.CreateEntry("link");
-                        e.ExternalAttributes = unchecked((int)0xA1FF0000);
-                    }
-                    enlace.Position = 0;
-                    Assert.Throws<InvalidDataException>(() =>
-                        RutasSeguras.ExtraerZipSeguro(enlace, raiz, 1024, 1024, 10));
-                }
-
-                using (var bueno = new MemoryStream())
-                {
-                    using (var za = new ZipArchive(bueno, ZipArchiveMode.Create, true))
-                    {
-                        var e = za.CreateEntry("dir/ok.txt");
-                        using var w = new StreamWriter(e.Open());
-                        w.Write("hola");
-                    }
-                    bueno.Position = 0;
-                    long total = RutasSeguras.ExtraerZipSeguro(bueno, raiz, 1024, 1024, 10);
-                    Assert.Equal(4, total);
-                    Assert.True(File.Exists(Path.Combine(raiz, "dir", "ok.txt")));
-                }
+                using (var za = new ZipArchive(malo, ZipArchiveMode.Create, true))
+                    za.CreateEntry("../evil.txt");
+                malo.Position = 0;
+                Assert.Throws<InvalidDataException>(() =>
+                    RutasSeguras.ExtraerZipSeguro(malo, raiz, 1024, 1024, 10));
             }
-            finally
+
+            using (var enlace = new MemoryStream())
             {
-                try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); }
-                catch { }
+                using (var za = new ZipArchive(enlace, ZipArchiveMode.Create, true))
+                {
+                    var e = za.CreateEntry("link");
+                    e.ExternalAttributes = unchecked((int)0xA1FF0000);
+                }
+                enlace.Position = 0;
+                Assert.Throws<InvalidDataException>(() =>
+                    RutasSeguras.ExtraerZipSeguro(enlace, raiz, 1024, 1024, 10));
+            }
+
+            using (var bueno = new MemoryStream())
+            {
+                using (var za = new ZipArchive(bueno, ZipArchiveMode.Create, true))
+                {
+                    var e = za.CreateEntry("dir/ok.txt");
+                    using var w = new StreamWriter(e.Open());
+                    w.Write("hola");
+                }
+                bueno.Position = 0;
+                long total = RutasSeguras.ExtraerZipSeguro(bueno, raiz, 1024, 1024, 10);
+                Assert.Equal(4, total);
+                Assert.True(File.Exists(Path.Combine(raiz, "dir", "ok.txt")));
             }
         }
 
@@ -216,48 +203,19 @@ namespace Visor3D.Tests
         public async Task Las_respuestas_http_se_leen_con_cota_estricta()
         {
             // Servidor local que devuelve un cuerpo mayor que el tope admitido.
-            var oyente = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            oyente.Start();
-            int puerto = ((System.Net.IPEndPoint)oyente.LocalEndpoint).Port;
-            oyente.Stop();
+            byte[] cuerpo = System.Text.Encoding.UTF8.GetBytes(new string('A', 64 * 1024));
+            using var servidor = new ServidorHttpPrueba(4, _ => new(200, cuerpo, "text/plain"));
 
-            using var listener = new System.Net.HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{puerto}/");
-            listener.Start();
+            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(10));
 
-            var servidor = Task.Run(async () =>
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    var ctx = await listener.GetContextAsync();
-                    byte[] cuerpo = System.Text.Encoding.UTF8.GetBytes(new string('A', 64 * 1024));
-                    ctx.Response.ContentType = "text/plain";
-                    ctx.Response.ContentLength64 = cuerpo.Length;
-                    await ctx.Response.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
-                    ctx.Response.Close();
-                }
-            });
+            // Con un tope holgado la lectura funciona.
+            string ok = await HttpClientesVisor.ObtenerTextoAcotado(
+                http, servidor.Url(), 256 * 1024);
+            Assert.Equal(64 * 1024, ok.Length);
 
-            try
-            {
-                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(10));
-                string url = $"http://127.0.0.1:{puerto}/";
-
-                // Con un tope holgado la lectura funciona.
-                string ok = await HttpClientesVisor.ObtenerTextoAcotado(
-                    http, url, 256 * 1024);
-                Assert.Equal(64 * 1024, ok.Length);
-
-                // Con un tope estrecho la lectura se rechaza y NO se materializa el cuerpo.
-                await Assert.ThrowsAsync<EntradaInvalidaException>(async () =>
-                    await HttpClientesVisor.ObtenerTextoAcotado(http, url, 1024));
-            }
-            finally
-            {
-                try { listener.Stop(); } catch { }
-                try { listener.Close(); } catch { }
-                await Task.WhenAny(servidor, Task.Delay(1000));
-            }
+            // Con un tope estrecho la lectura se rechaza y NO se materializa el cuerpo.
+            await Assert.ThrowsAsync<EntradaInvalidaException>(async () =>
+                await HttpClientesVisor.ObtenerTextoAcotado(http, servidor.Url(), 1024));
         }
 
         /// <summary>

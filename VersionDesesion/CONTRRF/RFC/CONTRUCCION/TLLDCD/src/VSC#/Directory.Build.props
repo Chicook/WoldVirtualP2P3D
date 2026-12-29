@@ -14,6 +14,23 @@
     <WoldVersionFull>$([System.Text.RegularExpressions.Regex]::Replace('$(WoldVersion)', '^(\d+\.\d+\.\d+)$', '$1.0'))</WoldVersionFull>
   </PropertyGroup>
 
+  <!--
+    Herramientas de IDE (design-time). La compilación que ejecuta el servidor de
+    lenguaje para resolver tipos NO debe exigir el runtime autónomo de LucIA ni
+    incrustar los paquetes de Godot: son artefactos de distribución, no de
+    análisis. Sin este valor por defecto, el guard «ValidateLuciaRuntime»
+    (fail-closed de la build de distribución) rompe la evaluación en el IDE, el
+    proyecto referenciado «Visor3D» no carga y todo «Visor3DTests» aparece con
+    CS0234/CS0246/CS0103 en cascada.
+
+    La build de distribución NO define DesignTimeBuild ni BuildingInsideVisualStudio,
+    de modo que el guard sigue activo (fail-closed) donde de verdad importa.
+    Centralizar aquí el valor evita repetir la condición en cada .csproj.
+  -->
+  <PropertyGroup>
+    <SkipGodotAssets Condition="'$(SkipGodotAssets)' == '' and ('$(DesignTimeBuild)' == 'true' or '$(BuildingInsideVisualStudio)' == 'true')">true</SkipGodotAssets>
+  </PropertyGroup>
+
   <Target Name="WoldGuardarFuenteVersion" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(WoldVersion)' == ''"
            Text="VERSION.json no entrega 'version' (src/VERSION.json). Regenera la tabla con version_unica.py --fijar X.Y.Z." />

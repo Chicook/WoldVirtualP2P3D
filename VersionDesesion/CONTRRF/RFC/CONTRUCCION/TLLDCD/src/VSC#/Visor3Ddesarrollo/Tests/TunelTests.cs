@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Tests.Comun;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -24,28 +25,25 @@ namespace Visor3D.Tests
     /// </summary>
     public sealed class TunelTests : IDisposable
     {
-        private readonly string _dirPids;
+        private readonly DirectorioTemporal _dirPids = new("wvp3d_tunel");
         private readonly string? _envDirPrevio;
         private readonly string? _envProveedorPrevio;
 
         public TunelTests()
         {
-            _dirPids = Path.Combine(Path.GetTempPath(), "wvp3d_tunel_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_dirPids);
             _envDirPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
             _envProveedorPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
-            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _dirPids);
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _dirPids.Ruta);
         }
 
         public void Dispose()
         {
             Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _envDirPrevio);
             Environment.SetEnvironmentVariable("WVP_TUNNEL_PROVIDER", _envProveedorPrevio);
-            try { if (Directory.Exists(_dirPids)) Directory.Delete(_dirPids, true); }
-            catch { /* intencional: limpieza de temporales best-effort en pruebas */ }
+            _dirPids.Dispose();
         }
 
-        private string RutaPid(string slot) => Path.Combine(_dirPids, $"tunnel-{slot}.pid");
+        private string RutaPid(string slot) => _dirPids.De($"tunnel-{slot}.pid");
 
         // ── TT-21: barrido de huérfanos ────────────────────────────────────────────────
 
@@ -95,7 +93,7 @@ namespace Visor3D.Tests
                            ?? Path.Combine(Environment.SystemDirectory, "cmd.exe");
             Assert.True(File.Exists(shell), "Se esperaba el intérprete de comandos del sistema.");
 
-            string falso = Path.Combine(_dirPids, "cloudflared-fake.exe");
+            string falso = _dirPids.De("cloudflared-fake.exe");
             File.Copy(shell, falso, overwrite: true);
 
             Process? proc = null;
