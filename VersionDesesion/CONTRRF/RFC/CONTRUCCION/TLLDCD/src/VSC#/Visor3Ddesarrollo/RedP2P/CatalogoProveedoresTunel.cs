@@ -95,7 +95,12 @@ namespace Visor3D.RedP2P
         /// resuelto. Cloudflare solo aparece si su cliente está localizable, salvo que la
         /// preferencia lo fuerce explícitamente (en ese caso se incluye para dar un error claro).
         /// </summary>
-        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos()
+        /// <param name="cloudflareConHost">
+        /// Si es <c>true</c>, Cloudflare usa la plantilla <see cref="ArgsCloudflareConHost"/> que fija
+        /// la cabecera <c>Host</c> al puerto local (lo necesita el portal del WebNodo que valida el
+        /// Host). Los portales que reescriben el Host por su cuenta dejan el valor por defecto.
+        /// </param>
+        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos(bool cloudflareConHost = false)
         {
             string preferencia = (Environment.GetEnvironmentVariable(VariablePreferencia) ?? "").Trim();
             bool forzarSsh = preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase);
@@ -110,7 +115,8 @@ namespace Visor3D.RedP2P
                 {
                     lista.Add(new ProveedorTunel(
                         ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
-                        ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true));
+                        cloudflareConHost ? ArgsCloudflareConHost : ArgsCloudflare,
+                        PatronCloudflare, TimeoutCloudflareMs, true));
                 }
             }
 
