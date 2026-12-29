@@ -1281,11 +1281,6 @@ namespace Visor3D.Services
             }
         }
 
-        private static bool MetodoHttpSinCuerpo(string metodo) =>
-            metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ||
-            metodo.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ||
-            metodo.Equals("DELETE", StringComparison.OrdinalIgnoreCase);
-
         /// <summary>
         /// IP real del cliente. Detrás del túnel la conexión llega de loopback, así que
         /// se usa CF-Connecting-IP / X-Forwarded-For solo en ese caso.

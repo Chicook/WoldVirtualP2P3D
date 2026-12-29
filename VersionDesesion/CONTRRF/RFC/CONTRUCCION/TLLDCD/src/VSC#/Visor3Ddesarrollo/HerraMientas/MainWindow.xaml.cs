@@ -463,34 +463,6 @@ namespace Visor3D
             return "0.0.0";
         }
 
-        private void FinalizarSesionSemillaYReplicas()
-        {
-            try { _timerReplicaMundo?.Stop(); } catch { }
-            try
-            {
-                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
-                if (sincronizar != null)
-                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
-            }
-            catch { }
-
-#if !GODOT_SOURCE_PREVIEW
-            if (_sesionSemilla.SesionActiva)
-            {
-                bool finalizada = _sesionSemilla.FinalizarSesion();
-                if (!finalizada)
-                    Log($"[Semilla] No se pudo regenerar la carpeta semilla: {_sesionSemilla.UltimoError ?? "error desconocido"}");
-            }
-#endif
-#if GODOT_SOURCE_PREVIEW
-            _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
-#else
-            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
-#endif
-            _huellaReplicaPublicada = "";
-        }
-
         public void MostrarPantallaBienvenida()
         {
             DetenerChatSesion();
