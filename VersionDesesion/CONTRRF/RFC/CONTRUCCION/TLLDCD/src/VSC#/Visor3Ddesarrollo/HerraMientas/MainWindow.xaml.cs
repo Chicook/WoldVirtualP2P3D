@@ -4404,6 +4404,7 @@ namespace Visor3D
                     else
                     {
                         MatarProcesoSilencioso(res.Process);
+                        TunnelProcessRegistry.Olvidar(TunelWebNodoSlot);
                         if (token.IsCancellationRequested) return;
                         fallosProveedor[c.Nombre] = "El túnel publicó URL pero no respondió el portal WebNodo.";
                     }
@@ -4523,7 +4524,6 @@ namespace Visor3D
             }
 
             _tunnelProcess = proc;
-            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, proc.Id);
             Dispatcher.Invoke(() =>
             {
                 TxtEstadoP2P.Text = textoEstado;
@@ -4593,8 +4593,10 @@ namespace Visor3D
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token,
             Action<string>? onDiagnostic = null)
         {
+            // El PID lo persiste el propio runner (slot "webnodo") en cuanto arranca el
+            // cliente: así el proceso no queda huérfano si el visor muere durante la validación.
             return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(
-                exe, args, urlPattern, timeoutMs, token, onDiagnostic);
+                exe, args, urlPattern, timeoutMs, token, TunelWebNodoSlot, onDiagnostic);
         }
 
         private async Task<string?> BuscarODescargarCloudflaredAsync(CancellationToken token)

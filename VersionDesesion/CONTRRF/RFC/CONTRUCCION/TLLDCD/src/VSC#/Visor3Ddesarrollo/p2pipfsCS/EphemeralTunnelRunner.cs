@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P;
 
 namespace Visor3D.Services.P2PIPFS
 {
@@ -13,12 +14,20 @@ namespace Visor3D.Services.P2PIPFS
 
     internal static class EphemeralTunnelRunner
     {
+        /// <summary>
+        /// Arranca un cliente de túnel y espera a que publique su URL.
+        /// Si <paramref name="slot"/> no es nulo, el PID del proceso se persiste en el
+        /// registro de túneles en cuanto arranca (no tras validarlo el llamador): así el
+        /// barrido de huérfanos puede recuperarlo aunque el visor muera en mitad de la
+        /// validación. Si el cliente no llega a publicar, el PID se olvida aquí mismo.
+        /// </summary>
         public static async Task<EphemeralTunnelResult?> StartAsync(
             string exe,
             string args,
             string urlPattern,
             int timeoutMs,
             CancellationToken token,
+            string? slot = null,
             Action<string>? onDiagnostic = null)
         {
             Process? process = null;
@@ -37,6 +46,8 @@ namespace Visor3D.Services.P2PIPFS
                     CreateNoWindow = true
                 });
                 if (process == null) return null;
+
+                if (slot is { Length: > 0 }) TunnelProcessRegistry.Persistir(slot, process.Id);
 
                 using var scanCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 scanCts.CancelAfter(timeoutMs);
@@ -135,6 +146,8 @@ namespace Visor3D.Services.P2PIPFS
                 StopProcess(process);
             }
 
+            // Sin URL (o excepción): el proceso se mata y su PID no debe quedar persistido.
+            if (slot is { Length: > 0 }) TunnelProcessRegistry.Olvidar(slot);
             return null;
         }
 
