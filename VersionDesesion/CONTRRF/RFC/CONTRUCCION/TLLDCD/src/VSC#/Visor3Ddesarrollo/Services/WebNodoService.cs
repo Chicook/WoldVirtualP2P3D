@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -1148,6 +1149,63 @@ namespace Visor3D.Services
                 try { ctx.Response.OutputStream.Close(); } catch { /* intencional: cierre defensivo del flujo de salida */ }
             }
         }
+
+        /// <summary>
+        /// Construye el estado de presencia P2P que consume <c>/api/p2p-status</c>.
+        /// La URL del túnel es información pública (el HUD la necesita para pintar
+        /// el botón «WebNodo»), pero el enlace de invitación a la sesión es secreto:
+        /// solo se emite ante una credencial de API válida o la propia invitación.
+        /// Fail-closed: sin túnel o sin credencial válida, la invitación queda vacía.
+        /// </summary>
+        internal static (bool Online, string TunnelUrl, string InvitacionUrl, string Timestamp) ConstruirEstadoP2P(
+            string? tunnel, string? hostRaiz, string? invitacionRecibida, string? tokenRecibido,
+            string? tokenInvitacion, string? apiToken)
+        {
+            bool online = !string.IsNullOrWhiteSpace(tunnel);
+            string tunnelUrl = tunnel?.Trim() ?? "";
+            bool tokenValido = !string.IsNullOrWhiteSpace(tokenRecibido) &&
+                               CriptoSegura.IgualesTiempoConstante(tokenRecibido, apiToken ?? "");
+            bool invitacionValida = CriptoSegura.EsTokenHex(invitacionRecibida) &&
+                                    CriptoSegura.IgualesTiempoConstante(invitacionRecibida, tokenInvitacion ?? "");
+            string invitacion = "";
+            if (online && (tokenValido || invitacionValida))
+            {
+                string token = invitacionValida ? invitacionRecibida! : (tokenInvitacion ?? "");
+                if (CriptoSegura.EsTokenHex(token))
+                    invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, token);
+            }
+            return (online, tunnelUrl, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Construye el enlace público de invitación a la sesión a partir del túnel
+        /// y, opcionalmente, del host raíz de la DAO. Solo se emite con un token
+        /// canónico; cualquier otro extremo (URL o token) inválido devuelve cadena
+        /// vacía (fail-closed).
+        /// </summary>
+        private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
+        {
+            if (string.IsNullOrWhiteSpace(tunnel) || !CriptoSegura.EsTokenHex(token)) return "";
+            if (!UrlSegura.EsUrlHttpValida(tunnel, out Uri? tunnelUri) || tunnelUri == null) return "";
+            var enlace = new StringBuilder(tunnel.TrimEnd('/', '?', '&'));
+            char separador = '?';
+            if (UrlSegura.EsUrlHttpValida(hostRaiz, out Uri? hostUri) && hostUri != null &&
+                !string.Equals(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                    tunnel.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                enlace.Append(separador).Append("host=")
+                    .Append(Uri.EscapeDataString(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/')));
+                separador = '&';
+            }
+            enlace.Append(separador).Append("invitacion=").Append(Uri.EscapeDataString(token));
+            return enlace.ToString();
+        }
+
+        // Subrutas del plano de control P2P que el reverse proxy acepta reenviar.
+        private static readonly HashSet<string> SubrutasControlPermitidas = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "/", "/ping", "/info", "/peer", "/presencia", "/salida", "/estado"
+        };
 
         /// <summary>
         /// Reverse proxy HTTP mínimo hacia el plano de control P2P interno. Solo

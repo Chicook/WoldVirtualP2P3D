@@ -79,6 +79,12 @@ namespace Visor3D.Services.P2PIPFS
         private int                      _internalPort;
         private TcpListener?             _proxyListener;   // Proxy TCP local para reescribir Host header
 
+        // Gateway HTTP sin redirecciones para el proxy IPFS (streaming de archivos grandes).
+        private static readonly HttpClient _httpGateway = Visor3D.Services.HttpClientFactory.CrearSinRedireccion(TimeSpan.FromMinutes(5));
+        private const long MaxCloudflaredBytes = 200L * 1024 * 1024;
+        private const long MinCloudflaredBytes = 512L * 1024;
+        private int _proxyAtendiendo;   // Clientes atendidos a la vez por el proxy TCP
+
         public event Action<string>? OnStatusChanged;
 
         // ÔöÇÔöÇ Constructor ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -336,7 +342,7 @@ namespace Visor3D.Services.P2PIPFS
             }
 
             // 2. No encontrado -> descargar automáticamente
-            if (RutasSeguras.TienePuntoReparseo(binDir))
+            if (RutasSeguras.TienePuntoReparseo(appBase))
             {
                 LogStatus("Directorio de binarios con punto de reparseo; descarga rechazada.");
                 return null;
