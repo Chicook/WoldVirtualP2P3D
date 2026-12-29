@@ -10,6 +10,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.Chat
 {
@@ -968,9 +970,6 @@ namespace Visor3D.Chat
             {
                 return false;
             }
-            catch { error = "400 Bad Request"; return false; }
-
-            return true;
         }
 
         private static async Task ResponderHttpAsync(NetworkStream stream, string estado, CancellationToken ct)

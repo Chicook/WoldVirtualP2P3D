@@ -617,8 +617,6 @@ namespace Visor3D.Seguridad.SesionUnica
                 Nonce   = msg.Nonce,
                 Error   = null
             };
-            respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
-            return respuestaOk;
         }
 
         /// <summary>Construye una respuesta firmada de denegación (Ok = false).</summary>
