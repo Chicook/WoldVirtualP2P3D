@@ -826,18 +826,38 @@ Sin abrir alcance del PR #203; son cambios de la rama `DevTraeIA` centrados en c
 - **C7 · Pruebas de conectividad.** Ampliar `TunelTests` con: barrido con PID reciclado real,
   slots independientes por puerto y una prueba de reconexión sin sincronía (E-FT1/E-FT2).
 
+#### 9.8.1 Estado de ejecución (29/12/2026 · rama `DevTraeIA`)
+
+| Tarea | Estado | Evidencia |
+|---|---|---|
+| C1 · Catálogo como fuente real | ✅ | `P2PTunnelManager`, `p2pipfsCS/P2PWebNode.cs` y `HerraMientas/MainWindow.xaml.cs` construyen sus candidatos con `CatalogoProveedoresTunel.ObtenerCandidatos()` (el monólito, con `cloudflareConHost: true`). Sin literales de proveedor en los motores vivos. |
+| C2 · Slot por instancia | ✅ | `Slot = $"p2p-{PuertoLocal}"` + barrido del slot legado `"p2p"` (migración tolerante). |
+| C3 · Motor único | ✅ | Retirados `P2PTunnelSupervisor` y `SshTunnelWatchdog` (motores muertos no instanciados). |
+| C4 · `TunnelModule` al día | ✅ | `FindSsh()` → `StrictHostKeyChecking=accept-new` + `TCPKeepAlive=yes`; registro de PID autocontenido (solo BCL) con `Persistir`/`BarrerHuerfano`/`MatarYOlvidar`, integrado en `IniciarAsync`/`DetenerAsync`/`RunLoopAsync`. |
+| C5 · Unificar `MainWindow` | ✅ | El partial `MainWindow.Red.cs` está vacío: no hay duplicación activa de túnel (N-03 zanjado). |
+| C6 · Ejecutar el gate | ✅ | `QA-TUNEL-MOTOR-UNICO` → **0 hallazgos / LIMPIO**. Se excluye del escaneo la copia congelada `WoldVirtual3DP2P3D/Desarrollo/` (no compilada en el visor), con el mismo criterio que `Actualizaciones/`. |
+| C7 · Pruebas de conectividad | ✅ | `TunelTests`: barrido con PID reciclado real, slot por puerto frente al legado, backoff de reconexión desincronizado (E-FT2) y turno por proveedor. **10/10 en verde**. |
+
+Verificación: los tres proyectos afectados (`Visor3D`, `WoldVirtual.Servidor`, `Visor3DTests`)
+compilan con **0 errores y 0 warnings**; comandos reproducibles en §9.9.
+
 ### 9.9 Verificación reproducible de túneles
 
 ```bash
 cd "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src"
 
-# Tests xUnit del subsistema de túneles (barrido de PID, ciclo de vida, catálogo)
-dotnet test "VSC#/Visor3Ddesarrollo/Tests/Visor3DTests.csproj" -c Debug --filter "FullyQualifiedName~TunelTests"
+# Tests xUnit del subsistema de túneles (barrido de PID, ciclo de vida, catálogo).
+# SkipGodotAssets evita el runtime de LucIA; ROLL_FORWARD permite ejecutar con el
+# runtime .NET disponible cuando no está el 8.0-windows exacto.
+$env:DOTNET_ROLL_FORWARD='LatestMajor'
+dotnet test "VSC#/Visor3Ddesarrollo/Tests/Visor3DTests.csproj" -c Debug -p:SkipGodotAssets=true --filter "FullyQualifiedName~TunelTests"
 
-# Puerta de calidad de túneles (regla ALTA antirregresión)
+# Puerta de calidad de túneles (regla ALTA antirregresión): debe dar 0 hallazgos / LIMPIO
 python -m STM_HRTS.STM_QA puerta --reglas QA-TUNEL-MOTOR-UNICO
 
-# Inventario de copias de la lógica de proveedor (debe dar 1 fuera del catálogo)
+# Inventario de copias de la lógica de proveedor: solo deben aparecer el catálogo (fuente
+# única), el motor del Servidor (BCL, autocontenido) y la copia congelada Desarrollo/
+# (no compilada en el visor y excluida del escaneo).
 rg -n -- "-R\s+80:|--no-autoupdate" "VSC#/Visor3Ddesarrollo" -g "*.cs"
 ```
 
