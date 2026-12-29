@@ -31,7 +31,6 @@
     <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
     <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
-    <Description>Visor 3D WoldVirtualP2P3D (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO y blockchain local)</Description>
     <Company>WoldVirtualP2P3D</Company>
     <Copyright>Copyright © 2026 WoldVirtualP2P3D. Proyecto libre.</Copyright>
     <NeutralLanguage>es-ES</NeutralLanguage>
@@ -40,7 +39,6 @@
     <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
     <FileVersion>$(WoldVersionFull)</FileVersion>
 
-    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
     <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (DAO 3D con runtime de LucIA integrado; conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico; túnel efímero y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <!--
