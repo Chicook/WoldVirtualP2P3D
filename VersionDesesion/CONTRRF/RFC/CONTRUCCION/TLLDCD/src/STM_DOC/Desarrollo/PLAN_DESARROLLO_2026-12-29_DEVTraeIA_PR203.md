@@ -665,16 +665,17 @@ el PR #203; `DevCursorIA` sin tocar; sin merge.
 
 ### 6.1 Resultados medidos (B6) — 2026-12-29
 
-`HEAD` = `3a0a006f`; PR #203 `OPEN` · `MERGEABLE` / `CLEAN` · `CHANGES_REQUESTED`;
-divergencia `origin/DevCursorIA...origin/DevTraeIA` = `0 143`.
+`HEAD` = `2140651a`; PR #203 `OPEN` · `MERGEABLE` / `CLEAN` · `CHANGES_REQUESTED`;
+divergencia `origin/DevCursorIA...origin/DevTraeIA` = `0 145`.
 
 | paso | comando | resultado | exit |
 |---|---|---|---|
 | 0 | `git rev-parse` · `gh pr view` · `rev-list --left-right` | rama y PR confirmados | 0 |
 | 1 | `dotnet test Visor3DTests.csproj` (compila `Visor3D` + `Visor3DTests`) | build sin errores | 0 |
 | 2 | suite xUnit completa | **153/153** superadas, 0 con error | 0 |
-| 3 | `python -m pytest …` | **BLOQUEADO**: `No module named pytest`; además `tests/STM_test3/test_stm_def.py` **no existe** | 1 |
-| 4 | `python -m STM_HRTS.STM_DEF puerta` | `PUERTA: ABIERTA` (5 hallazgos MEDIA/BAJA, ninguno ALTA) | 0 |
+| 3 | `python -m pytest tests/STM_test3/test_stm_def.py … -c STM_HRTS/utils/add_utils/pytest.ini` | **24/24** superadas (`test_stm_def.py` ya existe) | 0 |
+| 3 | `python -m pytest tests/ -m "not godot" …` (suite completa del taller) | **231** superadas · **64** omitidas · **22** deseleccionadas (godot) · **8** fallos | 1 |
+| 4 | `python -m STM_HRTS.STM_DEF puerta` | `PUERTA: ABIERTA`, 0 bloqueos; 5 hallazgos (4 MEDIA + 1 BAJA) en ficheros ajenos a la jornada (`ADENDA_FASE1_CI_DEVDAO…md`, `STM_HRTS/opencode/init` ×3, `ziva_input_harness.gd`); **sin** `config.allowlist_obsoleta` | 0 |
 | 4 | `STM_QA puerta --reglas QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC` | `LIMPIO` | 0 |
 | 5 | `gh pr checks 203` | `no checks reported on the 'DevTraeIA' branch` (estructural) | 1 |
 
@@ -688,13 +689,29 @@ como retirado—. Arreglo: retirar esos cuatro imports de arranque, dejando `uti
 fuera (higiene intencional, §B6/H2). Verificado: `puerta` → `ABIERTA` (exit 0),
 `import STM_HRTS.STM_DEF.__main__` correcto y ejecución directa del fichero correcta.
 
-**Hallazgo abierto (H2, confirmado con evidencia).** `tests/STM_test3/test_stm_def.py` no
-existe, y tanto `test_stm_def_puerta.py` como `test_stm_def_arranque.py` lo cargan con
-`importlib…exec_module`, por lo que **no pueden ni importarse**. Lo denuncian además
-`rutas_ignoradas.txt` (línea 17, que exige que toda entrada exista) y el escaneo
-(`config.allowlist_obsoleta`, MEDIA). Resolución según §H2: restaurarlo
-(p. ej. `git checkout origin/DevCursorIA -- <ruta>`) o retirar la referencia del workflow y
-justificarlo en el PR. **Pendiente de decisión.**
+**H2 resuelto (re-ejecución de B6).** `tests/STM_test3/test_stm_def.py` **existe** ya en
+`DevTraeIA` (commit `2140651a`, redactado con criterio propio a partir de la referencia de
+`origin/DevCursorIA`, **sin cambiar de rama**): 24 pruebas en verde y, con él, las tres
+suites `STM_DEF` suman **64/64** (`test_stm_def.py`, `test_stm_def_puerta.py`,
+`test_stm_def_arranque.py`). El escaneo ya **no** denuncia la entrada obsoleta
+(`deteccion.allowlist_obsoleta() == ()`), y el propio fichero **no** aporta hallazgos
+(`escanear tests/STM_test3` → 0, LIMPIO): la muestra completa del dropper vive solo en
+memoria, a disco va un marcador sintético y las firmas van partidas en concatenación para que
+el fichero no contenga el patrón del malware.
+
+**Entorno Python (§H7).** No había `pytest` en PATH. Se creó el venv canónico `.dev/venv`
+(Python 3.14.7; `pip` 26.2.1) y se instalaron `pytest 9.2.0` y `numpy 2.6.0`, invocándolo
+directamente (`-m pytest`), **sin** inyectar `PYTHONHOME=.dev/.python` (rompía el venv).
+
+**Los 8 fallos de la suite completa, clasificados.** Ninguno es de `STM_DEF` ni de código de
+esta jornada: (a) dos de caché de `pytest` (`test_hrts_rutas`, `test_regresion`) por
+artefactos `.pytest_cache` en `src/` y `src/tests/` fechados 21/12/2026 (preexistentes) y
+porque `rutas.PYTEST_CACHE` cae al fallback `add_utils/STM_HRTS/.pytest_cache` al no existir
+`.dev/.pytest_cache`; (b) `test_version_unica` (×2): el PCK en disco (`c5df52b2…`,
+508 099 228 B) no coincide con lo declarado en `VERSION.json` (`b1eedacc…`, 517 088 196 B) —
+dato de entorno, no de código; (c) `test_config_red` (×2), `test_h2_h3_red` (`AppExtractor`) y
+`test_stage1_s6_registro_pares`: afirman propiedades del C# (`ConfigRed`, `AppExtractor`,
+`P2PNodo`) que no se tocaron en esta jornada.
 
 ---
 
