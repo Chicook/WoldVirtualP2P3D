@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Visor3D.RedP2P;
 
 namespace WoldVirtual.Servidor.Modulos.Tuneles;
 
@@ -35,7 +36,7 @@ public sealed class TunnelModule : IAsyncDisposable
         RegistroPidTunel.BarrerHuerfano(Slot);
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando cloudflared o OpenSSH.");
+        TunelLog.Info("Módulo de túnel iniciado; buscando cloudflared u OpenSSH.");
         return Task.CompletedTask;
     }
 
@@ -89,7 +90,7 @@ public sealed class TunnelModule : IAsyncDisposable
                 {
                     var url = await urlSource.Task;
                     lock (_gate) _publicUrl = url;
-                    Console.WriteLine($"[tunel] Host público disponible: {url}");
+                    TunelLog.Info($"Host público disponible: {url}");
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
@@ -144,7 +145,11 @@ public sealed class TunnelModule : IAsyncDisposable
         ]);
     }
 
-    private void SetError(string value) { lock (_gate) { _error = value; _publicUrl = null; } }
+    private void SetError(string value)
+    {
+        lock (_gate) { _error = value; _publicUrl = null; }
+        TunelLog.Error(value);
+    }
     private static async Task PauseAsync(TimeSpan delay, CancellationToken ct) { try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { /* intencional: pausa cancelada; es el camino normal de salida */ } }
 
     /// <summary>
