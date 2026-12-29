@@ -1,4 +1,4 @@
-﻿// SeccionesMenu.cs
+// SeccionesMenu.cs
 // Partial class auxiliar para el menÃº desplegable "â˜° Secciones â–¾" de la barra superior.
 // Enruta los clics de los botones del Popup al handler original del code-behind.
 //
@@ -65,6 +65,10 @@ namespace Visor3D
         /// </summary>
         private async Task ReiniciarConexionAsync()
         {
+            // Guarda contra reentrada: reconstruir el túnel es una operación pesada
+            // y un doble clic (o un reintento) podría levantar dos túneles a la vez.
+            if (_reiniciandoConexion) return;
+            _reiniciandoConexion = true;
             try
             {
                 Log("[Secciones] Reiniciando el tÃºnel pÃºblico y la invitaciÃ³n de la sesiÃ³nâ€¦");
@@ -92,6 +96,10 @@ namespace Visor3D
             catch (Exception ex)
             {
                 Log($"[Secciones] Error al reiniciar la conexiÃ³n: {ex.Message}");
+            }
+            finally
+            {
+                _reiniciandoConexion = false;
             }
         }
 
