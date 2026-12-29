@@ -161,7 +161,7 @@ namespace Visor3D.Update
                 using var http = customHandler != null
                     ? Visor3D.Services.HttpClientFactory.Crear(customHandler)
                     : Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(30));
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("WoldVirtualP2P3D-Updater/1.1");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgentUpdater);
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, release.AssetUrl);
                 if (inicio > 0)

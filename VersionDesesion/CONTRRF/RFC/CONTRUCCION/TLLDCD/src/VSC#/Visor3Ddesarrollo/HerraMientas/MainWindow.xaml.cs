@@ -149,6 +149,10 @@ namespace Visor3D
             this.SizeChanged += (s, e) => AjustarBarraResponsive();
             this.Closing += (s, e) =>
             {
+                // La limpieza no es idempotente: si Closing se dispara más de una vez
+                // (p. ej. cierre reentrante), sólo debe ejecutarse una vez.
+                if (_cerrandoVentana) return;
+                _cerrandoVentana = true;
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
@@ -291,7 +295,7 @@ namespace Visor3D
             if (_godotHostMain != null)
                 ReiniciarMotor3D();
             else
-                EntrarAlMetaverso();
+                _ = EntrarAlMetaverso();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -691,7 +695,7 @@ namespace Visor3D
                 _ = EstablecerTunelEfimeroAsync();
                 string uuid = ObtenerUuidDelPerfil(usuario);
                 _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
-                IniciarP2P(usuario);
+                _ = IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)
