@@ -54,6 +54,11 @@ namespace Visor3D
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
         private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
+        // Salud del túnel público (TT-15): sonda cada 20 s y 3 fallos consecutivos declaran la URL muerta.
+        private static readonly TimeSpan IntervaloSaludTunel = TimeSpan.FromSeconds(20);
+        private const int UmbralFallosSaludTunel = 3;
+        private string _proveedorTunelActivo = "";   // proveedor del túnel público vigente (para la UI, TT-18)
+        private bool _tunelModoDegradado;            // true si el túnel usa un respaldo SSH gratuito (modo degradado, TT-18)
         private string _urlAmigoPendiente = "";
         private string _ipsLanFallback = "";
         private string _urlPublica = "";
@@ -4342,7 +4347,7 @@ namespace Visor3D
                 _enlaceCompartible = EnlaceInvitacion(pubUrl);
                 Dispatcher.Invoke(() =>
                 {
-                    TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                    TxtEstadoP2P.Text = TextoEstadoTunelActivo();
                     GuardarP2PSessionConfig();
                     MostrarEnlacePublico(pubUrl);
                     BtnWebNodo.Content = "🌐 WebNodo (Online)";
@@ -4411,9 +4416,11 @@ namespace Visor3D
 
                     if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
                     {
+                        _proveedorTunelActivo = c.Nombre;
+                        _tunelModoDegradado = !c.EsCloudflare;
                         if (ActivarTunelVerificado(
                                 res.Process, res.Url,
-                                $"🌍 Túnel público ({c.Nombre})",
+                                TextoEstadoTunelActivo(),
                                 $"WebNodo público ({c.Nombre})", token))
                             return;
                     }
@@ -4555,31 +4562,108 @@ namespace Visor3D
                 try { Clipboard.SetText(pubUrl); } catch { }
             });
             EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
-            VigilarCaidaTunelWebNodo(proc, token);
+            VigilarTunelWebNodo(proc, pubUrl, token);
             return true;
         }
 
-        private void VigilarCaidaTunelWebNodo(Process proc, CancellationToken token)
+        /// <summary>
+        /// Vigila el túnel público por sus dos modos de muerte: el proceso del cliente que se
+        /// cae (TT-13) y la URL pública que deja de responder aunque el proceso siga vivo
+        /// (TT-15, p. ej. Cloudflare muere en silencio). Cuando cualquiera de las dos ocurre,
+        /// limpia la URL anunciada y reconecta con una espera aleatoria (±20 %) para no
+        /// reconectar en sincronía con otras instancias (evita "thundering herd").
+        /// </summary>
+        private void VigilarTunelWebNodo(Process proc, string pubUrl, CancellationToken token)
         {
             _ = Task.Run(async () =>
             {
+                using var ctsVigilancia = CancellationTokenSource.CreateLinkedTokenSource(token);
                 try
                 {
-                    await proc.WaitForExitAsync(token).ConfigureAwait(false);
+                    Task muerteProceso = proc.WaitForExitAsync(ctsVigilancia.Token);
+                    Task muerteUrl = VigilanteSaludTunel.VigilarAsync(
+                        ct => RespondeTunelPublicoAsync(pubUrl, ct),
+                        IntervaloSaludTunel, UmbralFallosSaludTunel, ctsVigilancia.Token);
+
+                    await Task.WhenAny(muerteProceso, muerteUrl).ConfigureAwait(false);
+                    ctsVigilancia.Cancel();   // detiene la mitad que no disparó
+
                     if (token.IsCancellationRequested || !ReferenceEquals(_tunnelProcess, proc))
                         return;
+
+                    // Observa ambas mitades para no dejar excepciones sin observar tras cancelar.
+                    await Task.WhenAll(ObservarAsync(muerteProceso), ObservarAsync(muerteUrl))
+                              .ConfigureAwait(false);
+
+                    string causa = muerteProceso.IsCompleted
+                        ? "el proceso del túnel terminó"
+                        : "la URL pública dejó de responder";
+                    TunelLog.Error($"Túnel público caído ({causa}); reconectando.");
 
                     _tunnelProcess = null;
                     App.WebNodo.PublicTunnelUrl = null;
                     Dispatcher.Invoke(() =>
                         TxtEstadoP2P.Text = "🔄 Túnel público interrumpido; reconectando…");
-                    await Task.Delay(3000, token).ConfigureAwait(false);
+
+                    await Task.Delay(
+                        CatalogoProveedoresTunel.ConJitter(TimeSpan.FromSeconds(3)), token)
+                        .ConfigureAwait(false);
                     if (!token.IsCancellationRequested)
                         await EstablecerTunelEfimeroAsync().ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
-                catch { }
+                catch (Exception ex)
+                {
+                    TunelLog.Error($"Vigilante del túnel: {ex.Message}");
+                }
             });
+        }
+
+        /// <summary>
+        /// Sonda HTTP de una sola petición para el health-check del túnel (TT-15). Usa HEAD y,
+        /// si el destino no lo admite (405/501), reintenta con GET. Cualquier fallo se traduce
+        /// en "no responde" (el vigilante decide con el umbral de fallos consecutivos).
+        /// </summary>
+        private async Task<bool> RespondeTunelPublicoAsync(string pubUrl, CancellationToken token)
+        {
+            string sonda = $"{pubUrl.TrimEnd('/')}/api/p2p-status";
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(2200);
+                using (var head = new HttpRequestMessage(HttpMethod.Head, sonda))
+                using (var resp = await HttpSondaTunel.SendAsync(head, cts.Token).ConfigureAwait(false))
+                {
+                    if (resp.IsSuccessStatusCode) return true;
+                    if ((int)resp.StatusCode is not (405 or 501)) return false;
+                }
+                using var respGet = await HttpSondaTunel.GetAsync(sonda, cts.Token).ConfigureAwait(false);
+                return respGet.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Texto de estado del túnel público que distingue Cloudflare de un respaldo SSH gratuito
+        /// (modo degradado, TT-18). Se muestra en la barra de estado del visor.
+        /// </summary>
+        private string TextoEstadoTunelActivo()
+        {
+            if (string.IsNullOrWhiteSpace(_proveedorTunelActivo))
+                return "🌍 Túnel público activo";
+            return _tunelModoDegradado
+                ? $"⚠️ Modo degradado · SSH gratuito ({_proveedorTunelActivo})"
+                : $"🌍 Túnel público ({_proveedorTunelActivo})";
+        }
+
+        /// <summary>Espera una tarea descartando su excepción (observa para no dejarla huérfana).</summary>
+        private static async Task ObservarAsync(Task tarea)
+        {
+            try { await tarea.ConfigureAwait(false); }
+            catch { /* intencional: se observa la tarea solo para descartar su excepción */ }
         }
 
         private static void MatarProcesoSilencioso(Process? proc)
