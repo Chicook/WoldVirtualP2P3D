@@ -243,31 +243,24 @@ namespace Visor3D.Services.P2PIPFS
             string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
             if (!File.Exists(sshExe)) sshExe = "ssh";
 
-            var candidates = new[]
-            {
-                new {
-                    Name = "serveo.net",
-                    Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
-                    Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
-                },
-                new {
-                    Name = "serveo.net:443",
-                    Args = $"-p 443 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} serveo.net",
-                    Pat  = @"https://(?!console\b)[\w\-]+\.serveo\.net|https://[\w\-]+\.serveousercontent\.com"
-                },
-                new {
-                    Name = "localhost.run",
-                    Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{Port} nokey@localhost.run",
-                    Pat  = @"https://[\w\-]+\.lhr\.life"
-                }
-            };
+            // Los candidatos SSH (argumentos, patrón y timeout) los aporta el catálogo único:
+            // una sola fuente de verdad frente a las copias divergentes (hallazgo H-08).
+            var candidates = CatalogoProveedoresTunel.ObtenerCandidatos()
+                .Where(c => !c.EsCloudflare)
+                .Select(c => new
+                {
+                    Name = c.Nombre,
+                    Args = string.Format(c.PlantillaArgs, Port),
+                    Pat  = c.PatronUrl,
+                    Tmo  = c.TimeoutMs
+                });
 
             foreach (var c in candidates)
             {
                 if (token.IsCancellationRequested) return null;
                 LogStatus($"   ÔåÆ {c.Name}...");
 
-                string? url = await TryRunProcessTunnelAsync(sshExe, c.Args, c.Pat, 23000, token);
+                string? url = await TryRunProcessTunnelAsync(sshExe, c.Args, c.Pat, c.Tmo, token);
                 if (!string.IsNullOrEmpty(url))
                 {
                     LogStatus($"­ƒîì T├║nel activo ÔÇö {c.Name}: {url}");
