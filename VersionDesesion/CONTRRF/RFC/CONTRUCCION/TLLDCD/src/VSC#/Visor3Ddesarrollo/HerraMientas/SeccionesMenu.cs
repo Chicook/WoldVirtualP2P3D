@@ -1,9 +1,9 @@
-// SeccionesMenu.cs
-// Partial class auxiliar para el menú desplegable "☰ Secciones ▾" de la barra superior.
+﻿// SeccionesMenu.cs
+// Partial class auxiliar para el menÃº desplegable "â˜° Secciones â–¾" de la barra superior.
 // Enruta los clics de los botones del Popup al handler original del code-behind.
 //
 // IMPORTANTE: Este archivo debe estar en el mismo namespace que MainWindow.xaml.cs
-//             y compilarse junto con él (mismo proyecto).
+//             y compilarse junto con Ã©l (mismo proyecto).
 
 using System.Windows;
 using System.Windows.Controls;
@@ -12,24 +12,24 @@ namespace Visor3D
 {
     public partial class MainWindow
     {
-        // ─────────────────────────────────────────────────────────────────────
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         //  Apertura / cierre del Popup
-        // ─────────────────────────────────────────────────────────────────────
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
         private void BtnSecciones_Click(object sender, RoutedEventArgs e)
         {
             PopupSecciones.IsOpen = !PopupSecciones.IsOpen;
         }
 
-        // ─────────────────────────────────────────────────────────────────────
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         //  Enrutadores: cierran el popup y delegan al handler original
-        // ─────────────────────────────────────────────────────────────────────
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
         private void BtnSecciones_VolverLucia_Click(object sender, RoutedEventArgs e)
         {
             PopupSecciones.IsOpen = false;
             // Reutiliza el mismo handler que tiene BtnVolverLucia en el code-behind principal.
-            // Si el handler original es un evento Click enlazado por XAML, invocarlo así:
+            // Si el handler original es un evento Click enlazado por XAML, invocarlo asÃ­:
             BtnVolverLucia.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
@@ -58,16 +58,16 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Reconstruye el túnel público y renueva la invitación de la sesión:
-        /// derriba el túnel vivo, lo vuelve a levantar y copia el enlace nuevo
-        /// al portapapeles. Sirve tanto si el túnel se cayó como si se quiere
+        /// Reconstruye el tÃºnel pÃºblico y renueva la invitaciÃ³n de la sesiÃ³n:
+        /// derriba el tÃºnel vivo, lo vuelve a levantar y copia el enlace nuevo
+        /// al portapapeles. Sirve tanto si el tÃºnel se cayÃ³ como si se quiere
         /// invalidar un enlace ya compartido con un amigo.
         /// </summary>
         private async Task ReiniciarConexionAsync()
         {
             try
             {
-                Log("[Secciones] Reiniciando el túnel público y la invitación de la sesión…");
+                Log("[Secciones] Reiniciando el tÃºnel pÃºblico y la invitaciÃ³n de la sesiÃ³nâ€¦");
                 DetenerTunelWebNodo();
                 await EstablecerTunelEfimeroAsync();
 
@@ -78,7 +78,7 @@ namespace Visor3D
                        ?? "");
                 if (string.IsNullOrWhiteSpace(url))
                 {
-                    Log($"[Secciones] No se pudo renovar la conexión. {_ultimoErrorTunelPublico}".Trim());
+                    Log($"[Secciones] No se pudo renovar la conexiÃ³n. {_ultimoErrorTunelPublico}".Trim());
                     return;
                 }
 
@@ -86,12 +86,12 @@ namespace Visor3D
                 {
                     MostrarEnlacePublico(url);
                     try { Clipboard.SetText(_enlaceCompartible); }
-                    catch { /* intencional: copiar la invitación al portapapeles; best-effort */ }
+                    catch { /* intencional: copiar la invitaciÃ³n al portapapeles; best-effort */ }
                 });
             }
             catch (Exception ex)
             {
-                Log($"[Secciones] Error al reiniciar la conexión: {ex.Message}");
+                Log($"[Secciones] Error al reiniciar la conexiÃ³n: {ex.Message}");
             }
         }
 

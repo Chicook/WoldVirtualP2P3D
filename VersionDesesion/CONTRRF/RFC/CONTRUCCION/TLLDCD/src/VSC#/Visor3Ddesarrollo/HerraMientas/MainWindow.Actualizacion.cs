@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,8 +10,8 @@ using Visor3D.Update;
 
 namespace Visor3D
 {
-    // Extraído de MainWindow.xaml.cs (R-05): actualizador OTA de la UI
-    // (pulso, estados, descarga y aplicación). Movimiento mecánico.
+    // ExtraÃ­do de MainWindow.xaml.cs (R-05): actualizador OTA de la UI
+    // (pulso, estados, descarga y aplicaciÃ³n). Movimiento mecÃ¡nico.
     public partial class MainWindow : Window
     {
         private async Task CheckUpdatesAsync()
@@ -21,32 +21,32 @@ namespace Visor3D
 
             try
             {
-                Log($"Versión local: {CurrentVersion}");
+                Log($"VersiÃ³n local: {CurrentVersion}");
                 var checker = new UpdateChecker();
                 _updateInfo = await checker.CheckForUpdateAsync(CurrentVersion);
 
                 var info = _updateInfo;
                 if (info != null)
                 {
-                    Log($"¡Actualización encontrada!: {info.TagName} ({info.Version})");
+                    Log($"Â¡ActualizaciÃ³n encontrada!: {info.TagName} ({info.Version})");
                     Dispatcher.Invoke(() => MostrarActualizadorDisponible(info));
                 }
                 else
                 {
-                    Log("Sistema al día.");
+                    Log("Sistema al dÃ­a.");
                     Dispatcher.Invoke(MostrarActualizadorAlDia);
                 }
             }
             catch (Exception ex)
             {
-                Log($"Error crítico: {ex.Message}");
+                Log($"Error crÃ­tico: {ex.Message}");
                 Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
             }
         }
 
-        // ── Estados del botón de actualización ────────────────────────────
-        // El botón vive SIEMPRE dentro de la barra de sesión: es zona WPF pura,
-        // fuera del HwndHost de Godot, así que se ve y recibe clics siempre.
+        // â”€â”€ Estados del botÃ³n de actualizaciÃ³n â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // El botÃ³n vive SIEMPRE dentro de la barra de sesiÃ³n: es zona WPF pura,
+        // fuera del HwndHost de Godot, asÃ­ que se ve y recibe clics siempre.
 
         private static SolidColorBrush Pincel(byte r, byte g, byte b)
         {
@@ -81,10 +81,10 @@ namespace Visor3D
             BtnActualizar.Foreground = Pincel(0x7E, 0xCF, 0xFF);
             IconoDescarga.Visibility = Visibility.Visible;
             IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Buscando…";
+            TxtEtiquetaActualizar.Text = "Buscandoâ€¦";
             TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
             BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = "Buscando actualizaciones…";
+            BtnActualizar.ToolTip = "Buscando actualizacionesâ€¦";
         }
 
         private void MostrarActualizadorDisponible(ReleaseInfo info)
@@ -100,8 +100,8 @@ namespace Visor3D
             TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
             BarProgreso.Visibility = Visibility.Collapsed;
             BtnActualizar.ToolTip =
-                $"Nueva versión {info.Version} disponible.\n" +
-                $"Tamaño: {info.AssetSize / 1048576.0:0} MB\n" +
+                $"Nueva versiÃ³n {info.Version} disponible.\n" +
+                $"TamaÃ±o: {info.AssetSize / 1048576.0:0} MB\n" +
                 "Haz clic para descargar e instalar.";
             IniciarPulso();
         }
@@ -117,10 +117,10 @@ namespace Visor3D
             BtnActualizar.Foreground = Pincel(0x94, 0xA3, 0xB8);
             IconoDescarga.Visibility = Visibility.Collapsed;
             IconoAlDia.Visibility = Visibility.Visible;
-            TxtEtiquetaActualizar.Text = "Al día";
+            TxtEtiquetaActualizar.Text = "Al dÃ­a";
             TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
             BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = $"Sistema al día (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
+            BtnActualizar.ToolTip = $"Sistema al dÃ­a (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
         }
 
         private void MostrarActualizadorDescargando()
@@ -133,12 +133,12 @@ namespace Visor3D
             BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
             IconoDescarga.Visibility = Visibility.Visible;
             IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Descargando…";
+            TxtEtiquetaActualizar.Text = "Descargandoâ€¦";
             TxtProgresoPorcentaje.Text = "0 %";
             TxtProgresoPorcentaje.Visibility = Visibility.Visible;
             FijarProgreso(0);
             BarProgreso.Visibility = Visibility.Visible;
-            BtnActualizar.ToolTip = "Descargando la actualización…\nHaz clic para cancelar.";
+            BtnActualizar.ToolTip = "Descargando la actualizaciÃ³nâ€¦\nHaz clic para cancelar.";
         }
 
         private void FijarProgreso(double porcentaje)
@@ -175,7 +175,7 @@ namespace Visor3D
                 return;
             }
 
-            // Sin actualización pendiente, el clic sirve para volver a comprobar.
+            // Sin actualizaciÃ³n pendiente, el clic sirve para volver a comprobar.
             if (_updateInfo == null)
             {
                 _ = CheckUpdatesAsync();
@@ -212,13 +212,13 @@ namespace Visor3D
                 if (!success)
                 {
                     MostrarActualizadorError(downloader.LastError ??
-                        "No se pudo descargar la actualización. Pulsa «Reintentar».");
+                        "No se pudo descargar la actualizaciÃ³n. Pulsa Â«ReintentarÂ».");
                     return;
                 }
 
                 FijarProgreso(100);
                 TxtProgresoPorcentaje.Text = "100 %";
-                TxtEtiquetaActualizar.Text = "Reiniciando…";
+                TxtEtiquetaActualizar.Text = "Reiniciandoâ€¦";
                 BtnActualizar.IsEnabled = false;
                 _descargandoActualizacion = false;
 
@@ -229,7 +229,7 @@ namespace Visor3D
                 bool lanzado = UpdateApplier.ApplyPendingUpdate(exeActual);
                 if (!lanzado)
                 {
-                    MostrarActualizadorError("La actualización se descargó pero no pudo aplicarse automáticamente.");
+                    MostrarActualizadorError("La actualizaciÃ³n se descargÃ³ pero no pudo aplicarse automÃ¡ticamente.");
                     return;
                 }
 
@@ -237,7 +237,7 @@ namespace Visor3D
             }
             catch (Exception ex)
             {
-                MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
+                MostrarActualizadorError($"Error durante la actualizaciÃ³n: {ex.Message}");
             }
         }
     }
