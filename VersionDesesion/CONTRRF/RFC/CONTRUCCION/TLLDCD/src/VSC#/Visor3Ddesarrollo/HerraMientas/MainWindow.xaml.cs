@@ -4365,72 +4365,47 @@ namespace Visor3D
                 int webPort = portalLocal.Puerto;
                 string proveedorDeseado = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER") ?? "";
 
-                // Opción 1: cloudflared (si no se forzó "ssh")
-                string? cfExe = proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : await BuscarODescargarCloudflaredAsync(token);
-                if (cfExe != null && !token.IsCancellationRequested)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        cfExe,
-                        $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
-                        @"https://[\w\-]+\.trycloudflare\.com",
-                        12000,
-                        token,
-                        detalle => fallosProveedor["Cloudflare"] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
-                    {
-                        if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
-                        {
-                            if (ActivarTunelVerificado(res.Process, res.Url, "🌍 Túnel público activo", "WebNodo público activo", token))
-                                return;
-                        }
-                        else
-                        {
-                            MatarProcesoSilencioso(res.Process);
-                            if (token.IsCancellationRequested) return;
-                            fallosProveedor["Cloudflare"] = "El túnel publicó URL pero no respondió el portal WebNodo.";
-                        }
-                    }
-                }
-                else if (cfExe == null && !proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
-                }
+                // Asegura cloudflared (lo descarga si falta) para que el catálogo pueda resolverlo;
+                // así el catálogo es la única fuente de argumentos, patrón y timeout (hallazgo H-08).
+                if (!proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase))
+                    await BuscarODescargarCloudflaredAsync(token);
 
-                if (token.IsCancellationRequested) return;
-
-                // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
-                {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
-
-                foreach (var c in candidates)
+                // Candidatos (Cloudflare primero, luego SSH) desde el catálogo único. El portal
+                // local valida la cabecera Host, por eso Cloudflare usa la variante con
+                // --http-host-header.
+                foreach (var c in CatalogoProveedoresTunel.ObtenerCandidatos(cloudflareConHost: true))
                 {
                     if (token.IsCancellationRequested) return;
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, token,
-                        detalle => fallosProveedor[c.Name] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (c.Ejecutable is null)
                     {
-                        if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
-                        {
-                            if (ActivarTunelVerificado(res.Process, res.Url, $"🌍 Túnel público ({c.Name})", $"WebNodo público ({c.Name})", token))
-                                return;
-                        }
-                        else
-                        {
-                            MatarProcesoSilencioso(res.Process);
-                            if (token.IsCancellationRequested) return;
-                            fallosProveedor[c.Name] = "El túnel publicó URL pero no respondió el portal WebNodo.";
-                        }
+                        fallosProveedor[c.Nombre] = "No se pudo localizar el cliente del túnel.";
+                        continue;
+                    }
+
+                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Nombre} en puerto {webPort}...");
+                    var res = await TryRunProcessTunnelAsync(
+                        c.Ejecutable,
+                        string.Format(c.PlantillaArgs, webPort),
+                        c.PatronUrl,
+                        c.TimeoutMs,
+                        token,
+                        detalle => fallosProveedor[c.Nombre] = detalle);
+
+                    if (res == null || string.IsNullOrEmpty(res.Url)) continue;
+
+                    if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
+                    {
+                        if (ActivarTunelVerificado(
+                                res.Process, res.Url,
+                                $"🌍 Túnel público ({c.Nombre})",
+                                $"WebNodo público ({c.Nombre})", token))
+                            return;
+                    }
+                    else
+                    {
+                        MatarProcesoSilencioso(res.Process);
+                        if (token.IsCancellationRequested) return;
+                        fallosProveedor[c.Nombre] = "El túnel publicó URL pero no respondió el portal WebNodo.";
                     }
                 }
 
