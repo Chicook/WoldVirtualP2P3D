@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -34,9 +35,13 @@ namespace Visor3D.RedP2P
         private readonly string _nombreUsuario;
         private readonly bool _iniciarTunelPropio;
         private string _urlControlPropia = "";
+        private int _senalEmitida;
 
         public P2PNodo Nodo { get; }
         public P2PTunnelManager Tunel { get; }
+
+        /// <summary>Cadena de señales firmadas del nodo (un nodo = una señal enlazada).</summary>
+        public CadenaSenales Cadena => Nodo.Cadena;
 
         public string? UrlPublicaPropia => Tunel.UrlPublica;
         public string? UltimoFalloTunel => Tunel.UltimoFallo;
@@ -68,6 +73,9 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando una réplica del mundo es nueva o más reciente.</summary>
         public event Action<ReplicaEstadoMundo>? ReplicaMundoNueva;
 
+        /// <summary>Disparado cuando se registra una señal nueva en la cadena (local o remota).</summary>
+        public event Action<SenalP2P>? SenalCadenaNueva;
+
         public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
         {
             _nombreUsuario = nombreUsuario;
@@ -88,6 +96,7 @@ namespace Visor3D.RedP2P
             Nodo.NuevoPar += url => NuevoPar?.Invoke(url);
             Nodo.UsuariosActivosCambiado += n => UsuariosActivosCambiado?.Invoke(n);
             Nodo.ReplicaNueva += r => ReplicaMundoNueva?.Invoke(r);
+            Nodo.Cadena.SenalNueva += s => SenalCadenaNueva?.Invoke(s);
         }
 
         /// <summary>
@@ -125,8 +134,25 @@ namespace Visor3D.RedP2P
             Nodo.RegistrarPar(baseControl);
             if (!string.IsNullOrWhiteSpace(_urlControlPropia))
                 await Nodo.AnunciarseAlParAsync(baseControl, _urlControlPropia, TokenInvitacion).ConfigureAwait(false);
-            _ = Task.Run(() => SincronizarParAsync(baseControl, CancellationToken.None));
+
+            // Importa primero la cadena del par; así la señal propia enlaza con su cabeza
+            // y no arranca una rama suelta (encadenamiento usuario 1 → usuario 2 → …).
+            await SincronizarParAsync(baseControl, CancellationToken.None).ConfigureAwait(false);
+            EmitirSenalLocal();
             return true;
+        }
+
+        /// <summary>
+        /// Emite la señal local de este nodo (una sola vez), encadenada a la cabeza
+        /// conocida de la cadena. Requiere tener ya una URL de control pública.
+        /// </summary>
+        public SenalP2P? EmitirSenalLocal()
+        {
+            if (string.IsNullOrWhiteSpace(_urlControlPropia)) return null;
+            if (Interlocked.Exchange(ref _senalEmitida, 1) == 1) return null;
+            SenalP2P senal = Cadena.EmitirLocal(_urlControlPropia);
+            VisorLog.Info($"CadenaSenales: señal local #{senal.Secuencia} emitida ({senal.Id[..Math.Min(12, senal.Id.Length)]}…)");
+            return senal;
         }
 
         public static string NormalizarUrlBase(string url)
@@ -251,6 +277,54 @@ namespace Visor3D.RedP2P
                 {
                     var payload = new StringContent(JsonSerializer.Serialize(local), Encoding.UTF8, "application/json");
                     using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/estado");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+
+            await SincronizarSenalesAsync(par, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gossip de la cadena de señales: importa las señales del par y le envía las
+        /// locales que aún no conoce, de modo que la cadena converge en todos los nodos.
+        /// </summary>
+        private async Task SincronizarSenalesAsync(string par, CancellationToken ct)
+        {
+            var conocidasPorPar = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var mensaje = CrearMensaje(HttpMethod.Get, $"{par}/senal");
+                using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    string body = await LimitesEntrada.LeerRespuestaAsync(
+                        resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("senales", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in arr.EnumerateArray())
+                        {
+                            var senal = item.Deserialize<SenalP2P>();
+                            if (senal == null || string.IsNullOrWhiteSpace(senal.Id)) continue;
+                            Nodo.Cadena.Importar(senal);
+                            conocidasPorPar.Add(senal.Id);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+
+            foreach (var senal in Nodo.Cadena.ObtenerSenales())
+            {
+                if (conocidasPorPar.Contains(senal.Id)) continue;
+                try
+                {
+                    var payload = new StringContent(JsonSerializer.Serialize(senal), Encoding.UTF8, "application/json");
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/senal");
                     mensaje.Content = payload;
                     await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
                 }

@@ -2293,6 +2293,8 @@ namespace Visor3D
                         BordeEstadoP2P.Background = new System.Windows.Media.SolidColorBrush(
                             System.Windows.Media.Color.FromRgb(6, 78, 59));
                     });
+                    // El anfitrión abre su túnel: emite la señal que inicia la cadena P2P.
+                    _p2pServicio.EmitirSenalLocal();
                 };
 
                 // Reconexión automática del túnel: informar en la barra de estado.
@@ -2335,6 +2337,15 @@ namespace Visor3D
                     });
                 };
 
+                // Cadena P2P: cada eslabón firmado se refleja en la barra de estado.
+                _p2pServicio.SenalCadenaNueva += senal =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        TxtEstadoP2P.Text = $"🔗 Cadena P2P · eslabón #{senal.Secuencia} · {senal.Usuario}";
+                    });
+                };
+
                 await _p2pServicio.IniciarAsync();
                 IniciarReplicaMundo();
 
@@ -2342,7 +2353,12 @@ namespace Visor3D
                 // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
                 // un segundo endpoint para la misma sesión.
                 if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
+                {
                     _ = EstablecerTunelEfimeroAsync();
+                    // Si ya hay URL de control (portal), el anfitrión emite su señal de
+                    // inmediato; si la URL llega con el túnel, la emite UrlTunnelLista.
+                    _p2pServicio.EmitirSenalLocal();
+                }
 
                 // Si había URL de invitación, preparar el enlace al anfitrión raíz.
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
