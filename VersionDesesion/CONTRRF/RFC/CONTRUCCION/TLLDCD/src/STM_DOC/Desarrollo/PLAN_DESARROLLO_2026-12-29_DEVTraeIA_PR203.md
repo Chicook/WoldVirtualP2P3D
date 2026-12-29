@@ -735,21 +735,23 @@ el PR #203; `DevCursorIA` sin tocar; sin merge.
 
 ### 9.3 Tareas TT-11…TT-23 (plan 07-12)
 
-| Fase | Tarea | Estado |
-|---|---|---|
-| FT1 | **TT-11** slot por instancia | 🔴 no aplicado en `P2PTunnelManager` (sigue `"p2p"`). |
-| FT1 | **TT-12** persistir PID en el runner/WebNodo | 🟡 hecho en los llamadores (`"webnodo"`), no en `EphemeralTunnelRunner`. |
-| FT1 | **TT-13** watchdog del túnel WebNodo | 🟡 hecho solo en el monólito (`VigilarCaidaTunelWebNodo`). |
-| FT2 | **TT-14** catálogo único + jitter + mutex | 🟡 catálogo, `ConJitter` y mutex **creados**; **no consumidos** por ningún motor. |
-| FT2 | **TT-16** `TunnelModule` delega/persiste PID | 🔴 no hecho. |
-| FT2 | **TT-17** alinear timeouts/argumentos | 🔴 hay divergencia (12 s / 23 s / 25 s / 30 s). |
-| FT3 | **TT-15** health-check periódico | 🟡 solo en el monólito (sonda DNS/HTTP); el `SshTunnelWatchdog` no se instancia. |
-| FT3 | **TT-18** UI modo degradado | 🟡 API lista en `P2PTunnelSupervisor`, sin cablear. |
-| FT3 | **TT-19** documentar/fijar fingerprint SSH | 🟡 adoptado `accept-new` (mejor que lo planeado). |
-| FT3 | **TT-20** log a fichero con causa | 🟡 `TunnelLogger` (`P2PTunnelSupervisor.cs:38`) y `SshTunnelWatchdog.Log` escriben a fichero, pero **solo si se instanciaran**; `P2PTunnelManager` sigue en `Debug.WriteLine`. |
-| FT4 | **TT-21** test barrido/PID independientes | ✅ `Tests/TunelTests.cs:47,63`. |
-| FT4 | **TT-22** test ciclo de vida | ✅ `Tests/TunelTests.cs:85`. |
-| FT4 | **TT-23** regla QA antirregresión | ✅ `QA-TUNEL-MOTOR-UNICO` en `STM_HRTS/STM_QA/catalogo.json:216-225`. |
+| Fase | Tarea | Estado | Cierre |
+|---|---|---|---|
+| FT1 | **TT-11** slot por instancia | ✅ | **C2** · `Slot = $"p2p-{PuertoLocal}"` + barrido del legado `"p2p"` (migración). |
+| FT1 | **TT-12** persistir PID en el runner/WebNodo | 🟡 | PID en los llamadores (`"webnodo"`) y ahora en `TunnelModule` (`"servidor"`, **C4**); **no** dentro de `EphemeralTunnelRunner`. |
+| FT1 | **TT-13** watchdog del túnel WebNodo | 🟡 | Solo en el monólito (`VigilarCaidaTunelWebNodo`); sin cambios por C1–C7. |
+| FT2 | **TT-14** catálogo único + jitter + mutex | ✅ | **C1** · consumido por `P2PTunnelManager`, `P2PWebNode` y `MainWindow` (candidatos + `ConJitter` + `AdquirirTurnoAsync`). |
+| FT2 | **TT-16** `TunnelModule` delega/persiste PID | ✅ | **C4** · registro de PID autocontenido (BCL) + `BarrerHuerfano`. |
+| FT2 | **TT-17** alinear timeouts/argumentos | 🟡 | **C1** · los motores del visor ya usan timeout/args del catálogo; el motor del `Servidor` sigue autocontenido (BCL) por aislamiento de ensamblado. |
+| FT3 | **TT-15** health-check periódico | 🟡 | Solo en el monólito (sonda DNS/HTTP); sin cambios por C1–C7. |
+| FT3 | **TT-18** UI modo degradado | 🔴 | **C3** · la API (`P2PTunnelSupervisor.ObtenerEstadoModoGlobal`) se retiró con el motor muerto; pendiente reubicar si se necesita. |
+| FT3 | **TT-19** documentar/fijar fingerprint SSH | ✅ | **C1/C4** · `accept-new` en el catálogo y en todos los motores vivos + `TunnelModule`. |
+| FT3 | **TT-20** log a fichero con causa | 🟡 | `P2PTunnelManager` ya usa `TunelLog` (`%LOCALAPPDATA%\WoldVirtualP2P3D\logs\tunnel.log`); `TunnelModule` sigue en `Console.WriteLine`. |
+| FT4 | **TT-21** test barrido/PID independientes | ✅ | `TunelTests` base + **C7** (PID reciclado real, slot por puerto vs. legado). |
+| FT4 | **TT-22** test ciclo de vida | ✅ | `TunelTests` (`Detener_es_idempotente_y_no_deja_tunel_activo`). |
+| FT4 | **TT-23** regla QA antirregresión | ✅ | **C6** · `QA-TUNEL-MOTOR-UNICO` → 0 hallazgos; se excluye del escaneo la copia congelada `Desarrollo/`. |
+
+Cierre detallado de estas tareas en §9.8.1.
 
 ### 9.4 Inventario real de motores de túnel (la duplicación subió)
 
