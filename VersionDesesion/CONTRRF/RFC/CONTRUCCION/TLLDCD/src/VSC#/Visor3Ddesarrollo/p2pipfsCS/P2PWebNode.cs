@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
+using System.Linq;
 using Visor3D.RedP2P;
 using Visor3D.Seguridad.Blindaje;
 
@@ -226,9 +227,9 @@ namespace Visor3D.Services.P2PIPFS
                 LogStatus("   ÔåÆ Cloudflare Quick Tunnel (sin advertencia)...");
                 string? cfUrl = await TryRunProcessTunnelAsync(
                     cfExe,
-                    $"tunnel --url http://127.0.0.1:{Port} --no-autoupdate",
-                    @"https://[\w\-]+\.trycloudflare\.com",
-                    35000, token);
+                    string.Format(CatalogoProveedoresTunel.ArgsCloudflare, Port),
+                    CatalogoProveedoresTunel.PatronCloudflare,
+                    CatalogoProveedoresTunel.TimeoutCloudflareMs, token);
                 if (!string.IsNullOrEmpty(cfUrl))
                 {
                     LogStatus($"­ƒîì T├║nel activo ÔÇö Cloudflare: {cfUrl}");
