@@ -805,12 +805,12 @@ dato de entorno, no de código; (c) `test_config_red` (×2), `test_h2_h3_red` (`
 |---|---|---|---|
 | FT1 | **TT-11** slot por instancia | ✅ | **C2** · `Slot = $"p2p-{PuertoLocal}"` + barrido del legado `"p2p"` (migración). |
 | FT1 | **TT-12** persistir PID en el runner/WebNodo | ✅ | **C8** · el PID se persiste dentro de `EphemeralTunnelRunner.StartAsync` (slot aportado por el llamador) en cuanto arranca el cliente, y se olvida si no publica; `MainWindow` ya no persiste desde el llamador. |
-| FT1 | **TT-13** watchdog del túnel WebNodo | 🟡 | Solo en el monólito (`VigilarCaidaTunelWebNodo`); sin cambios por C1–C7. |
+| FT1 | **TT-13** watchdog del túnel WebNodo | ✅ | `VigilarTunelWebNodo` (antes `VigilarCaidaTunelWebNodo`) vigila a la vez la caída del proceso y la muerte silenciosa de la URL; limpia la URL y reconecta con jitter (§9.12). |
 | FT2 | **TT-14** catálogo único + jitter + mutex | ✅ | **C1** · consumido por `P2PTunnelManager`, `P2PWebNode` y `MainWindow` (candidatos + `ConJitter` + `AdquirirTurnoAsync`). |
 | FT2 | **TT-16** `TunnelModule` delega/persiste PID | ✅ | **C4** · registro de PID autocontenido (BCL) + `BarrerHuerfano`. |
 | FT2 | **TT-17** alinear timeouts/argumentos | 🟡 | **C1** · los motores del visor ya usan timeout/args del catálogo; el motor del `Servidor` sigue autocontenido (BCL) por aislamiento de ensamblado. |
-| FT3 | **TT-15** health-check periódico | 🟡 | Solo en el monólito (sonda DNS/HTTP); sin cambios por C1–C7. |
-| FT3 | **TT-18** UI modo degradado | 🔴 | **C3** · la API (`P2PTunnelSupervisor.ObtenerEstadoModoGlobal`) se retiró con el motor muerto; pendiente reubicar si se necesita. |
+| FT3 | **TT-15** health-check periódico | ✅ | `VigilanteSaludTunel` (puro, testeable) sondea la URL cada 20 s y la declara muerta tras 3 fallos consecutivos (§9.12). |
+| FT3 | **TT-18** UI modo degradado | ✅ | `TextoEstadoTunelActivo()` distingue Cloudflare de un respaldo SSH gratuito («⚠️ Modo degradado») usando `ProveedorTunel.EsCloudflare` (§9.12). |
 | FT3 | **TT-19** documentar/fijar fingerprint SSH | ✅ | **C1/C4** · `accept-new` en el catálogo y en todos los motores vivos + `TunnelModule`. |
 | FT3 | **TT-20** log a fichero con causa | ✅ | **C8** · `TunnelModule` (Servidor) registra con `TunelLog` (`%LOCALAPPDATA%\WoldVirtualP2P3D\logs\tunnel.log`, compartido por inclusión de fuente, patrón `VisorLinux`); sin `Console.WriteLine` perdidos en el servicio. |
 | FT4 | **TT-21** test barrido/PID independientes | ✅ | `TunelTests` base + **C7** (PID reciclado real, slot por puerto vs. legado). |
@@ -1036,6 +1036,44 @@ el aviso preexistente `xUnit1031` de `DescubrimientoP2PTests` (test convertido a
 Nota de impacto: el handler real de `/api/p2p-status` (líneas 1119–1132) no invoca
 `ConstruirEstadoP2P`; la corrección zanja la divergencia entre la política documentada y la
 implementación, ejercitada por las pruebas y por el self-test fail-closed de arranque.
+
+### 9.12 Cierre de TT-13 / TT-15 / TT-18 — salud periódica y modo degradado del túnel público
+
+Añadido 2026-12-29 (bloque de tarde). Cierra las tres deudas abiertas del plan 07-12 sin
+añadir motores nuevos ni duplicar la lógica del catálogo (`CatalogoProveedoresTunel`).
+
+**TT-15 · health-check periódico.** Componente nuevo y puro
+[`VigilanteSaludTunel`](../../../VSC%23/Visor3Ddesarrollo/RedP2P/VigilanteSaludTunel.cs):
+sondea la URL a intervalos y declara el túnel **muerto** tras `umbralFallos` fallos
+**consecutivos** (un fallo aislado por DNS lento o edge recalentando no derriba el túnel). No
+depende de HTTP ni de procesos: la sonda se inyecta como delegado, así que es determinista y
+comprobable sin red. En `MainWindow` se sondea cada **20 s** con umbral **3** vía
+`RespondeTunelPublicoAsync` (HEAD con reintento GET si el destino responde 405/501).
+
+**TT-13 · watchdog del túnel WebNodo.** `VigilarCaidaTunelWebNodo` pasa a
+`VigilarTunelWebNodo`, que vigila **en paralelo** las dos formas de muerte —el proceso que se
+cae (TT-13) y la URL que deja de responder aunque el proceso siga vivo (TT-15)— con un
+`CancellationTokenSource` enlazado que cancela la mitad que no dispara. Al disparar, limpia
+`App.WebNodo.PublicTunnelUrl`, deja el estado «reconectando…» y relanza tras una espera con
+jitter (±20 %, `CatalogoProveedoresTunel.ConJitter`) para no reconectar en sincronía con otras
+instancias. Los fallos se registran con `TunelLog`.
+
+**TT-18 · UI modo degradado.** `TextoEstadoTunelActivo()` usa `ProveedorTunel.EsCloudflare`
+para distinguir en la barra de estado «🌍 Túnel público (Cloudflare Quick Tunnel)» de
+«⚠️ Modo degradado · SSH gratuito (localhost.run / serveo.net)». Se aplica tanto al activar un
+túnel nuevo como al reutilizar uno vivo.
+
+Verificación reproducible (rama `DevTraeIA`, sin merge):
+
+| paso | comando | resultado | exit |
+|---|---|---|---|
+| 1 | `dotnet test Visor3DTests.csproj -p:SkipGodotAssets=true` | **167/167** (161 previas + 6 nuevas `VigilanteSaludTunelTests`) | 0 |
+| 2 | `dotnet build Visor3D.csproj -c Debug -p:SkipGodotAssets=true` | 0 advertencias · 0 errores | 0 |
+| 3 | `STM_QA puerta --reglas QA-TUNEL-MOTOR-UNICO` | `LIMPIO`, 0 hallazgos | 0 |
+| 4 | `STM_DEF puerta` | `PUERTA: ABIERTA`, 5 hallazgos ajenos a la jornada | 0 |
+
+`TunelTests` (10/10) sigue en verde. Deuda residual anotada: el health-check se ejecuta en el
+proceso del visor; no persiste el estado de salud entre sesiones (§9.10).
 
 ---
 
