@@ -679,6 +679,22 @@ divergencia `origin/DevCursorIA...origin/DevTraeIA` = `0 145`.
 | 4 | `STM_QA puerta --reglas QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC` | `LIMPIO` | 0 |
 | 5 | `gh pr checks 203` | `no checks reported on the 'DevTraeIA' branch` (estructural) | 1 |
 
+**Re-verificación B6 a `HEAD` = `557447cf`** (rama `DevTraeIA`, árbol limpio, sin merge),
+tras añadir la señalización P2P en cadena (§10). Se repiten los pasos 1–4 del bloque:
+
+| paso | comando | resultado | exit |
+|---|---|---|---|
+| 1–2 | `dotnet test Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true` (`DOTNET_ROLL_FORWARD=LatestMajor`) | build sin errores; suite completa **161/161** (incluye las nuevas `CadenaSenalesTests`) | 0 |
+| 3 | `python -m pytest tests/STM_test3/test_stm_def.py … -c STM_HRTS/utils/add_utils/pytest.ini` | **24/24** superadas | 0 |
+| 3 | `python -m pytest tests/ -m "not godot" …` (venv `.dev/venv`) | **231** superadas · **64** omitidas · **22** deseleccionadas (godot) · **8** fallos | 1 |
+| 4 | `python -m STM_HRTS.STM_DEF puerta` | `PUERTA: ABIERTA`, 0 bloqueos; 5 hallazgos (MEDIA/BAJA) en ficheros ajenos a la jornada | 0 |
+| 4 | `STM_QA puerta --reglas QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC` | `LIMPIO` | 0 |
+
+Los **8 fallos** son exactamente el conjunto preexistente ya clasificado (caché de `pytest`
+×2, `version_unica`/PCK ×2, `config_red` ×2, `h2_h3_red` ×1 y `stage1_s6_registro_pares` ×1);
+ninguno pertenece al código de esta jornada. La subida de 153 → 161 en xUnit es la suma de
+las 8 pruebas de `CadenaSenalesTests`.
+
 **Bloqueo corregido durante B6 (paso 4).** `python -m STM_HRTS.STM_DEF puerta` abortaba con
 `ImportError: cannot import name 'session' from 'STM_HRTS.STM_DEF.utils'`. Causa:
 `STM_DEF/__main__.py` importaba al arrancar `utils.clients`, `utils.http_session`, `utils.net`
@@ -931,6 +947,10 @@ Detalle del paso 3 (17 líneas): catálogo fuente única `RedP2P/CatalogoProveed
 (línea 125); y la copia congelada `WoldVirtual3DP2P3D/Desarrollo/…` (`P2PWebNode.cs`,
 `SshTunnelWatchdog.cs`, `P2PTunnelManager.cs`, `MainWindow.xaml.cs`), no compilada en el visor y
 excluida del escaneo. No aparece ninguna copia nueva fuera de esas tres.
+
+**Re-verificación a `HEAD` = `557447cf`** (rama `DevTraeIA`, árbol limpio, sin merge):
+`dotnet test --filter …~TunelTests` → **10/10**; `STM_QA puerta --reglas QA-TUNEL-MOTOR-UNICO`
+→ `LIMPIO`, `PUERTA: ABIERTA (sin regresiones)`. Sin cambios en el catálogo ni en el motor.
 
 ### 9.10 Nota de alcance
 
