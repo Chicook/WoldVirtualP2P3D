@@ -210,11 +210,9 @@ namespace Visor3D.Services.P2PIPFS
 
         // ÔöÇÔöÇ T├║nel P├║blico ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         /// <summary>
-        /// Prioridad:
-        ///   1. Cloudflare Quick Tunnel (cloudflared) ÔåÆ HTTPS, SIN p├ígina de advertencia Ô£à
-        ///   2. Serveo.net HTTP (port 80)              ÔåÆ HTTPS con p├ígina de advertencia ÔÜá´©Å
-        ///   3. Serveo.net port 443                   ÔåÆ HTTPS con p├ígina de advertencia ÔÜá´©Å
-        ///   4. localhost.run                          ÔåÆ HTTPS con p├ígina de advertencia ÔÜá´©Å
+        /// Prioridad (la define el catalogo unico: CatalogoProveedoresTunel.ObtenerCandidatos):
+        ///   1. Cloudflare Quick Tunnel (cloudflared) - HTTPS sin pagina de advertencia.
+        ///   2. Proveedores SSH reversos (localhost.run y serveo.net) - HTTPS con advertencia.
         /// </summary>
         private async Task<string?> TryEstablishTunnelAsync(CancellationToken token)
         {
