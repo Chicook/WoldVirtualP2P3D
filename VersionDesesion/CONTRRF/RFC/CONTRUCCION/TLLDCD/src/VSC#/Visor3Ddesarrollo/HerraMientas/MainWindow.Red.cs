@@ -1309,8 +1309,13 @@ namespace Visor3D
             if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri) || uri is null)
                 return false;
 
+            // Los subdominios recién creados de Cloudflare Quick Tunnel tardan en
+            // propagarse en el DNS local; se les da margen (~45 s) antes de
+            // descartar el proveedor. El resto se conforma con 3 intentos.
+            bool esCloudflare = uri.Host.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase);
+            DateTime limite = DateTime.UtcNow + TimeSpan.FromSeconds(45);
             using var cliente = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
-            for (int intento = 0; intento < 3; intento++)
+            for (int intento = 0; ; intento++)
             {
                 try
                 {
@@ -1329,8 +1334,10 @@ namespace Visor3D
                 {
                     // DNS o túnel aún no disponible: se reintenta.
                 }
-                if (intento < 2)
-                    await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                bool quedan = esCloudflare ? DateTime.UtcNow < limite : intento < 2;
+                if (!quedan)
+                    break;
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
             return false;
         }

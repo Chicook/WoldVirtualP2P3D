@@ -1018,6 +1018,10 @@ namespace Visor3D.Services
                 var req = ctx.Request;
                 var res = ctx.Response;
                 var path = req.Url?.AbsolutePath ?? "/";
+                // HttpListener rechaza con ProtocolViolationException cualquier byte escrito
+                // en un HEAD (Content-Length forzado a 0): los health-check de los túneles
+                // usan HEAD, así que se conserva la longitud anunciada pero sin cuerpo.
+                bool esHead = string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase);
                 CabecerasSeguras.AplicarApi(res);
                 // Marca de identificación del nodo en toda respuesta HTTP del portal.
                 res.AddHeader("X-WVP-Servicio", SenalTunel.Servicio);
@@ -1119,7 +1123,7 @@ namespace Visor3D.Services
                     if (!_limiteApreturaLocal.Permitir(ipApretura, 20, TimeSpan.FromMinutes(1)))
                     {
                         VisorLog.Warn($"429 en {path} para {ipApretura}");
-                        await Responder429Async(res, 30);
+                        await Responder429Async(res, 30, esHead);
                         return;
                     }
                     byte[] cuerpoApretura;
@@ -1171,7 +1175,7 @@ namespace Visor3D.Services
                     var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
                     res.ContentType = "application/json";
                     res.ContentLength64 = prohibido.Length;
-                    await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
                     return;
                 }
 
@@ -1182,7 +1186,7 @@ namespace Visor3D.Services
                     !_limiteApi.Permitir(ipCliente, 120, TimeSpan.FromMinutes(1)))
                 {
                     VisorLog.Warn($"429 en {path} para {ipCliente}");
-                    await Responder429Async(res, 30);
+                    await Responder429Async(res, 30, esHead);
                     return;
                 }
 
@@ -1193,7 +1197,7 @@ namespace Visor3D.Services
                         !_descargaUnica.Wait(0))
                     {
                         VisorLog.Warn($"429 en descarga para {ipCliente}");
-                        await Responder429Async(res, 60);
+                        await Responder429Async(res, 60, esHead);
                         return;
                     }
                     reservaDescarga = true;
@@ -1222,7 +1226,7 @@ namespace Visor3D.Services
                     }
                     var bytes = Encoding.UTF8.GetBytes(html);
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else if (path == "/metaverso.jpg")
                 {
@@ -1231,7 +1235,7 @@ namespace Visor3D.Services
                     {
                         res.ContentType = "image/jpeg";
                         res.ContentLength64 = bytes.Length;
-                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                        if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                     }
                     else
                     {
@@ -1255,7 +1259,7 @@ namespace Visor3D.Services
                         res.AddHeader("Content-Disposition", $"attachment; filename=\"{nombreDescarga}\"");
                         using var fs = File.OpenRead(origen);
                         res.ContentLength64 = fs.Length;
-                        await fs.CopyToAsync(res.OutputStream);
+                        if (!esHead) await fs.CopyToAsync(res.OutputStream);
                     }
                     else
                     {
@@ -1287,7 +1291,7 @@ namespace Visor3D.Services
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else if (path == "/api/p2p-status")
                 {
@@ -1312,7 +1316,7 @@ namespace Visor3D.Services
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else
                 {
@@ -1529,7 +1533,7 @@ namespace Visor3D.Services
             }
         }
 
-        private static async Task Responder429Async(HttpListenerResponse res, int segundos)
+        private static async Task Responder429Async(HttpListenerResponse res, int segundos, bool esHead)
         {
             try
             {
@@ -1538,7 +1542,7 @@ namespace Visor3D.Services
                 var cuerpo = Encoding.UTF8.GetBytes("{\"error\":\"rate_limited\"}");
                 res.ContentType = "application/json";
                 res.ContentLength64 = cuerpo.Length;
-                await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
+                if (!esHead) await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
             catch (Exception ex)
             {
