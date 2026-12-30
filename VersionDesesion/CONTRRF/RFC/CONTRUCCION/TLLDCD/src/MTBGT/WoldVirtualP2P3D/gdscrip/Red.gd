@@ -10,17 +10,12 @@ const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
 
-# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
-static var _objetivo_validado: Dictionary = {}
-
-static func guardar_validacion(objetivo: Dictionary) -> void:
-	_objetivo_validado = objetivo.duplicate(true)
-
-static func sesion_validada() -> bool:
-	return not _objetivo_validado.is_empty()
-
-static func limpiar_validacion() -> void:
-	_objetivo_validado.clear()
+# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24 bytes
+# ("WOLDVIRTUAL_HOST_WS_8911"): BALIZA_MAX_BYTES descarta datagramas mayores
+# (ruido o intento de amplificacion) y BALIZA_MARCA fija el prefijo exacto que
+# deben respetar tambien el C# (DescubrimientoP2P) y el emisor (ChunkManager).
+const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
+const BALIZA_MAX_BYTES := 128
 
 
 ## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
@@ -37,6 +32,37 @@ static func indice_instancia() -> int:
 static func puerto_ws_local() -> int:
 	var idx := indice_instancia()
 	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
+
+
+## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
+static func indice_instancia() -> int:
+	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
+	if raw.is_valid_int():
+		var val := int(raw)
+		if val > 0 and val <= 50:
+			return val
+	return 0
+
+
+## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
+static func puerto_ws_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
+
+
+## Puerto HTTP de la API P2P local (señal/DAO), desplazado igual que el mundo.
+static func puerto_api_local() -> int:
+	var idx := indice_instancia()
+	return PUERTO_API_P2P + idx * 20 if idx > 0 else PUERTO_API_P2P
+
+
+## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
+## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
+static func puerto_api_desde_ws(puerto_ws: int) -> int:
+	var desplazamiento := puerto_ws - PUERTO_WS
+	if desplazamiento >= 0 and desplazamiento <= 50 * 20 and desplazamiento % 20 == 0:
+		return PUERTO_API_P2P + desplazamiento
+	return PUERTO_API_P2P
 
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
@@ -57,7 +83,15 @@ static func resolver_objetivo() -> Dictionary:
 	# 1. Argumentos de linea de comandos (motor y usuario).
 	var all_args: Array = OS.get_cmdline_args()
 	all_args.append_array(OS.get_cmdline_user_args())
-	print("[Red/WS] Args evaluados para resolver rol/host: ", all_args)
+	# El token de invitación nunca se imprime en claro (F2): redactar antes del log.
+	var args_log := []
+	for a in all_args:
+		var s := str(a)
+		var idx_inv := s.to_lower().find("invitacion=")
+		if idx_inv >= 0:
+			s = s.substr(0, idx_inv + 11) + "***"
+		args_log.append(s)
+	print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)
 
 	var cli_ip := ""
 	var cli_port := 0
@@ -271,7 +305,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
-	var bind_err := listener.bind(8912)
+	var bind_err := listener.bind(PUERTO_BEACON)
 	if bind_err != OK:
 		return {}
 
@@ -282,14 +316,26 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 			var pkt := listener.get_packet()
 			var msg := pkt.get_string_from_utf8()
 			var sender_ip := listener.get_packet_ip()
-			if msg.begins_with("WOLDVIRTUAL_HOST") and not sender_ip.is_empty():
+			# El anuncio UDP es una sugerencia de descubrimiento, nunca una prueba
+			# de identidad (R-04). Se descarta todo lo que no encaje en la forma
+			# acordada: tamaño fuera de cota, prefijo distinto o ausencia del
+			# separador _WS_. La identidad real se confirma en el handshake WS.
+			var baliza_valida: bool = pkt.size() <= BALIZA_MAX_BYTES \
+				and msg.begins_with(BALIZA_MARCA) \
+				and not sender_ip.is_empty() \
+				and msg.find("_WS_") >= 0
+			if baliza_valida:
 				var mis_ips := IP.get_local_addresses()
 				if not mis_ips.has(sender_ip) and sender_ip != "127.0.0.1":
 					listener.close()
 					var beacon_port := PUERTO_WS
 					var idx_ws := msg.find("_WS_")
 					if idx_ws >= 0:
-						var p_sub := int(msg.substr(idx_ws + 4).strip_edges())
+						var resto := msg.substr(idx_ws + 4)
+						var corte := resto.find("_")
+						if corte >= 0:
+							resto = resto.substr(0, corte)
+						var p_sub := int(resto.strip_edges())
 						if p_sub > 0 and p_sub <= 65535:
 							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)

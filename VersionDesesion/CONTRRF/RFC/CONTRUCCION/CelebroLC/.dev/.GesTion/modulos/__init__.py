@@ -96,21 +96,12 @@ from .rutas import (
     REINICIO_CUENTA_CS,
     SESION_UNICA_GUARDA_CS,
     VSCODE_DIR,
-    DEV_GITHUB_DIR,
-    DEV_GITHUB_WORKFLOWS_DIR,
-    REPO_GITHUB_DIR,
-    REPO_GITHUB_WORKFLOWS_DIR,
-    ESCENA_CANONICA_VISOR,
-    ESCENA_CANONICA_RES,
-    ESCENA_CANONICA_UID,
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
-    obtener_version_python_dev,
-    verificar_centralizacion_dev,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -123,9 +114,10 @@ from .seguridad_entorno import (
 from .visor_mgr import (
     comprobar_dotnet,
     estado_visor,
+    firmar_authenticode,
     lanzar_visor,
+    localizar_signtool,
     reconstruir_visor,
-    verificar_fijacion_escena,
 )
 from .temporales import (
     DIR_BUNDLE,
@@ -235,6 +227,8 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    "firmar_authenticode",
+    "localizar_signtool",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",

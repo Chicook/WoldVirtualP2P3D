@@ -38,9 +38,13 @@ class MotorDefensa:
         hallazgos = historial.escanear_historial(limite=limite)
         return Informe(hallazgos=hallazgos, resumen={"historial": historial.resumen(hallazgos)})
 
-    def vigilar(self, resolver: bool = False, ciclos: int = 1, intervalo: float = 60.0) -> Informe:
-        """Pasada del monitor de red: conexiones salientes y procesos."""
-        alertas = monitor.vigilar(ciclos=ciclos, intervalo=intervalo, resolver=resolver)
+    def vigilar(self, resolver: bool = False, ciclos: int = 1, intervalo: float = 60.0, procesos: bool = False) -> Informe:
+        """Pasada del monitor de red: conexiones salientes y procesos.
+
+        ``procesos=True`` enciende el barrido de lineas de comando (off por
+        defecto).
+        """
+        alertas = monitor.vigilar(ciclos=ciclos, intervalo=intervalo, resolver=resolver, procesos=procesos)
         puntos = sum(PESO_SEVERIDAD.get(alerta.severidad, 0) for alerta in alertas)
         return Informe(alertas=alertas, resumen={"red": {"alertas": len(alertas), "veredicto": clasificar(puntos)}})
 
@@ -112,13 +116,13 @@ class MotorDefensa:
         return {"blindaje": blindaje.estado(), "iocs": _resumen_iocs()}
 
     # --------------------------------------------------------- informe global
-    def informe(self, escanear: bool = True, vigilar: bool = True, resolver: bool = False) -> Informe:
+    def informe(self, escanear: bool = True, vigilar: bool = True, resolver: bool = False, procesos: bool = False) -> Informe:
         """Pasada completa: detecta, vigila, verifica integridad y resume."""
         informe = Informe()
         if escanear:
             informe.extension(self.escanear())
         if vigilar:
-            informe.extension(self.vigilar(resolver=resolver))
+            informe.extension(self.vigilar(resolver=resolver, procesos=procesos))
         estado_integridad = self.verificar_integridad()
         informe.resumen.update({
             "integridad": estado_integridad,

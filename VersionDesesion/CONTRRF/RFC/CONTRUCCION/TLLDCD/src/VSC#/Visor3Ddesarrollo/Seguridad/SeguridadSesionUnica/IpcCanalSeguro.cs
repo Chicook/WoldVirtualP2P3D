@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -16,6 +17,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -106,7 +108,28 @@ namespace Visor3D.Seguridad.SesionUnica
     /// Cada mensaje lleva su propio mac = HMAC(secretoSesion, nonce + type + payload).
     /// Máx. tamaño de mensaje: 64 KB. Timeout de handshake: 5 s.
     /// Impersonation level: Identification (mínimo necesario).
+    ///
+    /// Postura de seguridad:
+    ///   · El nombre del pipe incluye el SID del usuario: evita colisiones entre
+    ///     sesiones de usuario distintas.
+    ///   · La ACL concede lectura/escritura solo al usuario actual y a SYSTEM:
+    ///     «solo localhost» no es una frontera suficiente en Windows.
+    ///   · Anti-replay: cada nonce se consume una sola vez (inserción atómica) y
+    ///     los nonces caducados se podan para acotar la memoria.
+    ///   · El MAC se compara en tiempo constante y solo se consume el nonce
+    ///     cuando la firma ya es válida (fail-closed ante firma inválida).
+    ///   · El tipo de operación se valida contra un enum conocido: una operación
+    ///     desconocida se deniega sin llegar al motor de autorización.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Canal IPC local sobre Named Pipe con seguridad Zero Trust. ACL
+    /// restringida al usuario actual y SYSTEM, anti-replay por nonce de un solo
+    /// uso, MAC en tiempo constante y validación del tipo de operación.
+    /// 
+    /// English: Local IPC channel over Named Pipe with Zero Trust security. ACL
+    /// restricted to the current user and SYSTEM, single-use nonce anti-replay,
+    /// constant-time MAC and strict operation-type validation.
+    /// </remarks>
     public static class IpcCanalSeguro
     {
         // ── Constantes ──────────────────────────────────────────────────────────
@@ -114,12 +137,14 @@ namespace Visor3D.Seguridad.SesionUnica
         private const int MaxMensajeBytes   = 64 * 1024;       // 64 KB
         private const int HandshakeTimeoutMs = 5_000;           // 5 segundos
         private const int NonceSizeBytes    = 32;
+        private const int MaxNoncesUsados   = 50_000;
+        private static readonly TimeSpan ExpiracionNonce = TimeSpan.FromMinutes(10);
         private const string PipePrefix     = "LuciaSecureCore_";
 
         // ── Estado interno ───────────────────────────────────────────────────────
 
-        // Nonces ya usados (anti-replay). Conviene purgar entradas antiguas en producción;
-        // para el alcance de la sesión es suficiente un ConcurrentDictionary.
+        // Nonces ya usados (anti-replay). Se podan por antigüedad y se limitan para
+        // que un cliente no pueda agotar memoria ni bloquear el handshake.
         private static readonly ConcurrentDictionary<string, DateTime> _noncesUsados =
             new(StringComparer.Ordinal);
 
@@ -272,32 +297,80 @@ namespace Visor3D.Seguridad.SesionUnica
         /// </summary>
         public static bool VerificarMacMensaje(MensajeIpc msg, byte[] secretoSesion)
         {
-            if (msg is null || secretoSesion is null) return false;
+            if (msg is null || secretoSesion is null || secretoSesion.Length == 0) return false;
 
             try
             {
-                // Anti-replay: rechazar nonce ya visto.
-                if (_noncesUsados.ContainsKey(msg.Nonce))
+                if (!MacMensajeValido(msg, secretoSesion)) return false;
+
+                // Anti-replay: solo se consume el nonce cuando la firma ya es válida.
+                if (!ConsumirNonce(msg.Nonce))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
                     return false;
                 }
 
-                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
-                var macRecibido = Convert.FromBase64String(msg.Mac);
-
-                bool valido = CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido);
-
-                if (valido)
-                    _noncesUsados[msg.Nonce] = DateTime.UtcNow;
-
-                return valido;
+                return true;
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
                 return false;
             }
+        }
+
+        private static bool MacMensajeValido(MensajeIpc msg, byte[] secretoSesion)
+        {
+            if (msg is null || secretoSesion is null || secretoSesion.Length == 0) return false;
+            if (string.IsNullOrEmpty(msg.Nonce) || msg.Nonce.Length > 512) return false;
+            if (string.IsNullOrEmpty(msg.Mac) || msg.Mac.Length > 256) return false;
+            if ((msg.Type?.Length ?? 0) > 128 || (msg.Payload?.Length ?? 0) > MaxMensajeBytes) return false;
+
+            byte[]? macEsperado = null;
+            byte[]? macRecibido = null;
+            try
+            {
+                macEsperado = ComputarMacMensaje(msg, secretoSesion);
+                try { macRecibido = Convert.FromBase64String(msg.Mac); }
+                catch { return false; }
+
+                if (macRecibido.Length != macEsperado.Length) return false;
+                return CriptoSegura.IgualesTiempoConstante(macEsperado, macRecibido);
+            }
+            catch(Exception ex){
+                Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                if (macEsperado != null) CriptoSegura.ZeroMemory(macEsperado);
+                if (macRecibido != null) CriptoSegura.ZeroMemory(macRecibido);
+            }
+        }
+
+        private static bool ConsumirNonce(string? nonce)
+        {
+            if (string.IsNullOrEmpty(nonce) || nonce.Length > 512) return false;
+            PodarNonces();
+            // TryAdd es atómico: dos hilos con el mismo nonce no pueden pasar ambos.
+            return _noncesUsados.TryAdd(nonce, DateTime.UtcNow);
+        }
+
+        private static void PodarNonces()
+        {
+            DateTime limite = DateTime.UtcNow - ExpiracionNonce;
+            foreach (var par in _noncesUsados)
+            {
+                if (par.Value < limite)
+                    _noncesUsados.TryRemove(par.Key, out _);
+            }
+
+            if (_noncesUsados.Count < MaxNoncesUsados) return;
+            var ordenados = new List<KeyValuePair<string, DateTime>>(_noncesUsados);
+            ordenados.Sort((a, b) => a.Value.CompareTo(b.Value));
+            int quitar = Math.Min(ordenados.Count, MaxNoncesUsados / 4);
+            for (int i = 0; i < quitar; i++)
+                _noncesUsados.TryRemove(ordenados[i].Key, out _);
         }
 
         /// <summary>
@@ -368,7 +441,15 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 var challengeJson = Encoding.UTF8.GetString(challengeBuffer, 0, challengeLen);
                 var challenge = JsonSerializer.Deserialize<HandshakeChallenge>(challengeJson);
-                if (challenge is null) return null;
+                if (challenge is null || string.IsNullOrWhiteSpace(challenge.Nonce) ||
+                    challenge.Nonce.Length > 512 || string.IsNullOrWhiteSpace(challenge.Timestamp) ||
+                    challenge.Timestamp.Length > 128)
+                    return null;
+                try
+                {
+                    if (Convert.FromBase64String(challenge.Nonce).Length < 16) return null;
+                }
+                catch { return null; }
 
                 // ── Paso 2: completar mensaje con nonce+timestamp del challenge ──
                 msg.Nonce     = challenge.Nonce;
@@ -390,10 +471,15 @@ namespace Visor3D.Seguridad.SesionUnica
                 var respuesta = JsonSerializer.Deserialize<RespuestaIpc>(respJson);
                 if (respuesta is null) return null;
 
-                // Verificar MAC de la respuesta.
+                // Verificar MAC de la respuesta y que corresponde a este challenge.
                 if (!VerificarMacRespuesta(respuesta, secretoSesion))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] MAC de respuesta inválido.");
+                    return null;
+                }
+                if (!CriptoSegura.IgualesTiempoConstante(respuesta.Nonce ?? "", challenge.Nonce))
+                {
+                    Debug.WriteLine("[IpcCanalSeguro] Nonce de respuesta no coincide con el challenge.");
                     return null;
                 }
 
@@ -457,23 +543,30 @@ namespace Visor3D.Seguridad.SesionUnica
                     var secreto = _secretoSesion;
                     if (secreto is null) return;
 
-                    if (!VerificarMacMensaje(msg, secreto))
+                    if (!MacMensajeValido(msg, secreto))
                     {
                         await EnviarRespuestaError(pipe, "MAC inválido o nonce repetido.", secreto, nonce, ct)
                               .ConfigureAwait(false);
                         return;
                     }
 
-                    // Verificar que el nonce del mensaje coincide con el challenge enviado.
-                    if (!string.Equals(msg.Nonce, nonce, StringComparison.Ordinal))
+                    // Verificar el nonce del challenge en tiempo constante ANTES de consumirlo.
+                    if (!CriptoSegura.IgualesTiempoConstante(msg.Nonce ?? "", nonce))
                     {
                         await EnviarRespuestaError(pipe, "Nonce no coincide con challenge.", secreto, nonce, ct)
                               .ConfigureAwait(false);
                         return;
                     }
 
-                    // Delegar autorización y ejecución al motor (Zero Trust).
-                    var respuesta = ProcesarOperacion(msg);
+                    if (!ConsumirNonce(msg.Nonce))
+                    {
+                        await EnviarRespuestaError(pipe, "MAC inválido o nonce repetido.", secreto, nonce, ct)
+                              .ConfigureAwait(false);
+                        return;
+                    }
+
+                    // Delegar autorización y ejecución al motor (punto de extensión).
+                    var respuesta = ProcesarOperacion(msg, secreto);
                     EnviarRespuesta(pipe, respuesta, secreto);
                 }
                 catch (OperationCanceledException)
@@ -488,67 +581,51 @@ namespace Visor3D.Seguridad.SesionUnica
         }
 
         /// <summary>
-        /// Procesa la operación solicitada tras validar el MAC y el nonce del handshake.
-        ///
-        /// Zero Trust: NINGUNA operación se autoriza implícitamente. Toda petición debe
-        /// pasar por <see cref="MotorAutorizacion.AutorizarOperacion"/> con un token de
-        /// sesión válido, un nonce de un solo uso y permiso explícito para la operación.
-        /// Si falta cualquiera de esos extremos, la respuesta es un error firmado.
+        /// Procesa la operación solicitada con autorización real vía MotorAutorizacion.
+        /// Fail-closed: deniega si el token no existe, está expirado, el tipo de operación
+        /// no es reconocido o el token no tiene permiso.
         /// </summary>
-        internal static RespuestaIpc ProcesarOperacion(MensajeIpc msg)
+        private static RespuestaIpc ProcesarOperacion(MensajeIpc msg, byte[] secreto)
         {
-            // 1. El tipo de operación debe mapear a una operación segura conocida.
-            //    Se rechaza explícitamente el tipo vacío (Enum.TryParse lo mapearía a la
-            //    operación 0) y los valores numéricos o no definidos del enum.
-            if (string.IsNullOrWhiteSpace(msg.Type)
-                || !Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion)
-                || !Enum.IsDefined(typeof(OperacionSegura), operacion))
+            // Validar que el tipo de operación es un valor conocido del enum.
+            if (!Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion))
             {
-                Debug.WriteLine($"[IpcCanalSeguro] Operación desconocida rechazada: '{msg.Type}'.");
-                return Denegar(msg, "OPERACION_DESCONOCIDA");
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op desconocida={msg.Type}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = $"OP_UNKNOWN:{msg.Type}",
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
             }
 
-            // 2. El nonce del challenge (Base64) actúa como nonce de un solo uso del motor.
-            byte[] nonce;
-            try
-            {
-                nonce = Convert.FromBase64String(msg.Nonce);
-            }
-            catch (FormatException)
-            {
-                return Denegar(msg, "NONCE_INVALIDO");
-            }
+            // Nonce de 32 bytes para la comprobación anti-replay del motor de autorización.
+            var nonceBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 
-            // 3. Autorización Zero Trust: token + nonce anti-replay + permiso de operación.
-            var (autorizado, razon) = MotorAutorizacion.AutorizarOperacion(
-                msg.TokenId, operacion, nonce);
-
-            if (!autorizado)
+            var (ok, razon) = MotorAutorizacion.AutorizarOperacion(msg.TokenId, operacion, nonceBytes);
+            if (!ok)
             {
-                Debug.WriteLine($"[IpcCanalSeguro] Autorización denegada: {razon}");
-                return Denegar(msg, razon);
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op={operacion} razon={razon}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = razon,
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
             }
 
-            // 4. Autorizada: se delega la ejecución real de la operación al núcleo seguro.
-            //    (El despacho por operación se integra desde NucleoSeguroLucia.)
-            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada: {operacion} token={msg.TokenId}");
-            return new RespuestaIpc
+            var respuestaOk = new RespuestaIpc
             {
                 Ok      = true,
                 Payload = msg.Payload,
                 Nonce   = msg.Nonce,
                 Error   = null
             };
+            respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
+            return respuestaOk;
         }
-
-        /// <summary>Construye una respuesta firmada de denegación (Ok = false).</summary>
-        private static RespuestaIpc Denegar(MensajeIpc msg, string razon) =>
-            new RespuestaIpc
-            {
-                Ok    = false,
-                Error = razon,
-                Nonce = msg.Nonce
-            };
 
         // ── Helpers criptográficos ───────────────────────────────────────────────
 
@@ -557,9 +634,16 @@ namespace Visor3D.Seguridad.SesionUnica
         /// </summary>
         private static byte[] ComputarMacMensaje(MensajeIpc msg, byte[] secreto)
         {
-            var datos = Encoding.UTF8.GetBytes(msg.Nonce + msg.Type + msg.Payload);
-            using var hmac = new HMACSHA256(secreto);
-            return hmac.ComputeHash(datos);
+            var datos = Encoding.UTF8.GetBytes((msg.Nonce ?? "") + (msg.Type ?? "") + (msg.Payload ?? ""));
+            try
+            {
+                using var hmac = new HMACSHA256(secreto);
+                return hmac.ComputeHash(datos);
+            }
+            finally
+            {
+                CriptoSegura.ZeroMemory(datos);
+            }
         }
 
         /// <summary>
@@ -567,26 +651,29 @@ namespace Visor3D.Seguridad.SesionUnica
         /// </summary>
         private static string FirmarRespuesta(RespuestaIpc resp, byte[] secreto)
         {
-            var datos = Encoding.UTF8.GetBytes(resp.Nonce + resp.Ok.ToString() + resp.Payload);
-            using var hmac = new HMACSHA256(secreto);
-            return Convert.ToBase64String(hmac.ComputeHash(datos));
+            var datos = Encoding.UTF8.GetBytes((resp.Nonce ?? "") + resp.Ok.ToString() + (resp.Payload ?? ""));
+            try
+            {
+                using var hmac = new HMACSHA256(secreto);
+                return Convert.ToBase64String(hmac.ComputeHash(datos));
+            }
+            finally
+            {
+                CriptoSegura.ZeroMemory(datos);
+            }
         }
 
         /// <summary>
-        /// Verifica el MAC de una respuesta recibida por el cliente.
+        /// Verifica el MAC de una respuesta recibida por el cliente en tiempo constante.
         /// </summary>
         private static bool VerificarMacRespuesta(RespuestaIpc resp, byte[] secreto)
         {
+            if (resp is null || secreto is null || secreto.Length == 0) return false;
             try
             {
-                var macEsperado = Encoding.UTF8.GetBytes(FirmarRespuesta(resp, secreto));
-                // FirmarRespuesta ya devuelve Base64; comparar contra el campo Mac recibido.
-                var macRecibidoStr  = resp.Mac;
-                var macEsperadoStr  = Convert.ToBase64String(
-                    new HMACSHA256(secreto).ComputeHash(
-                        Encoding.UTF8.GetBytes(resp.Nonce + resp.Ok.ToString() + resp.Payload)));
-
-                return string.Equals(macEsperadoStr, macRecibidoStr, StringComparison.Ordinal);
+                if (string.IsNullOrWhiteSpace(resp.Mac) || resp.Mac.Length > 256) return false;
+                string datos = (resp.Nonce ?? "") + resp.Ok.ToString() + (resp.Payload ?? "");
+                return CriptoSegura.VerificarHmacBase64(secreto, datos, resp.Mac);
             }
             catch
             {

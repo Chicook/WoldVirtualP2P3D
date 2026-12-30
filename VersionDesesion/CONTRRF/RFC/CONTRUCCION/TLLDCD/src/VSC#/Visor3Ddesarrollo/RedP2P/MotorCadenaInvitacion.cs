@@ -183,6 +183,20 @@ namespace Visor3D.RedP2P
             return senal;
         }
 
+        /// <summary>
+        /// Mensaje HTTP con la credencial de la sesión: los nodos endurecidos
+        /// (P2PNodo/WebNodo) rechazan con 403 cualquier llamada sin ella.
+        /// </summary>
+        private HttpRequestMessage CrearMensaje(HttpMethod metodo, string url, string? cuerpo = null)
+        {
+            var mensaje = new HttpRequestMessage(metodo, url);
+            if (!string.IsNullOrWhiteSpace(_secreto))
+                mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", _secreto);
+            if (cuerpo != null)
+                mensaje.Content = new StringContent(cuerpo, Encoding.UTF8, "application/json");
+            return mensaje;
+        }
+
         /// <summary>Lee la señal publicada por un nodo. Devuelve null si no responde o no es JSON.</summary>
         private async Task<string?> PedirSenalAsync(string destino, CancellationToken ct)
         {
@@ -191,7 +205,8 @@ namespace Visor3D.RedP2P
                 string url = $"{destino.TrimEnd('/')}{ruta}";
                 try
                 {
-                    using var respuesta = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Get, url);
+                    using var respuesta = await _http.SendAsync(mensaje, ct).ConfigureAwait(false);
                     if (!respuesta.IsSuccessStatusCode) continue;
                     string cuerpo = await respuesta.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(cuerpo) && cuerpo.TrimStart().StartsWith("{")) return cuerpo;
@@ -217,8 +232,8 @@ namespace Visor3D.RedP2P
                 string url = $"{destino.TrimEnd('/')}{ruta}";
                 try
                 {
-                    using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-                    using var respuesta = await _http.PostAsync(url, contenido, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Post, url, cuerpo);
+                    using var respuesta = await _http.SendAsync(mensaje, ct).ConfigureAwait(false);
                     if (respuesta.IsSuccessStatusCode) return true;
                     UltimoFallo = $"{(int)respuesta.StatusCode} en {url}";
                 }

@@ -220,6 +220,10 @@ VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_2
 /VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/VISTA_PREVIA_P2P_CADENA_v2.9.7_base/
 /VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/PRUEBA_APRETON_AUTOMATICO_2_NODOS/
 
+# Vista previa local de cadena P2P sobre v2.9.7 (binarios, bat y manifest locales).
+/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/VISTA_PREVIA_P2P_CADENA_v2.9.7_base/
+/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/PRUEBA_APRETON_AUTOMATICO_2_NODOS/
+
 # ──────────────────────────────────────────────────────────────────────────
 # 15. DATOS GENERADOS Y RECURSOS 3D LOCALES DUPLICADOS
 # ──────────────────────────────────────────────────────────────────────────
@@ -305,6 +309,10 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/.ipfs/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_backup_renombrado/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/
+# Estado local de STM_DEF (clave HMAC, sello, cuarentena): nunca en el repositorio
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/estado/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/cuarentena/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]
@@ -343,7 +351,12 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/Publicacion/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/tmp/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/runtime/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/rebuild287/
-VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CopiaDeReferencia/
+VersionDesesion/**/.dev/WoldVirtualP2P3D/runtime/
+VersionDesesion/**/.dev/CopiaDeReferencia/
+VersionDesesion/**/.dev/rebuild287/
+VersionDesesion/**/.dev/_mw_mergebase.cs
+VersionDesesion/**/.dev/**/*.arranque_ok
+VersionDesesion/**/.dev/**/*.extracted
 
 **/.godot/
 

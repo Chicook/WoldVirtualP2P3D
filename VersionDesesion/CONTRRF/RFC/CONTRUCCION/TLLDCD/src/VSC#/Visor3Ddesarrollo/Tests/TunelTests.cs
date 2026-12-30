@@ -17,6 +17,7 @@ namespace Visor3D.Tests
     /// Ningún test toca el perfil real del usuario: los ficheros de PID van a un directorio
     /// temporal propio vía <c>WVP_TUNNEL_PID_DIR</c>.
     /// </summary>
+    [Collection("Tuneles")]
     public sealed class TunelTests : IDisposable
     {
         private readonly string _dirPids;

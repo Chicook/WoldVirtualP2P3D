@@ -2,6 +2,8 @@ using System;
 using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -24,6 +26,11 @@ namespace Visor3D.Services
     ///
     /// Regla: no instancies <c>HttpClient</c> a mano; pasa por aquí para que
     /// timeout, User-Agent y token opcional vivan en un solo sitio.
+    ///
+    /// Además ofrece <see cref="LeerTextoAcotado"/>: la lectura de cuerpos por
+    /// HTTP DEBE pasar por ahí. <c>GetStringAsync</c> materializa el cuerpo
+    /// completo en memoria sin ningún tope, de modo que una respuesta hostil
+    /// (o un intermediary comprometido) puede agotar la memoria del visor.
     /// </summary>
     public static class HttpClientesVisor
     {
@@ -135,6 +142,68 @@ namespace Visor3D.Services
         private static void AsignarUserAgent(HttpClient http, string? userAgent)
         {
             http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent ?? UserAgentPorDefecto);
+        }
+
+        /// <summary>
+        /// Lee el cuerpo de una respuesta HTTP como texto, con cota estricta de
+        /// bytes. Es el sustituto seguro de <c>GetStringAsync</c>: si el cuerpo
+        /// excede el límite, se lanza <see cref="EntradaInvalidaException"/> en
+        /// lugar de materializarlo entero en memoria.
+        /// </summary>
+        /// <param name="http">Cliente con el que ya se realizó la petición.</param>
+        /// <param name="respuesta">Respuesta HTTP ya recibida.</param>
+        /// <param name="maxBytes">Tope de bytes admitidos.</param>
+        /// <param name="ct">Token de cancelación.</param>
+        /// <returns>El cuerpo decodificado como UTF-8.</returns>
+        /// <remarks>
+        /// Spanish: Lee el cuerpo de una respuesta HTTP como texto, con cota
+        /// estricta de bytes. Sustituto seguro de GetStringAsync, que materializa
+        /// el cuerpo completo en memoria sin ningún tope.
+        /// 
+        /// English: Reads an HTTP response body as text with a strict byte cap.
+        /// Safe replacement for GetStringAsync, which buffers the whole body
+        /// in memory with no limit at all.
+        /// </remarks>
+        public static async Task<string> LeerTextoAcotado(
+            HttpClient http, HttpResponseMessage respuesta, int maxBytes,
+            CancellationToken ct = default)
+        {
+            if (http == null) throw new ArgumentNullException(nameof(http));
+            if (respuesta == null) throw new ArgumentNullException(nameof(respuesta));
+            if (maxBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+
+            // Si el servidor anuncia un tamaño fuera de rango, se rechaza antes
+            // de descargar un solo byte.
+            if (respuesta.Content.Headers.ContentLength.HasValue &&
+                respuesta.Content.Headers.ContentLength.Value > maxBytes)
+                throw new EntradaInvalidaException(
+                    $"Respuesta HTTP supera el límite de {maxBytes} bytes.");
+
+            return await LimitesEntrada.LeerRespuestaAsync(respuesta.Content, maxBytes, ct)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Pide una URL y devuelve su cuerpo como texto acotado. Atajo para el
+        /// caso más común: un GET cuyo cuerpo se consume entero.
+        /// </summary>
+        /// <param name="http">Cliente a usar.</param>
+        /// <param name="url">URL absoluta de destino.</param>
+        /// <param name="maxBytes">Tope de bytes admitidos.</param>
+        /// <param name="ct">Token de cancelación.</param>
+        /// <returns>El cuerpo decodificado como UTF-8.</returns>
+        /// <remarks>
+        /// Spanish: Pide una URL y devuelve su cuerpo como texto acotado.
+        /// 
+        /// English: Requests a URL and returns its body as bounded text.
+        /// </remarks>
+        public static async Task<string> ObtenerTextoAcotado(
+            HttpClient http, string url, int maxBytes, CancellationToken ct = default)
+        {
+            using var respuesta = await http
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
+                .ConfigureAwait(false);
+            return await LeerTextoAcotado(http, respuesta, maxBytes, ct).ConfigureAwait(false);
         }
     }
 }

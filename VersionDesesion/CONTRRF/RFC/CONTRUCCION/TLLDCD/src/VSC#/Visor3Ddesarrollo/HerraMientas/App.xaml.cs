@@ -52,6 +52,25 @@ namespace Visor3D
                 return;
             }
 
+            // Alta de cuenta local sin GUI: --alta-usuario <usuario> <clave>.
+            // Deja dos usuarios de prueba en el perfil activo (WVP_PROFILE_ROOT).
+            int indiceAltaUsuario = Array.FindIndex(e.Args,
+                a => a.Equals("--alta-usuario", StringComparison.OrdinalIgnoreCase));
+            if (indiceAltaUsuario >= 0)
+            {
+                Environment.Exit(AltaUsuarioCli.Ejecutar(e.Args, indiceAltaUsuario));
+                return;
+            }
+
+            // Comprobación de login de una cuenta existente: --verificar-usuario <usuario> <clave>.
+            int indiceVerificarUsuario = Array.FindIndex(e.Args,
+                a => a.Equals("--verificar-usuario", StringComparison.OrdinalIgnoreCase));
+            if (indiceVerificarUsuario >= 0)
+            {
+                Environment.Exit(AltaUsuarioCli.Verificar(e.Args, indiceVerificarUsuario));
+                return;
+            }
+
             // Proceso auxiliar para el portal: HttpListener funciona en MTA y
             // falla con "Controlador no válido" en el hilo STA de WPF.
             if (Array.Exists(e.Args, a => a.Equals("--webnodo-helper", StringComparison.OrdinalIgnoreCase)))
@@ -72,7 +91,7 @@ namespace Visor3D
                                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                                 $"EX|{ex.GetType().Name}|{ex.Message}");
                         }
-                        catch { /* intencional: fallo al escribir diagnóstico; no crítico */ }
+                        catch (Exception aviso) { VisorLog.FalloMudo(aviso); }
                         Environment.Exit(3);
                     }
                     try
@@ -81,8 +100,10 @@ namespace Visor3D
                             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp_webnodo_helper.txt"),
                             $"{servicio.IsRunning}|{servicio.ActivePort}|{servicio.StartError}");
                     }
-                    catch { /* intencional: fallo al escribir estado; no crítico */ }
+                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
                     if (servicio.IsRunning)
+                        // Proceso auxiliar sin ventana: se mantiene vivo indefinidamente
+                        // sirviendo el portal; aquí no hay operación asíncrona que esperar.
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else
                         Environment.Exit(2);
@@ -267,8 +288,75 @@ namespace Visor3D
             // cualquier subsistema Python sea invocado. No bloquea el arranque.
             RutasSyncService.LanzarEnSegundoPlano();
 
+            // El splash es la unica ventana: sin ShutdownMode explicito WPF
+            // cerraria la aplicacion al pulsar Empezar, antes de abrir el visor.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var inicio = new InicioWindow();
+            if (inicio.ShowDialog() != true)
+            {
+                Shutdown(0);
+                return;
+            }
+
             var mainWindow = new MainWindow(initialConnectionUrl, estadoGlobal.FaltaTodo);
+            MainWindow = mainWindow;
             mainWindow.Show();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            VisorLog.Info("[Inicio] MainWindow.Show ejecutado.");
+            InstanciaUnica.EscucharInvitaciones(enlace =>
+                mainWindow.Dispatcher.BeginInvoke(new Action(() => mainWindow.AbrirInvitacion(enlace))));
+        }
+
+        private static void RegistrarProtocoloInvitacion()
+        {
+            try
+            {
+                string ejecutable = Environment.ProcessPath
+                    ?? Process.GetCurrentProcess().MainModule?.FileName
+                    ?? "";
+                if (string.IsNullOrWhiteSpace(ejecutable) ||
+                    !Path.GetExtension(ejecutable).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                const string rutaProtocolo = @"Software\Classes\woldvirtual";
+                using (var comandoExistente = Registry.CurrentUser.OpenSubKey(rutaProtocolo + @"\shell\open\command"))
+                {
+                    string? valor = comandoExistente?.GetValue(null) as string;
+                    if (!string.IsNullOrWhiteSpace(valor) &&
+                        !valor.Contains(ejecutable, StringComparison.OrdinalIgnoreCase))
+                        return; // No reemplazar el manejador de otro programa.
+                }
+
+                using var protocolo = Registry.CurrentUser.CreateSubKey(rutaProtocolo);
+                protocolo.SetValue(null, "URL: Wold Virtual invitation");
+                protocolo.SetValue("URL Protocol", "");
+                using var comando = protocolo.CreateSubKey(@"shell\open\command");
+                comando.SetValue(null, $"\"{ejecutable}\" \"%1\"");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Invitaciones] No se registró woldvirtual://: {ex.Message}");
+            }
+        }
+
+        private static bool EsInvitacionValida(string? enlace)
+        {
+            if (string.IsNullOrWhiteSpace(enlace)) return false;
+            string limpia = enlace.Trim().Trim('"', '\'');
+            if (!Uri.TryCreate(limpia, UriKind.Absolute, out var enlaceUri)) return false;
+            string? token = null;
+            foreach (string parte in enlaceUri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int igual = parte.IndexOf('=');
+                if (igual <= 0 || !Uri.UnescapeDataString(parte[..igual])
+                        .Equals("invitacion", StringComparison.OrdinalIgnoreCase)) continue;
+                token = Uri.UnescapeDataString(parte[(igual + 1)..]);
+                break;
+            }
+            return token != null && token.Length == 32 &&
+                Array.TrueForAll(token.ToCharArray(), c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) &&
+                ((enlaceUri.Scheme == Uri.UriSchemeHttp || enlaceUri.Scheme == Uri.UriSchemeHttps) ||
+                 enlaceUri.Scheme.Equals("woldvirtual", StringComparison.OrdinalIgnoreCase));
         }
 
         private static string? ParseCommandLineArgs(string[]? args)
