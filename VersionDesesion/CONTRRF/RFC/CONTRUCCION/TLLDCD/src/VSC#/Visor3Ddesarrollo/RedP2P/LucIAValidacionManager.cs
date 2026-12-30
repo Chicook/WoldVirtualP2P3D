@@ -1,4 +1,6 @@
 using System;
+using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -68,6 +70,11 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] Iniciando túnel HOST (Lucía) en {_godotUserDir}");
 
+                // ES: Limpiar URLs de túneles de sesiones anteriores para garantizar una URL nueva por sesión.
+                // EN: Clear tunnel URLs from previous sessions to guarantee a fresh URL per session.
+                try { if (File.Exists(_rutaTunelUrl)) File.Delete(_rutaTunelUrl); } catch { }
+                try { if (File.Exists(_rutaTunelDaoUrl)) File.Delete(_rutaTunelDaoUrl); } catch { }
+
                 _cts = new CancellationTokenSource();
 
                 // Lucía abre el túnel en el puerto del WebNodo (3030 o dinámico).
@@ -134,6 +141,7 @@ namespace Visor3D.RedP2P
                     Mensaje = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // Escritura atómica: temporal + rename para evitar que Godot lea a medias.
                 string temporal = _rutaTunelUrl + ".tmp";
@@ -166,6 +174,7 @@ namespace Visor3D.RedP2P
                     Mensaje   = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 string temporal = _rutaTunelDaoUrl + ".tmp";
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
@@ -214,7 +223,10 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch { /* intencional: notificacion diferida best-effort; se ignora */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error en callback legado", ex);
+                }
             });
         }
 
@@ -231,7 +243,10 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch { /* intencional: escritura del resultado best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("LucIAValidacion: error escribiendo resultado legado", ex);
+            }
         }
 
         /// <summary>Detiene ambos túneles (isla + DAO) y libera recursos. LucIA es el HOST de los dos.</summary>
@@ -254,12 +269,18 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
-            try { tm?.Detener(); }    catch { /* intencional: parada de tunel best-effort */ }
-            try { tm?.Dispose(); }    catch { /* intencional: dispose defensivo del gestor */ }
-            try { tmDao?.Detener(); } catch { /* intencional: parada de tunel DAO best-effort */ }
-            try { tmDao?.Dispose(); } catch { /* intencional: dispose defensivo del gestor DAO */ }
-            try { cts?.Dispose(); }   catch { /* intencional: dispose defensivo del CTS */ }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error cancelando CTS", ex); }
+            try { tm?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel", ex); }
+            try { tm?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel", ex); }
+            try { tmDao?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel DAO", ex); }
+            try { tmDao?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel DAO", ex); }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing CTS", ex); }
 
             if (fw != null)
             {
@@ -270,7 +291,10 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch { /* intencional: limpieza best-effort del FileSystemWatcher */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error disposing watcher", ex);
+                }
             }
 
             // Marcar ambos túneles como inactivos para Godot
@@ -292,10 +316,46 @@ namespace Visor3D.RedP2P
 
         private class TunelLuciaUrl
         {
-            public bool   Exito     { get; set; }
-            public string Url       { get; set; } = "";
-            public string Mensaje   { get; set; } = "";
-            public long   Timestamp { get; set; }
+            public bool   Exito     { get; set; }          // ES: ¿túnel activo? / EN: tunnel active?
+            public string Url       { get; set; } = "";    // ES: URL pública / EN: public URL
+            public string Mensaje   { get; set; } = "";    // ES: texto para la UI / EN: UI text
+            public long   Timestamp { get; set; }          // ES: segundos UNIX (UTC) / EN: UNIX seconds (UTC)
+            public string Servicio  { get; set; } = "";    // ES: identidad WoldVirtual / EN: WoldVirtual identity
+            public int    Protocolo { get; set; }
+            public string NodoId    { get; set; } = "";
+            public string TunelId   { get; set; } = "";
+            public object? Senal    { get; set; }          // ES: señal firmada WVP-TUNEL-V1 / EN: signed WVP-TUNEL-V1 signal
+        }
+
+        /// <summary>
+        /// ES: Añade la identidad del servicio y la señal firmada del túnel al JSON.
+        ///     Si la URL no es válida o no hay identidad, solo se identifica el servicio.
+        /// EN: Adds the service identity and the tunnel's signed signal to the JSON.
+        /// </summary>
+        private static void FirmarSenal(TunelLuciaUrl dto)
+        {
+            dto.Servicio = SenalTunel.Servicio;
+            dto.Protocolo = SenalTunel.Protocolo;
+            try
+            {
+                var identidad = IdentidadNodo.Compartida;
+                dto.NodoId = identidad.NodoId;
+                if (!string.IsNullOrWhiteSpace(dto.Url) &&
+                    SenalTunel.EsUrlTunelValida(dto.Url, out _))
+                {
+                    var senal = SenalTunelPublicada.Crear(
+                        dto.Url, CriptoSegura.NuevoTokenHex(), identidad);
+                    if (senal != null)
+                    {
+                        dto.TunelId = senal.TunelId;
+                        dto.Senal = senal.AObjetoPublico();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
         }
 
         private class ValidacionResultado

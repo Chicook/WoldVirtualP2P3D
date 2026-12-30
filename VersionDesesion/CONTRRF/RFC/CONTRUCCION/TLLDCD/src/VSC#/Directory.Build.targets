@@ -2,12 +2,9 @@
   <!--
     Materializa la tabla en una clase C# (U5.1): de WoldInfoVersion salen
     RutasLinux.Version y el nombre del motor Godot. El fichero se genera en
-    obj/ ($(IntermediateOutputPath)) para no ensuciar el árbol fuente. Ningún
-    proyecto lo compila todavía: el cableado al Compile de VisorLinux es la
-    fase B de T1-02.
-
+    obj/ ($(IntermediateOutputPath)) para no ensuciar el arbol fuente.
     Se escribe con una tarea inline (Roslyn) y no con WriteLinesToFile, porque
-    éste recorta los ";" al interpretarlos como separadores de lista de items.
+    este recorta los ";" al interpretarlos como separadores de lista de items.
   -->
   <UsingTask TaskName="WoldEscribirInfoVersion"
              TaskFactory="RoslynCodeTaskFactory"

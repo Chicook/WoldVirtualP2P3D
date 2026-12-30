@@ -66,6 +66,7 @@ namespace Visor3D
         private string _hostSesionUrl = "";
         private List<string> _nodosRedLan = new();
         private Dictionary<string, int> _puertosRedLan = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _puertosApiRedLan = new(StringComparer.OrdinalIgnoreCase);
         private int _indiceNodoSeleccionado = 0;
         private bool _consultaRedEnCurso;
         private string _hostInicial = "";
@@ -99,6 +100,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
+        private System.Windows.Threading.DispatcherTimer? _timerBlockchain;
+        private bool _iniciandoBlockchain;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -161,7 +164,7 @@ namespace Visor3D
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
-                try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
+                try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
                 try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
@@ -169,7 +172,8 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
-                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { /* intencional: terminar proceso auxiliar; best-effort */ }
+                _timerBlockchain?.Stop();
+                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -178,7 +182,7 @@ namespace Visor3D
             BtnOficinaAvatar.Click += (s, e) => AbrirOficinaConAvatar();
             BtnInvitarLucia.Click += (s, e) => InvitarLuciaIsla();
             BtnConstruir.Click += (s, e) => AbrirConstructorGodot();
-            BtnUsarConstruccion.Click += (s, e) => _ = UsarConstruccionEnIsla();
+            BtnUsarConstruccion.Click += (s, e) => UsarConstruccionEnIsla();
             BtnCerrarConstructor.Click += (s, e) => CerrarConstructorGodot();
             BtnImportarCuenta.Click += (s, e) => ImportarCuentaDialogo();
             BtnVolverLucia.Click += (s, e) => VolverALuciaRecepcion();
@@ -220,8 +224,12 @@ namespace Visor3D
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
+            string? instPreview = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
+            string previewRoot = string.IsNullOrEmpty(instPreview)
+                ? "preview_userdata"
+                : "preview_userdata_" + instPreview;
             _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+                AppContext.BaseDirectory, previewRoot, "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
             _rutaDatosGodot = _sesionSemilla.UserDataActiva;
@@ -252,18 +260,53 @@ namespace Visor3D
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
-            _timerLucia = new System.Windows.Threading.DispatcherTimer
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") != "1")
             {
-                Interval = TimeSpan.FromSeconds(6)
-            };
-            _timerLucia.Tick += async (s, e) =>
+                _timerLucia = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(6)
+                };
+                _timerLucia.Tick += async (s, e) =>
+                {
+                    if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
+                    _iniciandoLucia = true;
+                    try { await IniciarServidorLuciaAsync(); }
+                    finally { _iniciandoLucia = false; }
+                };
+                _timerLucia.Start();
+            }
+
+            // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
+            // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") != "1")
             {
-                if (_iniciandoLucia) return;
-                _iniciandoLucia = true;
-                try { await IniciarServidorLuciaAsync(); }
-                finally { _iniciandoLucia = false; }
-            };
-            _timerLucia.Start();
+                _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(10)
+                };
+                _timerBlockchain.Tick += async (s, e) =>
+                {
+                    if (_iniciandoBlockchain) return;
+                    _iniciandoBlockchain = true;
+                    try { await VigilarBlockchainAsync(); }
+                    finally { _iniciandoBlockchain = false; }
+                };
+                _timerBlockchain.Start();
+            }
+        }
+
+        private async Task VigilarBlockchainAsync()
+        {
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
+                return;
+            lock (_candadoBlockchain)
+            {
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
+            }
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
         }
 
         public void AbrirInvitacion(string enlace)
@@ -304,18 +347,6 @@ namespace Visor3D
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                await CargarVentanaPrincipalAsync();
-            }
-            catch (Exception ex)
-            {
-                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
-            }
-        }
-
-        private async Task CargarVentanaPrincipalAsync()
         {
             // Lo primero: quitar la pantalla antigua antes de cualquier await.
             PanelBienvenida.Visibility = Visibility.Collapsed;
@@ -371,11 +402,11 @@ namespace Visor3D
             _ = Dispatcher.BeginInvoke(new Action(() =>
             {
 #if GODOT_SOURCE_PREVIEW
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _ = EntrarAlMetaverso();
-                else if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
+                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #else
-                if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
+                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #endif
             }));
@@ -445,7 +476,7 @@ namespace Visor3D
                 File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
                 Console.WriteLine($"[Updater] {message}");
             }
-            catch { /* intencional: fallo al escribir log; no crítico */ }
+            catch { }
         }
 
         /// <summary>
@@ -468,7 +499,7 @@ namespace Visor3D
                 var v = asm.GetName().Version;
                 if (v != null) return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { /* intencional: lectura de versión; cae a 0.0.0 */ }
+            catch { }
             return "0.0.0";
         }
 
@@ -542,7 +573,7 @@ namespace Visor3D
 
         private void OnCrearCuentaClicked(object sender, RoutedEventArgs e)
         {
-            _ = EntrarAlMetaverso();
+            EntrarAlMetaverso();
         }
 
         // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
@@ -556,7 +587,8 @@ namespace Visor3D
             lock (_candadoBlockchain)
             {
                 if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
-                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result
+                    && _servidorBlockchain.EstaEnLinea) return t;
                 _tareaBlockchain = IniciarServidorBlockchainAsync();
                 return _tareaBlockchain;
             }
@@ -576,11 +608,6 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
-                    // Subrutina de persistencia: la blockchain local debe quedar
-                    // encendida. Si el script se cae por un error propio, el
-                    // supervisor lo vuelve a levantar; ademas el proceso se
-                    // lanzo desacoplado del visor y sobrevive a su cierre.
-                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
@@ -659,11 +686,12 @@ namespace Visor3D
             }
         }
 
-        private async Task EntrarAlMetaverso()
+        private async void EntrarAlMetaverso()
         {
             try
             {
-                if (!_servidorBlockchain.EstaEnLinea)
+                if (!_servidorBlockchain.EstaEnLinea
+                    || !(await _servidorBlockchain.ConsultarSaludAsync()))
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
                     await IniciarBlockchainUnaVezAsync();
@@ -732,7 +760,7 @@ namespace Visor3D
             }
             else
             {
-                _ = EntrarAlMetaverso();
+                EntrarAlMetaverso();
             }
         }
 

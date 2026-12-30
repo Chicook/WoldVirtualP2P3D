@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets\logo_inicio.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
 
@@ -9,6 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <Platforms>x64</Platforms>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
 
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
@@ -228,6 +230,8 @@
     <EmbeddedResource Include="$(LuciaRuntimePath)"
                       Condition="'$(SkipGodotAssets)' != 'true' and Exists('$(LuciaRuntimePath)')"
                       LogicalName="Visor3D.lucia_runtime.zip" />
+    <EmbeddedResource Include="Assets\logo_inicio.png"
+                      LogicalName="Visor3D.Assets.logo_inicio.png" />
   </ItemGroup>
 
   <!--

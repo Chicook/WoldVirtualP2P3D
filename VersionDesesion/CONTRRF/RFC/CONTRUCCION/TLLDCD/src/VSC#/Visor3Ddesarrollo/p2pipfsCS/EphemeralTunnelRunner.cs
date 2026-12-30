@@ -96,6 +96,10 @@ namespace Visor3D.Services.P2PIPFS
 
                 if (!string.IsNullOrEmpty(found) && !process.HasExited)
                 {
+                    // Persistir el PID para poder barrer un huérfano si el visor cae sin cierre limpio.
+                    if (!string.IsNullOrWhiteSpace(slot))
+                        TunnelProcessRegistry.Persistir(slot, process.Id);
+
                     // Continuar drenando stdout y stderr para que los búferes de tubería del SO
                     // no se llenen y bloqueen el proceso del túnel mientras esté activo
                     _ = Task.Run(async () =>

@@ -141,6 +141,19 @@ def test_fijar_exige_x_y_z(tmp_path, monkeypatch):
             version_unica.fijar(invento)
 
 
+def test_clave_normaliza_tres_partes_a_cuatro():
+    """`2.9.12` y `2.9.12.0` representan el mismo punto de orden de release."""
+    assert version_unica._clave("2.9.12") == (2, 9, 12, 0)
+    assert version_unica._clave("2.9.12.0") == (2, 9, 12, 0)
+
+
+def test_clave_ordena_la_cuarta_parte_como_incremento_posterior():
+    """Las tags reales usan cuatro partes; `.3` debe quedar por encima de la base de tres."""
+    assert version_unica._clave("2.9.12.3") > version_unica._clave("2.9.12")
+    assert version_unica._clave("2.9.12.3") > version_unica._clave("2.9.12.2")
+    assert version_unica._clave("2.9.13") > version_unica._clave("2.9.12.3")
+
+
 def test_fijar_valida_el_motor(tmp_path, monkeypatch):
     """`--motor` es el campo del que sale `Godot_v<motor>`; un literal aqui revive DT-08."""
     _arbol_aislado(tmp_path, monkeypatch)

@@ -227,7 +227,7 @@ class DecisionTreeOptimizer(NeuronaMemoriaBase):
         try:
             pred = self._pred_one_batch(X, node)
             return float(np.mean(pred == y))
-        except: return 0.0
+        except Exception: return 0.0
 
     def _pred_one_batch(self, X: np.ndarray, node: Dict) -> np.ndarray:
         return np.array([self._pred_one(x, node) for x in X])

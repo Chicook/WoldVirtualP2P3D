@@ -2,9 +2,12 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P.Tuneles;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -35,6 +38,10 @@ namespace Visor3D.RedP2P
 
         private readonly string _slot;             // slot único de PID persistido (uno por puerto local)
         private readonly object _sync = new();
+        private readonly string _slot;             // identificador del PID persistido (uno por slot/puerto)
+        private readonly string _rutaSalud;        // ruta GET comprobada por el health-check (p. ej. /api/p2p-status)
+        private readonly RotadorTuneles _rotador;
+        private readonly Func<VerificadorSalud>? _fabricaSalud;
         private Process? _proceso;
         private CancellationTokenSource? _cts;
         private Task? _bucle;
@@ -42,6 +49,14 @@ namespace Visor3D.RedP2P
         private bool _deseaActivo;
         private string? _urlPublica;
         private string? _ultimoFallo;
+        private string? _proveedorActual;
+        private bool _esModoDegradado;
+
+        /// <summary>Gracia inicial tras publicar la URL antes del primer health-check (ajustable en pruebas).</summary>
+        internal TimeSpan GraciaInicialSalud { get; set; } = TimeSpan.FromSeconds(HealthGraciaInicialSeg);
+
+        /// <summary>Periodo entre health-checks de la URL publicada (ajustable en pruebas).</summary>
+        internal TimeSpan IntervaloSalud { get; set; } = TimeSpan.FromSeconds(HealthIntervaloSeg);
 
         /// <summary>Disparado cuando el túnel publica una (nueva) URL accesible desde Internet.</summary>
         public event Action<string>? UrlObtenida;
@@ -79,8 +94,10 @@ namespace Visor3D.RedP2P
             }
         }
 
-        public P2PTunnelManager(int puertoLocal = 7890)
+        public P2PTunnelManager(int puertoLocal = -1, string? slot = null, string rutaSalud = "/",
+            RotadorTuneles? rotador = null, Func<VerificadorSalud>? fabricaSalud = null)
         {
+            if (puertoLocal < 0) puertoLocal = ConfigRed.PuertoApiP2P;
             PuertoLocal = puertoLocal;
             _slot = $"p2p-{puertoLocal}";
         }
@@ -100,7 +117,7 @@ namespace Visor3D.RedP2P
                 // Migración: barre también el slot legado compartido ("p2p") durante una versión.
                 TunnelProcessRegistry.BarrerHuerfano("p2p");
 
-                if (_bucle != null) return Task.CompletedTask;
+                if (_bucle is { IsCompleted: false }) return Task.CompletedTask;
 
                 _deseaActivo = true;
                 _cts = new CancellationTokenSource();
@@ -110,11 +127,19 @@ namespace Visor3D.RedP2P
             return Task.CompletedTask;
         }
 
-        /// <summary>Bucle de vigilancia: intenta mantener un túnel vivo y se reconecta si cae.</summary>
+        /// <summary>
+        /// Bucle de vigilancia: el rotador elige el proveedor (saltando cuarentenas), y el
+        /// backoff exponencial con jitter espacia los reintentos. Un 429 pone al proveedor
+        /// en cuarentena inmediata (≥ Retry-After) y rota al siguiente (E3).
+        /// </summary>
         private async Task BucleAsync(CancellationToken token)
         {
             int intento = 0;
-            int idx = 0;
+            int vueltasSinProveedor = 0;
+            int idxLegacy = 0;
+            string? claveAnterior = null;
+            string? forzarClave = null;
+            bool rotacion = ConfigRed.RotacionTunelesActiva;
 
             while (!token.IsCancellationRequested && QuiereActivo())
             {
@@ -126,6 +151,8 @@ namespace Visor3D.RedP2P
                 idx++;
 
                 bool establecido = false;
+                ResultadoSalud? saludFallo = null;
+                string causa = "sin-url";
                 try
                 {
                     establecido = await EjecutarIntentoAsync(cand, token).ConfigureAwait(false);
@@ -134,6 +161,7 @@ namespace Visor3D.RedP2P
                 catch (Exception ex)
                 {
                     RegistrarFallo($"{cand.Nombre}: {ex.Message}");
+                    causa = "error:" + ex.Message;
                 }
 
                 if (token.IsCancellationRequested || !QuiereActivo()) break;
@@ -141,6 +169,23 @@ namespace Visor3D.RedP2P
                 // Si llegamos aquí, el túnel ya no está operativo (nunca se estableció o se cayó).
                 lock (_sync) _urlPublica = null;
                 TunnelMuerto?.Invoke(cand.Nombre);
+
+                // Renovación programada por vida máxima: reconectar el mismo proveedor sin
+                // penalizarlo (no es un fallo; p. ej. Pinggy corta a los 60 min).
+                bool renovacion = saludFallo is { Motivo: "limite-tiempo" };
+                if (rotacion && !renovacion)
+                {
+                    if (saludFallo is { Motivo: "limite-429" })
+                    {
+                        _rotador.PonerEnCuarentena(cand.Clave, causa, saludFallo.RetryAfter);
+                        TunelLog.Info($"[P2PTunnel] '{cand.Nombre}' en cuarentena por 429" +
+                            (saludFallo.RetryAfter is { } ra ? $" (Retry-After {ra.TotalSeconds:F0} s)" : "") + "; se rota al siguiente.");
+                    }
+                    else
+                    {
+                        _rotador.RegistrarFallo(cand.Clave, causa);
+                    }
+                }
 
                 // Tras una sesión que funcionó, reiniciamos el contador; si falló, incrementamos.
                 intento = establecido ? 1 : intento + 1;
@@ -166,9 +211,8 @@ namespace Visor3D.RedP2P
             {
                 string error = cand.EsCloudflare
                     ? "No encuentro cloudflared.exe. Revisa CLOUDFLARED_EXE en el lanzador de vista previa."
-                    : "No encuentro el cliente OpenSSH (ssh.exe).";
-                RegistrarFallo(error);
-                return false;
+                    : "No encuentro el cliente OpenSSH (ssh.exe).");
+                return (false, null);
             }
 
             // Turno por proveedor: si no se consigue, se continúa en modo best-effort (no bloquea).
@@ -186,12 +230,18 @@ namespace Visor3D.RedP2P
             };
 
             Process? proc = null;
+            IDisposable? turno = null;
             var tcsUrl = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var regex = new Regex(cand.PatronUrl, RegexOptions.Compiled | RegexOptions.IgnoreCase);
             var ultimasLineas = new ConcurrentQueue<string>();
 
             try
             {
+                // Turno por proveedor: serializa los intentos del mismo proveedor para no chocar
+                // con el límite 1-túnel/IP (p. ej. localhost.run) entre varias instancias.
+                turno = await CatalogoProveedoresTunel.AdquirirTurnoAsync(
+                    cand.Clave, TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
+
                 proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
                 void Escanear(string? linea)
@@ -208,7 +258,7 @@ namespace Visor3D.RedP2P
                 proc.OutputDataReceived += (_, e) => Escanear(e.Data);
                 proc.ErrorDataReceived += (_, e) => Escanear(e.Data);
 
-                if (!proc.Start()) return false;
+                if (!proc.Start()) return (false, null);
 
                 lock (_sync) _proceso = proc;
                 TunnelProcessRegistry.Persistir(_slot, proc.Id);
@@ -230,9 +280,11 @@ namespace Visor3D.RedP2P
                     TunelLog.Info($"[P2PTunnel] Túnel activo ({cand.Nombre}): {url}");
                     UrlObtenida?.Invoke(url);
 
-                    // Mantener el proceso vivo hasta que muera o se solicite detener.
-                    await esperaExit.ConfigureAwait(false);
-                    return true;
+                    // El túnel ya está publicado: liberar el turno del proveedor y vigilar su
+                    // salud hasta que muera, se solicite detener o deje de responder.
+                    turno?.Dispose(); turno = null;
+                    ResultadoSalud? salud = await VigilarSaludAsync(url, cand, esperaExit, DateTimeOffset.UtcNow, token).ConfigureAwait(false);
+                    return (true, salud);
                 }
 
                 string detalle = string.Join(" | ", ultimasLineas.ToArray().TakeLast(4));
@@ -242,10 +294,11 @@ namespace Visor3D.RedP2P
                         : $"No publicó URL en {cand.TimeoutMs / 1000} s.";
                 RegistrarFallo($"{cand.Nombre}: {detalle}");
 
-                return false;
+                return (false, null);
             }
             finally
             {
+                turno?.Dispose();
                 MatarProceso(proc);
                 lock (_sync)
                 {
@@ -270,13 +323,57 @@ namespace Visor3D.RedP2P
                 if (proc != null && !proc.HasExited)
                     proc.Kill(entireProcessTree: true);
             }
-            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
-            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error matando proceso", ex);
+            }
+            try { proc?.Dispose(); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PTunnelManager: error disposing proceso", ex);
+            }
         }
 
         private bool QuiereActivo()
         {
             lock (_sync) return _deseaActivo && !_disposeado;
+        }
+
+        /// <summary>Reinicia el administrador del túnel auxiliar y espera el cierre del bucle anterior.</summary>
+        public async Task ReiniciarAsync()
+        {
+            Task? bucleAnterior;
+            lock (_sync) bucleAnterior = _bucle;
+            Detener();
+
+            if (bucleAnterior != null)
+            {
+                try { await bucleAnterior.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                catch (TimeoutException)
+                {
+                    // El bucle anterior sigue vivo: conservar la referencia impide
+                    // que IniciarAsync cree un segundo vigilante antes de que cierre.
+                    lock (_sync)
+                    {
+                        if (_bucle is null) _bucle = bucleAnterior;
+                    }
+                    RegistrarFallo("El bucle anterior del túnel no se cerró en 5 s; no se reinicia.");
+                    return;
+                }
+            }
+
+            await IniciarAsync().ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Reinicia solo el túnel público: cierra el proceso actual y vuelve a arrancar
+        /// el bucle de vigilancia. El nodo local sigue atendiendo.
+        /// </summary>
+        public Task ReiniciarAsync()
+        {
+            Detener();
+            return IniciarAsync();
         }
 
         /// <summary>
@@ -296,7 +393,8 @@ namespace Visor3D.RedP2P
                 _urlPublica = null;
             }
 
-            try { cts?.Cancel(); } catch { /* intencional: cancelacion best-effort */ }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("P2PTunnelManager: error cancelando CTS", ex); }
             MatarProceso(proc);
             try { cts?.Dispose(); } catch { /* intencional: dispose defensivo del CTS */ }
             TunnelProcessRegistry.Olvidar(_slot);

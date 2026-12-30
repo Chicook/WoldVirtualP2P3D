@@ -5,8 +5,10 @@ Valencia > 0.15 positiva, < -0.15 negativa, resto neutral.
 """
 from __future__ import annotations
 
-import re
-from typing import Any, Dict, Tuple
+import importlib.util as _importlib_util
+import sys
+from pathlib import Path
+from typing import Any, Tuple
 
 POSITIVAS = frozenset(
     "alegre feliz contento genial excelente maravilloso amor encanta "
@@ -26,45 +28,24 @@ NEGATIVAS = frozenset(
 INTENSIFICADORES = frozenset("muy super tan demasiado realmente totalmente".split())
 NEGADORES = frozenset("no ni nunca jamas tampoco".split())
 
+_RUTA_BLK10STM3 = (
+    Path(__file__).resolve().parents[5]
+    / "CelebroLC" / "STMPY" / "stm3" / "BLK10STM3.py"
+)
+_clave = "_stm_blk10stm3"
+_blk10: Any
+if _clave in sys.modules:
+    _blk10 = sys.modules[_clave]
+else:
+    _spec = _importlib_util.spec_from_file_location(_clave, _RUTA_BLK10STM3)
+    if _spec is None or _spec.loader is None:
+        raise ImportError(f"No se puede cargar el modulo STM: {_RUTA_BLK10STM3}")
+    _blk10 = _importlib_util.module_from_spec(_spec)
+    sys.modules[_clave] = _blk10
+    _spec.loader.exec_module(_blk10)
 
-def _tokens(texto: str) -> list:
-    return re.findall(r"[a-záéíóúñü]+", (texto or "").lower())
-
-
-def analizar_emocion(texto: str) -> Dict[str, Any]:
-    """Clasifica el afecto del texto. Latencia objetivo < 5 ms."""
-    toks = _tokens(texto)
-    if not toks:
-        return {"valencia": 0.0, "etiqueta": "neutral", "confianza": 0.0}
-    pos = neg = 0.0
-    negar = False
-    for i, t in enumerate(toks):
-        if t in NEGADORES:
-            negar = True
-            continue
-        peso = 1.5 if (i > 0 and toks[i - 1] in INTENSIFICADORES) else 1.0
-        v = 0.0
-        if t in POSITIVAS:
-            v = peso
-        elif t in NEGATIVAS:
-            v = -peso
-        if v:
-            if negar:
-                v = -v * 0.7
-                negar = False
-            if v > 0:
-                pos += v
-            else:
-                neg += -v
-    total = pos + neg
-    if total == 0:
-        return {"valencia": 0.0, "etiqueta": "neutral", "confianza": 0.0}
-    val = round((pos - neg) / max(len(toks), 1) * 2.0, 3)
-    val = max(-1.0, min(1.0, val))
-    etiqueta = "positiva" if val > 0.15 else ("negativa" if val < -0.15 else "neutral")
-    conf = round(min(1.0, total / max(len(toks), 1)), 3)
-    return {"valencia": val, "etiqueta": etiqueta, "confianza": conf}
-
+_tokens = _blk10._tokens
+analizar_emocion = _blk10.analizar_emocion
 
 def modular_prosodia(valencia: float, emocion_base: float = 0.0) -> Tuple[float, str]:
     """Combina la emocion del usuario con la base del sistema.

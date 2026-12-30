@@ -265,9 +265,6 @@ namespace Visor3D.Services.P2PIPFS
 
             try
             {
-                using var http = HttpClientesVisor.Obtener(
-                    TimeSpan.FromMinutes(10), userAgent: "WoldVirtualP2P/1.0");
-                LogStatus($"   -> Verificando integridad de Kubo v{KuboVersion}...");
 
                 // 1) Obtener el SHA-512 oficial publicado junto al binario (fail-closed).
                 using var shaResp = await http.GetAsync(

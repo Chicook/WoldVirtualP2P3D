@@ -6,8 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Seguridad.Blindaje;
-using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -16,15 +14,6 @@ namespace Visor3D.RedP2P
     /// entre pares. El plano de datos del metaverso sigue usando el WebSocket de
     /// Godot; este servicio mantiene presencia, descubrimiento y réplicas de estado.
     /// </summary>
-    /// <remarks>
-    /// Spanish: Coordina el nodo de control local, su túnel efímero y la
-    /// sincronización entre pares. Toda llamada saliente lleva la credencial de
-    /// sesión, los destinos se validan contra SSRF y las respuestas se acotan.
-    /// 
-    /// English: Coordinates the local control node, its ephemeral tunnel and the
-    /// synchronization between peers. Every outgoing call carries the session
-    /// credential, destinations are validated against SSRF and responses are bounded.
-    /// </remarks>
     public class RedP2PServicio : IDisposable
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
@@ -121,6 +110,81 @@ namespace Visor3D.RedP2P
             _ctsSync = new CancellationTokenSource();
             _bucleSync = Task.Run(() => BucleSincronizacionAsync(_ctsSync.Token));
         }
+
+        /// <summary>
+        /// Arranca únicamente el nodo HTTP local y la sincronización, sin abrir un
+        /// segundo túnel propio (el enlace público único lo publica el portal WebNodo).
+        /// </summary>
+        public static RedP2PServicio CrearSinTunelPropio(string nombreUsuario, int puertoLocal)
+            => new(nombreUsuario, puertoLocal, iniciarTunelPropio: false);
+
+        /// <summary>
+        /// Arranca el motor de la cadena: publica la señal propia, la re-emite a los
+        /// pares vivos y acepta las señales que lleguen a la API local (<c>POST /senal</c>).
+        /// Idempotente.
+        /// </summary>
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            Func<string?>? anfitrionRaiz = null)
+        {
+            if (Cadena != null) return Task.FromResult(Cadena);
+
+            Cadena = new MotorCadenaInvitacion(NodoId, secreto, Registro);
+            Cadena.UsarSenalPropia(() => ConstruirSenal(secreto, urlMundo(), urlPortal(), anfitrionRaiz?.Invoke()));
+            Nodo.SenalRecibida += cuerpo => Cadena?.Ingerir(cuerpo);
+            // La API local evalúa la señal propia dinámicamente en cada GET /senal.
+            Nodo.ProveedorSenalPropia = () => Cadena?.SenalPropia()?.ToJson();
+            Nodo.SenalPropia = Cadena.SenalPropia()?.ToJson();
+            _ = Cadena.IniciarAsync();
+            return Task.FromResult(Cadena);
+        }
+
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            string? anfitrionRaiz)
+            => IniciarCadenaAsync(secreto, urlMundo, urlPortal, () => anfitrionRaiz);
+
+        /// <summary>
+        /// Conecta con un par inicial leyendo su señal pública (<c>GET /api/senal</c>),
+        /// ingiriendo sus <c>peers[]</c> y re-emitiendo la señal propia si ya existe túnel.
+        /// </summary>
+        public Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, CancellationToken ct = default)
+        {
+            if (Cadena == null || string.IsNullOrWhiteSpace(urlPar))
+                return Task.FromResult<SenalInvitacion?>(null);
+            return Cadena.ConectarYEncadenarAsync(urlPar, ct);
+        }
+
+        /// <summary>Señal propia firmada, o null si aún no hay túnel público.</summary>
+        public SenalInvitacion? ConstruirSenal(
+            string secreto, string? urlMundo, string? urlPortal, string? anfitrionRaiz)
+        {
+            if (string.IsNullOrWhiteSpace(urlPortal) && string.IsNullOrWhiteSpace(urlMundo)) return null;
+
+            var senal = new SenalInvitacion
+            {
+                NodoId = NodoId,
+                MundoId = IdNodo.DesdeTexto(urlMundo ?? urlPortal),
+                UrlMundo = urlMundo ?? string.Empty,
+                UrlPortal = urlPortal ?? string.Empty,
+                AnfitrionRaiz = string.IsNullOrWhiteSpace(anfitrionRaiz) ? (urlPortal ?? string.Empty) : anfitrionRaiz!,
+                // La invitación privada nunca viaja en la señal pública: el par la
+                // recibe por el enlace que el usuario comparte, no por la malla.
+                Invitacion = null,
+                Peers = new List<string>(Registro.UrlsVivas(DateTimeOffset.UtcNow))
+            };
+            return senal;
+        }
+
+        /// <summary>Arranca únicamente el nodo HTTP local (cuando el túnel único lo gestiona WebNodo).</summary>
+        public Task IniciarSoloNodoAsync() => IniciarAsync(abrirTunel: false);
+
+        /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
+        public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
 
         /// <summary>
         /// Acepta tanto una URL directa del API P2P como la URL del portal WebNodo.
@@ -350,9 +414,70 @@ namespace Visor3D.RedP2P
             await Task.WhenAll(tareas).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Conecta con un par inicial leyendo su señal pública (<c>GET /api/senal</c>),
+        /// ingiriendo sus <c>peers[]</c> y re-emitiendo la señal propia si ya existe túnel.
+        /// </summary>
+        public Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, System.Threading.CancellationToken ct = default)
+        {
+            if (Cadena == null || string.IsNullOrWhiteSpace(urlPar))
+                return Task.FromResult<SenalInvitacion?>(null);
+            return Cadena.ConectarYEncadenarAsync(urlPar, ct);
+        }
+
+        /// <summary>
+        /// Arranca el motor de la cadena: publica la señal propia, la re-emite a los
+        /// pares vivos y acepta las señales que lleguen a la API local (<c>POST /senal</c>).
+        /// Idempotente.
+        /// </summary>
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            Func<string?>? anfitrionRaiz = null)
+        {
+            if (Cadena != null) return Task.FromResult(Cadena);
+
+            Cadena = new MotorCadenaInvitacion(NodoId, secreto, Registro);
+            Cadena.UsarSenalPropia(() => ConstruirSenal(secreto, urlMundo(), urlPortal(), anfitrionRaiz?.Invoke()));
+            Nodo.SenalRecibida += cuerpo => Cadena?.Ingerir(cuerpo);
+            // La API local evalúa la señal propia dinámicamente en cada GET /senal.
+            Nodo.ProveedorSenalPropia = () => Cadena?.SenalPropia()?.ToJson();
+            Nodo.SenalPropia = Cadena.SenalPropia()?.ToJson();
+            _ = Cadena.IniciarAsync();
+            return Task.FromResult(Cadena);
+        }
+
+        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
+            string secreto,
+            Func<string?> urlMundo,
+            Func<string?> urlPortal,
+            string? anfitrionRaiz)
+            => IniciarCadenaAsync(secreto, urlMundo, urlPortal, () => anfitrionRaiz);
+
+        /// <summary>Señal propia firmada, o null si aún no hay túnel público.</summary>
+        public SenalInvitacion? ConstruirSenal(
+            string secreto, string? urlMundo, string? urlPortal, string? anfitrionRaiz)
+        {
+            if (string.IsNullOrWhiteSpace(urlPortal) && string.IsNullOrWhiteSpace(urlMundo)) return null;
+
+            var senal = new SenalInvitacion
+            {
+                NodoId = NodoId,
+                MundoId = IdNodo.DesdeTexto(urlMundo ?? urlPortal),
+                UrlMundo = urlMundo ?? string.Empty,
+                UrlPortal = urlPortal ?? string.Empty,
+                AnfitrionRaiz = string.IsNullOrWhiteSpace(anfitrionRaiz) ? (urlPortal ?? string.Empty) : anfitrionRaiz!,
+                Invitacion = null,
+                Peers = new List<string>(Registro.UrlsVivas(DateTimeOffset.UtcNow))
+            };
+            return senal;
+        }
+
         public void Detener()
         {
             try { _ctsSync?.Cancel(); } catch { }
+            try { Cadena?.Detener(); } catch { }
             try
             {
                 var salida = AnunciarSalidaAsync();
@@ -368,6 +493,7 @@ namespace Visor3D.RedP2P
             if (_disposed) return;
             _disposed = true;
             Detener();
+            try { Cadena?.Dispose(); } catch { }
             Tunel.Dispose();
             Nodo.Dispose();
             try { _ctsSync?.Dispose(); } catch { }
