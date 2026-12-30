@@ -31,10 +31,15 @@
     </Task>
   </UsingTask>
 
+  <!-- Sin Inputs/Outputs: se ejecuta en cada compilacion para que el elemento
+       Compile quede siempre presente (si el destino se saltara por incremental,
+       el tipo WoldInfoVersion no llegaria al compilador). -->
   <Target Name="WoldGenerarInfoVersion" BeforeTargets="CoreCompile"
-          Inputs="$(MSBuildThisFileDirectory)..\VERSION.json"
-          Outputs="$(IntermediateOutputPath)WoldInfoVersion.g.cs">
+          Condition="'$(WoldGenerarInfoVersion)' != 'false' and '$(WoldVersion)' != ''">
     <WoldEscribirInfoVersion Version="$(WoldVersion)" Motor="$(WoldMotor)"
                              Salida="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
+    </ItemGroup>
   </Target>
 </Project>

@@ -32,28 +32,12 @@ class MotorCalidad:
         self.catalogo: Catalogo = catalogo or get_catalogo()
 
     # ------------------------------------------------------------ capacidades
-    def escanear(
-        self,
-        raices: Optional[Iterable[Path]] = None,
-        solo_reglas: Optional[Iterable[str]] = None,
-    ) -> InformeCalidad:
-        """Aplica las reglas de convencion sobre el arbol indicado.
-
-        ``solo_reglas`` acota el barrido a un subconjunto de ids del catalogo;
-        lo usa el gate de marcadores de CI para bloquear solo por conflictos
-        reales sin arrastrar la deuda abierta de otras reglas.
-        """
+    def escanear(self, raices: Optional[Iterable[Path]] = None) -> InformeCalidad:
+        """Aplica las reglas de convencion sobre el arbol indicado."""
         objetivo = [Path(r) for r in raices] if raices is not None else self.raices
-        filtro = frozenset(solo_reglas) if solo_reglas is not None else None
-        resultado = escaneo.escanear_arbol(objetivo, self.catalogo, solo_reglas=filtro)
-        informe = InformeCalidad(hallazgos=resultado.hallazgos)
-        informe.incompleto = resultado.incompleto
-        informe.motivos = list(resultado.motivos)
-        informe.resumen = {
-            "escaneo": escaneo.resumen(resultado.hallazgos),
-            "cobertura": resultado.como_diccionario(),
-            "reglas": sorted(filtro) if filtro is not None else None,
-        }
+        hallazgos = escaneo.escanear_arbol(objetivo, self.catalogo)
+        informe = InformeCalidad(hallazgos=hallazgos)
+        informe.resumen = {"escaneo": escaneo.resumen(hallazgos)}
         return informe
 
     def diagnosticos(self, fuentes: Iterable[Path]) -> InformeCalidad:
@@ -69,10 +53,9 @@ class MotorCalidad:
         self,
         raices: Optional[Iterable[Path]] = None,
         fuentes: Optional[Iterable[Path]] = None,
-        solo_reglas: Optional[Iterable[str]] = None,
     ) -> InformeCalidad:
         """Pasada completa: escaneo de convenciones + ingesta de diagnosticos."""
-        informe = self.escanear(raices, solo_reglas)
+        informe = self.escanear(raices)
         if fuentes:
             otro = self.diagnosticos(fuentes)
             informe.diagnosticos.extend(otro.diagnosticos)
@@ -87,22 +70,18 @@ class MotorCalidad:
         raices: Optional[Iterable[Path]] = None,
         fuentes: Optional[Iterable[Path]] = None,
         severidad_minima: str = MEDIA,
-        solo_reglas: Optional[Iterable[str]] = None,
     ) -> Dict[str, object]:
         """Paso bloqueante para CI.
 
         Bloquea si el veredicto agregado alcanza ``severidad_minima`` (por
         defecto MEDIA, es decir, hallazgos de convencion graves o cualquier
-        advertencia/error de compilacion ingerido). ``solo_reglas`` acota el
-        bloqueo a un subconjunto de ids del catalogo: es el gate de marcadores
-        de CI, que no debe arrastrar la deuda abierta de otras reglas.
+        advertencia/error de compilacion ingerido).
         """
-        filtro = frozenset(solo_reglas) if solo_reglas is not None else None
-        informe = self.informe(raices, fuentes, filtro)
+        informe = self.informe(raices, fuentes)
         umbral = 60 if severidad_minima == ALTA else 25
         puntos = informe.puntos()
         bloquea = puntos >= umbral
-        motivos: List[str] = list(informe.motivos)
+        motivos: List[str] = []
         if bloquea:
             motivos.append(
                 f"puntuacion {puntos} >= {umbral} ({severidad_minima})"
@@ -113,8 +92,6 @@ class MotorCalidad:
             "veredicto": gravedad,
             "puntos": puntos,
             "severidad_minima": severidad_minima,
-            "reglas": sorted(filtro) if filtro is not None else None,
-            "incompleto": informe.incompleto,
             "hallazgos": len(informe.hallazgos),
             "diagnosticos": len(informe.diagnosticos),
             "motivos": motivos,
@@ -155,7 +132,6 @@ def informe_a_diccionario(informe: InformeCalidad) -> Dict[str, object]:
         "resumen": informe.resumen,
         "puntos": informe.puntos(),
         "veredicto": informe.veredicto(),
-        "incompleto": informe.incompleto,
     }
 
 

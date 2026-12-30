@@ -26,6 +26,14 @@ namespace Visor3D.Tests
                    @"https://[\w\-]+\.trycloudflare\.com", 10_000, false,
                    VidaMaxima: vida, RenovarAntes: renovar);
 
+        // Proveedor Cloudflare sintético: cmd.exe absoluto para que el gestor no intente
+        // resolver/descargar cloudflared, y proceso vivo lo bastante para vigilar su salud.
+        private static ProveedorTunel SinteticoCloudflare(string clave = "cf", int pings = 30)
+            => new(clave, "Cloudflare Quick Tunnel",
+                   System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                   $"/c echo https://prueba.trycloudflare.com & ping -n {pings} 127.0.0.1 >NUL",
+                   @"https://[\w\-]+\.trycloudflare\.com", 10_000, true);
+
         private static RotadorTuneles RotadorSintetico(Func<DateTimeOffset> reloj)
             => new(new[] { Sintetico("a"), Sintetico("b"), Sintetico("c") }, reloj);
 
@@ -382,6 +390,122 @@ namespace Visor3D.Tests
             }
         }
 
+        [Fact]
+        public async Task Supervisor_cloudflare_dns_pendiente_tras_publicar_no_relanza_el_tunel()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-rot-dns-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                int llamadas = 0;
+                int dnsPendientes = 0;
+                var rotador = new RotadorTuneles(new[] { SinteticoCloudflare() });
+                using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(_ =>
+                {
+                    if (Interlocked.Increment(ref llamadas) == 1)
+                        return new HttpResponseMessage(HttpStatusCode.OK);
+                    Interlocked.Increment(ref dnsPendientes);
+                    throw new HttpRequestException("sin dns", new System.Net.Sockets.SocketException(
+                        (int)System.Net.Sockets.SocketError.HostNotFound));
+                }));
+                using var supervisor = new SupervisorRotacion(
+                    rotador, new GestorProcesosTunel("test-rotacion-dns"), salud,
+                    slot: "test-rotacion-dns", intervaloSalud: TimeSpan.FromMilliseconds(50));
+
+                string? publicada = null;
+                string? caida = null;
+                int publicadas = 0;
+                using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                supervisor.UrlPublicada += (_, url, _) => { publicada = url; Interlocked.Increment(ref publicadas); };
+                supervisor.TunelCaido += (_, causa) => { caida = causa; fin.Cancel(); };
+
+                var tarea = supervisor.EjecutarAsync(12345, fin.Token);
+
+                // Más comprobaciones seguidas en dns-pendiente que fallos tolerados (3):
+                // antes el supervisor rotaba el proveedor y cambiaba la URL.
+                var limite = DateTime.UtcNow.AddSeconds(20);
+                while (Volatile.Read(ref dnsPendientes) < 8 && DateTime.UtcNow < limite)
+                    await Task.Delay(50);
+                fin.Cancel();
+                await tarea;
+
+                Assert.Equal("https://prueba.trycloudflare.com", publicada);
+                Assert.Equal(1, Volatile.Read(ref publicadas));
+                Assert.True(Volatile.Read(ref dnsPendientes) >= 8, "el supervisor sigue comprobando la URL");
+                Assert.Null(caida);
+                Assert.Equal(0, rotador.FallosSeguidos("cf"));
+                Assert.False(rotador.EnCuarentena("cf"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
+
+        [Fact]
+        public async Task Supervisor_cloudflare_dns_pendiente_inicial_reintenta_y_solo_rota_si_muere_el_proceso()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-rot-dns-ini-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                int comprobaciones = 0;
+                var rotador = new RotadorTuneles(new[] { SinteticoCloudflare("cf", pings: 6) });
+                using var salud = new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(_ =>
+                {
+                    Interlocked.Increment(ref comprobaciones);
+                    throw new HttpRequestException("sin dns", new System.Net.Sockets.SocketException(
+                        (int)System.Net.Sockets.SocketError.HostNotFound));
+                }));
+                using var supervisor = new SupervisorRotacion(
+                    rotador, new GestorProcesosTunel("test-rotacion-dns-ini"), salud,
+                    slot: "test-rotacion-dns-ini", intervaloSalud: TimeSpan.FromMilliseconds(50))
+                {
+                    IntervaloGraciaDns = TimeSpan.FromMilliseconds(200)
+                };
+
+                string? publicada = null;
+                EventoRotacion? rotacion = null;
+                var rotado = new TaskCompletionSource<EventoRotacion>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                supervisor.UrlPublicada += (_, url, _) => publicada = url;
+                supervisor.RotacionOcurrida += ev =>
+                {
+                    rotacion = ev;
+                    rotado.TrySetResult(ev);
+                };
+
+                var tarea = supervisor.EjecutarAsync(12345, fin.Token);
+
+                // Mientras el proceso vive, dns-pendiente no descarta el túnel ni suma fallos.
+                var limite = DateTime.UtcNow.AddSeconds(4);
+                while (Volatile.Read(ref comprobaciones) < 4 && DateTime.UtcNow < limite)
+                    await Task.Delay(50);
+                Assert.True(Volatile.Read(ref comprobaciones) >= 4, "el health-check inicial sigue reintentando");
+                Assert.Null(publicada);
+                Assert.Null(rotacion);
+                Assert.Equal(0, rotador.FallosSeguidos("cf"));
+                Assert.False(rotador.EnCuarentena("cf"));
+
+                // Al morir el proceso deja de esperar y rota.
+                var ganadora = await Task.WhenAny(rotado.Task, Task.Delay(TimeSpan.FromSeconds(15)));
+                fin.Cancel();
+                await tarea;
+
+                Assert.Same(rotado.Task, ganadora);
+                Assert.Contains("health-inicial:dns-pendiente", rotacion!.Causa);
+                Assert.Equal(1, rotador.FallosSeguidos("cf"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
+
         // ── P2PTunnelManager con rotación (F3-2) ────────────────────────────────────────
 
         [Fact]
@@ -462,6 +586,92 @@ namespace Visor3D.Tests
                 Assert.Same(muerteB.Task, ganadora);
                 // Al morir b, a ya acumuló su fallo por proceso-terminado (b aún no se registró).
                 Assert.Equal(1, rotador.FallosSeguidos("a"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
+
+        [Fact]
+        public async Task Gestor_cloudflare_dns_pendiente_no_relanza_el_tunel()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-gestor-dns-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                int comprobaciones = 0;
+                var rotador = new RotadorTuneles(new[] { SinteticoCloudflare() });
+                using var gestor = new P2PTunnelManager(12345, "test-gestor-dns", "/", rotador,
+                    () => new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(_ =>
+                    {
+                        Interlocked.Increment(ref comprobaciones);
+                        throw new HttpRequestException("sin dns", new System.Net.Sockets.SocketException(
+                            (int)System.Net.Sockets.SocketError.HostNotFound));
+                    })))
+                {
+                    GraciaInicialSalud = TimeSpan.FromMilliseconds(50),
+                    IntervaloSalud = TimeSpan.FromMilliseconds(50)
+                };
+
+                int publicadas = 0;
+                bool muerto = false;
+                gestor.UrlObtenida += _ => Interlocked.Increment(ref publicadas);
+                gestor.TunnelMuerto += _ => muerto = true;
+                await gestor.IniciarAsync();
+
+                // Más comprobaciones seguidas en dns-pendiente que HealthFallosMax (3):
+                // el comportamiento anterior relanzaba el túnel y cambiaba la URL.
+                var limite = DateTime.UtcNow.AddSeconds(20);
+                while (Volatile.Read(ref comprobaciones) < 8 && DateTime.UtcNow < limite)
+                    await Task.Delay(50);
+
+                gestor.Detener();
+
+                Assert.True(Volatile.Read(ref comprobaciones) >= 8, "el health-check sigue comprobando la URL");
+                Assert.Equal(1, Volatile.Read(ref publicadas));
+                Assert.False(muerto, "dns-pendiente en Cloudflare no declara muerto el túnel");
+                Assert.Equal(0, rotador.FallosSeguidos("cf"));
+                Assert.False(rotador.EnCuarentena("cf"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", pidPrevio);
+                try { System.IO.Directory.Delete(dirPids, true); } catch { /* limpieza best-effort */ }
+            }
+        }
+
+        [Fact]
+        public async Task Gestor_cloudflare_fallos_http_reales_si_relanzan_el_tunel()
+        {
+            string? pidPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            string dirPids = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wvp-gestor-502-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", dirPids);
+            try
+            {
+                var rotador = new RotadorTuneles(new[] { SinteticoCloudflare() });
+                using var gestor = new P2PTunnelManager(12345, "test-gestor-502", "/", rotador,
+                    () => new VerificadorSalud(TimeSpan.FromSeconds(5), new ManejadorFalso(HttpStatusCode.BadGateway)))
+                {
+                    GraciaInicialSalud = TimeSpan.FromMilliseconds(50),
+                    IntervaloSalud = TimeSpan.FromMilliseconds(50)
+                };
+
+                var muerte = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                gestor.TunnelMuerto += nombre => muerte.TrySetResult(nombre);
+                await gestor.IniciarAsync();
+
+                var ganadora = await Task.WhenAny(muerte.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+                var limite = DateTime.UtcNow.AddSeconds(2);
+                while (rotador.FallosSeguidos("cf") < 1 && DateTime.UtcNow < limite)
+                    await Task.Delay(50);
+                gestor.Detener();
+
+                Assert.Same(muerte.Task, ganadora);
+                Assert.Equal("Cloudflare Quick Tunnel", muerte.Task.Result);
+                Assert.Equal(1, rotador.FallosSeguidos("cf"));
             }
             finally
             {

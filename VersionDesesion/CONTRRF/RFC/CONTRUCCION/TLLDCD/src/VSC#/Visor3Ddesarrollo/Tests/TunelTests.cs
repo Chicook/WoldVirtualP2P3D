@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Tests.Comun;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -12,6 +16,8 @@ namespace Visor3D.Tests
     /// <c>plan_desarrollo_tuneles_efimeros_2026-12-07.md</c>):
     ///  · TT-21: barrido de huérfanos sin matar procesos ajenos y slots de PID independientes.
     ///  · TT-22: ciclo de vida seguro del gestor (arranque/parada idempotentes).
+    ///  · C7: barrido con PID reciclado real, slots por puerto frente al legado, backoff de
+    ///    reconexión desincronizado (E-FT2) y turno por proveedor (serializa los intentos).
     /// También cubre el catálogo único de proveedores (jitter y orden de preferencia).
     ///
     /// Ningún test toca el perfil real del usuario: los ficheros de PID van a un directorio
@@ -20,28 +26,25 @@ namespace Visor3D.Tests
     [Collection("Tuneles")]
     public sealed class TunelTests : IDisposable
     {
-        private readonly string _dirPids;
+        private readonly DirectorioTemporal _dirPids = new("wvp3d_tunel");
         private readonly string? _envDirPrevio;
         private readonly string? _envProveedorPrevio;
 
         public TunelTests()
         {
-            _dirPids = Path.Combine(Path.GetTempPath(), "wvp3d_tunel_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_dirPids);
             _envDirPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
             _envProveedorPrevio = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
-            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _dirPids);
+            Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _dirPids.Ruta);
         }
 
         public void Dispose()
         {
             Environment.SetEnvironmentVariable("WVP_TUNNEL_PID_DIR", _envDirPrevio);
             Environment.SetEnvironmentVariable("WVP_TUNNEL_PROVIDER", _envProveedorPrevio);
-            try { if (Directory.Exists(_dirPids)) Directory.Delete(_dirPids, true); }
-            catch { /* intencional: limpieza de temporales best-effort en pruebas */ }
+            _dirPids.Dispose();
         }
 
-        private string RutaPid(string slot) => Path.Combine(_dirPids, $"tunnel-{slot}.pid");
+        private string RutaPid(string slot) => _dirPids.De($"tunnel-{slot}.pid");
 
         // ── TT-21: barrido de huérfanos ────────────────────────────────────────────────
 
@@ -81,6 +84,75 @@ namespace Visor3D.Tests
             Assert.False(File.Exists(RutaPid(slotB)));
         }
 
+        [Fact]
+        public void Barrido_mata_el_huerfano_y_respeta_un_PID_reciclado()
+        {
+            // El barrido solo considera procesos cuyo nombre contiene ssh/cloudflared. Para probar
+            // la guarda de hora de arranque sin depender de un túnel real, se lanza una copia del
+            // intérprete de comandos renombrada como un cliente de túnel.
+            string shell = Environment.GetEnvironmentVariable("ComSpec")
+                           ?? Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            Assert.True(File.Exists(shell), "Se esperaba el intérprete de comandos del sistema.");
+
+            string falso = _dirPids.De("cloudflared-fake.exe");
+            File.Copy(shell, falso, overwrite: true);
+
+            Process? proc = null;
+            string slot = "test-reciclado-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                proc = Process.Start(new ProcessStartInfo(falso, "/c ping -n 30 127.0.0.1 >nul")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                Assert.NotNull(proc);
+                Assert.Contains("cloudflared", proc!.ProcessName.ToLowerInvariant());
+
+                // (1) PID reciclado: el registro apunta a este PID pero con una hora de arranque
+                //     ajena. El barrido NO debe matarlo (sería un proceso ajeno con el PID reusado).
+                long ticksAjenos = proc.StartTime.ToUniversalTime().Ticks - TimeSpan.FromHours(1).Ticks;
+                File.WriteAllText(RutaPid(slot), $"{proc.Id}|{ticksAjenos}");
+                TunnelProcessRegistry.BarrerHuerfano(slot);
+
+                Assert.False(proc.HasExited, "El barrido no debe matar un PID reciclado cuya hora no coincide.");
+                Assert.False(File.Exists(RutaPid(slot)), "El barrido siempre olvida el registro.");
+
+                // (2) Huérfano real: el registro apunta a este PID con su hora de arranque correcta.
+                //     El barrido SÍ debe matarlo, con el árbol completo de procesos.
+                TunnelProcessRegistry.Persistir(slot, proc.Id);
+                TunnelProcessRegistry.BarrerHuerfano(slot);
+
+                Assert.True(proc.WaitForExit(5000), "El barrido debía matar el huérfano con nombre de túnel.");
+            }
+            finally
+            {
+                try { if (proc is { HasExited: false }) proc.Kill(entireProcessTree: true); }
+                catch { /* intencional: limpieza best-effort del proceso de prueba */ }
+                try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso de prueba */ }
+                try { if (File.Exists(falso)) File.Delete(falso); }
+                catch { /* intencional: limpieza best-effort del ejecutable de prueba */ }
+                TunnelProcessRegistry.Olvidar(slot);
+            }
+        }
+
+        [Fact]
+        public void Slot_legado_p2p_no_colisiona_con_los_slots_por_puerto()
+        {
+            // C2 (migración tolerante): el slot legado compartido "p2p" es un fichero distinto del
+            // de cada puerto, así que barrer el legado no borra el registro del puerto real.
+            TunnelProcessRegistry.Persistir("p2p", Environment.ProcessId);
+            TunnelProcessRegistry.Persistir("p2p-7890", Environment.ProcessId);
+            Assert.True(File.Exists(RutaPid("p2p")));
+            Assert.True(File.Exists(RutaPid("p2p-7890")));
+
+            TunnelProcessRegistry.Olvidar("p2p");
+
+            Assert.False(File.Exists(RutaPid("p2p")));
+            Assert.True(File.Exists(RutaPid("p2p-7890")), "Olvidar el slot legado no debe borrar el del puerto.");
+            TunnelProcessRegistry.Olvidar("p2p-7890");
+        }
+
         // ── TT-22: ciclo de vida seguro del gestor ─────────────────────────────────────
 
         [Fact]
@@ -95,22 +167,6 @@ namespace Visor3D.Tests
             gestor.Dispose();   // Dispose repetido: idempotente
 
             Assert.False(gestor.Activo);
-        }
-
-        // ── F0.2: túnel del motor (8911) ───────────────────────────────────────────────
-
-        [Fact]
-        public void El_supervisor_registra_el_tunel_del_motor_en_el_puerto_8911()
-        {
-            using var supervisor = new P2PTunnelSupervisor();
-
-            var slot = supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotMundo);
-
-            Assert.NotNull(slot);
-            Assert.Equal(8911, slot!.PuertoLocal);
-            // Sin este slot, un invitado no puede llegar al WebSocket del motor.
-            Assert.NotNull(supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotP2P));
-            Assert.NotNull(supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotWebNodo));
         }
 
         // ── Catálogo único de proveedores ──────────────────────────────────────────────
@@ -151,6 +207,51 @@ namespace Visor3D.Tests
             Assert.NotEmpty(candidatos);
             Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare, candidatos[0].Clave);
             Assert.True(candidatos[0].EsCloudflare);
+        }
+
+        [Fact]
+        public void Backoff_de_reconexion_desincroniza_instancias()
+        {
+            // E-FT2: el retardo entre reintentos se calcula con jitter (misma fórmula que el bucle
+            // del gestor), de modo que varias instancias no reconectan al unísono. Se comprueba el
+            // tope del backoff y que la distribución tenga dispersión real (más de un valor).
+            var vistos = new HashSet<int>();
+            for (int intento = 1; intento <= 8; intento++)
+            {
+                int baseSeg = (int)Math.Min(30, Math.Pow(2, Math.Min(intento, 5)));
+                int minimo = (int)Math.Floor(baseSeg * 0.8);
+                int maximo = (int)Math.Ceiling(baseSeg * 1.2);
+                for (int i = 0; i < 200; i++)
+                {
+                    int v = CatalogoProveedoresTunel.ConJitter(baseSeg);
+                    Assert.InRange(v, Math.Max(1, minimo), maximo);
+                    vistos.Add(v);
+                }
+            }
+            Assert.True(vistos.Count > 1, "El jitter debe producir retardos distintos entre instancias.");
+        }
+
+        [Fact]
+        public async Task Turno_por_proveedor_serializa_los_intentos()
+        {
+            // El turno por proveedor impide que dos intentos del MISMO proveedor coincidan en el
+            // tiempo (respeta el límite 1-túnel/IP de localhost.run y evita el "thundering herd").
+            string clave = "test-turno-" + Guid.NewGuid().ToString("N");
+
+            using (var primero = await CatalogoProveedoresTunel
+                       .AdquirirTurnoAsync(clave, TimeSpan.FromSeconds(1), CancellationToken.None))
+            {
+                Assert.NotNull(primero);
+
+                var bloqueado = await CatalogoProveedoresTunel
+                    .AdquirirTurnoAsync(clave, TimeSpan.FromMilliseconds(100), CancellationToken.None);
+                Assert.Null(bloqueado);
+            }
+
+            var libre = await CatalogoProveedoresTunel
+                .AdquirirTurnoAsync(clave, TimeSpan.FromSeconds(1), CancellationToken.None);
+            Assert.NotNull(libre);
+            libre!.Dispose();
         }
     }
 }

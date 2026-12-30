@@ -1,11 +1,10 @@
 using System;
 using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.Services;
+using Visor3D.Tests.Comun;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -18,11 +17,10 @@ namespace Visor3D.Tests
     /// </summary>
     public class WebNodoReleaseTests
     {
-        private static string EscribirRelease(string json)
+        /// <summary>Escribe un <c>release.json</c> dentro del directorio temporal de la prueba.</summary>
+        private static string EscribirRelease(DirectorioTemporal dir, string json)
         {
-            string dir = Path.Combine(Path.GetTempPath(), "wvp3d_tests_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            string ruta = Path.Combine(dir, "release.json");
+            string ruta = dir.De("release.json");
             File.WriteAllText(ruta, json);
             return ruta;
         }
@@ -62,7 +60,8 @@ namespace Visor3D.Tests
         [Fact]
         public void Lee_el_esquema_publicado_con_assets()
         {
-            string ruta = EscribirRelease(@"{
+            using var dir = new DirectorioTemporal("wvp3d_release");
+            string ruta = EscribirRelease(dir, @"{
   ""tag_name"": ""v9.9.9"",
   ""name"": ""Prueba"",
   ""version"": ""9.9.9"",
@@ -83,7 +82,8 @@ namespace Visor3D.Tests
         [Fact]
         public void Deriva_la_version_del_tag_si_falta_version()
         {
-            string ruta = EscribirRelease(@"{
+            using var dir = new DirectorioTemporal("wvp3d_release");
+            string ruta = EscribirRelease(dir, @"{
   ""tag_name"": ""v1.2.3"",
   ""assets"": [ { ""name"": ""Visor.exe"", ""size"": 1048576, ""url"": ""https://example.invalid/v"" } ]
 }");
@@ -97,19 +97,20 @@ namespace Visor3D.Tests
         [Fact]
         public void Sin_release_cae_al_nombre_del_ensamblado()
         {
-            string ruta = Path.Combine(Path.GetTempPath(), "no_existe_" + Guid.NewGuid().ToString("N") + ".json");
+            using var dir = new DirectorioTemporal("wvp3d_release", crear: false);
+            string ruta = dir.De("no_existe.json");
 
             var r = WebNodoService.LeerReleaseParaPrueba(ruta);
 
-            Assert.Equal((System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ??
-                typeof(WebNodoService).Assembly.GetName().Name ?? "Visor3D") + ".exe", r.Name);
+            Assert.Equal(DatosPrueba.NombreBinarioEjecutable(typeof(WebNodoService)), r.Name);
             Assert.Equal(WebNodoService.VersionInstalada, r.Version);
         }
 
         [Fact]
         public void Release_corrupto_cae_al_nombre_del_ensamblado()
         {
-            var r = WebNodoService.LeerReleaseParaPrueba(EscribirRelease("{ esto no es json"));
+            using var dir = new DirectorioTemporal("wvp3d_release");
+            var r = WebNodoService.LeerReleaseParaPrueba(EscribirRelease(dir, "{ esto no es json"));
 
             Assert.EndsWith(".exe", r.Name, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(WebNodoService.VersionInstalada, r.Version);
@@ -118,15 +119,15 @@ namespace Visor3D.Tests
         [Fact]
         public void Sin_asset_exe_cae_al_nombre_del_ensamblado()
         {
-            string ruta = EscribirRelease(@"{
+            using var dir = new DirectorioTemporal("wvp3d_release");
+            string ruta = EscribirRelease(dir, @"{
   ""tag_name"": ""v3.0.0"",
   ""assets"": [ { ""name"": ""WoldVirtualP2P3Dv3.0.0-linux.tar.gz"", ""size"": 5, ""url"": ""https://example.invalid/l"" } ]
 }");
 
             var r = WebNodoService.LeerReleaseParaPrueba(ruta);
 
-            Assert.Equal((System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ??
-                typeof(WebNodoService).Assembly.GetName().Name ?? "Visor3D") + ".exe", r.Name);
+            Assert.Equal(DatosPrueba.NombreBinarioEjecutable(typeof(WebNodoService)), r.Name);
         }
 
         [Fact]
@@ -169,39 +170,18 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Sonda_portal_distingue_portal_sano_de_respuesta_erronea()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            int puerto = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            using var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{puerto}/");
-            listener.Start();
-
-            int codigoRespuesta = 200;
-            string cuerpoRespuesta = "{\"online\":true,\"tunnel_url\":\"https://demo.trycloudflare.com\"}";
-            var servidor = Task.Run(async () =>
-            {
-                for (int i = 0; i < 2; i++)
-                {
-                    var ctx = await listener.GetContextAsync();
-                    ctx.Response.StatusCode = codigoRespuesta;
-                    byte[] bytes = Encoding.UTF8.GetBytes(cuerpoRespuesta);
-                    ctx.Response.ContentLength64 = bytes.Length;
-                    await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-                    ctx.Response.Close();
-                }
-            });
+            // El primer sondeo responde un portal sano; el segundo, una pasarela
+            // rota. La respuesta se decide por índice de petición, sin variables
+            // mutables compartidas entre el hilo servidor y la prueba.
+            using var servidor = new ServidorHttpPrueba(2, i => i == 0
+                ? new(200, Encoding.UTF8.GetBytes("{\"online\":true,\"tunnel_url\":\"https://demo.trycloudflare.com\"}"))
+                : new(502, Encoding.UTF8.GetBytes("Bad Gateway")));
 
             Assert.True(await MainWindow.RespondePortalHttpAsync(
-                $"http://127.0.0.1:{puerto}/api/p2p-status", CancellationToken.None));
+                servidor.Url("api/p2p-status"), CancellationToken.None));
 
-            codigoRespuesta = 502;
-            cuerpoRespuesta = "Bad Gateway";
             Assert.False(await MainWindow.RespondePortalHttpAsync(
-                $"http://127.0.0.1:{puerto}/api/p2p-status", CancellationToken.None));
-
-            await servidor;
+                servidor.Url("api/p2p-status"), CancellationToken.None));
         }
     }
 }

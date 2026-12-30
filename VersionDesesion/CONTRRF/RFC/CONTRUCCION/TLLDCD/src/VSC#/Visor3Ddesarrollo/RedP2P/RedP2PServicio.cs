@@ -1,11 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.RedP2P
 {
@@ -17,16 +17,28 @@ namespace Visor3D.RedP2P
     public class RedP2PServicio : IDisposable
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+        private static readonly JsonSerializerOptions JsonCadena = new(JsonSerializerDefaults.Web)
+        {
+            PropertyNameCaseInsensitive = true
+        };
+        public const string ServidorCadenaPorDefecto = "http://127.0.0.1:8765";
 
         private bool _disposed;
         private CancellationTokenSource? _ctsSync;
         private Task? _bucleSync;
         private readonly string _nombreUsuario;
         private readonly bool _iniciarTunelPropio;
+        private readonly string _servidorCadena;
+        private readonly IdentidadNodo? _identidad;
+        private readonly object _cadenaSync = new();
         private string _urlControlPropia = "";
+        private int _senalEmitida;
 
         public P2PNodo Nodo { get; }
         public P2PTunnelManager Tunel { get; }
+
+        /// <summary>Cadena de señales firmadas del nodo (un nodo = una señal enlazada).</summary>
+        public CadenaSenales Cadena => Nodo.Cadena;
 
         public string? UrlPublicaPropia => Tunel.UrlPublica;
         public string? UltimoFalloTunel => Tunel.UltimoFallo;
@@ -58,27 +70,27 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando una réplica del mundo es nueva o más reciente.</summary>
         public event Action<ReplicaEstadoMundo>? ReplicaMundoNueva;
 
-        /// <summary>Motor de la cadena automática por señal de invitación (plan F0.4).</summary>
-        public MotorCadenaInvitacion? Cadena { get; private set; }
+        /// <summary>Disparado cuando se registra una señal nueva en la cadena (local o remota).</summary>
+        public event Action<SenalP2P>? SenalCadenaNueva;
 
-        /// <summary>Registro de nodos vivos que conoce este visor.</summary>
-        public RegistroNodos Registro { get; } = new();
-
-        /// <summary>Identificador de este nodo dentro de la cadena.</summary>
-        public string NodoId { get; } = IdNodo.Crear();
-
-        public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P, bool iniciarTunelPropio = true)
+        public RedP2PServicio(string nombreUsuario, int puertoLocal = 7890, bool iniciarTunelPropio = true)
         {
             _nombreUsuario = nombreUsuario;
             _iniciarTunelPropio = iniciarTunelPropio;
+            _identidad = identidad;
+            string configurado = servidorCadena ?? Environment.GetEnvironmentVariable("WVP_SERVIDOR_URL") ?? "";
+            _servidorCadena = (string.IsNullOrWhiteSpace(configurado) ? ServidorCadenaPorDefecto : configurado).Trim().TrimEnd('/');
             Nodo = new P2PNodo(puertoLocal, nombreUsuario);
-            Tunel = new P2PTunnelManager(puertoLocal);
+            // Cadena efímera: el túnel de control va directo por Cloudflare Quick Tunnel.
+            Tunel = new P2PTunnelManager(puertoLocal, soloCloudflare: true);
 
             Tunel.UrlObtenida += url =>
             {
                 if (string.IsNullOrWhiteSpace(_urlControlPropia))
                     EstablecerUrlControlPropia(url);
                 UrlTunnelLista?.Invoke(url);
+                if (_autoLanzarSenal && EslabonPropio == null)
+                    _ = Task.Run(() => LanzarSenalAsync());
             };
 
             Tunel.TunnelMuerto += host => TunelCaido?.Invoke(host);
@@ -87,6 +99,7 @@ namespace Visor3D.RedP2P
             Nodo.NuevoPar += url => NuevoPar?.Invoke(url);
             Nodo.UsuariosActivosCambiado += n => UsuariosActivosCambiado?.Invoke(n);
             Nodo.ReplicaNueva += r => ReplicaMundoNueva?.Invoke(r);
+            Nodo.Cadena.SenalNueva += s => SenalCadenaNueva?.Invoke(s);
         }
 
         /// <summary>
@@ -100,6 +113,198 @@ namespace Visor3D.RedP2P
             Nodo.EstablecerUrlPropia(_urlControlPropia);
         }
 
+        /// <summary>
+        /// Flujo completo de entrada en la cadena efímera: si se indica <paramref name="urlPadre"/>
+        /// se verifica la señal firmada del túnel padre y se registra como par; después arranca
+        /// nodo y túnel propios y lanza la señal firmada propia al servidor de cadena.
+        /// </summary>
+        public async Task<bool> IniciarEnCadenaAsync(string? urlPadre = null, CancellationToken ct = default)
+        {
+            _autoLanzarSenal = true;
+            if (!string.IsNullOrWhiteSpace(urlPadre))
+            {
+                if (!await ConectarAlTunelPadreAsync(urlPadre!, ct).ConfigureAwait(false))
+                    return false;
+            }
+            await IniciarAsync().ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(UrlPublicaPropia) || !string.IsNullOrWhiteSpace(_urlControlPropia))
+                await LanzarSenalAsync(ct).ConfigureAwait(false);
+            return true;
+        }
+
+        /// <summary>
+        /// Obtiene y verifica la señal firmada que publica un nodo en su portal
+        /// (<c>/api/p2p-status</c>) o en su plano de control (<c>/info</c>).
+        /// </summary>
+        public async Task<SenalTunelPublicada?> ObtenerSenalPublicaAsync(string urlNodo, CancellationToken ct = default)
+        {
+            string baseUrl = NormalizarUrlBase(urlNodo);
+            if (baseUrl.EndsWith("/p2p", StringComparison.OrdinalIgnoreCase))
+                baseUrl = baseUrl[..^4];
+            if (string.IsNullOrWhiteSpace(baseUrl)) return null;
+
+            foreach (string ruta in new[] { "/api/p2p-status", "/info" })
+            {
+                try
+                {
+                    using var mensaje = CrearMensaje(HttpMethod.Get, baseUrl + ruta);
+                    using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                    if (!resp.IsSuccessStatusCode) continue;
+                    string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (!doc.RootElement.TryGetProperty("senal", out var s) || s.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (SenalTunelPublicada.TryParse(s, out var senal) && senal != null)
+                        return senal;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Se conecta al túnel del usuario anterior: exige que ese túnel publique una
+        /// señal firmada válida y guarda la URL como padre para el eslabón propio.
+        /// </summary>
+        public async Task<bool> ConectarAlTunelPadreAsync(string urlPadre, CancellationToken ct = default)
+        {
+            string baseUrl = NormalizarUrlBase(urlPadre);
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                UltimoErrorCadena = "URL de túnel padre vacía.";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return false;
+            }
+            var senal = await ObtenerSenalPublicaAsync(baseUrl, ct).ConfigureAwait(false);
+            if (senal == null)
+            {
+                UltimoErrorCadena = $"El túnel {baseUrl} no publica una señal firmada válida.";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return false;
+            }
+            lock (_cadenaSync)
+            {
+                _urlPadre = baseUrl;
+                _senalPadre = senal;
+                _eslabonPropio = null;
+                _senalPropia = null;
+            }
+            try { await ConectarConParAsync(baseUrl).ConfigureAwait(false); }
+            catch { }
+            return true;
+        }
+
+        /// <summary>
+        /// Firma la señal del túnel propio (WVP-TUNEL-V1) y la registra como eslabón
+        /// de la cadena efímera en el servidor coordinador.
+        /// </summary>
+        public async Task<EslabonCadenaEfimera?> LanzarSenalAsync(CancellationToken ct = default)
+        {
+            string? url = UrlPublicaPropia ?? (string.IsNullOrWhiteSpace(_urlControlPropia) ? null : _urlControlPropia);
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                UltimoErrorCadena = "El túnel propio aún no tiene URL pública.";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return null;
+            }
+            string limpia = NormalizarUrlBase(url!);
+            IdentidadNodo? identidad;
+            try { identidad = _identidad ?? IdentidadNodo.Compartida; }
+            catch (Exception ex)
+            {
+                UltimoErrorCadena = $"No se pudo cargar la identidad del nodo: {ex.Message}";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return null;
+            }
+
+            string tunelId;
+            string padre;
+            lock (_cadenaSync)
+            {
+                if (_senalPropia != null && _eslabonPropio != null &&
+                    string.Equals(NormalizarUrlBase(_senalPropia.Url), limpia, StringComparison.OrdinalIgnoreCase))
+                    return _eslabonPropio;
+                _tunelIdPropio ??= CriptoSegura.NuevoTokenHex();
+                tunelId = _tunelIdPropio;
+                padre = _urlPadre;
+            }
+
+            var senal = SenalTunelPublicada.Crear(limpia, tunelId, identidad);
+            if (senal == null)
+            {
+                UltimoErrorCadena = "No se pudo firmar la señal del túnel.";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return null;
+            }
+            Nodo.EstablecerSenalPublicada(senal);
+
+            try
+            {
+                string cuerpo = JsonSerializer.Serialize(new
+                {
+                    senal = senal.AObjetoPublico(),
+                    conectado_a = padre,
+                    alias = _nombreUsuario
+                });
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{_servidorCadena}/api/cadena/eslabon")
+                {
+                    Content = new StringContent(cuerpo, Encoding.UTF8, "application/json")
+                };
+                using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    string error = ExtraerError(body);
+                    UltimoErrorCadena = $"El servidor de cadena rechazó el eslabón ({(int)resp.StatusCode}): {error}";
+                    CadenaFallida?.Invoke(UltimoErrorCadena);
+                    return null;
+                }
+                EslabonCadenaEfimera? eslabon = null;
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("eslabon", out var el) && el.ValueKind == JsonValueKind.Object)
+                        eslabon = el.Deserialize<EslabonCadenaEfimera>(JsonCadena);
+                }
+                catch (JsonException) { }
+                if (eslabon == null)
+                {
+                    UltimoErrorCadena = "El servidor de cadena no devolvió el eslabón registrado.";
+                    CadenaFallida?.Invoke(UltimoErrorCadena);
+                    return null;
+                }
+                lock (_cadenaSync)
+                {
+                    _senalPropia = senal;
+                    _eslabonPropio = eslabon;
+                    _tunelIdPropio = tunelId;
+                }
+                UltimoErrorCadena = null;
+                EslabonPublicado?.Invoke(eslabon);
+                return eslabon;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                UltimoErrorCadena = $"No se pudo contactar con el servidor de cadena ({_servidorCadena}): {ex.Message}";
+                CadenaFallida?.Invoke(UltimoErrorCadena);
+                return null;
+            }
+        }
+
+        private static string ExtraerError(string body)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)
+                    return e.GetString() ?? "";
+            }
+            catch (JsonException) { }
+            return string.IsNullOrWhiteSpace(body) ? "sin detalle" : body.Trim();
+        }
+
         /// <summary>Arranca el nodo HTTP local, el túnel y la sincronización periódica.</summary>
         public async Task IniciarAsync()
         {
@@ -111,78 +316,6 @@ namespace Visor3D.RedP2P
             _ctsSync = new CancellationTokenSource();
             _bucleSync = Task.Run(() => BucleSincronizacionAsync(_ctsSync.Token));
         }
-
-        /// <summary>
-        /// Arranca únicamente el nodo HTTP local y la sincronización, sin abrir un
-        /// segundo túnel propio (el enlace público único lo publica el portal WebNodo).
-        /// </summary>
-        public static RedP2PServicio CrearSinTunelPropio(string nombreUsuario, int puertoLocal)
-            => new(nombreUsuario, puertoLocal, iniciarTunelPropio: false);
-
-        /// <summary>
-        /// Arranca el motor de la cadena: publica la señal propia, la re-emite a los
-        /// pares vivos y acepta las señales que lleguen a la API local (<c>POST /senal</c>).
-        /// Idempotente.
-        /// </summary>
-        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
-            string secreto,
-            Func<string?> urlMundo,
-            Func<string?> urlPortal,
-            Func<string?>? anfitrionRaiz = null)
-        {
-            if (Cadena != null) return Task.FromResult(Cadena);
-
-            Cadena = new MotorCadenaInvitacion(NodoId, secreto, Registro);
-            Cadena.UsarSenalPropia(() => ConstruirSenal(secreto, urlMundo(), urlPortal(), anfitrionRaiz?.Invoke()));
-            Nodo.SenalRecibida += cuerpo => Cadena?.Ingerir(cuerpo);
-            // La API local evalúa la señal propia dinámicamente en cada GET /senal.
-            Nodo.ProveedorSenalPropia = () => Cadena?.SenalPropia()?.ToJson();
-            Nodo.SenalPropia = Cadena.SenalPropia()?.ToJson();
-            _ = Cadena.IniciarAsync();
-            return Task.FromResult(Cadena);
-        }
-
-        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
-            string secreto,
-            Func<string?> urlMundo,
-            Func<string?> urlPortal,
-            string? anfitrionRaiz)
-            => IniciarCadenaAsync(secreto, urlMundo, urlPortal, () => anfitrionRaiz);
-
-        /// <summary>
-        /// Conecta con un par inicial leyendo su señal pública (<c>GET /api/senal</c>),
-        /// ingiriendo sus <c>peers[]</c> y re-emitiendo la señal propia si ya existe túnel.
-        /// </summary>
-        public Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, CancellationToken ct = default)
-        {
-            if (Cadena == null || string.IsNullOrWhiteSpace(urlPar))
-                return Task.FromResult<SenalInvitacion?>(null);
-            return Cadena.ConectarYEncadenarAsync(urlPar, ct);
-        }
-
-        /// <summary>Señal propia firmada, o null si aún no hay túnel público.</summary>
-        public SenalInvitacion? ConstruirSenal(
-            string secreto, string? urlMundo, string? urlPortal, string? anfitrionRaiz)
-        {
-            if (string.IsNullOrWhiteSpace(urlPortal) && string.IsNullOrWhiteSpace(urlMundo)) return null;
-
-            var senal = new SenalInvitacion
-            {
-                NodoId = NodoId,
-                MundoId = IdNodo.DesdeTexto(urlMundo ?? urlPortal),
-                UrlMundo = urlMundo ?? string.Empty,
-                UrlPortal = urlPortal ?? string.Empty,
-                AnfitrionRaiz = string.IsNullOrWhiteSpace(anfitrionRaiz) ? (urlPortal ?? string.Empty) : anfitrionRaiz!,
-                // La invitación privada nunca viaja en la señal pública: el par la
-                // recibe por el enlace que el usuario comparte, no por la malla.
-                Invitacion = null,
-                Peers = new List<string>(Registro.UrlsVivas(DateTimeOffset.UtcNow))
-            };
-            return senal;
-        }
-
-        /// <summary>Arranca únicamente el nodo HTTP local (cuando el túnel único lo gestiona WebNodo).</summary>
-        public Task IniciarSoloNodoAsync() => IniciarAsync(abrirTunel: false);
 
         /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
         public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
@@ -199,8 +332,25 @@ namespace Visor3D.RedP2P
             Nodo.RegistrarPar(baseControl);
             if (!string.IsNullOrWhiteSpace(_urlControlPropia))
                 await Nodo.AnunciarseAlParAsync(baseControl, _urlControlPropia, TokenInvitacion).ConfigureAwait(false);
-            _ = Task.Run(() => SincronizarParAsync(baseControl, CancellationToken.None));
+
+            // Importa primero la cadena del par; así la señal propia enlaza con su cabeza
+            // y no arranca una rama suelta (encadenamiento usuario 1 → usuario 2 → …).
+            await SincronizarParAsync(baseControl, CancellationToken.None).ConfigureAwait(false);
+            EmitirSenalLocal();
             return true;
+        }
+
+        /// <summary>
+        /// Emite la señal local de este nodo (una sola vez), encadenada a la cabeza
+        /// conocida de la cadena. Requiere tener ya una URL de control pública.
+        /// </summary>
+        public SenalP2P? EmitirSenalLocal()
+        {
+            if (string.IsNullOrWhiteSpace(_urlControlPropia)) return null;
+            if (Interlocked.Exchange(ref _senalEmitida, 1) == 1) return null;
+            SenalP2P senal = Cadena.EmitirLocal(_urlControlPropia);
+            VisorLog.Info($"CadenaSenales: señal local #{senal.Secuencia} emitida ({senal.Id[..Math.Min(12, senal.Id.Length)]}…)");
+            return senal;
         }
 
         public static string NormalizarUrlBase(string url)
@@ -331,6 +481,54 @@ namespace Visor3D.RedP2P
                 catch (OperationCanceledException) { throw; }
                 catch { }
             }
+
+            await SincronizarSenalesAsync(par, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gossip de la cadena de señales: importa las señales del par y le envía las
+        /// locales que aún no conoce, de modo que la cadena converge en todos los nodos.
+        /// </summary>
+        private async Task SincronizarSenalesAsync(string par, CancellationToken ct)
+        {
+            var conocidasPorPar = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var mensaje = CrearMensaje(HttpMethod.Get, $"{par}/senal");
+                using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    string body = await LimitesEntrada.LeerRespuestaAsync(
+                        resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("senales", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in arr.EnumerateArray())
+                        {
+                            var senal = item.Deserialize<SenalP2P>();
+                            if (senal == null || string.IsNullOrWhiteSpace(senal.Id)) continue;
+                            Nodo.Cadena.Importar(senal);
+                            conocidasPorPar.Add(senal.Id);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+
+            foreach (var senal in Nodo.Cadena.ObtenerSenales())
+            {
+                if (conocidasPorPar.Contains(senal.Id)) continue;
+                try
+                {
+                    var payload = new StringContent(JsonSerializer.Serialize(senal), Encoding.UTF8, "application/json");
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/senal");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
         }
 
         private async Task AnunciarSalidaAsync()
@@ -350,70 +548,9 @@ namespace Visor3D.RedP2P
             await Task.WhenAll(tareas).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// Conecta con un par inicial leyendo su señal pública (<c>GET /api/senal</c>),
-        /// ingiriendo sus <c>peers[]</c> y re-emitiendo la señal propia si ya existe túnel.
-        /// </summary>
-        public Task<SenalInvitacion?> ConectarYEncadenarAsync(string urlPar, System.Threading.CancellationToken ct = default)
-        {
-            if (Cadena == null || string.IsNullOrWhiteSpace(urlPar))
-                return Task.FromResult<SenalInvitacion?>(null);
-            return Cadena.ConectarYEncadenarAsync(urlPar, ct);
-        }
-
-        /// <summary>
-        /// Arranca el motor de la cadena: publica la señal propia, la re-emite a los
-        /// pares vivos y acepta las señales que lleguen a la API local (<c>POST /senal</c>).
-        /// Idempotente.
-        /// </summary>
-        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
-            string secreto,
-            Func<string?> urlMundo,
-            Func<string?> urlPortal,
-            Func<string?>? anfitrionRaiz = null)
-        {
-            if (Cadena != null) return Task.FromResult(Cadena);
-
-            Cadena = new MotorCadenaInvitacion(NodoId, secreto, Registro);
-            Cadena.UsarSenalPropia(() => ConstruirSenal(secreto, urlMundo(), urlPortal(), anfitrionRaiz?.Invoke()));
-            Nodo.SenalRecibida += cuerpo => Cadena?.Ingerir(cuerpo);
-            // La API local evalúa la señal propia dinámicamente en cada GET /senal.
-            Nodo.ProveedorSenalPropia = () => Cadena?.SenalPropia()?.ToJson();
-            Nodo.SenalPropia = Cadena.SenalPropia()?.ToJson();
-            _ = Cadena.IniciarAsync();
-            return Task.FromResult(Cadena);
-        }
-
-        public Task<MotorCadenaInvitacion> IniciarCadenaAsync(
-            string secreto,
-            Func<string?> urlMundo,
-            Func<string?> urlPortal,
-            string? anfitrionRaiz)
-            => IniciarCadenaAsync(secreto, urlMundo, urlPortal, () => anfitrionRaiz);
-
-        /// <summary>Señal propia firmada, o null si aún no hay túnel público.</summary>
-        public SenalInvitacion? ConstruirSenal(
-            string secreto, string? urlMundo, string? urlPortal, string? anfitrionRaiz)
-        {
-            if (string.IsNullOrWhiteSpace(urlPortal) && string.IsNullOrWhiteSpace(urlMundo)) return null;
-
-            var senal = new SenalInvitacion
-            {
-                NodoId = NodoId,
-                MundoId = IdNodo.DesdeTexto(urlMundo ?? urlPortal),
-                UrlMundo = urlMundo ?? string.Empty,
-                UrlPortal = urlPortal ?? string.Empty,
-                AnfitrionRaiz = string.IsNullOrWhiteSpace(anfitrionRaiz) ? (urlPortal ?? string.Empty) : anfitrionRaiz!,
-                Invitacion = null,
-                Peers = new List<string>(Registro.UrlsVivas(DateTimeOffset.UtcNow))
-            };
-            return senal;
-        }
-
         public void Detener()
         {
             try { _ctsSync?.Cancel(); } catch { }
-            try { Cadena?.Detener(); } catch { }
             try
             {
                 var salida = AnunciarSalidaAsync();
@@ -429,10 +566,10 @@ namespace Visor3D.RedP2P
             if (_disposed) return;
             _disposed = true;
             Detener();
-            try { Cadena?.Dispose(); } catch { }
             Tunel.Dispose();
             Nodo.Dispose();
             try { _ctsSync?.Dispose(); } catch { }
+            try { Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
         }
     }
 }

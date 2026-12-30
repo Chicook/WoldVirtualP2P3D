@@ -86,6 +86,34 @@ namespace Visor3D.RedP2P
             }
         }
 
+        /// <summary>Borra todos los PID de túneles persistidos (cierre de sesión).</summary>
+        public static System.Collections.Generic.IReadOnlyList<string> OlvidarTodos()
+        {
+            var borrados = new System.Collections.Generic.List<string>();
+            try
+            {
+                string carpeta = Carpeta();
+                if (!Directory.Exists(carpeta)) return borrados;
+                foreach (string ruta in Directory.GetFiles(carpeta, "tunnel-*.pid"))
+                {
+                    try
+                    {
+                        File.Delete(ruta);
+                        borrados.Add(ruta);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("TunnelProcessRegistry: error olvidando PID", ex);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error enumerando PID", ex);
+            }
+            return borrados;
+        }
+
         /// <summary>
         /// Mata el proceso de túnel dejado por una ejecución anterior, validando que sea
         /// realmente un proceso de túnel (ssh/cloudflared) y que la hora de arranque
@@ -106,7 +134,7 @@ namespace Visor3D.RedP2P
 
                 Process viejo;
                 try { viejo = Process.GetProcessById(pid); }
-                catch { return; }   // el proceso ya no existe
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }   // el proceso ya no existe
 
                 string nombre = viejo.ProcessName.ToLowerInvariant();
                 bool esTunel = nombre.Contains("ssh") || nombre.Contains("cloudflared");

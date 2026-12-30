@@ -74,46 +74,28 @@ namespace Visor3D.RedP2P
         public const string ClavePinggy = "pinggy";
         public const string ClaveLocalhostRun = "localhost.run";
         public const string ClaveServeo = "serveo.net";
-        public const string ClaveZrok = "zrok";
+        public const string ClaveServeo443 = "serveo.net:443";
 
         // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
         /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
         public const string ArgsCloudflare =
             "tunnel --no-autoupdate --http-host-header 127.0.0.1:{0} --url http://127.0.0.1:{0}";
 
-        /// <summary>Política OpenSSH: acepta y guarda la clave la primera vez; si cambia, rechaza (anti-MITM).</summary>
-        public const string PoliticaHostKeySsh = "accept-new";
+        /// <summary>
+        /// Variante de Cloudflare que fija la cabecera <c>Host</c> al puerto local. La necesitan
+        /// los portales locales (p. ej. el servidor Godot del WebNodo) que validan el Host; el
+        /// puerto aparece dos veces, así que el marcador <c>{0}</c> se repite.
+        /// </summary>
+        public const string ArgsCloudflareConHost =
+            "tunnel --no-autoupdate --url http://127.0.0.1:{0} --http-host-header 127.0.0.1:{0}";
 
-        /// <summary>Archivo persistente de claves conocidas propio del visor.</summary>
-        public const string ArchivoKnownHostsSsh = "known_hosts_woldvirtual";
-
-        // OpenSSH: acepta y persiste la clave del primer contacto y rechaza un cambio
-        // posterior (StrictHostKeyChecking=accept-new). El archivo no es NUL para que
-        // la clave sobreviva entre sesiones. keep-alive TCP + SSH evita URLs muertas.
-        private static readonly string OpcionesSsh = ConstruirOpcionesSsh();
-
-        private static string ConstruirOpcionesSsh()
-        {
-            string ruta = RutaKnownHostsSsh().Replace("\"", "'");
-            return $"-o StrictHostKeyChecking={PoliticaHostKeySsh} " +
-                   $"-o \"UserKnownHostsFile={ruta}\" " +
-                   "-o ServerAliveInterval=30 -o ServerAliveCountMax=3 " +
-                   "-o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
-        }
-
-        /// <summary>Ruta del <c>known_hosts</c> persistente (configurable con <c>WVP_SSH_KNOWN_HOSTS</c>).</summary>
-        public static string RutaKnownHostsSsh()
-        {
-            string? configurada = Environment.GetEnvironmentVariable("WVP_SSH_KNOWN_HOSTS");
-            if (!string.IsNullOrWhiteSpace(configurada)) return configurada.Trim();
-
-            string perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (string.IsNullOrWhiteSpace(perfil)) perfil = Path.GetTempPath();
-            string carpeta = Path.Combine(perfil, ".ssh");
-            try { Directory.CreateDirectory(carpeta); }
-            catch { /* intencional: ssh informará del error; la ruta sigue siendo válida */ }
-            return Path.Combine(carpeta, ArchivoKnownHostsSsh);
-        }
+        // OpenSSH: StrictHostKeyChecking=accept-new fija (TOFU) la clave de host al primer uso y
+        // rechaza un cambio posterior. Antes era "=no" con UserKnownHostsFile=NUL, que ni
+        // verificaba ni recordaba la clave (riesgo MITM). keep-alive TCP + SSH para no dejar la
+        // URL muerta en silencio.
+        private const string OpcionesSsh =
+            "-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 " +
+            "-o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -o ExitOnForwardFailure=yes";
 
         /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
         public const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
@@ -134,7 +116,12 @@ namespace Visor3D.RedP2P
         /// resuelto. Cloudflare solo aparece si su cliente está localizable, salvo que la
         /// preferencia lo fuerce explícitamente (en ese caso se incluye para dar un error claro).
         /// </summary>
-        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos()
+        /// <param name="cloudflareConHost">
+        /// Si es <c>true</c>, Cloudflare usa la plantilla <see cref="ArgsCloudflareConHost"/> que fija
+        /// la cabecera <c>Host</c> al puerto local (lo necesita el portal del WebNodo que valida el
+        /// Host). Los portales que reescriben el Host por su cuenta dejan el valor por defecto.
+        /// </param>
+        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos(bool cloudflareConHost = false)
         {
             string preferencia = (Environment.GetEnvironmentVariable(VariablePreferencia) ?? "").Trim();
             bool forzarSsh = preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase);
@@ -149,7 +136,8 @@ namespace Visor3D.RedP2P
                 {
                     lista.Add(new ProveedorTunel(
                         ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
-                        ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true));
+                        cloudflareConHost ? ArgsCloudflareConHost : ArgsCloudflare,
+                        PatronCloudflare, TimeoutCloudflareMs, true));
                 }
             }
 
@@ -174,6 +162,10 @@ namespace Visor3D.RedP2P
                 ClaveServeo, "serveo.net", ssh,
                 $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} serveo.net",
                 PatronServeo, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClaveServeo443, "serveo.net (443)", ssh,
+                $"{OpcionesSsh} -p 443 -R 80:localhost:{{0}} serveo.net",
+                PatronServeo, TimeoutSshMs, false));
 
             // zrok solo entra si su agente está instalado: lanzar un binario ausente en cada
             // vuelta gastaría un turno sin posibilidad de éxito.
@@ -187,6 +179,27 @@ namespace Visor3D.RedP2P
             }
 
             return lista;
+        }
+
+        /// <summary>
+        /// Catálogo restringido al flujo de cadena efímera de túneles: solo Cloudflare
+        /// Quick Tunnel, sin proveedores SSH de respaldo. El proveedor aparece siempre
+        /// (aunque <c>cloudflared.exe</c> aún no esté instalado) porque el motor lo
+        /// descarga al primer intento. Al ser el único proveedor, no se le aplica
+        /// cuarentena por fallos seguidos (solo un 429 explícito lo enfría brevemente)
+        /// para que un fallo transitorio no deje la cadena sin túneles.
+        /// </summary>
+        public static IReadOnlyList<ProveedorTunel> ObtenerSoloCloudflare()
+        {
+            string? cf = ResolverCloudflared();
+            return new[]
+            {
+                new ProveedorTunel(
+                    ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
+                    ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true,
+                    UmbralFallos: int.MaxValue,
+                    Cuarentena: TimeSpan.FromSeconds(20))
+            };
         }
 
         /// <summary>

@@ -127,6 +127,10 @@ def cerrar_sesion(bks: Any, conversor: Any, gestor_pv: Any, sesion_id: str, turn
         cid_str = cid_l[:36] + "..." if len(cid_l) > 36 else cid_l
         print(f"  IPFS Ledger CID: \033[96m{cid_str}\033[0m")
         print(f"  IPFS PSNRL     : \033[92m{n_psnrl}\033[0m archivos subidos")
+        ef = res.get("efimero") or {}
+        if ef.get("informe"):
+            print(f"  PSNRL efímero  : \033[92m{ef.get('archivos', 0)}\033[0m archivos "
+                  f"volcados a RAM/VRAM y borrados | Informe: {ef['informe']}")
     except Exception as ex:
         print(f"  \033[93m[IPFS] {ex}\033[0m")
 

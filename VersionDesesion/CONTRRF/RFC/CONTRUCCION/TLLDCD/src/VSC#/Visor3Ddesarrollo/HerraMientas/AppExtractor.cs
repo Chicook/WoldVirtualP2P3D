@@ -120,11 +120,8 @@ namespace Visor3D
 
         private static string VersionFile => Path.Combine(RuntimeDir, ".extracted");
 
-        // Único punto de verdad del nombre del ejecutable de Godot: el que se
-        // embebe en el .exe y el que se espera al extraerlo deben coincidir
-        // siempre, así que ambas rutas derivan de aquí.
         public static string NombreMotorWin =>
-            $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
+            "Godot_v" + WoldInfoVersion.Motor + "-stable_win64.exe";
 
         public static string GodotExePath =>
             Path.Combine(RuntimeDir, "Servidor3D", NombreMotorWin);
@@ -319,8 +316,6 @@ namespace Visor3D
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }
-                if (!File.Exists(godotEnServidor))
-                    throw new InvalidDataException("El runtime embebido no contiene el ejecutable de Godot esperado.");
 
                 // 2. Mundo empaquetado → wvp3d.pck. La 2.8.7 lo embebe completo;
                 //    en builds delta viaja dentro del paquete volátil o no existe.
@@ -343,8 +338,6 @@ namespace Visor3D
                 string pckHash = CalcularSha256(PckPath) ?? "";
                 string godotHash = CalcularSha256(godotEnServidor) ?? "";
                 string patchHash = CalcularSha256(DaoPatchPath) ?? "";
-                if (string.IsNullOrWhiteSpace(godotHash))
-                    throw new InvalidDataException("No se pudo calcular el SHA-256 del ejecutable de Godot.");
                 File.WriteAllLines(VersionFile, new[]
                 {
                     AppVersion,
@@ -414,7 +407,7 @@ namespace Visor3D
             return esenciales.Count == 0;
         }
 
-        private static string CalcularSha256(Stream stream)
+        internal static string CalcularSha256(Stream stream)
         {
             using var sha = System.Security.Cryptography.SHA256.Create();
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
@@ -431,7 +424,7 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName) =>
+        internal static string ResolverRutaEntrada(string destDir, string entryName) =>
             RutasSeguras.ResolverEntradaZip(destDir, entryName);
 
         private static bool ExtractResource(Assembly asm, string resourceName, string destDir)

@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.Update
 {
@@ -172,8 +174,9 @@ namespace Visor3D.Update
                 // El handler de progreso (si lo hay) es del caller y no se dispone aquí.
                 const string userAgentUpdater = "WoldVirtualP2P3D-Updater/1.1";
                 using var http = customHandler != null
-                    ? HttpClientesVisor.Crear(TimeSpan.FromMinutes(30), customHandler, userAgentUpdater)
-                    : HttpClientesVisor.Obtener(TimeSpan.FromMinutes(30), userAgentUpdater);
+                    ? Visor3D.Services.HttpClientFactory.Crear(customHandler)
+                    : Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromMinutes(30));
+                http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgentUpdater);
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, release.AssetUrl);
                 if (inicio > 0)
@@ -316,10 +319,7 @@ namespace Visor3D.Update
                 using var fs = File.OpenRead(path);
                 return Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
             }
-            catch
-            {
-                return null;
-            }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); return null; }
         }
 
         /// <summary>Marca el estado para que el aplicador externo sepa qué reemplazar (escritura atómica).</summary>

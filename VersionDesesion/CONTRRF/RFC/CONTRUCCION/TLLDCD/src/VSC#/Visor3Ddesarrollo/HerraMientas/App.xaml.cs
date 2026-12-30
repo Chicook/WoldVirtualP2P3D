@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.Seguridad.SesionUnica;
 using Visor3D.Services;
@@ -9,8 +12,17 @@ namespace Visor3D
     {
         // WebNodo embebido — accesible globalmente para que MainWindow sincronice la URL del túnel P2P
         public static WebNodoService WebNodo { get; } = new WebNodoService();
+        public App()
+        {
+            DispatcherUnhandledException += (_, e) =>
+                VisorLog.Error("[Inicio] Excepción no controlada en el dispatcher.", e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                VisorLog.Error($"[Inicio] Excepción no controlada del proceso (terminando={e.IsTerminating}).", e.ExceptionObject as Exception);
+        }
+
         private void OnStartup(object sender, StartupEventArgs e)
         {
+            VisorLog.Info($"[Inicio] OnStartup; ejecutable={Environment.ProcessPath ?? "desconocido"}; argumentos={string.Join(" ", e.Args)}.");
             if (Array.Exists(e.Args, a => a.Equals("--seguridad-selftest", StringComparison.OrdinalIgnoreCase)))
             {
                 Environment.Exit(SeguridadSelfTest.Run());
@@ -49,25 +61,6 @@ namespace Visor3D
             if (Array.Exists(e.Args, a => a.Equals("--red-selftest", StringComparison.OrdinalIgnoreCase)))
             {
                 Environment.Exit(RedSelfTest.Run());
-                return;
-            }
-
-            // Alta de cuenta local sin GUI: --alta-usuario <usuario> <clave>.
-            // Deja dos usuarios de prueba en el perfil activo (WVP_PROFILE_ROOT).
-            int indiceAltaUsuario = Array.FindIndex(e.Args,
-                a => a.Equals("--alta-usuario", StringComparison.OrdinalIgnoreCase));
-            if (indiceAltaUsuario >= 0)
-            {
-                Environment.Exit(AltaUsuarioCli.Ejecutar(e.Args, indiceAltaUsuario));
-                return;
-            }
-
-            // Comprobación de login de una cuenta existente: --verificar-usuario <usuario> <clave>.
-            int indiceVerificarUsuario = Array.FindIndex(e.Args,
-                a => a.Equals("--verificar-usuario", StringComparison.OrdinalIgnoreCase));
-            if (indiceVerificarUsuario >= 0)
-            {
-                Environment.Exit(AltaUsuarioCli.Verificar(e.Args, indiceVerificarUsuario));
                 return;
             }
 
@@ -133,33 +126,17 @@ namespace Visor3D
                 return;
             }
 
-            // Alta de cuenta local sin GUI: --alta-usuario <usuario> <clave>.
-            // Deja dos usuarios de prueba en el perfil activo (WVP_PROFILE_ROOT).
-            int indiceAltaUsuario = Array.FindIndex(e.Args,
-                a => a.Equals("--alta-usuario", StringComparison.OrdinalIgnoreCase));
-            if (indiceAltaUsuario >= 0)
-            {
-                Environment.Exit(AltaUsuarioCli.Ejecutar(e.Args, indiceAltaUsuario));
-                return;
-            }
-
-            // Comprobación de login de una cuenta existente: --verificar-usuario <usuario> <clave>.
-            int indiceVerificarUsuario = Array.FindIndex(e.Args,
-                a => a.Equals("--verificar-usuario", StringComparison.OrdinalIgnoreCase));
-            if (indiceVerificarUsuario >= 0)
-            {
-                Environment.Exit(AltaUsuarioCli.Verificar(e.Args, indiceVerificarUsuario));
-                return;
-            }
-
             bool reiniciarCuenta = Array.Exists(e.Args,
                 a => a.Equals("--reset-cuenta", StringComparison.OrdinalIgnoreCase));
+
+            RegistrarProtocoloInvitacion();
 
             // ── UNA SOLA VENTANA ────────────────────────────────────────────────
             // Abrir el visor otra vez debe mostrar la sesión que ya está en
             // marcha (avatar incluido), no un segundo inicio de sesión.
             if (!InstanciaUnica.EsPrimeraInstancia())
             {
+                VisorLog.Warn("[Inicio] Ya existe una instancia; se enfoca la ventana activa y se cierra este proceso.");
                 if (reiniciarCuenta)
                 {
                     MessageBox.Show(
@@ -168,12 +145,16 @@ namespace Visor3D
                 }
                 else
                 {
+                    string? enlaceInvitacion = ParseCommandLineArgs(e.Args);
+                    if (EsInvitacionValida(enlaceInvitacion) && enlaceInvitacion != null)
+                        InstanciaUnica.EnviarInvitacionAInstanciaExistente(enlaceInvitacion);
                     InstanciaUnica.EnfocarInstanciaExistente();
                 }
 
                 Shutdown(0);
                 return;
             }
+            VisorLog.Info("[Inicio] Instancia única adquirida.");
 
             // ── PUERTA DE ARRANQUE STM_DEF (fail-closed) ────────────────────────
             // Antes de abrir el visor se corre el hook del subsistema defensivo
@@ -183,6 +164,7 @@ namespace Visor3D
             // comprobar; aqui no se abre ventana sin comprobar antes).
             if (Visor3D.Seguridad.ArranqueSeguro.Bloquea())
             {
+                VisorLog.Error("[Inicio] STM_DEF bloqueó el arranque.");
                 MessageBox.Show(
                     "El analisis de seguridad (STM_DEF) ha detenido el arranque.\n" +
                     "Revisa los registros en %LOCALAPPDATA%\\WoldVirtualP2P3D\\logs.",
@@ -190,6 +172,7 @@ namespace Visor3D
                 Shutdown(1);
                 return;
             }
+            VisorLog.Info("[Inicio] STM_DEF permitió continuar.");
 
             // ── PERSISTENCIA DE USUARIO ─────────────────────────────────────────
             // El perfil vive fuera de runtime\<versión>, así que una actualización
@@ -250,10 +233,12 @@ namespace Visor3D
             // motor nuevo no registre la isla (el avatar cae al vacío). Se termina
             // antes de tocar el runtime.
             GodotHwndHost.TerminarMotoresHuerfanos(AppExtractor.GodotExePath);
+            VisorLog.Info("[Inicio] Limpieza de motores Godot terminada.");
 
             // Recolector de runtimes antiguos: sólo purga si el arranque anterior
             // terminó bien, y conserva la versión vigente y la última buena.
             RuntimeCleaner.EjecutarAlArrancar();
+            VisorLog.Info("[Inicio] Limpieza de runtime terminada.");
 
             // Extraer Godot + mundo al LocalAppData si no está ya. La build que
             // embebe el mundo completo no puede arrancar sin él: abrir un PCK de
@@ -269,6 +254,7 @@ namespace Visor3D
                 Shutdown(1);
                 return;
             }
+            VisorLog.Info($"[Inicio] Preparación de recursos terminada; runtime={AppExtractor.RuntimeDir}.");
 
             // Montar el paquete volátil (mundo + Lucía + config) desde el .exe.
             // Si el .zip no está embebido (build de desarrollo), se cae al flujo

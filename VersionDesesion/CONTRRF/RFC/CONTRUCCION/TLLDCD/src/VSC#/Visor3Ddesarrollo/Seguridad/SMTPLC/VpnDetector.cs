@@ -10,8 +10,8 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Seguridad.Blindaje;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SMTPLC
 {
@@ -274,7 +274,7 @@ namespace Visor3D.Seguridad.SMTPLC
 
         private static async Task InspectPublicIpReputationAsync(VpnDetectionResult result, CancellationToken ct)
         {
-            using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(2.5));
+            using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(2.5));
             http.DefaultRequestHeaders.Add("User-Agent", "WoldVirtualP2P3D-Security/2.5.5");
 
             string? json = null;
@@ -282,11 +282,10 @@ namespace Visor3D.Seguridad.SMTPLC
             {
                 try
                 {
-                    var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+                    var response = await http.GetAsync(url, ct);
                     if (response.IsSuccessStatusCode)
                     {
-                        json = await HttpClientesVisor.LeerTextoAcotado(
-                            http, response, LimitesEntrada.MaxCuerpoPresencia, ct);
+                        json = await response.Content.ReadAsStringAsync(ct);
                         break;
                     }
                 }

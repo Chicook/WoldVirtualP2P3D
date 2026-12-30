@@ -34,12 +34,12 @@ _MOTIVO: str = ""
 
 
 def _src_principal() -> Optional[Path]:
-    """Sube por el arbol hasta encontrar el src principal (STMGNRL/mainLCSTM.py)."""
+    """Sube por el arbol hasta el src principal (STMGNRL/SistemaGeneral/mainLCSTM.py)."""
     global _SRC_PRINCIPAL
     if _SRC_PRINCIPAL is not None:
         return _SRC_PRINCIPAL
     for base in Path(__file__).resolve().parents:
-        if (base / "STMGNRL" / "mainLCSTM.py").is_file():
+        if (base / "STMGNRL" / "SistemaGeneral" / "mainLCSTM.py").is_file():
             _SRC_PRINCIPAL = base
             return base
     return None
@@ -57,11 +57,21 @@ def _conversor_principal() -> Any:
         return _CONV
     src = _src_principal()
     if src is None:
-        _MOTIVO = "no se encontro el src principal (STMGNRL/mainLCSTM.py)"
+        _MOTIVO = "no se encontro el src principal (STMGNRL/SistemaGeneral/mainLCSTM.py)"
         return None
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
-    ruta = src / "STM_BKCH" / "compat_local.py"
+    ruta = next(
+        (
+            candidata
+            for candidata in (
+                src / "STM_BKCH" / "stm_bkch1" / "compat_local.py",
+                src / "STM_BKCH" / "compat_local.py",
+            )
+            if candidata.is_file()
+        ),
+        src / "STM_BKCH" / "stm_bkch1" / "compat_local.py",
+    )
     try:
         spec = importlib.util.spec_from_file_location("_refuerzo_compat_principal", ruta)
         if spec is None or spec.loader is None:

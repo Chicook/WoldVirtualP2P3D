@@ -39,11 +39,7 @@ class MotorDefensa:
         return Informe(hallazgos=hallazgos, resumen={"historial": historial.resumen(hallazgos)})
 
     def vigilar(self, resolver: bool = False, ciclos: int = 1, intervalo: float = 60.0, procesos: bool = False) -> Informe:
-        """Pasada del monitor de red: conexiones salientes y procesos.
-
-        ``procesos=True`` enciende el barrido de lineas de comando (off por
-        defecto).
-        """
+        """Pasada del monitor de red: conexiones salientes y procesos."""
         alertas = monitor.vigilar(ciclos=ciclos, intervalo=intervalo, resolver=resolver, procesos=procesos)
         puntos = sum(PESO_SEVERIDAD.get(alerta.severidad, 0) for alerta in alertas)
         return Informe(alertas=alertas, resumen={"red": {"alertas": len(alertas), "veredicto": clasificar(puntos)}})
