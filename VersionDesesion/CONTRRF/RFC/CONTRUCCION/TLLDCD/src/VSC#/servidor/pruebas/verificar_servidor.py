@@ -591,6 +591,106 @@ def main(argv=None) -> int:
             st, cuerpo, _ = http(base, "GET", "/api/chat/estado")
             check("chat estado final detenido", como_json(cuerpo).get("modo") == "detenido", como_json(cuerpo))
 
+            # ------------------------------------------- cadena efimera de tuneles
+            import firma_p256 as fp256
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/estado")
+            j = como_json(cuerpo)
+            check("GET /api/cadena/estado vacia", st == 200 and j.get("total") == 0 and j.get("valida") is True and
+                  j.get("genesis") == "0" * 64, j)
+
+            id1 = fp256.IdentidadTunel()
+            url1 = "https://u1-verif.trycloudflare.com"
+            s1 = fp256.senal_firmada(id1, url1, fp256.token_hex())
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s1, "conectado_a": url1, "alias": "usuario1"})
+            j = como_json(cuerpo)
+            check("eslabon genesis con padre rechazado 409", st == 409 and j.get("codigo") == "padre_desconocido", (st, j))
+
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s1, "conectado_a": "", "alias": "usuario1"})
+            j = como_json(cuerpo)
+            e0 = j.get("eslabon") or {}
+            check("usuario1 genesis 201", st == 201 and j.get("ok") is True and e0.get("indice") == 0 and
+                  e0.get("anterior") == "0" * 64 and e0.get("conectado_a") == "" and e0.get("url") == url1 and
+                  e0.get("alias") == "usuario1" and len(e0.get("hash") or "") == 64 and j.get("total") == 1, (st, j))
+
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s1, "conectado_a": "", "alias": "usuario1"})
+            j = como_json(cuerpo)
+            check("senal genesis repetida rechazada 409", st == 409 and j.get("codigo") == "tunel_repetido", (st, j))
+
+            id2 = fp256.IdentidadTunel()
+            url2 = "https://u2-verif.trycloudflare.com"
+            s2 = fp256.senal_firmada(id2, url2, fp256.token_hex())
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s2, "conectado_a": "", "alias": "usuario2"})
+            j = como_json(cuerpo)
+            check("usuario2 sin padre rechazado 409", st == 409 and j.get("codigo") == "padre_requerido", (st, j))
+
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon",
+                                 {"senal": s2, "conectado_a": url1 + "/?invitacion=abc", "alias": "usuario2"})
+            j = como_json(cuerpo)
+            e1 = j.get("eslabon") or {}
+            check("usuario2 conectado al tunel de usuario1 201", st == 201 and e1.get("indice") == 1 and
+                  e1.get("anterior") == e0.get("hash") and e1.get("conectado_a") == url1 and e1.get("url") == url2, (st, j))
+
+            id3 = fp256.IdentidadTunel()
+            url3 = "https://u3-verif.trycloudflare.com/"
+            s3 = fp256.senal_firmada(id3, url3, fp256.token_hex())
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s3, "conectado_a": url2, "alias": "usuario3"})
+            j = como_json(cuerpo)
+            e2 = j.get("eslabon") or {}
+            check("usuario3 conectado al tunel de usuario2 201", st == 201 and e2.get("indice") == 2 and
+                  e2.get("anterior") == e1.get("hash") and e2.get("conectado_a") == url2 and e2.get("url") == url3, (st, j))
+
+            id4 = fp256.IdentidadTunel()
+            url4 = "https://u4-verif.trycloudflare.com"
+            s4 = fp256.senal_firmada(id4, url4, fp256.token_hex())
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": s4, "conectado_a": url1, "alias": "usuario4"})
+            j = como_json(cuerpo)
+            check("eslabon sobre padre que no es cabeza rechazado 409", st == 409 and
+                  j.get("codigo") == "padre_no_es_cabeza" and j.get("cabeza_url") == url3, (st, j))
+
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon",
+                                 {"senal": s4, "conectado_a": "https://fantasma.trycloudflare.com", "alias": "usuario4"})
+            j = como_json(cuerpo)
+            check("eslabon con padre desconocido rechazado 409", st == 409 and j.get("codigo") == "padre_desconocido", (st, j))
+
+            s4_falsa = dict(s4)
+            s4_falsa["url"] = "https://otro.trycloudflare.com"
+            s4_falsa["ws"] = "wss://otro.trycloudflare.com"
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon",
+                                 {"senal": s4_falsa, "conectado_a": url3, "alias": "usuario4"})
+            j = como_json(cuerpo)
+            check("senal con firma manipulada rechazada 400", st == 400 and j.get("codigo") == "senal_invalida", (st, j))
+
+            st, cuerpo, _ = http(base, "POST", "/api/cadena/eslabon", {"senal": {"servicio": "x"}, "conectado_a": url3})
+            j = como_json(cuerpo)
+            check("senal incompleta rechazada 400", st == 400 and j.get("codigo") == "senal_invalida", (st, j))
+
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/estado")
+            j = como_json(cuerpo)
+            eslabones = j.get("eslabones") or []
+            check("GET /api/cadena/estado 3 eslabones validos", st == 200 and j.get("total") == 3 and
+                  j.get("valida") is True and j.get("cabeza") == e2.get("hash") and j.get("cabeza_url") == url3 and
+                  j.get("cabeza_indice") == 2 and [e.get("indice") for e in eslabones] == [0, 1, 2] and
+                  [e.get("nodo_id") for e in eslabones] == [id1.nodo_id, id2.nodo_id, id3.nodo_id] and
+                  [e.get("conectado_a") for e in eslabones] == ["", url1, url2], j)
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/eslabones")
+            j = como_json(cuerpo)
+            check("GET /api/cadena/eslabones", st == 200 and j.get("total") == 3 and len(j.get("eslabones") or []) == 3, j)
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/cabeza")
+            check("GET /api/cadena/cabeza", st == 200 and como_json(cuerpo).get("hash") == e2.get("hash"), (st, como_json(cuerpo)))
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/eslabon/1")
+            check("GET /api/cadena/eslabon/1", st == 200 and como_json(cuerpo).get("hash") == e1.get("hash"), (st, como_json(cuerpo)))
+            st, _, _ = http(base, "GET", "/api/cadena/eslabon/99")
+            check("GET /api/cadena/eslabon/99 404", st == 404, st)
+            st, cuerpo, _ = http(base, "GET", "/api/cadena/verificar")
+            j = como_json(cuerpo)
+            check("GET /api/cadena/verificar", st == 200 and j.get("valida") is True and j.get("total") == 3 and
+                  j.get("cabeza") == e2.get("hash"), j)
+            st, cuerpo, _ = http(base, "GET", "/api/health")
+            health = como_json(cuerpo)
+            cadena_health = health.get("cadena") or {}
+            check("health incluye cadena", st == 200 and cadena_health.get("total") == 3 and
+                  cadena_health.get("valida") is True and cadena_health.get("cabeza") == e2.get("hash"), cadena_health)
+
             # ------------------------------------------------ puente IPC archivos
             try:
                 r, limpia = llamar_ipc(ipc_dir, "r_salud", "GET", "/api/health")
@@ -613,6 +713,23 @@ def main(argv=None) -> int:
                 check("IPC r_cmd 403", r.get("status") == 403 and (r.get("body") or {}).get("ok") is False, r)
                 r, _ = llamar_ipc(ipc_dir, "r_404", "GET", "/api/no-existe")
                 check("IPC r_404", r.get("status") == 404 and "error" in (r.get("body") or {}), r)
+                r, _ = llamar_ipc(ipc_dir, "r_cadena", "GET", "/api/cadena/estado")
+                check("IPC r_cadena estado", r.get("status") == 200 and (r.get("body") or {}).get("total") == 3, r)
+                r, _ = llamar_ipc(ipc_dir, "r_cadena_re", "POST", "/api/cadena/reiniciar", {})
+                check("IPC r_cadena_reiniciar", r.get("status") == 200 and (r.get("body") or {}).get("total") == 0, r)
+                id5 = fp256.IdentidadTunel()
+                url5 = "https://u5-ipc.trycloudflare.com"
+                s5 = fp256.senal_firmada(id5, url5, fp256.token_hex())
+                r, _ = llamar_ipc(ipc_dir, "r_cadena_post", "POST", "/api/cadena/eslabon",
+                                  {"senal": s5, "conectado_a": "", "alias": "usuario5-ipc"})
+                b5 = r.get("body") or {}
+                check("IPC r_cadena_post genesis 201", r.get("status") == 201 and b5.get("ok") is True and
+                      (b5.get("eslabon") or {}).get("indice") == 0, r)
+                r, _ = llamar_ipc(ipc_dir, "r_cadena_ver", "GET", "/api/cadena/verificar")
+                check("IPC r_cadena_verificar", r.get("status") == 200 and (r.get("body") or {}).get("valida") is True, r)
+                r, _ = llamar_ipc(ipc_dir, "r_cadena_re2", "POST", "/api/cadena/reiniciar", {})
+                st_fin, cuerpo_fin, _ = http(base, "GET", "/api/cadena/estado")
+                check("cadena reiniciada por IPC", st_fin == 200 and como_json(cuerpo_fin).get("total") == 0, como_json(cuerpo_fin))
             except Exception as error:
                 check("IPC archivos", False, error)
 
