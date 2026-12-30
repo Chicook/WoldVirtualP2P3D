@@ -105,7 +105,9 @@ def comprobar() -> list[str]:
 
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         # bin/obj son salida. Actualizaciones guarda exe ya publicados.
-        rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
+        relativa = fuente.relative_to(VSC_DIR)
+        rel_str = str(relativa).replace("\\", "/")
+        partes = set(relativa.parts)
         if partes & {"obj", "bin", "Actualizaciones"} or "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue
         texto = fuente.read_text(encoding="utf-8", errors="ignore")
