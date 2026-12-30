@@ -107,6 +107,17 @@ namespace Visor3D.RedP2P.Tuneles
                 BorrarArchivo(CanalLocal.RutaPorDefecto, eliminados);
                 BorrarArchivo(Path.Combine(RaizPerfil, "WoldVirtualP2P3D", "user", "p2p_session.json"), eliminados);
                 BorrarArchivo(Path.Combine(RaizGodot, "Godot", "app_userdata", "WoldVirtualP2P3D", "p2p_session.json"), eliminados);
+                // El anfitrión de sesión y la copia de p2p_session.json en la raíz del
+                // proyecto Godot tampoco deben sobrevivir: un destino viejo ahí forzaba
+                // al arranque siguiente a entrar como cliente de un anfitrión muerto.
+                BorrarArchivo(Path.Combine(RaizGodot, "Godot", "app_userdata", "WoldVirtualP2P3D", "session_host.txt"), eliminados);
+                try
+                {
+                    string pDir = GodotConfig.GetProjectPath();
+                    if (!string.IsNullOrWhiteSpace(pDir))
+                        BorrarArchivo(Path.Combine(pDir, "p2p_session.json"), eliminados);
+                }
+                catch (Exception ex) { VisorLog.FalloMudo(ex); }
             }
             catch (Exception ex)
             {

@@ -491,15 +491,22 @@ namespace Visor3D
                     userArgs += " --dao-preview";
 #endif
                     string rolLog = "";
-                    if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
+                    // Tras una migración (o reinicio del túnel) el anfitrión raíz somos
+                    // nosotros: si el destino resuelto es nuestro propio túnel público no
+                    // se arranca Godot como cliente de sí mismo (se quedaría sin isla).
+                    string destinoInvitacion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
+                        ? _hostSesionUrl
+                        : _urlAmigoPendiente;
+                    bool invitacionEsPropia =
+                        TryParseConnectionTarget(destinoInvitacion, out string hostInvitacion, out _) &&
+                        EsTunelPublicoPropio(hostInvitacion, _urlPublica);
+                    if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente) && !invitacionEsPropia)
                     {
                         // Todos los invitados convergen en el anfitrión raíz. Un enlace
                         // reenviado por un invitado es `<portal del invitado>?host=<raíz>`;
                         // conectarse al portal del invitado no funciona (su 8911 no
                         // escucha) y dejaría al tercer usuario fuera de la sesión.
-                        string destino = !string.IsNullOrWhiteSpace(_hostSesionUrl)
-                            ? _hostSesionUrl
-                            : _urlAmigoPendiente;
+                        string destino = destinoInvitacion;
                         // El túnel exige la invitación de la sesión en el handshake WebSocket.
                         string peerUrl = UrlTunelConInvitacion(destino);
                         if (TryParseConnectionTarget(destino, out string targetHost, out int targetPort))

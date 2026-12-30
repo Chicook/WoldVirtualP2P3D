@@ -502,7 +502,7 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 	_broadcast_roster()
 	# En modo local no hay anfitrión que anunciar en p2p_session.json.
 	if not modo_local:
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 
 func _on_connected_fail():
 	_fallo_migracion = true
@@ -982,7 +982,7 @@ func _promover_a_servidor() -> void:
 	_roster = {new_id: {"order": 0, "url": _mi_url, "ip": _mi_ip, "nick": _mi_nick}}
 	_next_order = 1
 	_broadcast_roster()
-	_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+	_escribir_host_sesion(_mi_url)
 	print("[Migracion] Ahora soy el anfitrion. next_island_index=", next_island_index)
 	_migrando = false
 
@@ -1269,7 +1269,7 @@ func _actualizar_mi_url() -> void:
 		if _roster.has(mid):
 			_roster[mid]["url"] = _mi_url
 			_broadcast_roster()
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 	elif _mi_id > 0:
 		rpc_id(1, "_reportar_direccion", _mi_url, _mi_ip)
 

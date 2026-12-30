@@ -652,19 +652,22 @@ namespace Visor3D
                 GuardarWebNodoRelay();
                 // Persistir el destino raíz resuelto, no el portal del invitado que
                 // pudo reenviar la invitación. Todos los clientes vuelven a Lucía.
-                string peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl)
-                    ? _hostSesionUrl
-                    : (_urlAmigoPendiente ?? "");
-                bool hasTarget = TryParseConnectionTarget(peerUrl, out string targetHost, out int targetPort);
-                bool esClienteRemoto = hasTarget && targetHost != "127.0.0.1" && targetHost != "localhost" && !string.IsNullOrEmpty(targetHost);
+                // Un anfitrión local nunca se escribe como cliente de su propia IP o
+                // túnel: Godot no degrada a servidor un cliente explícito y se quedaría
+                // sin isla (la isla "desaparecía" al reiniciar el motor).
+                var destinoSesion = ResolverDestinoSesion(_hostSesionUrl, _urlAmigoPendiente, _urlPublica);
+                string peerUrl = destinoSesion.PeerUrl;
+                string targetHost = destinoSesion.RemoteIp;
+                int targetPort = destinoSesion.RemotePort;
+                bool esClienteRemoto = destinoSesion.EsClienteRemoto;
                 // misma raíz que la línea de órdenes del motor, para que el fichero de
                 // sesión no vuelva a apuntar al portal del invitado que compartió el enlace
                 var sessionData = new
                 {
                     peerUrl,
                     invitacion = TokenSesionP2P,
-                    remoteIp = hasTarget ? targetHost : "",
-                    remotePort = hasTarget ? targetPort : 8911,
+                    remoteIp = esClienteRemoto ? targetHost : "",
+                    remotePort = targetPort,
                     esCliente = esClienteRemoto,
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
@@ -680,7 +683,7 @@ namespace Visor3D
                     senal = App.WebNodo.ObtenerSenalActual()?.AObjetoPublico(),
                     puertoLocal = 7890,
                     puertoGodot = 8911,
-                    esPrimerUsuario = !hasTarget,
+                    esPrimerUsuario = !esClienteRemoto,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
 
