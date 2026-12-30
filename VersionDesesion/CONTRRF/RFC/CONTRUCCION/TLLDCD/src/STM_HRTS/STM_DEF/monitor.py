@@ -93,11 +93,16 @@ def conexiones_actuales() -> List[Conexion]:
         return por_psutil
     try:
         salida = subprocess.run(
-            ["netstat", "-ano"], capture_output=True, text=True, timeout=20, check=False,
+            ["netstat", "-ano"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=20,
+            check=False,
         ).stdout
     except Exception:
         return por_psutil or []
-    return _parsear_netstat(salida)
+    return _parsear_netstat(salida or "")
 
 
 def resolver_host(ip: str) -> str:

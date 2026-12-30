@@ -1,4 +1,4 @@
-﻿'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
+'\nmainLCSTM.py - Orquestador Central del Sistema Cognitivo LucIA (WoldVirtualP2P3D 2026)\n=====================================================================================\nCoordinacion maestro: Blockchain BKSVCB, Sesion P2P, IAFREE ($0.00), STYLOS y RPLC.\n'
 
 from __future__ import annotations
 import atexit
@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Final, List, Optional, Tuple, Union
 # [EN] Bytecode Confinement: Redirect __pycache__ into .dev/pycache
 #      Prevents creating __pycache__ folders inside src/ and centralizes cache in .dev.
 # -----------------------------------------------------------------------------
+
 _DEV_DIR_CANONICAL: Final[Path] = Path(__file__).resolve().parents[4] / ".dev"
 _DEV_PYCACHE_DIR: Final[Path] = _DEV_DIR_CANONICAL / "pycache"
 try:
@@ -29,11 +30,13 @@ try:
 except Exception:
     pass
 
-def _limpiar_pycache_local() -> None:
+_LOCAL_PYCACHE_DIR: Final[Path] = Path(__file__).resolve().parent / "__pycache__"
+
+
+def _limpiar_pycache_local(local_cache: Path = _LOCAL_PYCACHE_DIR) -> None:
     """[ES] Limpia __pycache__ local si se creó antes de fijar sys.pycache_prefix.
     [EN] Cleans up local __pycache__ if created before sys.pycache_prefix took effect.
     """
-    local_cache = Path(__file__).resolve().parent / "__pycache__"
     if local_cache.is_dir():
         import shutil
         try:
@@ -44,433 +47,49 @@ def _limpiar_pycache_local() -> None:
 _limpiar_pycache_local()
 atexit.register(_limpiar_pycache_local)
 
-class Comunidad:
-    """[ES] Representa la comunidad de usuarios, avatares y agentes de LucIA en la red P2P.
-    [EN] Represents the community of users, avatars, and LucIA agents on the P2P network.
+_GNRL_DIR_INIT = str(Path(__file__).resolve().parent)
+if _GNRL_DIR_INIT not in sys.path:
+    sys.path.insert(0, _GNRL_DIR_INIT)
+from STMMDL.MDstm1 import Comunidad, LcStm
 
-    [ES]
-    Extiende el registro básico de miembros con un canal TCP/NDJSON (socket)
-    que recibe eventos, pruebas de presencia 3D y propuestas en tiempo real.
+class SistemaHubComunidad:
+    """[ES] Contenedor de integración del módulo ``STMMDL.MDstm1`` en ``mainLCSTM.py``.
+    Centraliza la instanciación, arranque y parada coordinada del Hub (``LcStm``,
+    puerto 9875) y del gestor de comunidad P2P (``Comunidad``, puerto 9876).
 
-    Propuestas integradas desde la carpeta Comunidad/ aplicables al metaverso:
-      · ProofOfPresence (C#)       → PresenceClaim / PresenceProof / NonceCache
-        Equivalente Python: registrar_prueba_presencia()
-      · PresenceLedger (C#)        → Libro mayor de encuentros P2P (en memoria y seguro)
-        Equivalente Python: ledger_presencia (dict thread-safe)
-      · PresenceArea (C# / GDScript) → Detección física 3D en Godot
-        Notifica al orquestador Python vía socket cuando dos avatares se encuentran (<15m).
-      · demo.js                    → Portal web interactivo y multilingüe de la DAO 3D.
-      · Security Review            → Auditoría Zero-Trust y mitigación de replay attacks.
-
-    Protocolo Socket (NDJSON - 1 línea JSON por mensaje):
-      Tipos de mensaje entrante:
-        · "registrar_miembro"  → {id, info}
-        · "presencia"          → {issuer_id, witness_id, chunk, pos, ts, nonce, sig_issuer, sig_witness}
-        · "listar_miembros"    → {} (devuelve la lista de miembros)
-        · "listar_propuestas"  → {} (lista archivos de Comunidad/)
-        · "leer_propuesta"     → {nombre} (devuelve el contenido de una propuesta)
-        · "estado"             → {} (métricas del nodo)
-
-    [EN]
-    Extends basic peer/agent registration with a TCP/NDJSON socket channel
-    receiving real-time events, 3D presence proofs, and proposals.
-
-    Integrated proposals from Comunidad/ applied to the metaverse:
-      · ProofOfPresence (C#)       → PresenceClaim / PresenceProof / NonceCache
-        Python equivalent: registrar_prueba_presencia()
-      · PresenceLedger (C#)        → P2P encounter ledger (thread-safe in-memory)
-        Python equivalent: ledger_presencia
-      · PresenceArea (C# / GDScript) → 3D physical encounter detection in Godot
-        Notifies Python orchestrator via socket upon avatar proximity (<15m).
-      · demo.js                    → Interactive multilingual 3D DAO web portal.
-      · Security Review            → Zero-Trust architecture and replay attack defenses.
-
-    Socket Protocol (NDJSON - newline-delimited JSON):
-      Incoming message types:
-        · "registrar_miembro"  → {id, info}
-        · "presencia"          → {issuer_id, witness_id, chunk, pos, ts, nonce, sig_issuer, sig_witness}
-        · "listar_miembros"    → {} (returns member list)
-        · "listar_propuestas"  → {} (lists files in Comunidad/)
-        · "leer_propuesta"     → {nombre} (returns content of a proposal)
-        · "estado"             → {} (returns node metrics)
+    [EN] Integration wrapper for ``STMMDL.MDstm1`` inside ``mainLCSTM.py``.
+    Centralizes coordinated instantiation, startup, and shutdown of the Hub
+    (``LcStm``, port 9875) and the P2P community manager (``Comunidad``, port 9876).
     """
-
-    # [ES] Ruta canónica a la carpeta de propuestas de la comunidad
-    # [EN] Canonical path to the community proposals directory
-    COMUNIDAD_DIR: Path = (
-        Path(__file__).resolve().parents[7]
-        / "VersionDesesion"
-        / "SistemaPrincipal"
-        / "PRY"
-        / "Archivo"
-        / "Comunidad"
-    )
-
-    # [ES] Parámetros del servidor socket de propuestas (puerto 9876, 64 KB max)
-    # [EN] Proposal socket server parameters (port 9876, 64 KB max payload)
-    HOST_DEFAULT: str = "127.0.0.1"
-    PUERTO_DEFAULT: int = 9876
-    MAX_PAYLOAD: int = 65_536
 
     def __init__(
         self,
-        host: str = "127.0.0.1",
-        puerto: int = 9876,
-        arrancar_servidor: bool = False,
+        host: str = LcStm.HOST_SOCKET,
+        puerto_hub: int = LcStm.PUERTO_SOCKET,
+        puerto_comunidad: int = Comunidad.PUERTO_DEFAULT,
     ) -> None:
-        """[ES] Inicializa el gestor de comunidad, libro mayor de presencia e índice de propuestas.
-        [EN] Initializes the community manager, presence ledger, and proposals index.
-        """
-        # [ES] Registro de miembros thread-safe / [EN] Thread-safe members registry
-        self.miembros: Dict[str, Dict[str, Any]] = {}
-        self.lock = threading.Lock()
-
-        # [ES] Libro mayor de presencia P2P (PresenceLedger) / [EN] Presence ledger
-        # Clave / Key: claim_id ("issuer+witness@minuto")
-        # Valor / Value: dict PresenceProof
-        self.ledger_presencia: Dict[str, Dict[str, Any]] = {}
-        self._nonces_vistos: Dict[str, float] = {}   # nonce_key -> timestamp
-
-        # [ES] Servidor socket TCP / [EN] TCP socket server
-        self.host = host
-        self.puerto = puerto
-        self._servidor_hilo: Optional[threading.Thread] = None
-        self._servidor_activo: bool = False
-        self._socket_srv: Any = None
-
-        # [ES] Índice de propuestas en Comunidad/ / [EN] Proposals index in Comunidad/
-        self._propuestas_index: Dict[str, str] = {}
-        self._indexar_propuestas()
-
-        if arrancar_servidor:
-            self.arrancar_servidor()
-
-    # ------------------------------------------------------------------ #
-    # [ES] API básica de miembros / [EN] Basic members API                 #
-    # ------------------------------------------------------------------ #
-
-    def registrar_miembro(self, id_miembro: str, info: Dict[str, Any]) -> None:
-        """[ES] Registra o actualiza un miembro o agente con su marca de tiempo.
-        [EN] Registers or updates a member or agent with its timestamp.
-        """
-        with self.lock:
-            self.miembros[id_miembro] = {**info, "_ts": time.time()}
-
-    def obtener_miembro(self, id_miembro: str) -> Optional[Dict[str, Any]]:
-        """[ES] Obtiene la información de un miembro por su identificador.
-        [EN] Retrieves member information by peer ID.
-        """
-        with self.lock:
-            return self.miembros.get(id_miembro)
-
-    def listar_miembros(self) -> List[Dict[str, Any]]:
-        """[ES] Devuelve la lista completa de miembros registrados.
-        [EN] Returns the full list of registered members.
-        """
-        with self.lock:
-            return list(self.miembros.values())
-
-    # ------------------------------------------------------------------ #
-    # [ES] Prueba de Presencia Zero-Trust (ProofOfPresence)               #
-    # [EN] Zero-Trust Proof of Presence (ProofOfPresence)                 #
-    # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def _claim_id(issuer: str, witness: str, ts: float) -> str:
-        """[ES] Genera la clave única por par de peers por minuto (a+b@minuto).
-        [EN] Generates unique key per peer pair per minute (a+b@minute).
-        """
-        a, b = sorted([issuer, witness])
-        return f"{a}+{b}@{int(ts) // 60}"
-
-    @staticmethod
-    def _canonical(issuer: str, witness: str, chunk: str,
-                   x: float, y: float, z: float,
-                   ts: float, nonce: str) -> str:
-        """[ES] Genera la cadena canónica de serialización compatible con C# ECDSA.
-        [EN] Generates canonical serialization string compatible with C# ECDSA.
-        """
-        return "|".join([
-            "WVP1", issuer, witness, chunk,
-            f"{x:.2f}", f"{y:.2f}", f"{z:.2f}",
-            str(int(ts)), nonce,
-        ])
-
-    def _nonce_fresco(self, key: str, nonce: str, max_skew: float = 30.0) -> bool:
-        """[ES] Valida que el nonce no se haya usado antes (mitigación de replay attacks).
-        [EN] Validates that the nonce has not been seen before (replay attack mitigation).
-        """
-        ahora = time.time()
-        full_key = f"{key}:{nonce}"
-        with self.lock:
-            expirados = [k for k, t in self._nonces_vistos.items() if ahora - t > 600]
-            for k in expirados:
-                del self._nonces_vistos[k]
-            if full_key in self._nonces_vistos:
-                return False
-            self._nonces_vistos[full_key] = ahora
-        return True
-
-    def registrar_prueba_presencia(self, prueba: Dict[str, Any]) -> Dict[str, Any]:
-        """[ES] Recibe, valida y almacena una prueba PresenceProof transmitida por socket.
-        Valida frescura temporal (<=60s), unicidad de nonce y no duplicación por minuto.
-        Auto-registra al emisor y al testigo como miembros activos de la comunidad.
-
-        [EN] Receives, validates, and stores a PresenceProof received via socket.
-        Checks time freshness (<=60s), nonce uniqueness, and per-minute deduplication.
-        Auto-registers issuer and witness as active community members.
-        """
-        ahora = time.time()
-        issuer = str(prueba.get("issuer_id", ""))
-        witness = str(prueba.get("witness_id", ""))
-        chunk = str(prueba.get("chunk", ""))
-        ts = float(prueba.get("ts", 0.0))
-        nonce = str(prueba.get("nonce", ""))
-        pos = prueba.get("pos", {})
-
-        if abs(ahora - ts) > 60:
-            return {"ok": False, "motivo": "timestamp demasiado antiguo / timestamp too old"}
-        if not issuer or not witness or issuer == witness:
-            return {"ok": False, "motivo": "ids de peer invalidos / invalid peer ids"}
-        if not self._nonce_fresco(issuer, nonce):
-            return {"ok": False, "motivo": "nonce repetido (replay attack) / repeated nonce"}
-
-        cid = self._claim_id(issuer, witness, ts)
-        with self.lock:
-            if cid in self.ledger_presencia:
-                return {"ok": False, "motivo": "prueba duplicada en este minuto / duplicate proof in this minute"}
-            self.ledger_presencia[cid] = {
-                "issuer_id": issuer,
-                "witness_id": witness,
-                "chunk": chunk,
-                "pos": pos,
-                "ts": ts,
-                "nonce": nonce,
-                "sig_issuer": prueba.get("sig_issuer", ""),
-                "sig_witness": prueba.get("sig_witness", ""),
-                "cid_ipfs": prueba.get("cid_ipfs", ""),
-                "lucia_summary": prueba.get("lucia_summary", ""),
-                "_recibido": ahora,
-            }
-
-        # [ES] Auto-registro de peers como miembros / [EN] Auto-register peers as members
-        self.registrar_miembro(issuer, {"tipo": "peer", "ultimo_chunk": chunk})
-        self.registrar_miembro(witness, {"tipo": "peer", "ultimo_chunk": chunk})
-        return {"ok": True, "cid": cid}
-
-    def encuentros_unicos_semana(self, peer_id: str) -> int:
-        """[ES] Cuenta el número de peers distintos con los que se ha encontrado en 7 días.
-        [EN] Counts the number of distinct peers met within the past 7 days.
-        """
-        ahora = time.time()
-        semana = 7 * 24 * 3600
-        peers: set = set()
-        with self.lock:
-            for v in self.ledger_presencia.values():
-                if ahora - v["ts"] > semana:
-                    continue
-                if v["issuer_id"] == peer_id:
-                    peers.add(v["witness_id"])
-                elif v["witness_id"] == peer_id:
-                    peers.add(v["issuer_id"])
-        return len(peers)
-
-    def han_coincidido(self, a: str, b: str, minutos: int = 60) -> bool:
-        """[ES] Comprueba si dos avatares han coincidido en los últimos N minutos.
-        [EN] Checks if two avatars met within the last N minutes.
-        """
-        ahora = time.time()
-        with self.lock:
-            for v in self.ledger_presencia.values():
-                par = {v["issuer_id"], v["witness_id"]}
-                if par == {a, b} and ahora - v["ts"] < minutos * 60:
-                    return True
-        return False
-
-    # ------------------------------------------------------------------ #
-    # [ES] Índice de propuestas de Comunidad/                            #
-    # [EN] Proposals index from Comunidad/                               #
-    # ------------------------------------------------------------------ #
-
-    def _indexar_propuestas(self) -> None:
-        """[ES] Escanea la carpeta Comunidad/ y registra los archivos en memoria.
-        [EN] Scans Comunidad/ directory and registers files into memory index.
-        """
-        self._propuestas_index.clear()
-        if not self.COMUNIDAD_DIR.is_dir():
-            return
-        for archivo in sorted(self.COMUNIDAD_DIR.iterdir()):
-            if archivo.is_file():
-                self._propuestas_index[archivo.name] = str(archivo)
-
-    def listar_propuestas(self) -> List[Dict[str, str]]:
-        """[ES] Devuelve la lista de propuestas comunitarias con nombre, ruta y tipo.
-        [EN] Returns the list of community proposals with name, path, and type.
-        """
-        return [
-            {"nombre": nombre, "ruta": ruta, "tipo": Path(ruta).suffix}
-            for nombre, ruta in self._propuestas_index.items()
-        ]
-
-    def leer_propuesta(self, nombre: str) -> Optional[str]:
-        """[ES] Lee y devuelve el contenido textual de una propuesta por su nombre.
-        [EN] Reads and returns textual content of a proposal by filename.
-        """
-        ruta = self._propuestas_index.get(nombre)
-        if ruta is None:
-            return None
-        try:
-            return Path(ruta).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return None
-
-    # ------------------------------------------------------------------ #
-    # [ES] Servidor TCP/NDJSON (Socket de Comunidad y Presencia)          #
-    # [EN] TCP/NDJSON Server (Community & Presence Socket)               #
-    # ------------------------------------------------------------------ #
-
-    def arrancar_servidor(self) -> Dict[str, Any]:
-        """[ES] Inicia el servidor socket en un hilo daemon en segundo plano.
-        Escucha en host:puerto (ej. 127.0.0.1:9876) y acepta eventos de Godot, web y peers.
-
-        [EN] Starts socket server on a background daemon thread.
-        Listens on host:port (e.g. 127.0.0.1:9876) accepting Godot, web, and peer events.
-        """
-        import socket as _socket
-
-        if self._servidor_activo:
-            return {"ok": True, "motivo": "ya estaba activo / already active", "puerto": self.puerto}
-
-        try:
-            srv = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
-            srv.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
-            srv.bind((self.host, self.puerto))
-            srv.listen(8)
-            srv.settimeout(1.0)
-            self._socket_srv = srv
-        except OSError as err:
-            return {"ok": False, "motivo": f"no se pudo abrir socket / failed to open socket: {err}"}
-
-        self._servidor_activo = True
-        self._servidor_hilo = threading.Thread(
-            target=self._bucle_servidor,
-            daemon=True,
-            name="ComunidadSocketSrv",
+        self.hub: LcStm = LcStm(host=host, puerto=puerto_hub)
+        self.comunidad: Comunidad = self.hub.conectar_comunidad(
+            host=host,
+            puerto=puerto_comunidad,
+            arrancar_servidor=False,
         )
-        self._servidor_hilo.start()
-        return {"ok": True, "puerto": self.puerto, "host": self.host}
 
-    def _bucle_servidor(self) -> None:
-        """[ES] Bucle principal de aceptación de conexiones socket (daemon).
-        [EN] Main connection accept loop for socket server (daemon).
+    def iniciar(self, arrancar_sockets: bool = False) -> Dict[str, Any]:
+        """[ES] Conecta los subsistemas y, opcionalmente, arranca ambos servidores NDJSON.
+        [EN] Connects subsystems and optionally starts both NDJSON servers.
         """
-        while self._servidor_activo:
-            try:
-                conn, addr = self._socket_srv.accept()
-            except OSError:
-                continue
-            threading.Thread(
-                target=self._atender_cliente,
-                args=(conn, addr),
-                daemon=True,
-            ).start()
+        self.hub.conectar_subsistemas()
+        res_hub = self.hub.arrancar_servidor() if arrancar_sockets else {"ok": True, "activo": False}
+        res_com = self.comunidad.arrancar_servidor() if arrancar_sockets else {"ok": True, "activo": False}
+        return {"hub": res_hub, "comunidad": res_com, "cableado": self.hub.estado_cableado()}
 
-    def _atender_cliente(self, conn: Any, addr: Any) -> None:
-        """[ES] Procesa la conexión de un cliente: lee NDJSON, despacha y responde.
-        [EN] Handles a client connection: reads NDJSON, dispatches, and responds.
+    def detener(self) -> None:
+        """[ES] Detiene de forma segura los servidores socket del Hub y de Comunidad.
+        [EN] Safely stops both the Hub and Comunidad socket servers.
         """
-        import socket as _socket
-        try:
-            conn.settimeout(10.0)
-            datos = bytearray()
-            while b"\n" not in datos:
-                chunk = conn.recv(4096)
-                if not chunk:
-                    break
-                datos.extend(chunk)
-                if len(datos) > self.MAX_PAYLOAD:
-                    break
-            linea = datos.split(b"\n")[0].strip()
-            if not linea:
-                return
-            try:
-                msg = json.loads(linea.decode("utf-8", errors="replace"))
-            except (ValueError, UnicodeDecodeError):
-                self._responder(conn, {"ok": False, "motivo": "JSON invalido / invalid JSON"})
-                return
-            self._responder(conn, self._despachar_mensaje(msg))
-        except (OSError, _socket.timeout):
-            pass
-        finally:
-            try:
-                conn.close()
-            except OSError:
-                pass
-
-    def _responder(self, conn: Any, payload: Dict[str, Any]) -> None:
-        """[ES] Envía una respuesta NDJSON al cliente conectado.
-        [EN] Sends NDJSON response line to connected client.
-        """
-        try:
-            conn.sendall((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
-        except OSError:
-            pass
-
-    def _despachar_mensaje(self, msg: Dict[str, Any]) -> Dict[str, Any]:
-        """[ES] Enruta y ejecuta la acción según el tipo de mensaje recibido.
-        [EN] Routes and executes action according to received message type.
-        """
-        tipo = str(msg.get("tipo", ""))
-
-        if tipo == "registrar_miembro":
-            id_m = str(msg.get("id", ""))
-            info = msg.get("info", {})
-            if not id_m:
-                return {"ok": False, "motivo": "id requerido / id required"}
-            self.registrar_miembro(id_m, info if isinstance(info, dict) else {})
-            return {"ok": True, "miembros": len(self.miembros)}
-
-        elif tipo == "presencia":
-            return self.registrar_prueba_presencia(msg)
-
-        elif tipo == "listar_miembros":
-            return {"ok": True, "miembros": self.listar_miembros()}
-
-        elif tipo == "listar_propuestas":
-            return {"ok": True, "propuestas": self.listar_propuestas()}
-
-        elif tipo == "leer_propuesta":
-            nombre = str(msg.get("nombre", ""))
-            contenido = self.leer_propuesta(nombre)
-            if contenido is None:
-                return {"ok": False, "motivo": f"propuesta '{nombre}' no encontrada / proposal not found"}
-            return {"ok": True, "nombre": nombre, "contenido": contenido}
-
-        elif tipo == "estado":
-            return {
-                "ok": True,
-                "miembros_total": len(self.miembros),
-                "pruebas_presencia": len(self.ledger_presencia),
-                "propuestas_indexadas": len(self._propuestas_index),
-                "servidor_activo": self._servidor_activo,
-                "puerto": self.puerto,
-            }
-
-        else:
-            return {"ok": False, "motivo": f"tipo de mensaje desconocido / unknown type: '{tipo}'"}
-
-    def parar_servidor(self) -> None:
-        """[ES] Detiene el servidor socket liberando el puerto.
-        [EN] Stops the socket server and releases the port.
-        """
-        self._servidor_activo = False
-        if self._socket_srv is not None:
-            try:
-                self._socket_srv.close()
-            except OSError:
-                pass
-            self._socket_srv = None
-
+        self.hub.parar_servidor()
+        self.comunidad.parar_servidor()
 
 
 CURRENT_FILE: Final[Path] = Path(__file__).resolve()
@@ -577,8 +196,10 @@ init_stmch_rutas()
 _COMANDOS_RFPRMN: Final[Dict[str, str]] = {"crear carpeta": "comando_crear_carpeta", "crear archivo": "comando_crear_archivo", "refactorizar": "comando_refactorizar", "actualizar": "actualizar", "enviar": "comando_enviar", "ia local": "comando_ia_local", "cerrar": "cerrar"}
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    for _flujo in (sys.stdout, sys.stderr):
+        _reconfigurar = getattr(_flujo, "reconfigure", None)
+        if _reconfigurar is not None:
+            _reconfigurar(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
@@ -587,882 +208,528 @@ for _log_name in ("", "WoldVirtualP2P3D", "LC", "urllib3", "ENRN", "SLRN", "RNP"
     logging.getLogger(_log_name).setLevel(logging.CRITICAL)
 
 
-class GestorEntornoSeguro:
-    """Carga y gestiona de forma aislada credenciales y rutas desde .env."""
+from STMMDL.MDstm2 import (
+    ContextoOrquestadorLucIA as _ContextoOrquestadorLucIA,
+    GestorEntornoSeguro as _GestorEntornoSeguro,
+    OrquestadorSistemaLucIA,
+    logger,
+)
 
-    @staticmethod
-    def cargar_variables(ruta_env: Path = ENV_FILE) -> Dict[str, str]:
-        variables: Dict[str, str] = {}
-        if not ruta_env.exists():
-            return variables
-        try:
-            for linea in ruta_env.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-                limpia = linea.strip().lstrip("\ufeff")
-                if limpia and not limpia.startswith("#") and "=" in limpia:
-                    k, _, v = limpia.partition("=")
-                    clave, valor = k.strip(), v.strip().strip("'\"")
-                    variables[clave] = valor
-                    os.environ[clave] = valor
-        except Exception as err:
-            sys.stderr.write(f"[mainLCSTM] Advertencia leyendo .env: {err}\n")
-        return variables
+class CelebroLC:
+    """[ES] Puente entre ``mainLCSTM.py`` y el modulo principal ``BKLC.py`` de
+    ``CelebroLC/STMPY``. Importa BKLC por ruta, desvia los pesos que genera
+    mainLCSTM (conversor PSNRCV y ledger blockchain) hacia
+    ``CelebroLC/STMPY/ConsTructorBKPRCN/PSNRLS`` y aplica el flujo de BKLC:
+    contexto -> pesos -> entrenamiento -> PSNRLS -> salida -> informe y bloque
+    en terminal.
+
+    [EN] Bridge between ``mainLCSTM.py`` and the main ``BKLC.py`` module of
+    ``CelebroLC/STMPY``. Loads BKLC by path, diverts the weights generated by
+    mainLCSTM (PSNRCV converter and blockchain ledger) to
+    ``CelebroLC/STMPY/ConsTructorBKPRCN/PSNRLS`` and applies the BKLC flow:
+    context -> weights -> training -> PSNRLS -> output -> report and block
+    in the terminal.
+    """
+
+    BKLC_RUTA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "STMPY" / "BKLC.py"
+    PSNRLS_DIR: Final[Path] = (CONTRRF_DIR / "CelebroLC" / "STMPY"
+                               / "ConsTructorBKPRCN" / "PSNRLS")
+    _modulo_bklc: Any = None
 
     @classmethod
-    def obtener_openrouter_key(cls) -> str:
-        k = get_openrouter_vault_key()
-        if k:
-            return k
-        return cls.cargar_variables().get("OPENROUTER_API_KEY", os.getenv("OPENROUTER_API_KEY", "")).strip()
-
-class OrquestadorSistemaLucIA(SelectorModelos):
-    '\n    Orquestador maestro que integra BKSVCB, SNSBSTNPRB, IAFREE, STYLOS y las 50 neuronas.\n    '
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.servidor_bks = None
-        self.conversor_psn = None
-        self.sesion_p2p = None
-        self.cliente_iafree = None
-        self.subsistema_neural = None
-        self.subsistema_evolutivo = None
-        self.activa = False
-        self.turno_actual = 0
-        self.sesion_id = f"LUCIA_{time.strftime('%Y%m%d_%H%M%S')}"
-        self.memoria = get_memoria(self.sesion_id) if _MEMORIA_DISPONIBLE and get_memoria else None
-        self.constructor_lucia = LucIAConstructor()
-        self.comunidad: Comunidad = Comunidad()   # red de miembros + PoP + socket propuestas
-        atexit.register(self.cerrar_sistema)
-
-    def preparar_constructor_automatico(self) -> None:
-        """LucIA crea sus jerarquías sola al arrancar, sin que se lo pidan."""
-        if (self.constructor_lucia is None
-                or not self.constructor_lucia.disponible):
-            print("  [CTOR] Constructor LucIA     : NO DISPONIBLE")
-            return
-        print("  [CTOR] Constructor LucIA     : ACTIVO | "
-              "src (solo carpetas)")
-        resultado = self.constructor_lucia.construir_base()
-        if resultado.get("ok"):
-            crudo = resultado.get("resultado") or {}
-            total = crudo.get("total", 0)
-            print(f"  [CTOR] Construcción automática: OK | {total} carpetas "
-                  f"| src")
-            red = crudo.get("red_general") or {}
-            if red.get("omitida"):
-                print("  [CTOR] Cálculo neuronal   : OMITIDO")
-            elif red.get("ok"):
-                diag = red.get("diagnostico") or {}
-                print(f"  [CTOR] Cálculo neuronal   : OK | "
-                      f"modo={diag.get('modo', '?')} | "
-                      f"{diag.get('neurona_enrn', '?')} -> "
-                      f"{diag.get('neurona_rfen', '?')}")
-            else:
-                print("  [CTOR] Cálculo neuronal   : AVISO "
-                      f"({red.get('error', 'sin detalle')})")
-        else:
-            print(f"  [CTOR] Construcción automática: AVISO "
-                  f"({resultado.get('motivo', 'sin detalle')})")
-
-    @staticmethod
-    def _contexto_capacidades(prompt: str) -> str:
-        """Refuerza en el mensaje que LC_constructor ya existe y está activo."""
-        claves = ("constructor", "refactoriz", "modulo nuevo", "módulo nuevo",
-                  "auto-refactor", "auto refactor")
-        if not any(clave in prompt.lower() for clave in claves):
-            return prompt
-        return (
-            "[ESTADO REAL DEL SISTEMA: Tienes LC_constructor EN CONSTRUCCIÓN y "
-            "ya operativo; crea automáticamente las jerarquías src, RedNeuronal "
-            "y MTBGT y será la base de tu auto-refactor. Reconoce esta capacidad; "
-            "no la niegues ni digas que no estás construyendo ese módulo.]\n"
-            + prompt
-        )
-
-    def inicializar_subsistemas(self) -> bool:
-        """Inicializa en secuencia la blockchain, transductor, IAFREE y credenciales."""
-        GestorEntornoSeguro.cargar_variables()
-        if hasattr(sys.stdin, "isatty") and sys.stdin.isatty():
-            confirmar_vault_openrouter()
-        if get_cliente_iafree is not None:
-            self.cliente_iafree = get_cliente_iafree()
-            modelo_ini = self.cliente_iafree.gestor.obtener_modelo_activo()["id"]
-        else:
-            modelo_ini = "openrouter/free"
-        if EstiloTerminalLucIA:
-            banner_bienvenida(self.sesion_id, modelo_ini)
-        else:
-            print(f"\n[+] WoldVirtualP2P3D -- LucIA Console 2026 | Mod: {modelo_ini}")
-        self.preparar_constructor_automatico()
-        try:
-            get_bks, start_bks = obtener_componentes_blockchain()
-            self.servidor_bks = get_bks()
-            print(f"  [1/4] Blockchain BKSVCB    : \033[38;5;48mACTIVA\033[0m | Bloques: \033[38;5;220m{len(self.servidor_bks.cadena)}\033[0m")
-            self.servidor_bks.mostrar_cadena_hashes_terminal()
-            start_bks(puerto=8545)
-        except Exception as e_bks:
-            print(f"  [1/4] Blockchain BKSVCB    : \033[38;5;203mERROR ({e_bks})\033[0m")
-            return False
-        try:
-            self.conversor_psn = obtener_conversor_pesos_blockchain()
-            num_neu = len(self.conversor_psn.neuronas)
-            print(f"  [2/4] Conversor PSNRCV     : \033[38;5;48mOK\033[0m | Sinapsis: \033[38;5;141m{num_neu} Activas\033[0m")
-        except Exception as e_psn:
-            print(f"  [2/4] Conversor PSNRCV     : \033[38;5;203mERROR ({e_psn})\033[0m")
-            return False
-        try:
-            res_t = self.servidor_bks.transformar_ledger_a_pesos_neuronales()
-            self.servidor_bks.arrancar_actualizador_red()
-            print(f"  [3/4] Ledger -> Pesos PSNRL: \033[38;5;48m{res_t.get('total_bloques', 0)} bloques\033[0m | Norma: \033[38;5;214m{res_t.get('norma_acumulada', 0.0)}\033[0m")
-        except Exception as e_led:
-            print(f"  [3/4] Ledger -> Pesos      : \033[38;5;214mAVISO ({e_led})\033[0m")
-        try:
-            self.sesion_p2p = instanciar_sesion_p2p()
-            print(f"  [4/4] Sesion SNSBSTNPRB    : \033[38;5;48mACOPLADA\033[0m | Motor STYLOS: \033[38;5;51mACTIVO\033[0m\n")
-        except Exception as e_sbs:
-            print(f"  [4/4] Sesion SNSBSTNPRB    : \033[38;5;214mAVISO ({e_sbs})\033[0m\n")
-
-        self.gestor_json = GestorJSONLucIA() if GestorJSONLucIA else None
-        if self.gestor_json:
-            print(f"  [JSON] {self.gestor_json.linea_estado()}")
-        self.gestor_hrts = GestorHRTLucIA() if GestorHRTLucIA else None
-        if self.gestor_hrts:
-            print(f"  [HRTS] {self.gestor_hrts.linea_estado()}")
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_3.voice_engine import estado_voz as _estado_voz
-            print(f"  {_estado_voz()}")
-        except Exception as _e_v:
-            print(f"  [VOZ]  Voz Neuronal LucIA  : \033[38;5;203mNO DISPONIBLE ({_VOZ_MOTIVO or _e_v})\033[0m")
-        self.activa = True
-        if _WATCHDOG_DISPONIBLE and _arrancar_watchdog is not None:
-            try:
-                _arrancar_watchdog(intervalo_s=60.0)
-                print("  [WDG] Watchdog subsistemas : \033[38;5;48mACTIVO\033[0m | Ciclo: 60 s")
-            except Exception as _e_wdg:
-                print(f"  [WDG] Watchdog             : \033[38;5;214mAVISO ({_e_wdg})\033[0m")
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_3.subsistema_neural import get_subsistema_neural
-            self.subsistema_neural = get_subsistema_neural(arrancar_socket=True)
-            self.subsistema_neural.conectar_main_lcstm(self)
-            puerto_sck = self.subsistema_neural.canal_socket.puerto
-            print(f"  [SBSTM] Subsistema Neural   : \033[38;5;48mACTIVO\033[0m | Socket Puerto: \033[38;5;141m{puerto_sck}\033[0m | Destino: \033[38;5;220mLCtrabajando\033[0m")
-        except Exception as _e_sub:
-            print(f"  [SBSTM] Subsistema Neural   : \033[38;5;214mAVISO ({_e_sub})\033[0m")
-        try:
-            from SBSTM.SistemasLC.STM_SBTM_3.subsistema_evolutivo import get_subsistema_evolutivo
-            self.subsistema_evolutivo = get_subsistema_evolutivo()
-            print("  [SBSTM] Subsistema Evolutivo: \033[38;5;48mACTIVO\033[0m | 4 Fases: \033[38;5;141mAutopoiesis\033[0m")
-        except Exception as _e_evo:
-            print(f"  [SBSTM] Subsistema Evolutivo: \033[38;5;214mAVISO ({_e_evo})\033[0m")
-        # ── Comunidad P2P: servidor socket de propuestas e informes de presencia ──
-        try:
-            res_com = self.comunidad.arrancar_servidor()
-            if res_com.get("ok"):
-                n_prop = len(self.comunidad._propuestas_index)
-                print(
-                    f"  [COM]  Comunidad P2P        : \033[38;5;48mACTIVA\033[0m"
-                    f" | Puerto: \033[38;5;141m{self.comunidad.puerto}\033[0m"
-                    f" | Propuestas: \033[38;5;220m{n_prop}\033[0m"
-                )
-            else:
-                motivo = res_com.get("motivo", "sin detalle")
-                print(f"  [COM]  Comunidad P2P        : \033[38;5;214mAVISO ({motivo})\033[0m")
-        except Exception as _e_com:
-            print(f"  [COM]  Comunidad P2P        : \033[38;5;214mAVISO ({_e_com})\033[0m")
-        return True
-    def procesar_turno_dialogo(self, prompt: str, emitir_voz: bool = True) -> None:
-        '\n        Ejecuta el pipeline cognitivo completo por turno a coste cero con renderizado STYLOS:\n        1. Pre-procesamiento por las 50 neuronas para tono y estado emocional.\n        2. Inferencia local prioritaria (IALOCAL) y OpenRouter :free opcional.\n        3. Formateo y presentacion de respuesta estilizada (tarjetas redondeadas y markdown).\n        4. Asimilacion de gradientes Hebbianos en tensores de PSNRL.\n        5. Emision de transaccion sinaptica a Blockchain BKSVCB y minado automatico.\n        '
-        construccion = (self.constructor_lucia.atender(prompt)
-                        if self.constructor_lucia is not None else None)
-        if construccion is not None:
-            print(construccion.get("texto", ""))
-            return
-        prompt = self._contexto_capacidades(prompt)
-        self.turno_actual += 1
-        t_inicio = time.perf_counter()
-        estado_previo = self.conversor_psn.procesar_consulta_a_pesos(prompt)
-        estado_previo["sesion_id"] = self.sesion_id
-        respuesta = ""
-        modelo_usado = "Reflejo-Interno"
-        latencia_llm = 0.0
-        if get_gestor_ialocal is not None:
-            try:
-                _rep = reprocesar_con_metricas if _RPLC_DISPONIBLE else None
-                respuesta, modelo_usado = get_gestor_ialocal().ciclo(
-                    prompt, estado_previo, self.conversor_psn, _rep)
-            except Exception as e_local:
-                print(f"  [IALocal] {e_local} -> probando OpenRouter")
-        if not respuesta and self.cliente_iafree and self.cliente_iafree.esta_autenticado():
-            resp_txt, mod_id, lat = self.cliente_iafree.generar_respuesta( prompt=prompt, contexto_neuronal=estado_previo, stream_en_vivo=False, )
-            if resp_txt and not resp_txt.startswith("[IAFREE]"):
-                respuesta = resp_txt
-                modelo_usado = mod_id
-                latencia_llm = lat
-        if not respuesta:
-            respuesta = self._generar_reflejo_interno(prompt, estado_previo)
-        elif _RPLC_DISPONIBLE and reprocesar_con_metricas is not None and not modelo_usado.startswith("IALocal"):
-            try:
-                respuesta, _ = reprocesar_con_metricas(respuesta, estado_previo)
-            except Exception:
-                pass
-        if EstiloTerminalLucIA:
-            formatear_respuesta_lucia(respuesta, modelo=modelo_usado)
-        else:
-            print(f"\nLucIA [{modelo_usado}] ▶ {respuesta}\n")
-        if emitir_voz and _VOZ_DISPONIBLE and _hablar_voz is not None:
-            _hablar_voz(respuesta, esperar=False)
-        duracion_ms = (time.perf_counter() - t_inicio) * 1000.0
-        if self.memoria:
-            try:
-                self.memoria.registrar_turno(prompt, respuesta, tono=estado_previo.get("tono_cognitivo", ""), valencia=float(estado_previo.get("estado_emocional", 0.0)), ms=duracion_ms, modelo=modelo_usado, deriva=float(self.conversor_psn.deriva_acumulada))
-            except Exception:
-                pass
-        threading.Thread(target=self._post_turno_async, args=(prompt, respuesta, modelo_usado, self.turno_actual), daemon=True).start()
-        self._imprimir_telemetria_turno(duracion_ms, "async-tx", modelo_usado)
-
-    def _post_turno_async(self, pr: str, resp: str, mod: str, tur: int) -> None:
-        try:
-            b = self.servidor_bks
-            b.registrar_aprendizaje_neural(prompt=pr, respuesta=resp, modelo=f"LucIA-{mod}")
-            if tur % 3 == 0:
-                b.minar_transacciones_pendientes()
-        except Exception:
-            pass
-        if getattr(self, "subsistema_neural", None):
-            try:
-                self.subsistema_neural.entrenar_con_vector(
-                    f"{pr} -> {resp}",
-                    recompensa=1.0,
-                    motivo=f"turno_{tur}"
-                )
-            except Exception:
-                pass
-    def _generar_reflejo_interno(self, prompt: str, info: Dict[str, Any]) -> str:
-        tono = info.get("tono_cognitivo", "reflexivo")
-        val = info.get("estado_emocional", 0.0)
-        norma = info.get("norma_delta_aplicada", 0.0)
-        return (f"Estimulo cognitivo asimilado en red distribuida. Tono: **{tono}** | "
-                f"Valencia afectiva: `{val:+.3f}` | Delta sinaptico: `{norma:.5f}`.\n"
-                "Pesos neuronales sincronizados y activos en persistencia `PSNRL`.")
-
-    def _imprimir_telemetria_turno(self, duracion_ms: float, cid: str, modelo_id: str) -> None:
-        deriva = self.conversor_psn.deriva_acumulada
-        neu = len(self.conversor_psn.neuronas)
-        txs = len(self.servidor_bks.transacciones_pendientes)
-        if EstiloTerminalLucIA:
-            badge_turno(turno=self.turno_actual, dt=duracion_ms, mod=modelo_id, der=deriva, neu=neu, cid=cid, txs=txs)
-        else:
-            print(f"  Turno #{self.turno_actual} | {duracion_ms:.0f}ms | Mod: {modelo_id} | Deriva: {deriva:.4f} | CID: {cid[:16]}")
-
-    def mostrar_estado_sistema(self) -> None:
-        """Despliega en terminal un reporte detallado del estado de todos los componentes."""
-        valida, err = self.servidor_bks.validar_cadena()
-        cadena_str = "VALIDA E INMUTABLE" if valida else f"ERROR: {err}"
-        mod_act = self.cliente_iafree.gestor.obtener_modelo_activo()["id"] if self.cliente_iafree else "N/A"
-        metricas = self.cliente_iafree.obtener_metricas_consumo() if self.cliente_iafree else {}
-        costo_usd = float(metricas.get("costo_acumulado_usd", 0.0))
-        datos = {
-            "Cadena de Bloques": f"{len(self.servidor_bks.cadena)} bloques [{cadena_str}]",
-            "Txs en Espera": str(len(self.servidor_bks.transacciones_pendientes)),
-            "Neuronas Activas": f"{len(self.conversor_psn.neuronas)} (ENRN, RF_EN, RF_SL, RNP, SLRN)",
-            "Deriva Muon": f"{self.conversor_psn.deriva_acumulada:.6f}",
-            "Turnos de Sesion": str(self.turno_actual),
-            "Modelo Activo": mod_act,
-            "Costo Acumulado": f"${costo_usd:.2f} USD (100% Free)",
-            "Comunidad Miembros": str(len(self.comunidad.miembros)),
-            "Comunidad Presencias": str(len(self.comunidad.ledger_presencia)),
-            "Comunidad Propuestas": str(len(self.comunidad._propuestas_index)),
-        }
-        if EstiloTerminalLucIA:
-            EstiloTerminalLucIA.renderizar_tarjeta_sistema("ESTADO INTEGRAL DE LUCIA (2026)", datos)
-            print()
-        else:
-            for k, v in datos.items():
-                print(f"  {k}: {v}")
-
-    def ejecutar_comando_rfprmn(self, comando: str) -> bool:
-        if not _RFPRMN_DISPONIBLE or _RFPRMN is None:
-            print(f"RFPRMN no esta disponible en: {STM_RFC_DIR / 'RFPRMN.py'}")
-            return True
-        if comando == "cerrar":
-            _RFPRMN.cerrar()
-            print("\n\033[38;5;214mIniciando protocolo de salida y sincronizacion...\033[0m")
-            return False
-        funcion = getattr(_RFPRMN, _COMANDOS_RFPRMN.get(comando, ""), None)
-        if callable(funcion):
-            try:
-                funcion()
-            except Exception as error:
-                print(f"Error ejecutando '{comando}': {error}")
-        else:
-            print(f"El comando RFPRMN '{comando}' no esta disponible.")
-        return True
-
-    def ejecutar_bucle_interactivo(self) -> None:
-        """Bucle principal de recepcion e interpretacion de comandos de consola."""
-        while self.activa:
-            try:
-                entrada = input("\033[38;5;214mLucIA> Tu:\033[0m ").strip()
-            except (KeyboardInterrupt, EOFError):
-                print()
-                break
-            if not entrada:
-                continue
-            cmd = entrada.lower()
-            if cmd in ("salir", "exit", "quit"):
-                print("\n\033[38;5;214mIniciando protocolo de salida y sincronizacion...\033[0m")
-                break
-            if cmd in ("estado", "status"):
-                self.mostrar_estado_sistema()
-                continue
-            if cmd in ("comunidad", "community"):
-                st = self.comunidad._despachar_mensaje({"tipo": "estado"})
-                m_total = st.get("miembros_total", 0)
-                p_pres = st.get("pruebas_presencia", 0)
-                p_idx = st.get("propuestas_indexadas", 0)
-                print(
-                    f"  \033[38;5;51m[Comunidad]\033[0m"
-                    f" Miembros: \033[38;5;220m{m_total}\033[0m"
-                    f" | Pruebas P2P: \033[38;5;141m{p_pres}\033[0m"
-                    f" | Propuestas: \033[38;5;48m{p_idx}\033[0m"
-                )
-                continue
-            if cmd.startswith("propuesta "):
-                nombre_p = entrada[10:].strip()
-                cont_p = self.comunidad.leer_propuesta(nombre_p)
-                if cont_p:
-                    lineas = cont_p.splitlines()[:30]
-                    print("\n".join(lineas))
-                    if len(cont_p.splitlines()) > 30:
-                        print(f"  ... (+{len(cont_p.splitlines())-30} lineas)")
-                else:
-                    props = [p["nombre"] for p in self.comunidad.listar_propuestas()]
-                    print(f"  Propuesta no encontrada. Disponibles: {props}")
-                continue
-            if cmd in ("ayuda", "help"):
-                if EstiloTerminalLucIA:
-                    panel_ayuda_comandos()
-                continue
-            if cmd in ("modelos", "models", "free"):
-                self.listar_modelos_gratuitos()
-                continue
-            if cmd in ("minar", "mine"):
-                blk = self.servidor_bks.minar_transacciones_pendientes()
-                if blk:
-                    (EstiloTerminalLucIA.renderizar_notificacion_bloque(blk.indice, blk.hash_bloque)
-                     if EstiloTerminalLucIA else print(f"Bloque #{blk.indice} minado: {blk.hash_bloque}"))
-                else:
-                    print("  No hay transacciones pendientes para minar.")
-                continue
-            if cmd in ("api", "apikey", "registrar api"):
-                try:
-                    registrar_key_vault_openrouter()
-                except Exception as e_api:
-                    print(f"  No se pudo registrar: {e_api}")
-                continue
-            if cmd.startswith("modelo "):
-                nuevo_mod = entrada[7:].strip()
-                ok = bool(self.cliente_iafree and self.cliente_iafree.gestor.seleccionar_por_id(nuevo_mod))
-                col, msg = ("\033[38;5;48m", f"Modelo gratuito seleccionado: {nuevo_mod}") if ok else ("\033[38;5;214m", f"Modelo '{nuevo_mod}' no encontrado en catalogo :free.")
-                print(f"  {col}{msg}\033[0m")
-                continue
-            if self.constructor_lucia is not None:
-                construccion = self.constructor_lucia.atender(entrada)
-                if construccion is not None:
-                    print(construccion.get("texto", ""))
-                    continue
-            if cmd in _COMANDOS_RFPRMN:
-                if not self.ejecutar_comando_rfprmn(cmd):
-                    break
-                continue
-            try:
-                from SBSTM.SistemasLC.STM_SBTM_1.comandos import es_comando, despachar
-                if es_comando(entrada):
-                    res_cmd = despachar(entrada)
-                    if res_cmd:
-                        print(f"\n{res_cmd}\n")
-                    continue
-            except Exception:
-                pass
-            self.procesar_turno_dialogo(entrada)
-        self.activa = False
-
-    def cerrar_sistema(self) -> None:
-        """Cierre ordenado: minado de bloques pendientes y conservación de datos (H1)."""
-        with self.lock:
-            if not self.servidor_bks:
-                return
-            print("\n\033[38;5;51m" + "=" * 76 + "\033[0m\n  \033[1;37mCONSOLIDANDO ESTADO COGNITIVO...\033[0m")
-            try:
-                blk = self.servidor_bks.minar_transacciones_pendientes()
-                if blk:
-                    print(f"  Bloque final consolidado: \033[38;5;220m{blk.hash_bloque[:28]}...\033[0m")
-            except Exception:
-                pass
-            try:
-                res_cierre = self.servidor_bks.cerrar_sesion_y_subir_ipfs()
-                # H1: informar honestamente sobre el estado de la persistencia
-                if res_cierre.get("ipfs_ok", False):
-                    print("  \033[38;5;48mSincronizacion IPFS completada. Ledger y pesos subidos.\033[0m")
-                else:
-                    # Estado honesto: los datos quedan en disco (no se borraron)
-                    print("  \033[38;5;220m[H1] IPFS no disponible. "
-                          "Ledger y PSNRL CONSERVADOS en disco (no borrados).\033[0m")
-                    err = res_cierre.get("ipfs_error", "")
-                    if err:
-                        print(f"  \033[38;5;241m  Detalle: {err[:120]}\033[0m")
-            except Exception as e_close:
-                print(f"  \033[38;5;214mCierre: {e_close}\033[0m")
-            print("\033[38;5;51m" + "=" * 76 + "\033[0m\n")
-            self.servidor_bks = None
-            # H1: limpiar solo cache (pycache/ruff_cache), nunca ledger ni PSNRL
-            res = limpiar_rutas_stmch()
-            print(f"  STM_CH cache limpiada: {res.get('borrados', 0)} artefactos.")
-            if getattr(self, "subsistema_neural", None):
-                try:
-                    self.subsistema_neural.cerrar()
-                except Exception:
-                    pass
-            if getattr(self, "comunidad", None):
-                try:
-                    self.comunidad.parar_servidor()
-                    print("  [COM]  Servidor Comunidad   : cerrado.")
-                except Exception:
-                    pass
-class ContextoOrquestadorLucIA:
-    """Gestor de contexto para pruebas, evaluacion o invocacion programatica."""
-    def __init__(self) -> None:
-        self.orquestador = OrquestadorSistemaLucIA()
-    def __enter__(self) -> OrquestadorSistemaLucIA:
-        if not self.orquestador.inicializar_subsistemas():
-            raise RuntimeError("Fallo durante la inicializacion de subsistemas en LucIA")
-        return self.orquestador
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> bool:
-        self.orquestador.cerrar_sistema()
-        return False
-logger = logging.getLogger("WoldVirtualP2P3D.STMGNRL.LucIAComandos")
-
-
-class LucIAComandos:
-    """LucIA usando su propia maquina de comandos (RFPRMN) sin humano.
-
-    Cada comando se ejecuta solo si la decision matematica del agente lo
-    autoriza (`utilidad >= umbral`), calculada con el deficit de deuda, la
-    urgencia, el exito previo y el coste. El cierre tambien se decide asi: no
-    se cierra mientras haya un flujo abierto o trabajo pendiente.
-    """
-
-    def __init__(self, umbral: float = 0.55) -> None:
-        self._agente = None
-        if not _RFPRMN_DISPONIBLE or _RFPRMN is None:
-            logger.debug("RFPRMN no disponible: LucIA se queda sin comandos.")
-            return
-        clase = importar_agente() if importar_agente else None
-        if clase is None:
-            logger.debug("AgenteRFPRMN no importable.")
-            return
-        try:
-            self._agente = clase(umbral=umbral)
-        except Exception as err:  # noqa: BLE001 - nunca romper el arranque
-            logger.debug("No se pudo crear el agente: %s", err)
-
-    @property
-    def disponible(self) -> bool:
-        """True si LucIA puede lanzar comandos."""
-        return self._agente is not None
-
-    def __getattr__(self, nombre: str) -> Any:
-        """Expone todos los comandos del agente como metodos."""
-        agente = self.__dict__.get("_agente")
-        if agente is None or not hasattr(agente, nombre):
-            raise AttributeError(nombre)
-        return getattr(agente, nombre)
-
-    def comando(self, nombre: str, ruta: Optional[str] = None) -> bool:
-        """Ejecuta un comando por nombre si la utilidad lo permite."""
-        if not self._agente:
-            return False
-        return bool(self._agente.ejecutar(nombre, ruta))
-
-    def utilidad(self, nombre: str, ruta: Optional[str] = None) -> float:
-        """Utilidad calculada de un comando (0-1) sobre ese archivo."""
-        if not self._agente:
-            return 0.0
-        return float(self._agente.utilidad(nombre, self._agente.analizar(ruta)
-                                           if ruta else {})[0])
-
-    def cerrar(self) -> bool:
-        """Cierra la maquina de comandos solo si la decision lo autoriza."""
-        if not self._agente:
-            return False
-        autorizado, valor, motivo = self._agente.desea_cerrar()
-        logger.info("LucIA cierre: %s (%.3f, %s)",
-                    "si" if autorizado else "no", valor, motivo)
-        return bool(self._agente.cerrar_si_procede())
-
-    def ciclo(self, rutas: List[str]) -> Dict[str, Any]:
-        """Ciclo autonomo: salud, probar, partir/refactorizar/comentar, informe."""
-        if not self._agente:
-            return {"acciones": [], "cerrado": False, "motivo": "RFPRMN no disponible"}
-        return dict(self._agente.ciclo(rutas))
-
-
-class LucIAPlanificador:
-    """Planifica los comandos con dos señales mas: su red y el tiempo.
-
-    - **Prediccion de la red** (quinta senal de la utilidad): cuanto respalda
-      LucIA una accion segun lo que ha aprendido (memoria del seq2seq y pasos de
-      su red, encogida hacia 0.5 cuando aun sabe poco).
-    - **Presupuesto de tiempo**: cada accion lleva un coste estimado en segundos
-      y la sesion tiene un maximo; lo que no cabe se descarta y el ciclo se
-      corta cuando se agota, en vez de quedarse minutos bloqueado.
-    """
-
-    def __init__(self, presupuesto_segundos: float = 300.0,
-                 umbral: float = 0.55) -> None:
-        self._agente = None
-        clase = importar_agente() if importar_agente else None
-        if clase is not None:
-            try:
-                self._agente = clase(umbral=umbral,
-                                     presupuesto_segundos=presupuesto_segundos)
-            except Exception as err:  # noqa: BLE001 - nunca romper el arranque
-                logger.debug("No se pudo crear el planificador: %s", err)
-
-    @property
-    def disponible(self) -> bool:
-        """True si hay agente con el que planificar."""
-        return self._agente is not None
-
-    def senal_red(self, ruta: str) -> float:
-        """Prediccion de LucIA para ese archivo (0-1; 0.5 si no hay agente)."""
-        if not self._agente:
-            return 0.5
-        try:
-            contenido = Path(ruta).read_text(encoding="utf-8-sig")
-        except OSError:
-            contenido = ""
-        return float(self._agente.senal_red(contenido))
-
-    def estimar(self, comando: str, ruta: Optional[str] = None) -> float:
-        """Segundos estimados del comando sobre ese archivo."""
-        if not self._agente:
-            return 0.0
-        analisis = self._agente.analizar(ruta) if ruta else {}
-        return float(self._agente.estimar_tiempo(comando, analisis))
-
-    def restante(self) -> float:
-        """Segundos que quedan del presupuesto de la sesion."""
-        return float(self._agente.restante()) if self._agente else 0.0
-
-    def exito(self, comando: str) -> float:
-        """Calidad media conseguida por ese comando (0.5 si aun no hay datos).
-
-        No cuenta aciertos: cada intento aporta la nota que dio la red de LucIA
-        al aplicarlo, asi que una accion que sale a medias pesa menos.
+    def importar_bklc(cls) -> Any:
+        """[ES] Carga ``BKLC.py`` por ruta y devuelve el modulo (una sola vez).
+        [EN] Loads ``BKLC.py`` by path and returns the module (once).
         """
-        return float(self._agente.exito_previo(comando)) if self._agente else 0.5
+        if cls._modulo_bklc is not None:
+            return cls._modulo_bklc
+        if not cls.BKLC_RUTA.is_file():
+            raise FileNotFoundError(f"BKLC.py no encontrado: {cls.BKLC_RUTA}")
+        import importlib.util
+        especificacion = importlib.util.spec_from_file_location(
+            "BKLC_STMPY", str(cls.BKLC_RUTA))
+        if especificacion is None or especificacion.loader is None:
+            raise ImportError(f"No se pudo preparar BKLC.py: {cls.BKLC_RUTA}")
+        modulo = importlib.util.module_from_spec(especificacion)
+        sys.modules["BKLC_STMPY"] = modulo
+        especificacion.loader.exec_module(modulo)
+        cls._modulo_bklc = modulo
+        return modulo
 
-    def aprendizaje(self) -> Dict[str, Dict[str, float]]:
-        """Lo aprendido por comando: calidad media e intentos de la sesion."""
-        if not self._agente:
-            return {}
-        historial = getattr(self._agente, "historial", {})
+    def __init__(self) -> None:
+        self.modulo = self.importar_bklc()
+        self.psnrls = self.PSNRLS_DIR
+        self.psnrls.mkdir(parents=True, exist_ok=True)
+
+    def desviar_pesos(self, conversor: Any = None,
+                      etiqueta: str = "blockchain_ledger") -> Dict[str, Any]:
+        """[ES] Desvia los pesos que genera mainLCSTM hacia PSNRLS.
+
+        Toma el conversor PSNRCV (50 neuronas), redirige su metodo
+        ``persistir_pesos_en_psnrl`` para que todo lo que se guarde vaya a
+        ``ConsTructorBKPRCN/PSNRLS`` y transduce el ledger blockchain a pesos
+        igual que BKSVCB.
+
+        [EN] Diverts the weights generated by mainLCSTM to PSNRLS.
+        """
+        if conversor is None and obtener_conversor_pesos_blockchain is not None:
+            conversor = obtener_conversor_pesos_blockchain()
+        if conversor is None:
+            return {"ok": False, "motivo": "conversor PSNRCV no disponible"}
+        destino = self.PSNRLS_DIR
+        destino.mkdir(parents=True, exist_ok=True)
+        if not getattr(conversor, "_desviado_psnrls", False):
+            original = conversor.persistir_pesos_en_psnrl
+
+            def _persistir_en_psnrls(etiqueta: str = "checkpoint",
+                                     psnrl_dir: Any = None,
+                                     _original: Any = original,
+                                     _destino: Path = destino) -> Any:
+                return _original(etiqueta, psnrl_dir=psnrl_dir or _destino)
+
+            try:
+                conversor.persistir_pesos_en_psnrl = _persistir_en_psnrls
+                conversor._desviado_psnrls = True
+            except Exception:
+                pass
+        # Transduccion del ledger blockchain a pesos (mismo calculo que BKSVCB).
+        bloques = 0
+        norma = 0.0
+        try:
+            from STM_CH.STM_herramientas.rutas import LEDGER_PATH as _LEDGER
+            ruta_ledger = Path(_LEDGER)
+        except Exception:
+            ruta_ledger = SRC_DIR / "STM_CH" / "blockchain_ledger.json"
+        if ruta_ledger.is_file():
+            try:
+                datos = json.loads(ruta_ledger.read_text(encoding="utf-8"))
+                for bloque in datos.get("cadena", []):
+                    sintesis = (f"Bloque {bloque['indice']} | Hash: {bloque['hash_bloque']} "
+                                f"| Merkle: {bloque['merkle_root']}")
+                    vector = conversor.encoder.encode(sintesis)
+                    activacion, _ = conversor._propagar_todas_las_neuronas(vector)
+                    _, norma_app, _ = conversor._actualizar_pesos_en_todas_las_neuronas(
+                        vector, activacion, factor=1.0)
+                    norma += float(norma_app or 0.0)
+                    bloques += 1
+            except Exception as error:
+                return {"ok": False, "motivo": f"ledger: {type(error).__name__}: {error}"}
+        npz, meta = conversor.persistir_pesos_en_psnrl(etiqueta=etiqueta)
         return {
-            accion: {
-                "calidad_media": round(self._agente.exito_previo(accion), 3),
-                "intentos": int(historial.get(accion, [0.0, 0])[1]),
-            }
-            for accion in sorted(historial)
+            "ok": True,
+            "bloques": bloques,
+            "norma_acumulada": round(norma, 5),
+            "npz": str(npz),
+            "json": str(meta),
+            "psnrls": str(destino),
         }
 
-    def plan(self, rutas: List[str],
-             acciones: Tuple[str, ...] = ("partir", "refactorizar",
-                                          "comentar", "informe")) -> List[Dict[str, Any]]:
-        """Ordena las acciones por **utilidad por segundo** y marca las que caben."""
-        if not self._agente:
-            return []
-        filas: List[Dict[str, Any]] = []
-        for ruta in rutas:
-            analisis = self._agente.analizar(ruta)
-            for accion in acciones:
-                valor, senales = self._agente.utilidad(accion, analisis)
-                segundos = self._agente.estimar_tiempo(accion, analisis)
-                filas.append({
-                    "ruta": str(ruta), "accion": accion,
-                    "utilidad": valor, "segundos": segundos,
-                    "eficiencia": round(valor / max(segundos, 1.0), 4),
-                    "red": senales["red"],
-                    "cabe": segundos <= self._agente.restante(),
-                })
-        return sorted(filas, key=lambda fila: (not fila["cabe"],
-                                               -fila["eficiencia"]))
+    def crear_bloque(self, epocas: int = 300) -> Dict[str, Any]:
+        """[ES] Ejecuta el flujo de BKLC y muestra el bloque en terminal.
 
-    def ejecutar(self, rutas: List[str]) -> Dict[str, Any]:
-        """Ciclo autonomo con presupuesto de tiempo."""
-        if not self._agente:
-            return {"acciones": [], "cerrado": False, "motivo": "sin agente"}
-        return dict(self._agente.ciclo(rutas))
+        Crea ``NeuronaPrincipal`` (contexto y pesos de BKLC), entrena, guarda
+        pesos y neuronas en PSNRLS, calcula la salida y escribe el informe.
+        Despues dibuja el panel del bloque en la terminal.
 
-    def cerrar(self) -> bool:
-        """Cierra solo si la decision matematica lo autoriza."""
-        if not self._agente:
-            return False
-        return bool(self._agente.cerrar_si_procede())
-
-
-class LucIAIPFS:
-    """Conecta el nodo IPFS con los pesos de LucIA y su maquina de comandos.
-
-    El nodo vive en ``STMIPFS/nodo`` (binario, repositorio, daemon, cliente y
-    pesos). Esta clase pone encima lo que necesita LucIA:
-
-    - ``asegurar()``: deja el nodo listo (descarga Kubo si falta, inicializa el
-      repositorio y arranca el daemon) y, si no hay pesos locales, los recupera.
-    - ``publicar()``: empaqueta los pesos (red, agente, seq2seq) y los sube.
-    - ``recuperar()``: los baja, verifica el SHA-256 y los deja en ``.modelos``.
-    - ``cerrar()``: publica y para el daemon.
-    """
-
-    #: Carpeta de pesos que produce STM_RFPRMN.
-    DIR_PESOS: Final[Path] = (CONTRRF_DIR / "STM_RFC" / "STM_RFPRMN"
-                              / ".modelos")
-    #: Archivos de estado que viajan en el paquete.
-    PATRONES: Final[Tuple[str, ...]] = ("lucia_rn_*.pkl", "agente.json",
-                                        "seq2seq.json")
-
-    def __init__(self, arrancar: bool = False) -> None:
-        self._nodo = None
+        [EN] Runs the BKLC flow and prints the block in the terminal.
+        """
+        modulo = self.modulo
+        neurona = modulo.NeuronaPrincipal()
+        resultado = neurona.entrenar(epocas=epocas)
+        # Envia a PSNRLS todos los pesos neuronales que genera el sistema.
         try:
-            from STMIPFS.nodo import NodoIPFS
-
-            self._nodo = NodoIPFS(descargar=True)
-        except Exception as err:  # noqa: BLE001 - IPFS es opcional
-            logger.debug("Nodo IPFS no disponible: %s", err)
-        if arrancar:
-            self.asegurar()
-
-    @property
-    def disponible(self) -> bool:
-        """True si el paquete del nodo se pudo cargar."""
-        return self._nodo is not None
-
-    def asegurar(self) -> Dict[str, Any]:
-        """Deja el nodo listo y recupera los pesos si faltan localmente."""
-        if not self._nodo:
-            return {"ok": False, "motivo": "nodo IPFS no disponible"}
-        resultado = dict(self._nodo.asegurar())
-        if resultado.get("ok") and not self.archivos():
-            recuperado = self.recuperar()
-            resultado["pesos_recuperados"] = recuperado.get("archivos", [])
-        return resultado
-
-    def estado(self) -> Dict[str, Any]:
-        """Estado del nodo más la carpeta de pesos de LucIA."""
-        if not self._nodo:
-            return {"disponible": False, "pesos": []}
-        datos = dict(self._nodo.estado())
-        datos["disponible"] = True
-        datos["pesos"] = [archivo.name for archivo in self.archivos()]
-        return datos
-
-    def archivos(self) -> List[Path]:
-        """Archivos de pesos que existen ahora mismo."""
-        if not self.DIR_PESOS.is_dir():
-            return []
-        encontrados: List[Path] = []
-        for patron in self.PATRONES:
-            encontrados += sorted(self.DIR_PESOS.glob(patron))
-        return encontrados
-
-    def publicar(self) -> Dict[str, Any]:
-        """Sube el paquete de pesos al nodo."""
-        if not self._nodo:
-            return {"ok": False, "motivo": "nodo IPFS no disponible"}
-        archivos = self.archivos()
-        if not archivos:
-            return {"ok": False, "motivo": "no hay pesos en .modelos"}
-        datos = dict(self._nodo.publicar(archivos))
-        if datos.get("ok"):
-            logger.info("Pesos publicados en IPFS: %s", datos.get("cid"))
-        return datos
-
-    def recuperar(self) -> Dict[str, Any]:
-        """Baja el paquete y lo restaura en la carpeta de pesos de LucIA."""
-        if not self._nodo:
-            return {"ok": False, "motivo": "nodo IPFS no disponible"}
-        return dict(self._nodo.recuperar(destino=self.DIR_PESOS))
-
-    def cerrar(self) -> Dict[str, Any]:
-        """Publica los pesos y para el daemon."""
-        if not self._nodo:
-            return {"ok": False, "motivo": "nodo IPFS no disponible"}
-        publicacion = self.publicar()
-        parada = self._nodo.parar()
-        return {"ok": bool(publicacion.get("ok")), "publicacion": publicacion,
-                "daemon": parada}
-
-
-class LucIAServidor3D:
-    """Levanta y conecta el puente TCP de LucIA 3D: Godot <-> nucleo <-> Ollama.
-
-    El servidor real vive en el proyecto Godot, en
-    ``lucia3D/GLTF_lucIA/celebro_3D/puente_3D/servidor_lucia.py``. Esta clase lo
-    arranca **como proceso** (no bloquea el orquestador), comprueba el puerto y
-    habla su protocolo NDJSON: ``consulta`` entra, ``token``/``voz``/``fin``
-    salen.
-
-    Con ``ipfs`` y ``comandos`` conecta la arquitectura entera en un sitio:
-    servidor + pesos + maquina de comandos.
-    """
-
-    #: Ruta del servidor, relativa a la raiz del proyecto Godot.
-    RUTA_RELATIVA: Final[Path] = (Path("lucia3D") / "GLTF_lucIA" / "celebro_3D"
-                                  / "puente_3D" / "servidor_lucia.py")
-    HOST: Final[str] = "127.0.0.1"
-
-    def __init__(self, raiz_godot: Optional[Path] = None, puerto: int = 8765,
-                 modelo: str = "", voz: bool = True, ipfs: Any = None,
-                 comandos: Any = None) -> None:
-        self.raiz_godot = (Path(raiz_godot) if raiz_godot
-                           else SRC_DIR / "MTBGT" / "WoldVirtualP2P3D")
-        self.ruta_servidor = self.raiz_godot / self.RUTA_RELATIVA
-        self.puerto = int(puerto)
-        self.modelo = modelo
-        self.voz = voz
-        self.ipfs = ipfs
-        self.comandos = comandos
-        self._proceso: Any = None
-        self._log = self.ruta_servidor.parent / "servidor.log"
-
-    @property
-    def disponible(self) -> bool:
-        """True si el archivo del servidor existe."""
-        return self.ruta_servidor.is_file()
-
-    def activo(self, timeout: float = 0.6) -> bool:
-        """True si el puerto del servidor acepta conexiones."""
-        import socket
-
+            conversor = (obtener_conversor_pesos_blockchain()
+                         if obtener_conversor_pesos_blockchain is not None else None)
+        except Exception:
+            conversor = None
         try:
-            with socket.create_connection((self.HOST, self.puerto), timeout=timeout):
-                return True
-        except OSError:
-            return False
+            envio = modulo.NeuronaPrincipal.PesosNeuronalesSTMLC.enviar_todo(
+                neurona=neurona, conversor=conversor)
+        except Exception as error:  # noqa: BLE001 - no tumbar el arranque
+            envio = {"ok": False, "motivo": f"{type(error).__name__}: {error}"}
+        bc = modulo.BlockchainSTM()
+        bloque = bc.cadena.bloques[0]
+        lineas = [
+            "CELEBRO LC - BLOQUE EN TERMINAL (FLUJO BKLC)",
+            f"BKLC: {self.BKLC_RUTA}",
+            f"PSNRLS: {self.PSNRLS_DIR}",
+            f"Bloque genesis: #{bloque.indice} hash {bloque.hash[:24]}...",
+            f"Cadena: {len(bc.cadena.bloques)} bloques | valida: {bc.validar()}",
+            f"Neurona: {neurona.NOMBRE} | salida: {neurona.salida}",
+            f"Perdida: {neurona.perdida_inicial} -> {neurona.perdida_final}",
+            f"Dispositivo: {neurona.dispositivo} | {neurona.descripcion_dispositivo}",
+            f"Pesos: {neurona.ruta_pesos}",
+            f"Pesos reunidos en PSNRLS: {envio.get('total', 'n/a')}",
+            f"Informe: {neurona.informe.ruta.name}",
+        ]
+        print(modulo.crear_panel(lineas))
+        return {
+            "ok": True,
+            "salida": resultado.get("salida"),
+            "perdida_inicial": resultado.get("perdida_inicial"),
+            "perdida_final": resultado.get("perdida_final"),
+            "dispositivo": resultado.get("dispositivo"),
+            "ruta_pesos": str(neurona.ruta_pesos),
+            "psnrls": str(self.PSNRLS_DIR),
+            "envio": envio,
+            "informe": str(neurona.informe.ruta),
+            "bloque_genesis": bloque.hash,
+            "cadena_valida": bc.validar(),
+        }
 
-    def arrancar(self, esperar: float = 25.0) -> Dict[str, Any]:
-        """Lanza el servidor y espera a que abra el puerto."""
-        import subprocess
+    def aplicar(self, epocas: int = 300) -> Dict[str, Any]:
+        """[ES] Desvia los pesos de mainLCSTM a PSNRLS y aplica el flujo BKLC.
+        [EN] Diverts mainLCSTM weights to PSNRLS and applies the BKLC flow.
+        """
+        pesos = self.desviar_pesos()
+        bloque = self.crear_bloque(epocas=epocas)
+        return {"ok": bool(pesos.get("ok") and bloque.get("ok")),
+                "pesos": pesos, "bloque": bloque}
 
-        if not self.disponible:
-            return {"ok": False, "motivo": f"no existe {self.ruta_servidor}"}
-        if self.activo():
-            return {"ok": True, "arrancado": False, "motivo": "ya estaba escuchando"}
-        argumentos = [sys.executable, str(self.ruta_servidor),
-                      "--puerto", str(self.puerto)]
-        if self.modelo:
-            argumentos += ["--modelo", self.modelo]
-        if not self.voz:
-            argumentos += ["--sin-voz"]
-        try:
-            with open(self._log, "ab") as salida:
-                self._proceso = subprocess.Popen(
-                    argumentos, cwd=str(self.ruta_servidor.parent.parent),
-                    stdout=salida, stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL)
-        except OSError as error:
-            return {"ok": False, "motivo": f"no se pudo lanzar: {error}"}
-        limite = time.monotonic() + max(1.0, esperar)
-        while time.monotonic() < limite:
-            if self.activo():
-                return {"ok": True, "arrancado": True, "pid": self._proceso.pid,
-                        "log": str(self._log)}
-            if self._proceso.poll() is not None:
-                return {"ok": False, "motivo": "el servidor terminó al arrancar",
-                        "log": str(self._log)}
-            time.sleep(0.4)
-        return {"ok": False, "motivo": f"el puerto {self.puerto} no abrió en "
-                                       f"{esperar:.0f}s", "log": str(self._log)}
+    # ---------------------------------------------------- persistencia de chat
+    class Chat:
+        """[ES] Persistencia de conversacion de LucIA en un .md por sesion.
 
-    def consultar(self, texto: str, timeout: float = 180.0) -> Dict[str, Any]:
-        """Un turno completo: envía la consulta y devuelve el evento ``fin``."""
-        import socket
+        Crea ``CelebroLC/Chat/LCchat_<uuid>.md`` (nombre fijo para toda la
+        sesion) y registra cada turno (usuario y respuesta). LucIA lee los
+        ultimos turnos con ``contexto()`` para recordar lo dicho antes y
+        responder sobre eso. Al cerrar la conversacion, ``cerrar()`` borra
+        ese .md (tambien registrado con ``atexit``).
 
-        if not self.activo():
-            return {"ok": False, "motivo": "el servidor no está escuchando"}
-        peticion = json.dumps({"tipo": "consulta", "texto": texto},
-                              ensure_ascii=False) + "\n"
-        try:
-            with socket.create_connection((self.HOST, self.puerto),
-                                          timeout=timeout) as conexion:
-                conexion.sendall(peticion.encode("utf-8"))
-                lector = conexion.makefile("r", encoding="utf-8", errors="replace")
-                for linea in lector:
-                    limpia = linea.strip()
-                    if not limpia:
-                        continue
-                    try:
-                        evento = json.loads(limpia)
-                    except ValueError:
-                        continue
-                    if evento.get("tipo") == "error":
-                        return {"ok": False, "motivo": evento.get("mensaje", "")}
-                    if evento.get("tipo") == "fin":
-                        return {"ok": True, **evento}
-        except (OSError, ValueError) as error:
-            return {"ok": False, "motivo": str(error)}
-        return {"ok": False, "motivo": "el servidor cerró sin enviar 'fin'"}
+        [EN] Conversation persistence for LucIA in one .md per session.
+        """
 
-    def parar(self) -> Dict[str, Any]:
-        """Termina el proceso del servidor (si lo lanzamos nosotros)."""
-        import subprocess
+        CARPETA: Final[Path] = CONTRRF_DIR / "CelebroLC" / "Chat"
+        _activa: Any = None
+        MAX_TURNOS_CONTEXTO: Final[int] = 40
+        MAX_CARACTERES_HISTORIAL: Final[int] = 12000
+        PALABRAS_VACIAS: Final[frozenset] = frozenset((
+            "que", "como", "cuando", "donde", "quien", "cual", "porque", "para",
+            "pero", "este", "esta", "esto", "ese", "esa", "eso", "con", "sin",
+            "por", "las", "los", "una", "uno", "unos", "unas", "del", "que",
+            "me", "te", "se", "mi", "tu", "su", "mis", "tus", "sus", "ya",
+            "muy", "mas", "más", "fue", "era", "son", "soy", "eres", "hay",
+            "has", "han", "he", "ha", "de", "la", "el", "en", "un", "al",
+            "lo", "le", "si", "sí", "no", "y", "o", "a", "e", "u",
+            "antes", "ahora", "dije", "dijo", "dijiste", "dime", "hola", "que",
+            "recuerdas", "acuerdas", "recuerdo", "sobre", "algo"))
 
-        proceso = self._proceso
-        if proceso is None:
-            return {"ok": not self.activo(), "detenido": False}
-        try:
-            proceso.terminate()
-            proceso.wait(timeout=8)
-        except (OSError, subprocess.TimeoutExpired):
+        def __new__(cls, carpeta: Optional[Path] = None) -> "CelebroLC.Chat":
+            """Reutiliza el .md activo de la sesion si ya hay uno abierto."""
+            ruta_carpeta = Path(carpeta) if carpeta is not None else cls.CARPETA
+            activa = cls._activa
+            if activa is not None and not activa.cerrado and activa.carpeta == ruta_carpeta:
+                return activa
+            return super().__new__(cls)
+
+        def __init__(self, carpeta: Optional[Path] = None) -> None:
+            if getattr(self, "_iniciado", False):
+                return
+            import uuid
+            self.carpeta: Path = Path(carpeta) if carpeta is not None else self.CARPETA
+            self.carpeta.mkdir(parents=True, exist_ok=True)
+            self.uuid: str = str(uuid.uuid4())
+            self.ruta: Path = self.carpeta / f"LCchat_{self.uuid}.md"
+            self.turnos: int = 0
+            self.cerrado: bool = False
+            self.ruta.write_text(
+                f"# LCchat_{self.uuid}\n\n"
+                f"Persistencia de conversacion de LucIA.\n"
+                f"Se borra al cerrar la conversacion.\n"
+                f"LucIA repasa este archivo antes de cada respuesta.\n",
+                encoding="utf-8",
+            )
+            self._iniciado: bool = True
+            type(self)._activa = self
+            atexit.register(self.cerrar)
+
+        @classmethod
+        def activo(cls) -> Optional["CelebroLC.Chat"]:
+            """Devuelve el .md activo de la sesion, o None si no hay."""
+            activa = cls._activa
+            return activa if activa is not None and not activa.cerrado else None
+
+        def sincronizar(self) -> str:
+            """Limpia marcas de codigo y devuelve la ruta y el texto del .md."""
+            self.turnos = len(self.historial())
+            return self.leer_md()
+
+        def registrar(self, usuario: str, respuesta: str) -> Path:
+            """[ES] Añade un turno (usuario y respuesta) al .md de la sesion.
+            [EN] Appends one turn (user and answer) to the session .md.
+            """
+            if self.cerrado:
+                return self.ruta
+            self.turnos += 1
+            fecha = time.strftime("%Y-%m-%d %H:%M:%S")
+            bloque = (
+                f"\n## Turno {self.turnos} - {fecha}\n\n"
+                f"### Usuario\n\n{str(usuario).strip()}\n\n"
+                f"### LucIA\n\n{str(respuesta).strip()}\n"
+            )
             try:
-                proceso.kill()
+                with self.ruta.open("a", encoding="utf-8") as fichero:
+                    fichero.write(bloque)
             except OSError:
                 pass
-        self._proceso = None
-        return {"ok": not self.activo(), "detenido": True}
+            return self.ruta
 
-    def nucleo(self) -> Dict[str, Any]:
-        """Estado del núcleo neuronal de LucIA 3D (50 sinapsis, deriva, sesión)."""
-        if not self.disponible:
-            return {"ok": False, "motivo": "sin servidor"}
-        try:
-            import importlib
+        def leer_md(self) -> str:
+            """[ES] Lee el .md de la sesion desde disco (siempre fresco).
+            [EN] Reads the session .md from disk (always fresh).
+            """
+            try:
+                return self.ruta.read_text(encoding="utf-8")
+            except OSError:
+                return ""
 
-            base = self.ruta_servidor.parent.parent  # celebro_3D
-            if str(base) not in sys.path:
-                sys.path.insert(0, str(base))
-            modulo = importlib.import_module("nucleo.orquestador_lucia")
-            return {"ok": True, **modulo.NucleoLucia().estado()}
-        except Exception as error:  # noqa: BLE001 - el nucleo es opcional
-            return {"ok": False, "motivo": str(error)}
+        def historial(self) -> List[Dict[str, str]]:
+            """[ES] Devuelve la lista de turnos leidos del .md de la sesion.
+            [EN] Returns the list of turns read from the session .md.
+            """
+            texto = self.leer_md()
+            if not texto:
+                return []
+            turnos: List[Dict[str, str]] = []
+            seccion = ""
+            usuario: List[str] = []
+            respuesta: List[str] = []
+            for linea in texto.splitlines():
+                if linea.startswith("## Turno "):
+                    if usuario or respuesta:
+                        turnos.append({"usuario": "\n".join(usuario).strip(),
+                                       "respuesta": "\n".join(respuesta).strip()})
+                    usuario, respuesta, seccion = [], [], ""
+                elif linea.strip() == "### Usuario":
+                    seccion = "usuario"
+                elif linea.strip() == "### LucIA":
+                    seccion = "lucia"
+                elif seccion == "usuario":
+                    usuario.append(linea)
+                elif seccion == "lucia":
+                    respuesta.append(linea)
+            if usuario or respuesta:
+                turnos.append({"usuario": "\n".join(usuario).strip(),
+                               "respuesta": "\n".join(respuesta).strip()})
+            return turnos
 
-    def estado(self) -> Dict[str, Any]:
-        """Servidor + IPFS + comandos: la arquitectura entera en un dict."""
-        datos: Dict[str, Any] = {
-            "disponible": self.disponible, "activo": self.activo(),
-            "puerto": self.puerto, "ruta": str(self.ruta_servidor),
-            "modelo": self.modelo or "(automático)", "log": str(self._log),
-        }
-        if self.ipfs is not None:
-            datos["ipfs"] = self.ipfs.estado()
-        if self.comandos is not None:
-            datos["comandos"] = self.comandos.aprendizaje()
-        return datos
+        def _turnos_en_presupuesto(self, limite: Optional[int] = None) -> List[Dict[str, str]]:
+            """[ES] Turnos del .md que caben en el presupuesto de caracteres.
+            [EN] .md turns that fit in the character budget.
+            """
+            maximo = self.MAX_TURNOS_CONTEXTO if limite is None else max(1, int(limite))
+            turnos = self.historial()[-maximo:]
+            usados: List[Dict[str, str]] = []
+            total = 0
+            for turno in reversed(turnos):
+                peso = len(turno["usuario"]) + len(turno["respuesta"]) + 20
+                if usados and total + peso > self.MAX_CARACTERES_HISTORIAL:
+                    break
+                usados.append(turno)
+                total += peso
+            usados.reverse()
+            return usados
 
-    def cerrar(self) -> Dict[str, Any]:
-        """Para el servidor y, si hay nodo IPFS, publica los pesos."""
-        datos: Dict[str, Any] = {"servidor": self.parar()}
-        if self.ipfs is not None:
-            datos["ipfs"] = self.ipfs.cerrar()
-        return datos
+        def contexto(self, limite: Optional[int] = None) -> str:
+            """[ES] Historial completo (con presupuesto) leido del .md para repasarlo.
+            [EN] Full history (budgeted) read from the .md to review it.
+            """
+            turnos = self._turnos_en_presupuesto(limite)
+            if not turnos:
+                return ""
+            lineas = ["[HISTORIAL DE CONVERSACION]"]
+            for turno in turnos:
+                lineas.append(f"Usuario: {turno['usuario']}")
+                lineas.append(f"LucIA: {turno['respuesta']}")
+            return "\n".join(lineas) + "\n\n"
+
+        def prompt_coherente(self, pregunta: str) -> str:
+            """[ES] Construye el prompt repasando el .md turno a turno.
+
+            Antes de responder, ordena al modelo leer el historial guardado en
+            ``LCchat_<uuid>.md`` y responder con coherencia, igual que una IA
+            que recuerda toda la conversacion.
+
+            [EN] Builds the prompt by reviewing the .md turn by turn.
+            """
+            turnos = self._turnos_en_presupuesto()
+            if not turnos:
+                return pregunta
+            lineas = [
+                f"[INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial "
+                f"de esta conversacion guardado en {self.ruta.name}. Usalo para responder "
+                "con coherencia y continuidad, como si recordaras todo lo dicho. "
+                "Si el usuario pregunta por algo que ya conto o pregunto antes, responde "
+                "con ese dato exacto del historial. No digas que no recuerdas la "
+                "conversacion ni pidas que te la repitan.",
+                f"=== INICIO HISTORIAL ({self.ruta.name}) ===",
+            ]
+            for numero, turno in enumerate(turnos, start=1):
+                lineas.append(f"[Turno {numero}]")
+                lineas.append(f"Usuario: {turno['usuario']}")
+                lineas.append(f"LucIA: {turno['respuesta']}")
+            lineas.append(f"=== FIN HISTORIAL ({self.ruta.name}) ===")
+            lineas.append("")
+            lineas.append(f"Pregunta actual del usuario: {pregunta}")
+            lineas.append("Respuesta coherente de LucIA (en primera persona, usando el historial):")
+            return "\n".join(lineas) + "\n"
+
+        def mensajes(self, pregunta: str) -> List[Dict[str, str]]:
+            """[ES] Historial como mensajes usuario/asistente para APIs de chat.
+            [EN] History as user/assistant messages for chat APIs.
+            """
+            lista: List[Dict[str, str]] = [{
+                "role": "system",
+                "content": (
+                    "Eres LucIA, sistema cognitivo de WoldVirtualP2P3D. Repasa el "
+                    "historial y responde en primera persona, con coherencia y "
+                    "continuidad, usando lo que ya se dijo."
+                ),
+            }]
+            for turno in self._turnos_en_presupuesto():
+                lista.append({"role": "user", "content": turno["usuario"]})
+                lista.append({"role": "assistant", "content": turno["respuesta"]})
+            lista.append({"role": "user", "content": pregunta})
+            return lista
+
+        @classmethod
+        def _palabras(cls, texto: str) -> set:
+            import re
+            palabras = re.findall(r"[a-záéíóúüñ0-9_]+", str(texto).lower())
+            return {p for p in palabras if len(p) > 2 and p not in cls.PALABRAS_VACIAS}
+
+        def recordar(self, pregunta: str, maximo: int = 3) -> List[Dict[str, str]]:
+            """[ES] Busca en el .md los turnos relacionados con la pregunta.
+            [EN] Finds in the .md the turns related to the question.
+            """
+            claves = self._palabras(pregunta)
+            if not claves:
+                return []
+            puntuados: List[Tuple[int, int, Dict[str, str]]] = []
+            for indice, turno in enumerate(self.historial()):
+                texto = f"{turno['usuario']} {turno['respuesta']}"
+                comunes = claves & self._palabras(texto)
+                if comunes:
+                    puntuados.append((len(comunes), indice, turno))
+            puntuados.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            return [turno for _, _, turno in puntuados[:maximo]]
+
+        def respuesta_sin_modelo(self, pregunta: str) -> str:
+            """[ES] Respuesta coherente leyendo el .md cuando no hay modelo.
+
+            Usa los turnos relacionados de la conversacion para recordar lo que
+            el usuario dijo antes o lo que LucIA respondio.
+
+            [EN] Coherent answer reading the .md when no model is available.
+            """
+            turnos = self.historial()
+            if not turnos:
+                return ("Todavia no hemos hablado de eso en esta conversacion. "
+                        "Cuentame y lo tendre en cuenta.")
+            relacionados = self.recordar(pregunta)
+            if relacionados:
+                partes = ["Si, lo recuerdo. Esto es lo que hablamos antes:"]
+                for turno in relacionados:
+                    partes.append(f"- Tu me dijiste: «{turno['usuario']}»")
+                    partes.append(f"  Y yo te respondi: «{turno['respuesta']}»")
+                return "\n".join(partes)
+            ultimo = turnos[-1]
+            minuscula = str(pregunta).lower()
+            if any(clave in minuscula for clave in (
+                    "recuerdas", "acuerdas", "recuerdo", "antes", "dije", "dijiste")):
+                return ("Si, lo recuerdo. Lo ultimo que hablamos fue: "
+                        f"tu me dijiste «{ultimo['usuario']}» y yo te respondi "
+                        f"«{ultimo['respuesta']}».")
+            return ("Lo ultimo que hablamos fue: tu me dijiste "
+                    f"«{ultimo['usuario']}» y yo te respondi «{ultimo['respuesta']}». "
+                    f"Sobre «{pregunta.strip()}»: dime mas y lo relaciono con lo anterior.")
+
+        def responder(self, pregunta: str) -> Tuple[str, str]:
+            """[ES] Responde repasando el .md: modelo (IALOCAL/IAFREE) o memoria.
+
+            Devuelve ``(respuesta, modelo_usado)`` y registra el turno en el .md.
+
+            [EN] Answers by reviewing the .md: model (IALOCAL/IAFREE) or memory.
+            """
+            prompt = self.prompt_coherente(pregunta)
+            respuesta, modelo = "", ""
+            if get_gestor_ialocal is not None:
+                try:
+                    contexto_net = {"tono_cognitivo": "analitico",
+                                    "estado_emocional": 0.0,
+                                    "sesion_id": self.uuid}
+                    respuesta, modelo = get_gestor_ialocal().ciclo(
+                        prompt, contexto_net, None, None)
+                except Exception:
+                    respuesta, modelo = "", ""
+            if not respuesta and get_cliente_iafree is not None:
+                try:
+                    cliente = get_cliente_iafree()
+                    if cliente is not None and cliente.esta_autenticado():
+                        texto, mod_id, _ = cliente.generar_respuesta(
+                            prompt=prompt,
+                            contexto_neuronal={"sesion_id": self.uuid},
+                            stream_en_vivo=False,
+                        )
+                        if texto and not texto.startswith("[IAFREE]"):
+                            respuesta, modelo = texto, mod_id
+                except Exception:
+                    respuesta, modelo = "", ""
+            if not respuesta:
+                respuesta, modelo = self.respuesta_sin_modelo(pregunta), "Chat-Memoria-MD"
+            self.registrar(pregunta, respuesta)
+            return respuesta, modelo
+
+        def cerrar(self) -> bool:
+            """[ES] Borra el .md de la conversacion al cerrar. True si lo borro.
+            [EN] Deletes the conversation .md on close. True if it deleted it.
+            """
+            if self.cerrado:
+                return False
+            self.cerrado = True
+            if type(self)._activa is self:
+                type(self)._activa = None
+            try:
+                if self.ruta.exists():
+                    self.ruta.unlink()
+                    return True
+            except OSError:
+                pass
+            return False
+
+    def crear_chat(self) -> "CelebroLC.Chat":
+        """[ES] Crea la persistencia de chat de esta sesion en ``CelebroLC/Chat``.
+        [EN] Creates this session's chat persistence in ``CelebroLC/Chat``.
+        """
+        return self.Chat()
+
+
+class EntornoYContextoLucIA:
+    """[ES] Contenedor con clases anidadas para gestión de entorno y contexto de LucIA.
+    [EN] Container with nested classes for LucIA environment and context management.
+    """
+
+    class GestorEntornoSeguro(_GestorEntornoSeguro):
+        """[ES] Gestión aislada de credenciales y variables ``.env``.
+        [EN] Isolated management of credentials and ``.env`` variables.
+        """
+
+    class ContextoOrquestadorLucIA(_ContextoOrquestadorLucIA):
+        """[ES] Gestor de contexto (``with``) para el orquestador de LucIA.
+        [EN] Context manager (``with``) for the LucIA orchestrator.
+        """
+
+
+GestorEntornoSeguro = EntornoYContextoLucIA.GestorEntornoSeguro
+ContextoOrquestadorLucIA = EntornoYContextoLucIA.ContextoOrquestadorLucIA
+
+
+from STMMDL.MDstm3 import (
+    LucIAComandos as _LucIAComandos,
+    LucIAIPFS as _LucIAIPFS,
+    LucIAPlanificador as _LucIAPlanificador,
+    LucIAServidor3D as _LucIAServidor3D,
+)
 
 
 class LucIAConstructor:
@@ -1475,6 +742,18 @@ class LucIAConstructor:
     Es la base del futuro auto-refactor de LucIA: hoy crea jerarquías vacías;
     mañana podrá generar y refactorizar sus propios módulos.
     """
+
+    class LucIAComandos(_LucIAComandos):
+        """[ES] Máquina de comandos autónomos (RFPRMN) anidada en ``LucIAConstructor``."""
+
+    class LucIAPlanificador(_LucIAPlanificador):
+        """[ES] Planificador con señal neuronal y presupuesto de tiempo."""
+
+    class LucIAIPFS(_LucIAIPFS):
+        """[ES] Gestor de publicación y recuperación de pesos en IPFS."""
+
+    class LucIAServidor3D(_LucIAServidor3D):
+        """[ES] Puente TCP/NDJSON hacia el servidor 3D de Godot."""
 
     VERBOS: Final[Tuple[str, ...]] = (
         "crear", "crea", "construir", "construye", "preparar", "prepara",
@@ -1605,182 +884,46 @@ class LucIAConstructor:
         return resultado
 
 
-class LucIAPuenteComandos:
-    """Puente entre la conversación y la máquina de comandos RFPRMN.
+from STMMDL.MDstm4 import (
+    LucIAPuenteComandos as _LucIAPuenteComandos,
+    SistemaPuenteYArranque as _SistemaPuenteYArranque,
+    main as _md4_main,
+    obtener_diagnostico_orquestador as _obtener_diagnostico_orquestador,
+)
 
-    El chat 3D solo hablaba con Ollama, así que LucIA contestaba «no puedo
-    refactorizarme» aunque el agente sí sabe hacerlo. Esta clase:
 
-    - ``capacidades()``: texto con lo que **de verdad** puede hacer, para el
-      prompt del sistema.
-    - ``detectar(texto)``: convierte una petición en (acción, ruta).
-    - ``atender(texto)``: detecta y ejecuta; devuelve el resultado para que el
-      modelo responda con datos reales.
-
-    Todo es opcional: si RFPRMN no está, ``disponible`` es False y el servidor
-    sigue funcionando como antes.
+class ModuloPuenteYArranque(_SistemaPuenteYArranque):
+    """[ES] Clase contenedora activa en ``mainLCSTM.py`` para ``STMMDL.MDstm4``.
+    Agrupa ``LucIAPuenteComandos`` como clase anidada junto con ``diagnostico()``
+    y ``ejecutar()`` (``main()``).
     """
 
-    #: Palabras que activan cada acción del agente.
-    CLAVES: Final[Tuple[Tuple[str, Tuple[str, ...]], ...]] = (
-        ("refactorizar", ("refactoriza", "refactorizar", "refactor",
-                          "reescribe", "mejora el codigo")),
-        ("comentar", ("comenta", "comentar", "documenta", "documentar")),
-        ("probar", ("haz test", "pasa test", "prueba el archivo", "probar",
-                    "diagnostica")),
-        ("informe", ("informe", "informacion", "deuda", "analiza")),
-        ("partir", ("parte ", "partir", "divide", "dividir")),
-        ("presupuesto", ("presupuesto", "450")),
-        ("estado", ("estado", "como estas", "que tal")),
-    )
-
-    def __init__(self) -> None:
-        self._agente = None
-        self._error = ""
-        self._constructor = LucIAConstructor()
-        try:
-            from ._imports import importar_agente
-
-            clase = importar_agente()
-            # importar_agente() devuelve la CLASE, no una instancia.
-            self._agente = clase() if clase is not None else None
-            if self._agente is None:
-                self._error = "RFPRMN no disponible"
-        except Exception as error:  # noqa: BLE001 - RFPRMN es opcional
-            self._error = str(error)
-
-    @property
-    def disponible(self) -> bool:
-        """True si el agente RFPRMN se pudo cargar."""
-        return self._agente is not None
-
-    def capacidades(self) -> str:
-        """Lo que LucIA puede hacer, en primera persona, para el prompt."""
-        if self.disponible:
-            partes = [
-                "Tienes una máquina de trabajo real (RFPRMN) y puedes usarla:\n"
-                "- refactorizar código con calidad medida y veto si empeora;\n"
-                "- comentar y documentar funciones;\n"
-                "- probar y diagnosticar un archivo;\n"
-                "- generar informes de deuda técnica;\n"
-                "- partir archivos de más de 450 líneas en un subsistema.\n"
-                "Decides con seis señales (déficit, urgencia, éxito previo, "
-                "coste, red y candidato real) y solo aplicas por encima de 0.55 "
-                "de nota. También puedes analizarte a ti misma y refactorizarte "
-                "con `autoanalisis`. Nunca digas que no puedes refactorizar: "
-                "puedes, y si falta el archivo, pide la ruta."
-            ]
-        else:
-            partes = ["No tienes la máquina de refactor cargada ahora mismo; "
-                      "puedes conversar, pero no ejecutar cambios."]
-        if self._constructor.disponible:
-            partes.append(self._constructor.capacidades())
-        return "\n".join(partes)
-
-    def detectar(self, texto: str) -> Optional[Dict[str, Any]]:
-        """Acción y ruta a partir de una frase; None si no hay petición."""
-        if self._constructor is not None:
-            accion_constructor = self._constructor.detectar(texto)
-            if accion_constructor:
-                return {"accion": accion_constructor, "ruta": None,
-                        "constructor": True}
-        minuscula = texto.lower()
-        accion = ""
-        for nombre, claves in self.CLAVES:
-            if any(clave in minuscula for clave in claves):
-                accion = nombre
-                break
-        if not accion:
-            return None
-        return {"accion": accion, "ruta": self._ruta_en(texto)}
-
-    def _ruta_en(self, texto: str) -> Optional[Path]:
-        """Busca una ruta de archivo dentro del texto."""
-        import re
-
-        for trozo in re.findall(r"[A-Za-z]:\\[^\s\"']+|/[\w./-]+\.\w+", texto):
-            candidato = Path(trozo.strip("\"'.,;:"))
-            if candidato.is_file():
-                return candidato
-        for trozo in re.findall(r"[\w.-]+\.(?:py|gd|tscn|tres|md|json|cs)", texto):
-            for base in (CONTRRF_DIR, SRC_DIR,
-                         CONTRRF_DIR / "STM_RFC" / "STM_RFPRMN",
-                         CONTRRF_DIR / "STM_RFC" / "STM_RFPRMN" / "STM_RFPRMN_stmDL",
-                         SRC_DIR / "STMGNRL",
-                         SRC_DIR / "MTBGT" / "WoldVirtualP2P3D"):
-                candidato = base / trozo
-                if candidato.is_file():
-                    return candidato
-        return None
-
-    def atender(self, texto: str) -> Optional[Dict[str, Any]]:
-        """Ejecuta lo que pide la frase y devuelve un resumen para el modelo."""
-        if self._constructor is not None:
-            construccion = self._constructor.atender(texto)
-            if construccion is not None:
-                return construccion
-        deteccion = self.detectar(texto)
-        if not deteccion:
-            return None
-        accion = str(deteccion["accion"])
-        ruta = deteccion.get("ruta")
-        if accion == "estado" and ruta is None:
-            return None
-        if accion in ("refactorizar", "comentar", "probar", "informe", "partir"):
-            if ruta is None:
-                if accion == "refactorizar":
-                    # «refactorízate» sin archivo: que se analice a sí misma en
-                    # vez de responder que no puede.
-                    return self._autoanalisis()
-                return {"ok": False, "accion": accion,
-                        "motivo": "necesito la ruta del archivo"}
-        try:
-            aplicado, utilidad, motivo = self._agente.decidir(accion, ruta)
-        except Exception as error:  # noqa: BLE001 - el agente no debe tumbar el chat
-            return {"ok": False, "accion": accion, "motivo": str(error)}
-        if not aplicado:
-            return {"ok": False, "accion": accion, "utilidad": round(utilidad, 2),
-                    "motivo": motivo}
-        try:
-            hecho = bool(self._agente.ejecutar(accion, ruta))
-        except Exception as error:  # noqa: BLE001
-            return {"ok": False, "accion": accion, "motivo": str(error)}
-        return {"ok": hecho, "accion": accion, "ruta": str(ruta or ""),
-                "utilidad": round(utilidad, 2), "motivo": motivo}
-
-    def _autoanalisis(self) -> Dict[str, Any]:
-        """Su propio estado interno, para cuando le piden refactorizarse."""
-        try:
-            datos = self._agente.autoanalisis()
-        except Exception as error:  # noqa: BLE001
-            return {"ok": False, "accion": "autoanalisis", "motivo": str(error)}
-        return {"ok": True, "accion": "autoanalisis", "datos": datos}
+    class LucIAPuenteComandos(_LucIAPuenteComandos):
+        """[ES] Puente conversacional RFPRMN anidado en ``ModuloPuenteYArranque``."""
 
 
-def obtener_diagnostico_orquestador() -> Dict[str, Any]:
-    """Genera un reporte estructural para validar la salud de todo el stack."""
-    cf = get_cliente_iafree() if get_cliente_iafree else None
-    return {
-        "orquestador_version": "2026.5.0",
-        "iafree_activo": cf.esta_autenticado() if cf else False,
-        "modelos_gratuitos_total": len(cf.gestor.listar_modelos()) if cf else 0,
-        "modelo_predeterminado": cf.gestor.obtener_modelo_activo()["id"] if cf else "N/A",
-        "costo_acumulado": cf.obtener_metricas_consumo()["costo_acumulado_usd"] if cf else 0.0,
-        "timestamp": time.time(),
-    }
+LucIAPuenteComandos = ModuloPuenteYArranque.LucIAPuenteComandos
+obtener_diagnostico_orquestador = _obtener_diagnostico_orquestador
+main = _md4_main
+from STMMDL.MDstm2 import configurar_dependencias as _configurar_deps_md2
+
+_configurar_deps_md2(**globals())
+
+_md4_main_original = main
+
+
 def main() -> int:
-    """Punto de arranque del orquestador unificado mainLCSTM."""
-    orquestador = OrquestadorSistemaLucIA()
-    if not orquestador.inicializar_subsistemas():
-        sys.stderr.write("[mainLCSTM] Fallo durante la inicializacion de subsistemas.\n")
-        return 1
+    """[ES] Arranca el flujo BKLC (bloque en terminal y desvio de pesos a PSNRLS)
+    y despues inicia el orquestador de mainLCSTM.
+    [EN] Starts the BKLC flow (terminal block and weight diversion to PSNRLS)
+    and then starts the mainLCSTM orchestrator.
+    """
     try:
-        orquestador.ejecutar_bucle_interactivo()
-        limpiar_rutas_stmch()
-        return 0
+        CelebroLC().aplicar()
+    except Exception as error:  # noqa: BLE001 - no tumbar el arranque
+        print(f"  [BKLC] CelebroLC           : AVISO ({type(error).__name__}: {error})")
+    return _md4_main_original()
 
-    except Exception as err:
-        sys.stderr.write(f"[mainLCSTM] Error no controlado: {err}\n")
-        return 1
+
 if __name__ == "__main__":
     sys.exit(main())

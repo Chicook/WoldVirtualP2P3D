@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -99,11 +96,19 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
 
-        /// <summary>Disparado cuando llega una réplica nueva o más reciente.</summary>
-        public event Action<ReplicaEstadoMundo>? ReplicaNueva;
+        /// <summary>
+        /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
+        /// que otro nodo de la red local la ingiera sin pasar por el portal.
+        /// </summary>
+        public string? SenalPropia { get; set; }
 
-        /// <summary>Disparado cuando cambia el número estimado de usuarios activos.</summary>
-        public event Action<int>? UsuariosActivosCambiado;
+        /// <summary>
+        /// Proveedor dinámico de señal propia; si se define, se evalúa en cada <c>GET /senal</c>.
+        /// </summary>
+        public Func<string?>? ProveedorSenalPropia { get; set; }
+
+        /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
+        public event Action<string?>? SenalRecibida;
 
         public P2PNodo(int puerto, string nombreUsuario)
         {
@@ -337,12 +342,47 @@ namespace Visor3D.RedP2P
                 };
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info));
             }
+            else if (ruta == "/senal" && ctx.Request.HttpMethod == "GET")
+            {
+                ctx.Response.StatusCode = 200;
+                string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
+                respuesta = Encoding.UTF8.GetBytes(jsonSenal);
+            }
+            else if (ruta == "/senal" && ctx.Request.HttpMethod == "POST")
+            {
+                using var lectorSenal = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                string cuerpoSenal = await lectorSenal.ReadToEndAsync().ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(cuerpoSenal))
+                {
+                    ctx.Response.StatusCode = 400;
+                    respuesta = Encoding.UTF8.GetBytes("{\"error\":\"senal vacia\"}");
+                }
+                else
+                {
+                    SenalRecibida?.Invoke(cuerpoSenal);
+                    ctx.Response.StatusCode = 200;
+                    respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                }
+            }
             else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
             {
-                string body = await LeerCuerpo(ctx).ConfigureAwait(false);
-                string url = LeerCadenaJson(body, "url");
-                string usuario = LeerCadenaJson(body, "usuario");
-                RegistrarPar(url, usuario);
+                // Registrar par remoto
+                using var reader = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("url", out var urlProp))
+                    {
+                        string? urlPar = urlProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(urlPar) && !Pares.Contains(urlPar!))
+                        {
+                            Pares.Add(urlPar!);
+                            NuevoPar?.Invoke(urlPar!);
+                        }
+                    }
+                }
+                catch { /* intencional: cuerpo JSON invalido; se ignora el par */ }
 
                 ctx.Response.StatusCode = 200;
                 respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
@@ -372,60 +412,34 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
-                if (!LimitesEntrada.EsObjetoJson(doc.RootElement)) return "";
-                return doc.RootElement.TryGetProperty(propiedad, out var prop) && prop.ValueKind == JsonValueKind.String
-                    ? prop.GetString() ?? ""
-                    : "";
-            }
-            catch { return ""; }
-        }
-
-        private void DepurarPresenciaBloqueado()
-        {
-            var limite = DateTime.UtcNow - ExpiracionPresencia;
-            foreach (var clave in _presencia.Where(p => p.Value.UltimoLatidoUtc < limite).Select(p => p.Key).ToList())
-                _presencia.Remove(clave);
-        }
-
-        /// <summary>Intenta contactar al par en <paramref name="urlPar"/> para anunciarse.</summary>
-        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica, string invitacion = "")
-        {
-            try
-            {
-                urlPar = NormalizarUrl(urlPar);
-                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return;
-                if (!UrlSegura.EsUrlParPermitida(NormalizarUrl(miUrlPublica), out _)) return;
-                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{urlPar}/peer");
-                string credencial = !string.IsNullOrWhiteSpace(invitacion) ? invitacion : TokenSesion;
-                if (!string.IsNullOrWhiteSpace(credencial))
-                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, credencial);
-                mensaje.Content = new StringContent(
-                    JsonSerializer.Serialize(new
-                    {
-                        url = NormalizarUrl(miUrlPublica),
-                        usuario = _nombreUsuario
-                    }),
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(8));
+                var payload = new StringContent(
+                    JsonSerializer.Serialize(new { url = miUrlPublica }),
                     Encoding.UTF8, "application/json");
                 using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
             }
             catch { /* el par puede no estar disponible aún */ }
         }
 
-        /// <summary>Verifica si el par en <paramref name="urlPar"/> responde al ping.</summary>
-        public static async Task<bool> PingParAsync(string urlPar, string invitacion = "")
+        /// <summary>
+        /// Verifica si el par en <paramref name="urlPar"/> responde al ping o estado del portal.
+        /// </summary>
+        public static async Task<bool> PingParAsync(string urlPar)
         {
             try
             {
-                urlPar = NormalizarUrl(urlPar);
-                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return false;
-                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(5));
-                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{urlPar}/ping");
-                if (!string.IsNullOrWhiteSpace(invitacion))
-                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, invitacion);
-                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
-                return resp.IsSuccessStatusCode;
+                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(5));
+                string baseUrl = urlPar.TrimEnd('/');
+                foreach (string ruta in new[] { "/api/p2p-status", "/ping" })
+                {
+                    try
+                    {
+                        var resp = await http.GetAsync($"{baseUrl}{ruta}").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode) return true;
+                    }
+                    catch { /* intencional: probar ruta alternativa */ }
+                }
+                return false;
             }
             catch { return false; }
         }

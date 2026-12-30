@@ -3,7 +3,6 @@
 // Generado automáticamente — no editar manualmente sin autorización.
 
 using System;
-using Visor3D.Services;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -204,11 +203,13 @@ namespace Visor3D.Seguridad.SesionUnica
                     var pipeCap = pipe;
                     _ = Task.Run(() => ManejarConexionAsync(pipeCap, ct), ct);
                 }
-                catch(OperationCanceledException){
+                catch (OperationCanceledException)
+                {
                     pipe?.Dispose();
                     break;
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     Debug.WriteLine($"[IpcCanalSeguro] Error aceptando conexión: {ex.Message}");
                     pipe?.Dispose();
                     // Breve pausa para evitar spin en caso de error persistente.
@@ -245,11 +246,13 @@ namespace Visor3D.Seguridad.SesionUnica
                 var msg  = JsonSerializer.Deserialize<MensajeIpc>(json);
                 return msg is not null ? (true, msg) : (false, null);
             }
-            catch(TimeoutException){
+            catch (TimeoutException)
+            {
                 Debug.WriteLine("[IpcCanalSeguro] LeerMensaje: timeout.");
                 return (false, null);
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[IpcCanalSeguro] LeerMensaje error: {ex.Message}");
                 return (false, null);
             }
@@ -281,7 +284,8 @@ namespace Visor3D.Seguridad.SesionUnica
                 pipe.Flush();
                 return true;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarRespuesta error: {ex.Message}");
                 return false;
             }
@@ -290,6 +294,8 @@ namespace Visor3D.Seguridad.SesionUnica
         /// <summary>
         /// Verifica que el MAC del mensaje es válido con el secreto de sesión dado.
         /// También comprueba que el nonce no haya sido usado previamente (anti-replay).
+        /// El consumo del nonce es atómico (<c>TryAdd</c>): dos peticiones concurrentes
+        /// con el mismo nonce no pueden pasar ambas (review PR #203 #3).
         /// </summary>
         public static bool VerificarMacMensaje(MensajeIpc msg, byte[] secretoSesion)
         {
@@ -297,10 +303,15 @@ namespace Visor3D.Seguridad.SesionUnica
 
             try
             {
-                if (!MacMensajeValido(msg, secretoSesion)) return false;
+                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
+                var macRecibido = Convert.FromBase64String(msg.Mac);
 
-                // Anti-replay: solo se consume el nonce cuando la firma ya es válida.
-                if (!ConsumirNonce(msg.Nonce))
+                if (!CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido))
+                    return false;
+
+                // MAC válido: consumir el nonce de forma atómica. Si ya estaba
+                // registrado (replay secuencial o concurrente), TryAdd devuelve false.
+                if (!_noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
                     return false;
@@ -308,7 +319,8 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return true;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
                 return false;
             }
@@ -480,7 +492,8 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return respuesta;
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 Debug.WriteLine($"[IpcCanalSeguro] EnviarSolicitudAsync error: {ex.Message}");
                 return null;
             }
@@ -556,10 +569,12 @@ namespace Visor3D.Seguridad.SesionUnica
                     var respuesta = ProcesarOperacion(msg);
                     EnviarRespuesta(pipe, respuesta, secreto);
                 }
-                catch(OperationCanceledException){
+                catch (OperationCanceledException)
+                {
                     Debug.WriteLine("[IpcCanalSeguro] Conexión cancelada por timeout de handshake.");
                 }
-                catch(Exception ex){
+                catch (Exception ex)
+                {
                     Debug.WriteLine($"[IpcCanalSeguro] ManejarConexionAsync error: {ex.Message}");
                 }
             }
@@ -607,18 +622,12 @@ namespace Visor3D.Seguridad.SesionUnica
                 return Denegar(msg, razon);
             }
 
-            // 4. Autorizada: se delega la ejecución real de la operación al núcleo seguro.
-            //    (El despacho por operación se integra desde NucleoSeguroLucia.)
-            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada: {operacion} token={msg.TokenId}");
-            return new RespuestaIpc
-            {
-                Ok      = true,
-                Payload = msg.Payload,
-                Nonce   = msg.Nonce,
-                Error   = null
-            };
-            respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
-            return respuestaOk;
+            // 4. Autorizada, pero el despacho real por operación aún no está
+            //    integrado desde NucleoSeguroLucia. No se reporta éxito sin
+            //    ejecución real: respuesta explícita de no implementado
+            //    (review PR #203 #4).
+            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada sin despacho: {operacion} token={msg.TokenId}");
+            return Denegar(msg, "OPERACION_NO_IMPLEMENTADA");
         }
 
         /// <summary>Construye una respuesta firmada de denegación (Ok = false).</summary>
@@ -678,7 +687,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 string datos = (resp.Nonce ?? "") + resp.Ok.ToString() + (resp.Payload ?? "");
                 return CriptoSegura.VerificarHmacBase64(secreto, datos, resp.Mac);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>

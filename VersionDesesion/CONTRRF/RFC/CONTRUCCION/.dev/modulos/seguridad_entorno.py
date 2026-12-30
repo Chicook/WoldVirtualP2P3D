@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -89,18 +90,21 @@ class GestorVenvSeguro:
 
     @staticmethod
     def obtener_interprete_seguro(estricto: bool = False) -> Path:
-        """Devuelve el intérprete canónico preferido ubicado dentro de .dev (.dev/venv o .dev/.python).
-        Si estricto=True, lanza RuntimeError si no se encuentra un intérprete contenido en .dev."""
-        if VENV_PYTHON.is_file():
-            return VENV_PYTHON
-        if PYTHON_EXE.is_file():
-            return PYTHON_EXE
-        if estricto:
-            raise RuntimeError(
-                f"[VIOLACIÓN DE AISLAMIENTO ZERO TRUST] No se localizó un intérprete de Python contenido en .dev "
-                f"({VENV_PYTHON} o {PYTHON_EXE}). Ejecución bloqueada por política de aislamiento estricto."
+        """Devuelve Python 3.15.2 dentro de .dev; bloquea fallbacks al Python del sistema."""
+        for candidato in (PYTHON_EXE, VENV_PYTHON):
+            if not candidato.is_file():
+                continue
+            res = subprocess.run(
+                [str(candidato), "--version"], capture_output=True, text=True, timeout=5, check=False
             )
-        return Path(sys.executable)
+            version = (res.stdout or res.stderr).strip()
+            if res.returncode == 0 and version == "Python 3.15.2":
+                return candidato
+            raise RuntimeError(f"Se requiere Python 3.15.2 en .dev; encontrado {version!r} en {candidato}.")
+        raise RuntimeError(
+            f"No se encontró Python 3.15.2 dentro de .dev ({PYTHON_EXE} o {VENV_PYTHON}); "
+            "se bloquea el fallback al sistema."
+        )
 
     @staticmethod
     def es_interprete_contenido(interprete: Optional[Path | str] = None) -> bool:

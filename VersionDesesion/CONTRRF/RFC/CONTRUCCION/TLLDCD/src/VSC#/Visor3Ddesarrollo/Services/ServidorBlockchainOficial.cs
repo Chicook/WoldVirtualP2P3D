@@ -48,6 +48,11 @@ namespace Visor3D.Services
         /// </summary>
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") == "1")
+            {
+                VisorLog.Info("[Blockchain] Desactivado por WVP_DISABLE_BLOCKCHAIN=1.");
+                return false;
+            }
             if (EstaEnLinea) return true;
 
             // Varias llamadas del arranque (registro de eventos y entrada al mundo)
@@ -361,15 +366,24 @@ namespace Visor3D.Services
             catch { /* intencional: limpieza de huérfano best-effort */ }
         }
 
+        /// <summary>
+        /// ES: Localiza el intérprete de Python priorizando el entorno aislado en .dev/.python.
+        /// EN: Locates the Python interpreter, prioritizing the isolated environment in .dev/.python.
+        /// </summary>
         private static string? BuscarPython()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string projectDir = GodotConfig.GetProjectPath();
             string? srcDir = Directory.GetParent(Directory.GetParent(projectDir)?.FullName ?? "")?.FullName;
+            string? construccionDir = srcDir != null ? Directory.GetParent(Directory.GetParent(srcDir)?.FullName ?? "")?.FullName : null;
 
             string[] candidatos =
             {
-                // 1. Python embebido en LC_STM (árbol activo y archivo de versiones)
+                // 1. ES: Entorno Python aislado en CONTRUCCION/.dev/.python
+                //    EN: Isolated Python environment in CONTRUCCION/.dev/.python
+                construccionDir != null ? Path.Combine(construccionDir, ".dev", ".python", "python.exe") : "",
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", ".dev", ".python", "python.exe")),
+                // 2. Python embebido en LC_STM (árbol activo y archivo de versiones)
                 GodotConfig.GetPythonExePath() ?? "",
                 srcDir != null ? Path.Combine(srcDir, "LC_STM", "python", "python.exe") : "",
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "LC_STM", "python", "python.exe")),
@@ -427,8 +441,11 @@ namespace Visor3D.Services
                 // Rutas.json fija el servidor en STM_BKCH\stm_bkch1 desde la reorganización
                 srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "stm_bkch1", "servidor_oficial.py") : "",
                 srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "servidor_oficial.py") : "",
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "STM_BKCH", "stm_bkch1", "servidor_oficial.py")),
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
+                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "STM_BKCH", "stm_bkch1", "servidor_oficial.py")),
                 Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "STM_BKCH", "stm_bkch1", "servidor_oficial.py"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "STM_BKCH", "servidor_oficial.py"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "servidor_oficial.py")
             };

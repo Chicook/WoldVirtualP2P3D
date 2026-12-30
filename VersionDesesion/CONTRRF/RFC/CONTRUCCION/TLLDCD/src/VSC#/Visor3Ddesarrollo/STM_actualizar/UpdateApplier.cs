@@ -2,6 +2,7 @@ using System;
 using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Visor3D.Seguridad.Blindaje;
 
@@ -54,10 +55,52 @@ namespace Visor3D.Update
         {
             try
             {
-                // Validación fail-closed: estado, nombre de asset, confinamiento y
-                // rehash SHA-256 del binario pendiente contra state.json.
-                if (!ValidarPendienteParaAplicar(StateFile, PendingDir, out string nuevoExe, out _))
+                if (!File.Exists(StateFile)) return false;
+
+                // Sólo se aplica si el estado lo indica explícitamente y sus datos
+                // identifican el mismo binario verificado que dejó la descarga.
+                string nombreAsset;
+                string hashEsperado;
+                long tamanoEsperado;
+                using (var doc = JsonDocument.Parse(File.ReadAllText(StateFile)))
+                {
+                    if (!doc.RootElement.TryGetProperty("apply", out var apply) || !apply.GetBoolean())
+                        return false;
+                    if (!doc.RootElement.TryGetProperty("asset", out var asset))
+                        return false;
+                    nombreAsset = asset.GetString() ?? "";
+                    if (string.IsNullOrWhiteSpace(nombreAsset) ||
+                        !string.Equals(Path.GetFileName(nombreAsset), nombreAsset, StringComparison.Ordinal) ||
+                        !nombreAsset.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                        nombreAsset.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        return false;
+                    if (!doc.RootElement.TryGetProperty("sha256", out var hash))
+                        return false;
+                    hashEsperado = hash.GetString() ?? "";
+                    if (hashEsperado.Length != 64)
+                        return false;
+                    foreach (char digito in hashEsperado)
+                        if (!Uri.IsHexDigit(digito)) return false;
+                    if (!doc.RootElement.TryGetProperty("size", out var size) || !size.TryGetInt64(out tamanoEsperado) || tamanoEsperado <= 0)
+                        return false;
+                }
+
+                if (!Directory.Exists(PendingDir)) return false;
+                string pendingRoot = Path.GetFullPath(PendingDir);
+                string nuevoExe = Path.GetFullPath(Path.Combine(pendingRoot, nombreAsset));
+                string pendingPrefix = Path.EndsInDirectorySeparator(pendingRoot)
+                    ? pendingRoot
+                    : pendingRoot + Path.DirectorySeparatorChar;
+                if (!nuevoExe.StartsWith(pendingPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(nuevoExe))
                     return false;
+
+                var info = new FileInfo(nuevoExe);
+                if (info.Length != tamanoEsperado) return false;
+                using (var stream = File.OpenRead(nuevoExe))
+                {
+                    string hashReal = Convert.ToHexString(SHA256.HashData(stream));
+                    if (!hashReal.Equals(hashEsperado, StringComparison.OrdinalIgnoreCase)) return false;
+                }
 
                 // Ruta del ejecutable en curso (funciona también en single-file).
                 string exeActual = currentExePath ?? Environment.ProcessPath ?? "";
@@ -85,121 +128,91 @@ namespace Visor3D.Update
         }
 
         /// <summary>
-        /// Comprueba el estado y el binario pendiente sin lanzar el actualizador.
-        /// Expuesto para pruebas deterministas: exige apply=true, asset .exe seguro
-        /// confinado en el directorio pendiente, sin puntos de reparseo y con
-        /// SHA-256 coincidente con el guardado.
+        /// Ejecuta el reemplazo transaccional en disco con respaldo (.old),
+        /// verificación posterior, restauración ante fallo (restore-on-failure)
+        /// y limpieza de residuos únicamente tras verificar éxito (cleanup-after-verify).
         /// </summary>
-        internal static bool ValidarPendienteParaAplicar(
-            string stateFile, string pendingDir, out string nuevoExe, out string error)
+        internal static bool AplicarConRollback(
+            string exeActual,
+            string nuevoExe,
+            string stateDir,
+            Func<string, bool>? verificador = null)
         {
-            nuevoExe = "";
-            error = "";
+            if (string.IsNullOrWhiteSpace(exeActual) || !File.Exists(exeActual))
+                return false;
+            if (string.IsNullOrWhiteSpace(nuevoExe) || !File.Exists(nuevoExe))
+                return false;
+
+            string backupPath = exeActual + ".old";
+            bool respaldado = false;
+
             try
             {
-                if (!File.Exists(stateFile))
+                if (File.Exists(backupPath))
+                    File.Delete(backupPath);
+
+                File.Move(exeActual, backupPath);
+                respaldado = true;
+
+                File.Copy(nuevoExe, exeActual, overwrite: true);
+
+                bool verificado = verificador != null
+                    ? verificador(exeActual)
+                    : File.Exists(exeActual) && new FileInfo(exeActual).Length > 0;
+
+                if (!verificado)
                 {
-                    error = "sin estado pendiente";
-                    return false;
-                }
-                if (!Directory.Exists(pendingDir))
-                {
-                    error = "sin directorio pendiente";
-                    return false;
-                }
-                if (RutasSeguras.TienePuntoReparseo(stateFile) ||
-                    RutasSeguras.TienePuntoReparseo(pendingDir))
-                {
-                    error = "ruta con punto de reparseo";
+                    RestaurarDesdeRespaldo(exeActual, backupPath);
                     return false;
                 }
 
-                string texto;
-                using (var fs = new FileStream(stateFile, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    texto = LimitesEntrada.LeerTextoAcotado(fs, 64 * 1024);
-                }
-
-                using var doc = LimitesEntrada.ParsearJson(texto, 64 * 1024);
-                var raiz = doc.RootElement;
-                if (!LimitesEntrada.EsObjetoJson(raiz))
-                {
-                    error = "estado no es un objeto JSON";
-                    return false;
-                }
-                if (!raiz.TryGetProperty("apply", out var apply) || apply.ValueKind != JsonValueKind.True)
-                {
-                    error = "apply no activo";
-                    return false;
-                }
-                if (!raiz.TryGetProperty("sha256", out var shaProp) ||
-                    shaProp.ValueKind != JsonValueKind.String)
-                {
-                    error = "sha256 ausente";
-                    return false;
-                }
-                string sha = (shaProp.GetString() ?? "").Trim().ToLowerInvariant();
-                if (!CriptoSegura.EsTokenHex(sha, 32))
-                {
-                    error = "sha256 mal formado";
-                    return false;
-                }
-                if (!raiz.TryGetProperty("asset", out var assetProp) ||
-                    assetProp.ValueKind != JsonValueKind.String)
-                {
-                    error = "asset ausente";
-                    return false;
-                }
-                string asset = (assetProp.GetString() ?? "").Trim();
-                if (!RutasSeguras.EsNombreArchivoSeguro(asset) ||
-                    !asset.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    error = "nombre de asset inválido";
-                    return false;
-                }
-
-                string destino = RutasSeguras.CombinarBajoRaiz(pendingDir, asset);
-                if (!File.Exists(destino))
-                {
-                    error = "binario pendiente inexistente";
-                    return false;
-                }
-                if (RutasSeguras.TienePuntoReparseo(destino))
-                {
-                    error = "binario pendiente con punto de reparseo";
-                    return false;
-                }
-                var info = new FileInfo(destino);
-                if (info.Length <= 0 || info.Length > LimitesEntrada.MaxDescargaActualizacion)
-                {
-                    error = "tamaño de binario pendiente fuera de límites";
-                    return false;
-                }
-
-                string? hash = CriptoSegura.Sha256ArchivoHex(destino);
-                if (hash == null || !CriptoSegura.HashHexIgual(hash, sha))
-                {
-                    error = "SHA-256 del binario pendiente no coincide";
-                    return false;
-                }
-
-                nuevoExe = destino;
+                // Cleanup-after-verify: solo tras verificación exitosa
+                LimpiarResiduos(backupPath, nuevoExe, stateDir);
                 return true;
             }
-            catch (Exception ex)
+            catch
             {
-                error = ex.Message;
+                if (respaldado)
+                    RestaurarDesdeRespaldo(exeActual, backupPath);
                 return false;
             }
         }
 
-        internal static bool ValidarRutasScript(
-            string exeActual, string nuevoExe, string baseDir, string bat)
+        private static void RestaurarDesdeRespaldo(string exeActual, string backupPath)
         {
-            return ProcesoSeguro.EsRutaBatchSegura(exeActual) &&
-                   ProcesoSeguro.EsRutaBatchSegura(nuevoExe) &&
-                   ProcesoSeguro.EsRutaBatchSegura(baseDir) &&
-                   ProcesoSeguro.EsRutaBatchSegura(bat);
+            try
+            {
+                if (File.Exists(backupPath))
+                {
+                    if (File.Exists(exeActual))
+                        File.Delete(exeActual);
+                    File.Move(backupPath, exeActual);
+                }
+            }
+            catch
+            {
+                // Best-effort restore
+            }
+        }
+
+        private static void LimpiarResiduos(string backupPath, string nuevoExe, string stateDir)
+        {
+            try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+            try { if (File.Exists(nuevoExe)) File.Delete(nuevoExe); } catch { }
+            try
+            {
+                string pendingDir = Path.Combine(stateDir, "update-pending");
+                if (Directory.Exists(pendingDir))
+                    Directory.Delete(pendingDir, recursive: true);
+            }
+            catch { }
+            try
+            {
+                string stateFile = Path.Combine(stateDir, "state.json");
+                if (File.Exists(stateFile))
+                    File.Delete(stateFile);
+            }
+            catch { }
         }
 
         /// <summary>
@@ -207,10 +220,13 @@ namespace Visor3D.Update
         /// portable (se ejecuta desde una carpeta con permiso de escritura), por
         /// lo que basta con reintentar hasta que el .exe quede desbloqueado.
         /// La espera se hace por PID (preciso) y no por nombre de imagen.
+        /// Incluye restauración automática (restore-on-failure) y limpieza solo
+        /// tras verificar la presencia del nuevo binario (cleanup-after-verify).
         /// </summary>
-        private static string ConstruirScript(string exeActual, string nuevoExe, int pid)
+        internal static string ConstruirScript(string exeActual, string nuevoExe, int pid, string? stateDirOverride = null)
         {
             string exeDir = Path.GetDirectoryName(exeActual) ?? ".";
+            string stateDir = stateDirOverride ?? BaseDir;
 
             return $$"""
                 @echo off
@@ -221,7 +237,8 @@ namespace Visor3D.Update
                 set "EXE={{exeActual}}"
                 set "EXEDIR={{exeDir}}"
                 set "NEWEXE={{nuevoExe}}"
-                set "STATEDIR={{BaseDir}}"
+                set "STATEDIR={{stateDir}}"
+                set "COPY_OK=0"
 
                 rem --- 1) Esperar a que el visor principal termine (por PID, max ~120 s) ---
                 set /a WAIT=0
@@ -245,24 +262,41 @@ namespace Visor3D.Update
                         timeout /t 1 /nobreak >NUL
                         goto retry_rename
                     )
+                    goto rollback
                 )
                 set /a TRY=0
                 :retry_copy
                 copy /Y "%NEWEXE%" "%EXE%" >NUL 2>&1
-                if errorlevel 1 (
-                    set /a TRY+=1
-                    if !TRY! LSS 20 (
-                        timeout /t 1 /nobreak >NUL
-                        goto retry_copy
-                    )
+                if not errorlevel 1 (
+                    set "COPY_OK=1"
+                    goto verify_copy
+                )
+                set /a TRY+=1
+                if !TRY! LSS 20 (
+                    timeout /t 1 /nobreak >NUL
+                    goto retry_copy
                 )
 
-                rem --- 3) Limpieza de residuos ---
+                :verify_copy
+                if "!COPY_OK!"=="1" if exist "%EXE%" goto cleanup_after_verify
+
+                :rollback
+                rem --- Restore-on-failure: restaurar respaldo original ---
+                if exist "%EXE%.old" (
+                    if exist "%EXE%" del /f /q "%EXE%" >NUL 2>&1
+                    move /Y "%EXE%.old" "%EXE%" >NUL 2>&1
+                )
+                goto relaunch
+
+                :cleanup_after_verify
+                rem --- 3) Limpieza de residuos solo tras verificar el nuevo binario ---
+                if exist "%EXE%.old" del /f /q "%EXE%.old" >NUL 2>&1
                 del /f /q "%NEWEXE%" >NUL 2>&1
                 rd /s /q "%STATEDIR%\update-pending" >NUL 2>&1
                 del /f /q "%STATEDIR%\state.json" >NUL 2>&1
 
-                rem --- 4) Relanzar el visor ya actualizado ---
+                :relaunch
+                rem --- 4) Relanzar el visor ---
                 if exist "%EXE%" start "" /D "%EXEDIR%" "%EXE%"
 
                 rem --- 5) Autodestruccion del script ---

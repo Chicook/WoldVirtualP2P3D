@@ -43,25 +43,24 @@ namespace Visor3D.RedP2P
     internal static class TunnelProcessRegistry
     {
         /// <summary>
-        /// Carpeta donde viven los ficheros de PID. Se puede redirigir con la
-        /// variable de entorno <c>WVP_TUNNEL_PID_DIR</c> (mismo patron que
-        /// <c>WVP_TUNNEL_PROVIDER</c>): las pruebas la apuntan a un directorio
-        /// temporal para no tocar el perfil real del usuario, y el producto la
-        /// deja vacia para usar <c>%LocalAppData%\WoldVirtualP2P3D</c>. Se lee en
-        /// cada llamada (no en un campo estatico) para que el desvio sea efectivo
-        /// aunque la variable se fije despues de cargar el tipo.
+        /// Directorio de los ficheros de PID. Se resuelve en cada llamada para que la variable de
+        /// entorno <c>WVP_TUNNEL_PID_DIR</c> (usada por las pruebas, para no tocar el perfil real
+        /// del usuario) surta efecto aunque se fije después de cargar el tipo.
         /// </summary>
-        private static string Carpeta =>
-            Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR") is { Length: > 0 } propia
-                ? propia
-                : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "WoldVirtualP2P3D");
+        private static string Carpeta()
+        {
+            string? overrideDir = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            if (!string.IsNullOrWhiteSpace(overrideDir)) return overrideDir;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D");
+        }
 
         private static string Archivo(string slot)
         {
-            try { Directory.CreateDirectory(Carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
-            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+            string carpeta = Carpeta();
+            try { Directory.CreateDirectory(carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
+            return Path.Combine(carpeta, $"tunnel-{slot}.pid");
         }
 
         /// <summary>Registra el PID y su hora de arranque para poder validarlo más adelante.</summary>

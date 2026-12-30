@@ -1,0 +1,55 @@
+{
+  "ciclo": 2,
+  "uuid": "2b104472-a4e9-48ec-9828-ee804080c9c7",
+  "informe": "INFO_2b104472-a4e9-48ec-9828-ee804080c9c7.md",
+  "fecha": "2026-12-24T22:24:56.173466+00:00",
+  "semilla": 3501468545,
+  "salida": 0.7531955118636825,
+  "perdida_inicial": 0.47735559670525896,
+  "perdida_final": 0.0005921976037044643,
+  "dispositivo": "xpu",
+  "ejemplos": 13,
+  "epocas": 100,
+  "ficheros": [
+    "construccion.json",
+    "pesos_neuronales.json",
+    "vector_entrada.json"
+  ],
+  "refactorizacion": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\PRY\\LCtrabajando\\ActuaLizacion",
+  "src": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\PRY\\LCtrabajando\\ActuaLizacion",
+  "lc_constructor": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\STM_RFC\\STM_RFPRMN\\LC_constructor.py",
+  "src_copiado": {
+    "ok": true,
+    "carpeta": "E:\\WoldVirtualP2P3D\\VersionDesesion\\CONTRRF\\RFC\\CONTRUCCION\\CelebroLC\\STMPY\\ConstruccionDeVersionLC\\PRY\\LCtrabajando\\ActuaLizacion",
+    "jerarquia": 886,
+    "error": ""
+  },
+  "archivos_vacios": {
+    "ok": true,
+    "creados": 21360,
+    "carpetas": 1424,
+    "lenguajes": [
+      "python",
+      "csharp",
+      "html",
+      "css",
+      "javascript",
+      "java",
+      "cpp",
+      "c",
+      "php",
+      "ruby",
+      "go",
+      "rust",
+      "typescript",
+      "sh",
+      "bat"
+    ]
+  },
+  "espejo_tlldcd": {
+    "ok": true,
+    "creados": 0,
+    "carpetas": 538,
+    "omitidos": 2308
+  }
+}

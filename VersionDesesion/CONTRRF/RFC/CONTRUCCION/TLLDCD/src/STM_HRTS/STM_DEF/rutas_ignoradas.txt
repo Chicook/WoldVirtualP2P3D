@@ -14,7 +14,7 @@
 # bloqueado en el arranque. `deteccion.allowlist_obsoleta()` lo denuncia.
 # La suite vive bajo tests/ y lleva las muestras a proposito. El codigo
 # ejecutable fuera de tests/ sigue sin poder silenciarse.
-tests/STM_test3/test_stm_def.py
+tests/STM_test3/muestras_stm_def.py
 tests/STM_test3/test_stm_def_puerta.py
 tests/STM_test3/test_stm_def_arranque.py
 STM_DOC/Desarrollo/PLAN_DEUDA_2026-12-09.md

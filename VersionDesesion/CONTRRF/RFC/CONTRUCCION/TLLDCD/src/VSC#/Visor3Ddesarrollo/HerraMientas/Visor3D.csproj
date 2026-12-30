@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <Platforms>x64</Platforms>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
 
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
@@ -41,7 +42,7 @@
     <FileVersion>$(WoldVersionFull)</FileVersion>
 
     <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
-    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (DAO 3D con runtime de LucIA integrado; conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico; túnel efímero y blockchain local)</Description>
+    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico, reconexión del túnel y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <!--
       Mundo por defecto: el PCK canonico de la rama, VSC#/wvp3d.pck, que es el

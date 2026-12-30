@@ -20,12 +20,26 @@ namespace Visor3D.Seguridad.SesionUnica
     /// </summary>
     public static class SesionUnicaGuarda
     {
+        /// <summary>
+        /// Solo en pruebas multi-instancia locales (WVP_INSTANCE_ID + WVP_DEV_MULTI_INSTANCE=1)
+        /// se relaja el bloqueo único de PC para poder abrir 2+ perfiles en la misma máquina.
+        /// En producción permanece siempre desactivado (Zero-Trust estricto).
+        /// </summary>
+        internal static bool ModoMultiInstanciaDesarrollo =>
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")) &&
+            string.Equals(Environment.GetEnvironmentVariable("WVP_DEV_MULTI_INSTANCE"), "1", StringComparison.Ordinal);
+
         // ─────────────────────────────────────────────────────────────────────
         // Punto 1: Comprobar ANTES de abrir el registro
         // ─────────────────────────────────────────────────────────────────────
 
         public static bool ComprobarAntesDeRegistro(Window? owner = null)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log("[SesionUnica] Modo multi-instancia de desarrollo activo: registro aislado permitido.");
+                return true;
+            }
             try
             {
                 var revision = NucleoSeguroLucia.Instancia.EvaluarSeguridad();
@@ -91,6 +105,11 @@ namespace Visor3D.Seguridad.SesionUnica
 
         public static bool SellarDespuesDeRegistro(string uuid)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log($"[SesionUnica] Modo multi-instancia de desarrollo: omitiendo sellado HKCU para {uuid[..Math.Min(8, uuid.Length)]}.");
+                return true;
+            }
             try
             {
                 RegistroPcUnico.RegistrarCuenta(uuid, out string codigoBase32);
@@ -127,6 +146,11 @@ namespace Visor3D.Seguridad.SesionUnica
 
         public static bool ComprobarSesionActivaEnPc(string uuid, Window? owner = null)
         {
+            if (ModoMultiInstanciaDesarrollo)
+            {
+                Log($"[SesionUnica] Modo multi-instancia de desarrollo: login permitido para {uuid[..Math.Min(8, uuid.Length)]}.");
+                return true;
+            }
             try
             {
                 var revision = NucleoSeguroLucia.Instancia.EvaluarSeguridad();

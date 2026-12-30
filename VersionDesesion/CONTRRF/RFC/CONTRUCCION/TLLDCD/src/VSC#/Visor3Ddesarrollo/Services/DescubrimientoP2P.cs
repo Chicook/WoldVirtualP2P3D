@@ -20,9 +20,6 @@ namespace Visor3D.Services
     /// </summary>
     public static class DescubrimientoP2P
     {
-        // Puertos leídos de la tabla única (ConfigRed) en vez de repetir el
-        // literal: si un lado cambia 8911/8912, el otro lo sigue y test_config_red
-        // lo verifica (aportacion 6 de la hoja de ruta: un contrato de red C#).
         public const int PuertoBeacon = Visor3D.RedP2P.ConfigRed.PuertoBalizaUdp;
         public const int PuertoGodot = Visor3D.RedP2P.ConfigRed.PuertoMotorWs;
         private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
@@ -34,6 +31,8 @@ namespace Visor3D.Services
         {
             public List<string> Nodos { get; } = new();
             public Dictionary<string, int> Puertos { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Puerto HTTP de la API P2P por IP (baliza <c>_API_</c>): señal y DAO, no el mundo.</summary>
+            public Dictionary<string, int> PuertosApi { get; } = new(StringComparer.OrdinalIgnoreCase);
             public string? Error { get; set; }
         }
 
@@ -82,9 +81,23 @@ namespace Visor3D.Services
 
                     int puerto = PuertoGodot;
                     int idxWs = mensaje.IndexOf("_WS_", StringComparison.Ordinal);
-                    if (idxWs > 0 && int.TryParse(mensaje.Substring(idxWs + 4).Trim(), out int p) && p > 0 && p <= 65535)
+                    if (idxWs > 0)
                     {
-                        puerto = p;
+                        // El sufijo _WS_ puede ir seguido de _API_: cortar en el
+                        // siguiente '_' para no intentar parsear "8911_API_7890".
+                        string resto = mensaje.Substring(idxWs + 4);
+                        int corte = resto.IndexOf('_');
+                        if (corte >= 0) resto = resto[..corte];
+                        if (int.TryParse(resto.Trim(), out int p) && p > 0 && p <= 65535)
+                            puerto = p;
+                    }
+
+                    int idxApi = mensaje.IndexOf("_API_", StringComparison.Ordinal);
+                    if (idxApi > 0
+                        && int.TryParse(mensaje.Substring(idxApi + 5).Trim(), out int pa)
+                        && pa > 0 && pa <= 65535)
+                    {
+                        res.PuertosApi[ip] = pa;
                     }
 
                     res.Puertos[ip] = puerto;

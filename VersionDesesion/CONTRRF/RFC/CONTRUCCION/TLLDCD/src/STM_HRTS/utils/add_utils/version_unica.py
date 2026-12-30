@@ -31,7 +31,7 @@ CSPROJ = (
     "Visor3Ddesarrollo/VisorLinux/VisorLinux.csproj",
     "Visor3Ddesarrollo/Tests/Visor3DTests.csproj",
 )
-PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion")
+PROPIEDADES_VERSION = ("Version", "AssemblyVersion", "FileVersion", "Product", "Title", "Description")
 
 
 def leer() -> Dict[str, Any]:
@@ -105,10 +105,7 @@ def comprobar() -> list[str]:
 
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         partes = set(fuente.relative_to(VSC_DIR).parts)
-        # bin/obj son salida. Actualizaciones guarda exe ya publicados y
-        # WoldVirtual3DP2P3D/Desarrollo es un arbol legacy empaquetado.
-        if partes & {"obj", "bin", "Actualizaciones"}:
-            continue
+        # bin/obj son salida. Actualizaciones guarda exe ya publicados.
         rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
         if "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue
@@ -204,7 +201,12 @@ def main(argv: list[str]) -> int:
         for problema in problemas:
             print(f"FALLO {problema}")
         return 1
-    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero y el PCK esta anclado")
+    estado_pck = (
+        "PCK presente y anclado"
+        if PCK.is_file()
+        else "PCK ausente en este arbol (ancla no verificable)"
+    )
+    print(f"OK version unica: {len(CSPROJ)} csproj heredan el numero; {estado_pck}.")
     return 0
 
 

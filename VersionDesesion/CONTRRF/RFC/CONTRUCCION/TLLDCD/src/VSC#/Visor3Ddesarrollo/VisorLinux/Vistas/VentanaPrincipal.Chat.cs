@@ -109,7 +109,7 @@ namespace Visor3D.Linux.Vistas
             {
                 _relay = new ChatRelayServer();
                 _relay.Log += mensaje => VisorLog.Info($"[chat] {mensaje}");
-                bool ok = _relay.Start(8920, 10);
+                bool ok = _relay.Start(Visor3D.RedP2P.ConfigRed.PuertoChat, Visor3D.RedP2P.ConfigRed.RangoChat);
                 VisorLog.Info(ok
                     ? $"[chat] Relay local escuchando en el puerto {_relay.Port}."
                     : "[chat] Sin relay local: este visor sólo podrá unirse como invitado.");
@@ -178,7 +178,7 @@ namespace Visor3D.Linux.Vistas
 
         private string ResolverEndpointChat()
         {
-            int puertoLocal = _relay?.Port ?? 8920;
+            int puertoLocal = _relay?.Port ?? Visor3D.RedP2P.ConfigRed.PuertoChat;
             string destino = (_destino ?? "").Trim();
             if (destino.Length == 0) return $"ws://127.0.0.1:{puertoLocal}/chat";
 
@@ -191,9 +191,10 @@ namespace Visor3D.Linux.Vistas
                 return $"{esquema}://{uri.Authority}/chat{consulta}";
             }
 
-            // IP de la red local: el relay del anfitrión escucha en 8920.
-            if (LanzadorMundo.TryParsearDestino(destino, out string host, out _))
-                return $"ws://{host}:8920/chat";
+            // IP de la red local: el relay del anfitrión se desplaza con su instancia
+            // igual que el mundo (8920 + offset del puerto de la baliza _WS_).
+            if (LanzadorMundo.TryParsearDestino(destino, out string host, out int puertoMundo))
+                return $"ws://{host}:{Visor3D.RedP2P.ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo)}/chat";
 
             return $"ws://127.0.0.1:{puertoLocal}/chat";
         }

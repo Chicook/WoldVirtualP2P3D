@@ -16,26 +16,9 @@ using Visor3D.Services;
 
 namespace Visor3D
 {
-    // ═══════════════════════════════════════════════════════════
-    // CHAT DEL METAVERSO (texto + voz + webcam)
-    // El anfitrión de la sesión retransmite; los invitados llegan a su
-    // relay por el mismo túnel público del WebNodo (ruta /chat), así
-    // que no hace falta un túnel adicional.
-    // ═══════════════════════════════════════════════════════════
-    /// <summary>
-    /// Partial class for the metaverse chat (text, voice and webcam).
-    /// Host relays; guests reach their relay via the same WebNodo public tunnel
-    /// (/chat path), so no additional tunnel is needed.
-    /// </summary>
-    /// <remarks>
-    /// Spanish: Clase parcial para el chat del metaverso (texto, voz y webcam).
-    /// Anfitrión retransmite; los invitados llegan a su relay por el mismo túnel
-    /// público del WebNodo (ruta /chat), así que no hace falta un túnel adicional.
-    /// 
-    /// English: Partial class for the metaverse chat (text, voice and webcam).
-    /// Host relays; guests reach their relay via the same WebNodo public tunnel
-    /// (/chat path), so no additional tunnel is needed.
-    /// </remarks>
+    // Extraído de MainWindow.xaml.cs (R-05): chat de texto, voz y webcam,
+    // presencia, amigos y mensajes privados. Movimiento mecánico sin cambios
+    // de comportamiento; los campos compartidos siguen en el partial principal.
     public partial class MainWindow : Window
     {
         // ═══════════════════════════════════════════════════════════
@@ -73,7 +56,7 @@ namespace Visor3D
 
             try
             {
-                _chatServer = new ChatRelayServer { TokenSesion = TokenSesionP2P };
+                _chatServer = new ChatRelayServer();
                 _chatServer.Log += mensaje => Log($"[Chat] {mensaje}");
                 if (_chatServer.Start(8920, 10))
                     Log($"[Chat] Relay local escuchando en el puerto {_chatServer.Port}.");
@@ -186,30 +169,31 @@ namespace Visor3D
         private string ResolverEndpointChat()
         {
             int puertoLocal = _chatServer?.Port ?? 8920;
-            string tokenSesion = TokenSesionP2P;
-            string consulta = string.IsNullOrWhiteSpace(tokenSesion)
-                ? ""
-                : $"?invitacion={Uri.EscapeDataString(tokenSesion)}";
-            if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
+            if (EsAnfitrionChat()) return $"ws://127.0.0.1:{puertoLocal}/chat";
 
             string anfitrion = !string.IsNullOrWhiteSpace(_hostSesionUrl)
                 ? _hostSesionUrl
                 : _urlAmigoPendiente;
             if (string.IsNullOrWhiteSpace(anfitrion))
-                return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
+                return $"ws://127.0.0.1:{puertoLocal}/chat";
 
             if (Uri.TryCreate(anfitrion, UriKind.Absolute, out Uri? uri) &&
                 (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
                 string esquema = uri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws";
+                string token = TokenSesionP2P;
+                string consulta = string.IsNullOrWhiteSpace(token)
+                    ? ""
+                    : $"?invitacion={Uri.EscapeDataString(token)}";
                 return $"{esquema}://{uri.Authority}/chat{consulta}";
             }
 
-            // IP o host:puerto de la red local: el relay del anfitrión escucha en 8920.
-            if (TryParseConnectionTarget(anfitrion, out string host, out _))
-                return $"ws://{host}:8920/chat{consulta}";
+            // IP o host:puerto de la red local: el relay del anfitrión se desplaza
+            // con su instancia igual que el mundo (8920 + offset de la baliza _WS_).
+            if (TryParseConnectionTarget(anfitrion, out string host, out int puertoMundo))
+                return $"ws://{host}:{Visor3D.RedP2P.ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo)}/chat";
 
-            return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
+            return $"ws://127.0.0.1:{puertoLocal}/chat";
         }
 
         /// <summary>
@@ -615,12 +599,9 @@ namespace Visor3D
 
         private void ActualizarBotonChat()
         {
-            string etiqueta = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
-            if (BtnSecciones_Chat.Content is TextBlock texto)
-                texto.Text = etiqueta;
-            BtnSecciones_Chat.ToolTip = _chatNoLeidos > 0
-                ? $"Abrir el chat del metaverso ({_chatNoLeidos} mensajes sin leer)"
-                : "Abrir el chat del metaverso (texto, voz y webcam)";
+            // El botón del chat vive en el menú Secciones; su texto es un TextBlock.
+            if (BtnSecciones_Chat.Content is System.Windows.Controls.TextBlock etiqueta)
+                etiqueta.Text = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
         }
 
         // ═══════════════════════════════════════════════════════════

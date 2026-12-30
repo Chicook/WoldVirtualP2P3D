@@ -28,6 +28,10 @@ class LucIANeuronBase:
     def backward(self, g: np.ndarray, e: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         raise NotImplementedError
 
+# Nombre historico usado en anotaciones; la base real de esta copia es LucIANeuronBase.
+NeuronaEntradaBase = LucIANeuronBase
+
+
 class LucIAInitializers:
     """Inicializadores locales (sustituyen a lucIA.CORE.initializers)."""
 
@@ -241,7 +245,7 @@ def clip_global(neuronas: List["NeuronaEntradaBase"], max_norma: float = 5.0) ->
     return ng
 
 def validar_lote(x: np.ndarray, dim: int) -> np.ndarray:
-    return _validate_l
+    return _validate_lote(x, dim)
 def semilla_global() -> int:
     return int(LUCIA_CONFIG.get('random_seed', 42))
 
