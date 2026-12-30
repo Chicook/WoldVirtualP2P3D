@@ -119,6 +119,12 @@ Ejecutada con autorización expresa del responsable: release **`WoldVirtualP2P3D
 actualizó al tag real (`WoldVirtualP2P3Dv2.9.12.6`); el servidor suelto
 `WoldVirtualServidorUnificado_v2.9.12.6.exe` (idéntico byte a byte al `.exe` interior del `.zip`) va dentro
 del respaldo de builds y no como asset (evita que el OTA elija un segundo `.exe` con la misma versión).
+Los 7 assets del respaldo se verificaron en remoto (nombre, tamaño y digest `sha256` frente a
+`Respaldo_DevQoderIA_2026-12-30_SHA256SUMS.txt`; el propio fichero de sumas, `f06904fb…`). Solo después
+se limpió el disco: builds (`bin/`/`obj/` de HerraMientas, Tests, Servidor.Tests y servidor; `.pytest_cache`;
+`__pycache__`), los tres binarios del paquete y los directorios de staging (`_release_20261230`,
+`_respaldo_20261230_zip`) → 7 773 272 556 B liberados; se conservan notas, README, `release.json` y
+`SHA256SUMS`.
 
 ## English summary
 

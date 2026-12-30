@@ -531,3 +531,32 @@ Petición del dueño: con el PCK de referencia (`Actualizaciones/WoldVirtual3DP2
 | Autopruebas del exe publicado vs baseline `2.9.12.3` | `--update-selftest` 4/4 OK; `--seguridad-selftest` 2 fallos en ambos; `--webnodo-selftest` 1 fallo en ambos → sin regresiones |
 | Prueba de humo del servidor publicado (env `WVP_*` aislado, túnel/LucIA apagados) | Arriba en <45 s; `/` `version 2.9.12.6`, 12 módulos; `/api/health` `ok:true`; cadena válida (`WVP-CADENA-V1`, 0 eslabones) |
 | Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src` (lectura de insumos/referencia fuera de `src` sin escribir nada allí); sin bump en `VERSION.json`, sin etiquetas, sin release ni subida a GitHub, sin comentarios GitHub |
+
+### 13.8 Publicación de la release `WoldVirtualP2P3Dv2.9.12.6` + respaldo de la jornada + limpieza (30-12-2026)
+
+Petición del dueño (autorización expresa): crear en GitHub Releases un tag `WoldVirtualP2P3Dv2.9.12.6` con descripción bilingüe ES+EN de qué hace el visor y cómo probarlo, y publicar además una copia de seguridad de todo lo desarrollado hoy, con la consiguiente limpieza **tras** subirla; sin salir de `TLLDCD/src` ni de la rama `DevQoderIA`.
+
+**Release** — tag = título `WoldVirtualP2P3Dv2.9.12.6` (nombre literal pedido por el dueño; los tags anteriores eran `v2.9.12.x`), apuntando a `bd003c869e3c79e4f4c3bc212232abff499e752d` (ya con `release.json` alineado al tag real), publicada 2026-12-30T13:29:59Z, `--latest`: https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/WoldVirtualP2P3Dv2.9.12.6. Cuerpo bilingüe: qué hace el visor (F7 servidor C# unificado de 12 módulos, F8 cadena efímera de túneles solo Cloudflare con gracia `dns-pendiente`, sesión sin historial, PSNRL efímero, fixes WebNodo/isla), cómo probarlo (7 pasos ES + 7 EN), tabla de assets, recursos embebidos, verificación declarada honestamente y respaldo. Compatibilidad OTA comprobada en código: `UpdateChecker.ParseVersion` sobre "WoldVirtualP2P3Dv2.9.12.6" da 2.0.0.0 y `ParseAssetVersion` da 2.9.12.6 → `MaxVersion` 2.9.12.6; `ElegirAsset` desempata por orden de assets, por eso el servidor suelto **no** es asset (va solo dentro del respaldo de builds). `WebNodoService.LeerReleaseLocal` usa `version`/`tag`/`assets[].url` coherentes con el tag real.
+
+| Asset de la release | Bytes | SHA-256 (verificado en remoto) |
+|---|---|---|
+| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 472 800 | `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68` |
+| `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` |
+| `release.json` | 668 | `1ec7eb713edc8fbf35662059cd370ec2fb63536c351b2e89fbd684396503e4f5` |
+| `SHA256SUMS` | 292 | `b532495a1ac1a5a8aaf269bd348bb220b5803e79e0eab65b3d22c53ee689cc31` |
+
+**Respaldo de la jornada** (`Respaldo_DevQoderIA_2026-12-30_*`, construido en staging `TLLDCD/src/_respaldo_20261230_zip/` con `crear_respaldo.py` y subido como assets de la misma release; 11 assets remotos en total):
+
+| Asset del respaldo | Bytes | SHA-256 (verificado en remoto) | Contenido |
+|---|---|---|---|
+| `..._fuente_v2.9.12.6.zip` | 347 573 | `fd39dbc2c91dfb5c032f5537bf99d3745120c71e3dca63cb73b4e2136c6eef7b` | 64 ficheros A/M de hoy en `TLLDCD/src` (`git diff --name-status 254fac31..HEAD --diff-filter=AM`), + `release.json`/`SHA256SUMS` finales + `_respaldo_meta/git_log_today.txt` + `README_RESPALDO.txt`; rutas relativas a `TLLDCD/src` |
+| `..._builds_v2.9.12.6_part01.zip` | 1 096 642 922 | `1a13867978eff98c2e44a00150f746bcad737046f000fa7346d26b503d30b563` | `HerraMientas/bin` (1002 ficheros, 1 526 323 002 B sin comprimir) |
+| `..._builds_v2.9.12.6_part02.zip` | 1 367 661 507 | `fa0145204f7c7966ac659ba2e406e370f8b947646417cb288a74448c987c9362` | `HerraMientas/obj` + `Tests/bin` (223 ficheros, 1 726 130 607 B) |
+| `..._builds_v2.9.12.6_part03.zip` | 96 019 617 | `7360dbfbef0ff71eec231a365112d60421eaf82596805cf3ff6eaef2e8a71741` | `Tests/obj`, `Servidor.Tests/{bin,obj}`, `servidor/{bin,obj}`, `.pytest_cache`, servidor suelto `.exe` (576 ficheros, 218 743 965 B) |
+| `..._MANIFIESTO.tsv` | 432 261 | `d08e24a86f38ea712daeced50161f7f9cb9f5bbc60746455eb3d31e2d84aa0af` | 1867 filas `parte/grupo/bytes/sha256/ruta` |
+| `..._RESUMEN.json` | 2 768 | `0c981dc0acc072bacfb0cd37d36d2871b5f41ed72d13db4a7eb445a4c3278b92` | commit, rango, tag, URL, totales y lista de limpieza |
+| `..._SHA256SUMS.txt` | 715 | `f06904fbb51131960692ec04266a16e13e8a9eca78bb9b87c713d714cec1eac6` | sumas de los 6 assets anteriores |
+
+Restauración: descargar la fuente + las partes necesarias de la release y descomprimir en `TLLDCD/src` (los builds son regenerables con `dotnet build`). Verificación remota: los 11 assets (`gh release view --json assets`) coinciden en nombre, tamaño y digest `sha256` con lo local antes de tocar el disco.
+
+**Limpieza posterior (solo tras verificación remota):** `HerraMientas/{bin,obj}`, `Tests/{bin,obj}`, `Servidor.Tests/{bin,obj}`, `VSC#/servidor/{bin,obj}`, `.pytest_cache` (3 374 480 096 B en builds) + los 3 binarios del paquete (`WoldVirtualP2P3Dv2.9.12.6.exe`, `WoldVirtualServidorUnificado_v2.9.12.6.exe`, `..._win-x64.zip` = 966 842 550 B, ya assets o respaldados) + 14 `__pycache__` (702 464 B) + staging `_release_20261230` (870 190 967 B) y `_respaldo_20261230_zip` (2 561 117 708 B): **7 773 272 556 B (7,24 GiB) liberados**. Se conservan en el paquete solo `README.md`, `NOTAS_DE_CAMBIO_v2.9.12.6.md`, `release.json` y `SHA256SUMS`; intactos insumos protegidos, `MTBGT/WoldVirtualP2P3D/avatares`, `.godot`, `WoldVirtual3DP2P_pckof.pck`, exe de referencia 2.9.7, `CopiaDeSeguridad/`, `godot_linux.zip`, `wvp3d.pck` y `src/VERSION.json` (sigue `2.9.12`). Los ficheros de staging que habían quedado en el índice (`addev` los había añadido) se retiran en el commit de cierre.
