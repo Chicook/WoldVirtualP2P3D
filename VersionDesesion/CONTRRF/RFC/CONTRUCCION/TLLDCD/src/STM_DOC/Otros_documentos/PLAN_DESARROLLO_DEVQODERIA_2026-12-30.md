@@ -29,6 +29,7 @@
 8. **PSNRL efímero: implementado, cableado y probado** (§9). Módulo nuevo `STM_CH/STM_herramientas/pesos_efimeros.py`, 8 ficheros cableados (principal CLI + `celebro_3D`/puente Godot + refuerzo), 7 tests nuevos. Al cerrar sesión: vuelca a RAM (registro verificado con huella SHA-256), intenta VRAM (honesto: sin backend GPU dice «NO disponible» con motivo, nunca simula), escribe un `.md` en lenguaje natural **fuera** de PSNRL y solo entonces vacía PSNRL. El ledger nunca se borra (H1 intacto).
 9. **Verificación local**: `tests/STM_test1` → **70 passed, 10 xfailed, 1 failed preexistente** (`test_config_red.py` XPASS estricto, deuda 2026-12-02, no tocada hoy). `py_compile` OK en los 10 ficheros. Smoke de cableado en directorios temporales: OK (§13).
 10. **Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5**: plan listo con inventario medido (~29 GiB de polvo dentro de `VSC#/Visor3Ddesarrollo` y raíz `VSC#`, más restos menores). **No se ha comprimido, subido ni borrado nada todavía**: exige confirmación explícita del dueño sobre la lista exacta (§10).
+11. **`DevTraeIA_rebase_test` (instrucción de merge recibida el 30-12): veredicto NO-MERGE y rama eliminada** (§7-bis). Su árbol tiene **3 ficheros** (`.gitignore` y dos `.gitignore` de `lucia3D`) frente a 4.742 de `DevQoderIA`; frente al merge-base `74503cc1` **borra 10.135 ficheros / −3.383.576 líneas** y solo añade 3 líneas de `.gitignore` que `HEAD` ya tiene (líneas 361–362); además su `.gitignore` es una variante vieja que regresaría entradas de `HEAD`. `git merge-tree` sale con código 1 (conflictos modify/delete en cascada). No aporta nada y fusionarla vaciaría el repositorio, así que **se descartó el merge**; la rama (remota, local y su worktree temporal `wvp_prep`) se eliminó el 30-12, y todo el trabajo queda en `DevQoderIA`.
 
 ---
 
@@ -43,7 +44,7 @@
 | `origin/DevGithubCopilot` | `8894d19d` | 2026-12-28 23:51 | base del PR #272 |
 | `origin/DevDevinIA` | `425d43c3` | 2026-12-23 15:52 | — |
 | `origin/DevCursorIA` | `789c492b` | 2026-12-18 14:50 | — |
-| `origin/DevTraeIA_rebase_test` | `2c73a338` | 2026-12-29 10:03 | rama de prueba ajena |
+| `origin/DevTraeIA_rebase_test` | `2c73a338` | 2026-12-29 10:03 | resto de herramienta (`wvp_prep`), árbol de 3 ficheros; veredicto NO-MERGE §7-bis; **eliminada el 30-12 (remota, local y worktree)** |
 | merge-base `DevQoderIA ↔ DevOpenCodeIA` | `74503cc1` | 2026-12-12 | — |
 
 | Artefacto | Estado | Números |
@@ -131,6 +132,35 @@ c1c01019 2026-12-07 Merge pull request #194 from Chicook/swarm-merger-0b232c53
 
 ---
 
+## 7-bis. Ampliación 30-12 — `DevTraeIA_rebase_test`: instrucción de merge y veredicto (NO-MERGE, rama eliminada)
+
+**Instrucción recibida (dueño, 30-12):** «haz un merge hacia tu rama (`DevQoderIA`) de esta rama sin conflictos y borra esta rama después; que `DevTraeIA_rebase_test` quede en `DevQoderIA`; tómalo como información adicional y añade las mejoras necesarias al plan de hoy».
+
+**Qué es realmente la rama (medido antes de fusionar):**
+
+| Medida | `DevQoderIA` (`9298f9b5`) | `origin/DevTraeIA_rebase_test` (`2c73a338`) |
+|---|---|---|
+| Ficheros en el árbol | 4.742 | **3** (`.gitignore`, `lucia3D/.gitignore`, `lucia3D/LcshLucIA/.gitignore`) |
+| Diff vs merge-base `74503cc1` | — | **10.135 borrados, 1 modificación, 0 altas: +3 / −3.383.576 líneas** |
+| `.gitignore` vs `HEAD` | blob `847ffe71` (contiene `STM_DEF/estado/` y `STM_DEF/cuarentena/` en líneas 361–362) | blob `b1850803` (variante **vieja**: esas 3 líneas coinciden, pero le faltan entradas que `HEAD` ya tiene → regresión y conflicto) |
+| `git merge-tree --write-tree HEAD 2c73a338` | — | **exit 1**, ~2.092 líneas de conflicto modify/delete; borraría miles de ficheros de `DevQoderIA` |
+
+- Historia: `a97a4b33` (18-12, rebase de `DevTraeIA` sobre el merge-base `74503cc1`) + tres commits automáticos `addev` del 29-12 10:02–10:03 (`eb6663ea` −3.515 ficheros, `411e0399` −221, `2c73a338` −289) que **vacían el árbol dejando solo 3 `.gitignore`**. El worktree local donde vivía estaba en `C:/Users/User/AppData/Local/Temp/wvp_prep` (herramienta de preparación), limpio, con 4 ficheros.
+- Su único cambio diferencial frente a `74503cc1` (las 3 líneas de `.gitignore` sobre estado HMAC/cuarentena de `STM_DEF`) **ya está en `HEAD`**; no hay ninguna mejora que rescatar.
+
+**Veredicto: NO-MERGE.** Un merge (aunque «sin conflictos» no lo sería — exit 1) vaciaría `DevQoderIA` y no aporta ni una línea nueva. Ninguna de sus 3 rutas es fuente, test ni documentación. No se hace merge ni cherry-pick.
+
+**Eliminación ejecutada (autorizada explícitamente por el dueño al nombrar la rama):**
+1. `git push origin --delete DevTraeIA_rebase_test` → remoto: `- [deleted] DevTraeIA_rebase_test`.
+2. `git worktree remove C:/Users/User/AppData/Local/Temp/wvp_prep` (limpio) + `git worktree prune` → solo queda el worktree `E:/WoldVirtualP2P3D [DevQoderIA]`.
+3. `git branch -D DevTraeIA_rebase_test` (era `2c73a338`) → sin refs locales ni remotas de la rama.
+
+**Recuperación si hiciera falta:** `2c73a338` sigue en el reflog local durante el periodo de gracia de git; se podría republicar con `git push origin 2c73a338:refs/heads/DevTraeIA_rebase_test` (no recomendado: es un artefacto roto).
+
+**Mejoras que sí aporta esta ampliación al plan:** (a) queda como caso de estudio la regla de higiene **«antes de fusionar una rama por su nombre, medir su árbol (`ls-tree | wc -l`) y su `merge-tree`»** — un nombre «rebase» no garantiza contenido útil; (b) refuerza la decisión de no tocar ramas ajenas de `DevTraeIA` y de mantener el trabajo solo en `DevQoderIA`; (c) el backlog (§8 F6) gana un punto: revisar periódicamente worktrees temporales huérfanos en `%TEMP%` y ramas `*_test`.
+
+---
+
 ## 8. Plan por fases
 
 | Fase | Objetivo | Estado hoy |
@@ -138,6 +168,7 @@ c1c01019 2026-12-07 Merge pull request #194 from Chicook/swarm-merger-0b232c53
 | **F0** | Evidencia: ramas, PRs, issue, discussion, release; mediciones reproducibles (§2, §12) | **Hecha** |
 | **F1** | Este plan en `STM_DOC/Otros_documentos/` | **Hecha** (este documento) |
 | **F2** | PSNRL efímero: módulo, cableado principal + `celebro_3D`, tests, H1 intacto (§9) | **Hecha y verificada** |
+| **F2-bis** | Ampliación: `DevTraeIA_rebase_test` — analizar, veredicto NO-MERGE y eliminar la rama (§7-bis) | **Hecha** (rama eliminada en remoto, local y worktree) |
 | **F3** | Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5 (§10) | **Pendiente de confirmación explícita del dueño** |
 | **F4** | Verificación local (`pytest tests/STM_test1`, `py_compile`, smoke de cableado) | **Hecha** (resultados en §13) |
 | **F5** | Commit y push de esta jornada **solo a `DevQoderIA`** (sin subir `informes_psnrl/` ni temporales) | **Hecha al cierre** (ver `git log -1`) |
@@ -150,6 +181,7 @@ c1c01019 2026-12-07 Merge pull request #194 from Chicook/swarm-merger-0b232c53
 4. `SBSTM/STM_CH/PSNRL` (7 JSON obsoletos `pesos_runtime_lucia_*.json`, 32 K) → incluido como polvo en §10.
 5. Refrescar el informe del PR #190 al cierre de jornada (comentario bilingüe ES+EN) **solo con confirmación**.
 6. Decidir el debate de merges `DevQoderIA ↔ DevOpenCodeIA` (PRs #190/#242) cuando el dueño lo indique.
+7. Higiene de ramas: revisar periódicamente worktrees temporales huérfanos en `%TEMP%` (p. ej. `wvp_prep`) y ramas `*_test` antes de que acumulen artefactos como `DevTraeIA_rebase_test` (§7-bis).
 
 ---
 
@@ -299,6 +331,7 @@ Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de fu
 - No toca el `.gitignore` raíz (fuera de alcance; propuesta en §8 F6).
 - No simula VRAM ni neuronas reales: lo que no ocurre se dice como que no ocurrió.
 - No re-acepta el dropper `STM_HRTS/STM_DEF/utils/session.py` bajo ninguna forma.
+- No fusiona ni «rescata» código de `DevTraeIA_rebase_test`: veredicto §7-bis (árbol de 3 ficheros que borra 10.135; `merge-tree` exit 1; 0 mejoras que rescatar). La rama se eliminó por instrucción explícita del dueño.
 
 ---
 
@@ -323,6 +356,13 @@ gh issue view 277 --repo Chicook/WoldVirtualP2P3D --json state,title,labels,upda
 gh api graphql -f query='{repository(owner:"Chicook",name:"WoldVirtualP2P3D"){discussion(number:278){title comments{totalCount}}}}'
 gh release view v2.9.12.5 --repo Chicook/WoldVirtualP2P3D --json assets   # 3 assets: 604 B, 175 B, 819613615 B
 
+# Análisis de la rama DevTraeIA_rebase_test antes de eliminarla (ampliación 30-12, §7-bis)
+git ls-tree -r --name-only 2c73a338 | wc -l          # 3 (frente a 4742 de HEAD)
+git diff --shortstat 74503cc1 2c73a338               # 10136 files changed, 3 insertions(+), 3383576 deletions(-)
+git merge-tree --write-tree --name-only HEAD 2c73a338  # exit 1 (conflictos modify/delete)
+git log --format="%h %ci %s" 74503cc1..2c73a338      # a97a4b33 + 3 commits addev (29-12 10:02-10:03) que vacían el árbol
+git worktree list                                    # había un worktree temporal wvp_prep con la rama
+
 # Tests y compilación de la jornada (solo capa Python, sin escribir cachés en src)
 cd E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
 "E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe" -m py_compile <10 ficheros tocados>
@@ -342,10 +382,12 @@ cd E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
 | `test_h1_contencion.py` (H1) | sigue en verde, asserts intactos |
 | Smoke de cableado (script temporal, sin tocar PSNRL real) | `_src_principal()` → `…/TLLDCD/src`; `_pesos_efimeros()` carga el módulo principal por ruta; `NucleoLucia` con `LUCIA_PSNRL_DIR` temporal → 2 informes (celebro + principal) y ambos PSNRL vaciados; 2.º cierre idempotente (`informes: 0`); refuerzo `conversor_cargado=True`; `_cargar_puente()` → `LucIAPuenteComandos` |
 | `src/STM_CH/PSNRL` y `src/STM_CH/informes_psnrl` reales | sin cambios ni residuos (vacíos/ausentes) |
+| Ampliación `DevTraeIA_rebase_test` (§7-bis) | árbol de 3 ficheros vs 4.742; −10.135 ficheros / −3.383.576 líneas vs merge-base; `.gitignore` ya presente en `HEAD`; `merge-tree` exit 1 → **NO-MERGE**; rama eliminada de remoto (`- [deleted]`), worktree temporal `wvp_prep` retirado y rama local borrada (`2c73a338`); `DevQoderIA` sigue en `9298f9b5` antes del commit de ampliación |
 | Commit de la jornada | Solo a `DevQoderIA`, con los ficheros de la tarea (ver `git log -1`); sin temporales ni informes runtime |
 
 **Ficheros de la jornada** (todos dentro de `TLLDCD/src`):
 - Nuevos: `STM_CH/STM_herramientas/pesos_efimeros.py`, `tests/STM_test1/test_psnrl_efimeros.py`, `STM_DOC/Otros_documentos/PLAN_DESARROLLO_DEVQODERIA_2026-12-30.md`.
 - Modificados: `STM_BKCH/stm_bkch1/BKSVCB.py`, `STMGNRL/SistemaGeneral/mainLCSTM.py`, `STMGNRL/SistemaGeneral/STMMDL/MDstm2.py`, `SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/nucleo/orquestador_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/puente_3D/servidor_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/refuerzo/aprendizaje.py`, `tests/STM_test1/test_h1_contencion.py`.
+- Ampliación del 30-12 (§7-bis): este mismo plan se actualizó en un segundo commit de la jornada; la rama `DevTraeIA_rebase_test` (`2c73a338`) se eliminó de remoto, local y worktree temporal, sin merge.
 
 **Pendiente de confirmación explícita del dueño:** ejecución de §10 (zip → subida de assets a v2.9.12.5 → borrado del polvo listado) y, si se desea, comentario bilingüe de cierre en PR #190 / discussion nueva.
