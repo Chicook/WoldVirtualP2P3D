@@ -27,8 +27,8 @@
 6. **PR #272 es ajeno** (`DevGithubCopilot` ← `DevDeepSeekHarnessIA`): `OPEN · MERGEABLE · CLEAN`, 8.564 ficheros, +3.928.549 / −4.043; 28-12. Ni propuesta para `DevQoderIA` ni asunto de esta rama: sin acción.
 7. **Discussion #278** es el cierre de jornada del 2026-12-29 de `DevTraeIA` (0 comentarios): guía de estilo bilingüe ES+EN para un cierre de jornada, pero publicar es una acción externa y queda **pendiente de confirmación** (§11).
 8. **PSNRL efímero: implementado, cableado y probado** (§9). Módulo nuevo `STM_CH/STM_herramientas/pesos_efimeros.py`, 8 ficheros cableados (principal CLI + `celebro_3D`/puente Godot + refuerzo), 7 tests nuevos. Al cerrar sesión: vuelca a RAM (registro verificado con huella SHA-256), intenta VRAM (honesto: sin backend GPU dice «NO disponible» con motivo, nunca simula), escribe un `.md` en lenguaje natural **fuera** de PSNRL y solo entonces vacía PSNRL. El ledger nunca se borra (H1 intacto).
-9. **Verificación local**: `tests/STM_test1` → **70 passed, 10 xfailed, 1 failed preexistente** (`test_config_red.py` XPASS estricto, deuda 2026-12-02, no tocada hoy). `py_compile` OK en los 10 ficheros. Smoke de cableado en directorios temporales: OK (§13).
-10. **Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5**: plan listo con inventario medido (~29 GiB de polvo dentro de `VSC#/Visor3Ddesarrollo` y raíz `VSC#`, más restos menores). **No se ha comprimido, subido ni borrado nada todavía**: exige confirmación explícita del dueño sobre la lista exacta (§10).
+9. **Verificación local**: `tests/STM_test1` → **72 passed, 10 xfailed, 0 failed** tras el cierre de F6 (§13.2; antes 70 passed, 10 xfailed y 1 fallo preexistente por XPASS estricto en `test_config_red.py`, triado y resuelto el 30-12). `py_compile` OK en los 10 ficheros. Smoke de cableado en directorios temporales: OK (§13).
+10. **Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5**: **ejecutado el 30-12** con confirmación del dueño (resultados medidos en §13.1): 19 volúmenes zip (~27,2 GiB) subidos y verificados 19/19 en el tag, y polvo borrado del directorio. Este punto resume el plan previo a la ejecución; el estado real está en §13.1.
 11. **`DevTraeIA_rebase_test` (instrucción de merge recibida el 30-12): veredicto NO-MERGE y rama eliminada** (§7-bis). Su árbol tiene **3 ficheros** (`.gitignore` y dos `.gitignore` de `lucia3D`) frente a 4.742 de `DevQoderIA`; frente al merge-base `74503cc1` **borra 10.135 ficheros / −3.383.576 líneas** y solo añade 3 líneas de `.gitignore` que `HEAD` ya tiene (líneas 361–362); además su `.gitignore` es una variante vieja que regresaría entradas de `HEAD`. `git merge-tree` sale con código 1 (conflictos modify/delete en cascada). No aporta nada y fusionarla vaciaría el repositorio, así que **se descartó el merge**; la rama (remota, local y su worktree temporal `wvp_prep`) se eliminó el 30-12, y todo el trabajo queda en `DevQoderIA`.
 
 ---
@@ -169,19 +169,19 @@ c1c01019 2026-12-07 Merge pull request #194 from Chicook/swarm-merger-0b232c53
 | **F1** | Este plan en `STM_DOC/Otros_documentos/` | **Hecha** (este documento) |
 | **F2** | PSNRL efímero: módulo, cableado principal + `celebro_3D`, tests, H1 intacto (§9) | **Hecha y verificada** |
 | **F2-bis** | Ampliación: `DevTraeIA_rebase_test` — analizar, veredicto NO-MERGE y eliminar la rama (§7-bis) | **Hecha** (rama eliminada en remoto, local y worktree) |
-| **F3** | Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5 (§10) | **Pendiente de confirmación explícita del dueño** |
+| **F3** | Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5 (§10) | **Hecha** (resultados en §13.1) |
 | **F4** | Verificación local (`pytest tests/STM_test1`, `py_compile`, smoke de cableado) | **Hecha** (resultados en §13) |
 | **F5** | Commit y push de esta jornada **solo a `DevQoderIA`** (sin subir `informes_psnrl/` ni temporales) | **Hecha al cierre** (ver `git log -1`) |
-| **F6** | Backlog de próximas jornadas | **Listado** (al final de §8) |
+| **F6** | Backlog de próximas jornadas | **Ejecutado 30-12** lo que no requiere escritos externos (§13.2); ítems 5 y 6 siguen pendientes del dueño |
 
-**F6 — Backlog propuesto (no ejecutado):**
-1. Decidir con el dueño si `src/STM_CH/informes_psnrl/` (salida runtime del cierre efímero) debe ignorarse en git: propuesta de `src/STM_CH/informes_psnrl/.gitignore` o regla en el `.gitignore` raíz (hoy fuera de alcance).
-2. Añadir test de integración del CLI principal que ejercite `mainLCSTM.inicializar_subsistemas` → marca de sesión activa (hoy solo cubierto por `BKSVCB` + `py_compile`).
-3. La deuda preexistente `tests/STM_test1/test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` ([XPASS(strict)] del 2026-12-02) sigue en rojo: decidir si se retira el `xfail` o se re-fecha según la regla de triaje xfail.
-4. `SBSTM/STM_CH/PSNRL` (7 JSON obsoletos `pesos_runtime_lucia_*.json`, 32 K) → incluido como polvo en §10.
-5. Refrescar el informe del PR #190 al cierre de jornada (comentario bilingüe ES+EN) **solo con confirmación**.
-6. Decidir el debate de merges `DevQoderIA ↔ DevOpenCodeIA` (PRs #190/#242) cuando el dueño lo indique.
-7. Higiene de ramas: revisar periódicamente worktrees temporales huérfanos en `%TEMP%` (p. ej. `wvp_prep`) y ramas `*_test` antes de que acumulen artefactos como `DevTraeIA_rebase_test` (§7-bis).
+**F6 — Backlog (estado al cierre del 30-12, detalle en §13.2):**
+1. ✅ **Hecho**: `src/STM_CH/informes_psnrl/.gitignore` ignora `*` salvo `.gitignore` (la salida runtime del cierre efímero deja de ser rastreable). El `.gitignore` raíz no se toca (fuera de alcance).
+2. ✅ **Hecho**: test de integración `tests/STM_test1/test_psnrl_efimeros.py::test_orquestador_inicializar_marca_sesion_y_cerrar_vacia_psnrl` — `mainLCSTM.OrquestadorSistemaLucIA.inicializar_subsistemas()` → marca `_sesion_activa.json` con el `sesion_id`; `cerrar_sistema()` → vuelca a RAM/VRAM, deja el `.md` fuera de PSNRL y vacía PSNRL. Hermético (stubs de blockchain/P2P/voz/SBSTM; PSNRL e informes en `tmp_path`).
+3. ✅ **Hecho**: triaje xfail de `test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor`: el XPASS estricto era legítimo (`ChunkManager.gd` usa `Red.PUERTO_WS`/`Red.PUERTO_BEACON`, declarados en `Red.gd`); se retira el `xfail` y se fecha en comentario (2026-12-30). Los otros 5 tests U4 siguen `xfail`: `VSC#/Nucleo/RedP2P/ConfigRed.cs` aún no existe.
+4. ✅ **Hecho en §10**: 7 JSON `pesos_runtime_lucia_*.json` de `SBSTM/STM_CH/PSNRL` respaldados en `polvo_20261230_pck_raiz_part01.zip` y borrados.
+5. ⏳ **Pendiente de confirmación explícita del dueño**: comentario bilingüe ES+EN de cierre en PR #190 (acción externa; no ejecutado).
+6. ⏳ **Ajeno a esta rama**: debate de merges `DevQoderIA ↔ DevOpenCodeIA` (PRs #190/#242) cuando el dueño lo indique.
+7. ✅ **Revisado (solo lectura)**: `git worktree list` → único worktree `E:/WoldVirtualP2P3D [DevQoderIA]`; ramas locales `*test*` → ninguna; `git ls-remote --heads origin "*test*"` → vacío. No hay residuos que retirar.
 
 ---
 
@@ -412,3 +412,16 @@ cd E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
 | Protegidos verificados presentes | `WoldVirtual3DP2P_pckof.pck`, `Visor3Ddesarrollo/wvp3d.pck`, `godot_linux.zip`, `CopiaDeSeguridad/` (4 ficheros), `Actualizaciones/README.md`, `HerraMientas/Visor3D.csproj`, `MTBGT/WoldVirtualP2P3D/avatares`; `VSC#/wvp3d.pck` ausente (borrado OK) |
 | Rastreados afectados en git | 284 borrados (`D`): 258 `Actualizaciones/`, 19 `capturas/`, 7 `SBSTM/STM_CH/PSNRL/pesos_runtime_lucia_*.json`; 2 modificados: `Visor3D.csproj`, este plan. Liberado en disco: `E:` pasó de 77 G a 104 G libres (neto +27 G tras retirar los 25,5 G de staging) |
 | Reversión | descargar de la release las partes necesarias y descomprimirlas en `TLLDCD/src` (rutas relativas del manifiesto); los 284 rastreados también están en el historial de git |
+
+### 13.2 Ejecución de F6 — cierre del backlog (30-12-2026)
+
+| Ítem F6 | Resultado medido |
+|---|---|
+| F6.1 `.gitignore` de informes | Creado `src/STM_CH/informes_psnrl/.gitignore` (`*` + `!.gitignore`). `git check-ignore` pasa a ignorar `informes_psnrl/x.md`; el `.gitignore` raíz no se modifica |
+| F6.2 test de integración `mainLCSTM` | Nuevo `test_orquestador_inicializar_marca_sesion_y_cerrar_vacia_psnrl` en `tests/STM_test1/test_psnrl_efimeros.py`. Stubs: blockchain (`obtener_componentes_blockchain`), conversor, sesión P2P, `get_cliente_iafree=None`, `EstiloTerminalLucIA=None`, `GestorJSONLucIA/GestorHRTLucIA=None`, `_WATCHDOG_DISPONIBLE=False`, `limpiar_rutas_stmch` sin efecto, `SBSTM…{voice_engine,subsistema_neural,subsistema_evolutivo}` bloqueados en `sys.modules`; `psnrl_por_defecto` → `tmp_path`. Verifica: `inicializar_subsistemas() is True`, `activa is True`, `_sesion_activa.json` con `sesion_id == "LUCIA_INTEGRACION"`, siembra de pesos, `cerrar_sistema()` → PSNRL vacío, marca ausente, informe `.md` en `tmp_path/informes_psnrl` con motivo `cierre_integracion`, `servidor_bks=None`. `atexit.unregister` en `finally` |
+| F6.3 triaje xfail | `pytest tests/STM_test1/test_config_red.py -rxX`: `xxFxxx` → solo `test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` hacía XPASS estricto. Evidencia de que aterrizó: `ChunkManager.gd:48-49` declara `const PUERTO_WS := Red.PUERTO_WS` / `const PUERTO_BEACON := Red.PUERTO_BEACON` y `Red.gd:7-8` los define (8911/8912); sin literales sueltos. Quitado el `xfail` de ese único test con comentario fechado; los otros 5 siguen `xfail` (ConfigRed.cs ausente) |
+| F6.4 JSON PSNRL obsoletos | Ya ejecutado en §10 (7 ficheros en el zip `pck_raiz_part01` y borrados) |
+| F6.5 / F6.6 | No ejecutados: requieren confirmación explícita del dueño / son ajenos a esta rama |
+| F6.7 higiene de ramas/worktrees | Solo lectura: 1 worktree (`E:/WoldVirtualP2P3D [DevQoderIA]`), 0 ramas locales `*test*`, 0 ramas remotas `*test*` en `origin` |
+| Suite local tras F6 | `pytest tests/STM_test1 -q -p no:cacheprovider` → **72 passed, 10 xfailed, 0 failed** (antes: 70 passed, 10 xfailed, 1 failed preexistente). `pytest test_psnrl_efimeros.py test_config_red.py` → 9 passed, 5 xfailed. Sin residuos: `STM_CH/PSNRL` real vacío, `informes_psnrl` real solo con `.gitignore` |
+| Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src`; sin subida, sin etiquetas, sin bump de versión, sin comentarios GitHub |

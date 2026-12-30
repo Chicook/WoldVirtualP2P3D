@@ -249,3 +249,101 @@ def test_cierre_bksvcb_es_efimero_y_ledger_intacto(tmp_path, monkeypatch):
     texto = ruta_informe.read_text(encoding="utf-8")
     assert "cierre_sesion_blockchain" in texto
     assert list(psnrl.iterdir()) == [], "PSNRL debe quedar vacío tras el cierre"
+
+
+def test_orquestador_inicializar_marca_sesion_y_cerrar_vacia_psnrl(tmp_path, monkeypatch):
+    """Integración mainLCSTM (F6.2): inicializar_subsistemas() marca la sesión
+    PSNRL como activa y cerrar_sistema() vuelca a RAM/VRAM, informa y vacía.
+
+    Hermético: blockchain, P2P, voz y subsistemas SBSTM se sustituyen por stubs;
+    PSNRL e informes viven en tmp_path.
+    """
+    import atexit
+    import types
+
+    from STM_CH.STM_herramientas import pesos_efimeros
+    from STMGNRL.SistemaGeneral import mainLCSTM
+
+    psnrl = tmp_path / "PSNRL"
+    informes = tmp_path / "informes_psnrl"
+    monkeypatch.setattr(pesos_efimeros, "psnrl_por_defecto", lambda: psnrl)
+
+    class _FakeBKS:
+        cadena = []
+
+        def mostrar_cadena_hashes_terminal(self):
+            return None
+
+        def transformar_ledger_a_pesos_neuronales(self):
+            return {"total_bloques": 0, "norma_acumulada": 0.0}
+
+        def arrancar_actualizador_red(self):
+            return None
+
+        def minar_transacciones_pendientes(self):
+            return None
+
+        def cerrar_sesion_y_subir_ipfs(self):
+            efimero = pesos_efimeros.cerrar_sesion_efimera(
+                psnrl_dir=psnrl,
+                informes_dir=informes,
+                motivo="cierre_integracion",
+                sesion_id="LUCIA_INTEGRACION",
+            )
+            return {"ipfs_ok": False, "ipfs_error": "stub", "efimero": efimero}
+
+    def _prohibido(*_a, **_k):
+        raise AssertionError("no debe pedir confirmacion de vault en la prueba")
+
+    bks = _FakeBKS()
+    monkeypatch.setattr(mainLCSTM.GestorEntornoSeguro, "cargar_variables",
+                        staticmethod(lambda *_a, **_k: {}))
+    monkeypatch.setattr(mainLCSTM, "confirmar_vault_openrouter", _prohibido)
+    monkeypatch.setattr(mainLCSTM.sys, "stdin", None)
+    monkeypatch.setattr(mainLCSTM, "get_cliente_iafree", None)
+    monkeypatch.setattr(mainLCSTM, "EstiloTerminalLucIA", None)
+    monkeypatch.setattr(mainLCSTM, "obtener_componentes_blockchain",
+                        lambda: (lambda: bks, lambda **_k: None))
+    monkeypatch.setattr(mainLCSTM, "obtener_conversor_pesos_blockchain",
+                        lambda: types.SimpleNamespace(neuronas=[0.0] * 50))
+    monkeypatch.setattr(mainLCSTM, "instanciar_sesion_p2p", lambda: object())
+    monkeypatch.setattr(mainLCSTM, "GestorJSONLucIA", None)
+    monkeypatch.setattr(mainLCSTM, "GestorHRTLucIA", None)
+    monkeypatch.setattr(mainLCSTM, "_MEMORIA_DISPONIBLE", False)
+    monkeypatch.setattr(mainLCSTM, "_WATCHDOG_DISPONIBLE", False)
+    monkeypatch.setattr(mainLCSTM, "limpiar_rutas_stmch", lambda: {"borrados": 0})
+    for modulo in (
+        "SBSTM.SistemasLC.STM_SBTM_3.voice_engine",
+        "SBSTM.SistemasLC.STM_SBTM_3.subsistema_neural",
+        "SBSTM.SistemasLC.STM_SBTM_3.subsistema_evolutivo",
+    ):
+        monkeypatch.setitem(sys.modules, modulo, None)
+
+    orq = mainLCSTM.OrquestadorSistemaLucIA()
+    orq.sesion_id = "LUCIA_INTEGRACION"
+    monkeypatch.setattr(orq, "preparar_constructor_automatico", lambda: None)
+    monkeypatch.setattr(orq.comunidad, "arrancar_servidor",
+                        lambda: {"ok": False, "motivo": "stub"})
+    monkeypatch.setattr(orq.comunidad, "parar_servidor", lambda: None, raising=False)
+
+    try:
+        assert orq.inicializar_subsistemas() is True
+        assert orq.activa is True
+        assert pesos_efimeros.sesion_activa(psnrl) is True
+        marca = json.loads(
+            (psnrl / pesos_efimeros.MARCA_SESION).read_text(encoding="utf-8")
+        )
+        assert marca["sesion_id"] == "LUCIA_INTEGRACION"
+
+        _sembrar_psnrl(psnrl)
+
+        orq.cerrar_sistema()
+
+        assert list(psnrl.iterdir()) == [], "PSNRL debe quedar vacío tras cerrar_sistema"
+        assert pesos_efimeros.sesion_activa(psnrl) is False
+        assert orq.servidor_bks is None
+        informes_md = list(informes.glob("*.md"))
+        assert informes_md, "el cierre debe dejar el informe .md fuera de PSNRL"
+        assert "cierre_integracion" in informes_md[0].read_text(encoding="utf-8")
+    finally:
+        atexit.unregister(orq.cerrar_sistema)
