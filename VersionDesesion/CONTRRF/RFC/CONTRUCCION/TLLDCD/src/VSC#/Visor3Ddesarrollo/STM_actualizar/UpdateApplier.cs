@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Update
 {
@@ -16,7 +17,27 @@ namespace Visor3D.Update
     ///   3) relanza el visor ya actualizado,
     ///   4) se autodestruye.
     /// Esto evita cualquier problema de bloqueo de archivo o de permisos.
+    ///
+    /// Postura de seguridad (fail-closed):
+    ///   · Antes de lanzar nada se revalida el estado: <c>apply=true</c>, digest
+    ///     SHA-256 bien formado, nombre de asset seguro y confinado en el
+    ///     directorio pendiente.
+    ///   · Se rehashea el binario pendiente y se compara con el digest guardado:
+    ///     un fichero manipulado entre la descarga y la aplicacion se rechaza.
+    ///   · Se comprueba que no hay puntos de reparseo en la ruta.
+    ///   · Las rutas que se interpolan en el <c>.bat</c> se validan contra
+    ///     metacaracteres de cmd (<see cref="ProcesoSeguro"/>).
+    ///   · El script se escribe en un temporal y se renombra de forma atomica.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Aplica la actualizacion descargada mediante un script por lotes.
+    /// Fail-closed: revalida el estado, rehashea el binario pendiente, comprueba
+    /// que no hay reparseo y sanea las rutas que se interpolan en el .bat.
+    /// 
+    /// English: Applies the downloaded update through a batch script. Fail-closed:
+    /// it revalidates the state, rehashes the pending binary, checks for reparse
+    /// points and sanitizes the paths interpolated into the .bat.
+    /// </remarks>
     public static class UpdateApplier
     {
         private static readonly string BaseDir =
@@ -85,18 +106,21 @@ namespace Visor3D.Update
                 string exeActual = currentExePath ?? Environment.ProcessPath ?? "";
                 if (string.IsNullOrWhiteSpace(exeActual) || !File.Exists(exeActual))
                     return false;
+                exeActual = Path.GetFullPath(exeActual);
+                if (RutasSeguras.TienePuntoReparseo(exeActual)) return false;
+
+                Directory.CreateDirectory(BaseDir);
+                if (RutasSeguras.TienePuntoReparseo(BaseDir)) return false;
 
                 string bat = Path.Combine(BaseDir, "apply-pending.bat");
-                File.WriteAllText(bat, ConstruirScript(exeActual, nuevoExe, Environment.ProcessId));
+                if (!ValidarRutasScript(exeActual, nuevoExe, BaseDir, bat)) return false;
 
-                var psi = new ProcessStartInfo
-                {
-                    FileName = bat,
-                    UseShellExecute = true,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    WorkingDirectory = BaseDir
-                };
+                string script = ConstruirScript(exeActual, nuevoExe, Environment.ProcessId);
+                string batTmp = bat + ".tmp";
+                File.WriteAllText(batTmp, script);
+                File.Move(batTmp, bat, overwrite: true);
+
+                var psi = ProcesoSeguro.CrearBatch(bat, BaseDir);
                 Process.Start(psi);
                 return true;
             }

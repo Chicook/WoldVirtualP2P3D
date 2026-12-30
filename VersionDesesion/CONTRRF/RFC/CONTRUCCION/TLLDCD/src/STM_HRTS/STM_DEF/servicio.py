@@ -35,10 +35,12 @@ class ServicioVigilancia:
         intervalo: float = 60.0,
         resolver: bool = False,
         callback: Optional[CallbackAlerta] = None,
+        procesos: bool = False,
     ) -> None:
         self.intervalo = max(1.0, float(intervalo))
         self.resolver = resolver
         self.callback = callback
+        self.procesos = procesos
         self.alertas: List[Alerta] = []
         self.ciclos = 0
         self._hilo: Optional[threading.Thread] = None
@@ -48,7 +50,8 @@ class ServicioVigilancia:
     def paso(self) -> List[Alerta]:
         """Una pasada de vigilancia; devuelve e informa las alertas nuevas."""
         nuevas = monitor.revisar(resolver=self.resolver)
-        nuevas.extend(monitor.procesos_con_c2())
+        if self.procesos:
+            nuevas.extend(monitor.procesos_con_c2(incluir_cmdline=True))
         self.ciclos += 1
         for alerta in nuevas:
             if self.callback is not None:

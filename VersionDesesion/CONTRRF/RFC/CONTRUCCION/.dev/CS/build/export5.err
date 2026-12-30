@@ -1,6 +1,0 @@
-ERROR: Safe save failed. This may be a permissions problem, but also may happen because you are running a paranoid antivirus. If this is the case, please switch to Windows Defender or disable the 'safe save' option in editor settings. This makes it work, but increases the risk of file corruption in a crash.
-   at: _close (drivers/windows/file_access_windows.cpp:277)
-ERROR: Can't open file from path 'C:/Users/User/AppData/Local/Packages/openai.codex_2p2nqsd0c76g0/AC/#!sandbox.{b0b37f7a-14d1-4855-981c-4cd922595316}/Temp/tmpproject.binary'.
-   at: get_file_as_bytes (core/io/file_access.cpp:907)
-ERROR: Cannot remove non-existent file or directory: 'C:/Users/User/AppData/Local/Packages/openai.codex_2p2nqsd0c76g0/AC/#!sandbox.{b0b37f7a-14d1-4855-981c-4cd922595316}/Temp/tmpproject.binary'.
-   at: remove_file_or_error (./core/io/dir_access.h:129)

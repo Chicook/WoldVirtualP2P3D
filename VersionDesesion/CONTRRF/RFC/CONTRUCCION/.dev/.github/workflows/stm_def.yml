@@ -1,15 +1,5 @@
-# Puerta de seguridad de STM_DEF — workflow reutilizable
-# =======================================================
-# Copia a la raíz (.github/workflows/stm_def.yml) para que GitHub Actions lo
-# encuentre. Se invoca desde ci.yml con una línea:
-#
-#   jobs:
-#     stm-def:
-#       uses: ./.github/workflows/stm_def.yml
-#
-# Ejecuta `python -m STM_HRTS.STM_DEF puerta`: en un solo punto verifica
-# escaneo estático, integridad del sello y cuarentena, y falla (exit 1) si hay
-# un hallazgo ALTA, un sello manipulado o una cuarentena alterada.
+# Puerta de seguridad de STM_DEF, visible para GitHub Actions.
+# La plantilla del taller sigue en STM_HRTS/STM_DEF/.github/workflows.
 name: STM_DEF - Puerta de seguridad
 
 on:

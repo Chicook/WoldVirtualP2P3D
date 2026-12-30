@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[OptimizadorAvatares] Sistema de optimización iniciado.
+[OptimizadorAvatares] Escala texturas: 0.5 | VRAM compress: true | Max px: 1024
+[OptimizadorAvatares] mesh_lod_threshold global -> 4.0

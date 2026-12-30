@@ -195,11 +195,11 @@
     },
     {
       "id": "QA-TUNEL-MOTOR-UNICO",
-      "categoria": "convencion",
+      "categoria": "arquitectura",
       "severidad": "ALTA",
-      "patron": "(nokey@|-R\\s+80:localhost|tunnel\\s+--no-autoupdate)",
-      "descripcion": "Lanzamiento de tuneles efimeros fuera del motor unificado (plantillas de proveedor duplicadas)",
-      "preventivo": "Anade o ajusta el proveedor en CatalogoProveedoresTunel.cs y consume ObtenerCandidatos() desde el motor unico; no dupliques plantillas de args de tunel.",
+      "descripcion": "Comando de tunel efimero (SSH '-R' o Cloudflare Quick Tunnel) construido fuera del motor unico de tuneles",
+      "preventivo": "Los argumentos de tunel viven en un solo lugar (CatalogoProveedoresTunel.cs). Reutiliza sus plantillas en vez de repetir '-R ... nokey@localhost.run' o 'tunnel --no-autoupdate' en otro motor: duplicarlos vuelve a crear parametros divergentes (hallazgo H-08).",
+      "patron": "(-R\\s+\\d+:\\S+\\s+(\\S+@)?(localhost\\.run|serveo\\.net))|(tunnel\\s+.*--no-autoupdate)",
       "extensiones": [".cs"],
       "excluir": ["CatalogoProveedoresTunel.cs"]
     }

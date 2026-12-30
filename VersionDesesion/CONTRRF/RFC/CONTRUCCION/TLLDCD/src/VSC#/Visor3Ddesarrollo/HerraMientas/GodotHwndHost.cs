@@ -41,6 +41,7 @@ namespace Visor3D
         private readonly string? _userArgs;
         private readonly string? _mainPack;
         private readonly bool _editorMode;
+        private readonly string? _appDataOverride;
 
         // Flag para el hook global de teclado
         private bool _preprocessHookRegistrado = false;
@@ -50,7 +51,7 @@ namespace Visor3D
             _childHwnd = childHwnd;
         }
 
-        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false)
+        public GodotHwndHost(string godotExePath, string projectPath, string scenePath = "", string userArgs = "", string? mainPack = null, bool editorMode = false, string? appDataOverride = null)
         {
             _godotExePath = godotExePath;
             _projectPath  = projectPath;
@@ -58,6 +59,7 @@ namespace Visor3D
             _userArgs     = userArgs;
             _mainPack     = mainPack;
             _editorMode   = editorMode;
+            _appDataOverride = appDataOverride;
         }
 
         public IntPtr ChildHwnd => _childHwnd;
@@ -353,6 +355,7 @@ namespace Visor3D
                 proceso.Dispose();
             }
             // Dejar que el sistema libere los puertos del motor terminado (8911).
+            // Método síncrono reutilizado por App.OnStartup; mantener el bloqueo breve.
             Thread.Sleep(300);
             return huerfanos.Count;
         }
@@ -362,7 +365,7 @@ namespace Visor3D
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
 
-            Task.Run(() =>
+            Task.Run(async () =>
             {
                 try
                 {
@@ -411,6 +414,17 @@ namespace Visor3D
                     if (baseDisponible)
                     {
                         psi.Environment["WOLD_BASE_PCK"] = DeltaPackManager.BasePckPath;
+                    }
+
+                    if (!_editorMode && !string.IsNullOrWhiteSpace(_appDataOverride))
+                    {
+                        // Ciclo de carpeta semilla: el proceso de juego recibe un APPDATA
+                        // temporal y su user:// queda aislado de la carpeta fija durante
+                        // toda la sesión. Al cerrar, MainWindow consolida ese temporal.
+                        Directory.CreateDirectory(_appDataOverride);
+                        psi.Environment["APPDATA"] = _appDataOverride;
+                        psi.Environment["WVP_GODOT_USER_DATA_DIR"] = Path.Combine(
+                            _appDataOverride, "Godot", "app_userdata", "WoldVirtualP2P3D");
                     }
 
                     if (_editorMode)
@@ -489,7 +503,9 @@ namespace Visor3D
                     int elapsed = 0;
                     while (!token.IsCancellationRequested && !_godotProcess.HasExited && elapsed < (_editorMode ? 30000 : 12000))
                     {
-                        Thread.Sleep(100);
+                        // Task.Delay cancelable: al cerrar el visor el sondeo termina
+                        // de inmediato en vez de quedarse hasta 100 ms bloqueado.
+                        await Task.Delay(100, token).ConfigureAwait(false);
                         elapsed += 100;
                         _godotProcess.Refresh();
 

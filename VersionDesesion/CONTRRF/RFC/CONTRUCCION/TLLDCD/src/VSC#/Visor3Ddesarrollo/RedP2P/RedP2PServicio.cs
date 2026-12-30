@@ -1,23 +1,85 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
     /// <summary>
-    /// Coordina el nodo local y el túnel efímero.
-    /// Se instancia una sola vez al entrar al mundo 3D y se destruye al cerrar sesión.
+    /// Coordina el nodo de control local, su túnel efímero y la sincronización
+    /// entre pares. El plano de datos del metaverso sigue usando el WebSocket de
+    /// Godot; este servicio mantiene presencia, descubrimiento y réplicas de estado.
+    ///
+    /// Postura de seguridad:
+    ///   · Toda llamada saliente lleva la credencial de sesión en la cabecera
+    ///     <c>X-WVP-Invitacion</c>; el cliente HTTP no sigue redirecciones, de modo
+    ///     que un salto no puede desviar la credencial a un destino no previsto.
+    ///   · Los destinos de par se validan contra SSRF antes de cualquier petición.
+    ///   · Las respuestas se leen con cota estricta y se parsean con límite de
+    ///     profundidad, de modo que un par hostil no puede agotar memoria ni
+    ///     provocar un desbordamiento de pila al parsear JSON.
     /// </summary>
+    /// <remarks>
+    /// Spanish: Coordina el nodo de control local, su túnel efímero y la
+    /// sincronización entre pares. Toda llamada saliente lleva la credencial de
+    /// sesión, los destinos se validan contra SSRF y las respuestas se acotan.
+    /// 
+    /// English: Coordinates the local control node, its ephemeral tunnel and the
+    /// synchronization between peers. Every outgoing call carries the session
+    /// credential, destinations are validated against SSRF and responses are bounded.
+    /// </remarks>
     public class RedP2PServicio : IDisposable
     {
-        private bool _disposed;
+        private static readonly HttpClient Http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
 
-        public P2PNodo     Nodo    { get; }
+        private bool _disposed;
+        private CancellationTokenSource? _ctsSync;
+        private Task? _bucleSync;
+        private readonly string _nombreUsuario;
+        private readonly bool _iniciarTunelPropio;
+        private string _urlControlPropia = "";
+        private string _tokenInvitacion = "";
+
+        public P2PNodo Nodo { get; }
         public P2PTunnelManager Tunel { get; }
 
-        public string? UrlPublicaPropia  => Tunel.UrlPublica;
+        public string? UrlPublicaPropia => Tunel.UrlPublica;
         public string? UltimoFalloTunel => Tunel.UltimoFallo;
-        public bool    TunnelActivo      => UrlPublicaPropia != null;
+        public bool TunnelActivo => UrlPublicaPropia != null;
+        public int UsuariosActivos => Nodo.UsuariosActivos;
+        public string HuellaEstado => Nodo.HuellaEstado;
+
+        /// <summary>
+        /// Invitación de sesión exigida por el proxy /p2p del portal remoto.
+        /// Solo admite el formato canónico: una invitación vacía o mal formada se
+        /// rechaza y se conserva la anterior (fail-closed), de modo que el nodo
+        /// nunca queda esperando una credencial que ningún par pueda presentar.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Invitación de sesión exigida por el proxy /p2p del portal remoto.
+        /// Solo admite el formato canónico (32 hexadecimales) y es fail-closed.
+        /// 
+        /// English: Session invitation required by the remote portal /p2p proxy.
+        /// Only accepts the canonical format (32 hex chars) and is fail-closed.
+        /// </remarks>
+        public string TokenInvitacion
+        {
+            get => _tokenInvitacion;
+            set
+            {
+                string? normalizado = SesionSegura.NormalizarTokenSesion(value);
+                if (normalizado == null)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        SesionSegura.AuditarCredencialInvalida(
+                            "RedP2P", "token_invitacion_mal_formado", $"longitud={value.Length}");
+                    return;
+                }
+                _tokenInvitacion = normalizado;
+                Nodo.TokenSesion = normalizado;
+            }
+        }
 
         /// <summary>Disparado cuando el túnel ya tiene URL pública lista.</summary>
         public event Action<string>? UrlTunnelLista;
@@ -25,13 +87,13 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando se descubre / conecta un nuevo par.</summary>
         public event Action<string>? NuevoPar;
 
-        /// <summary>Disparado cuando el túnel se ha caído y va a reconectarse (host afectado).</summary>
+        /// <summary>Disparado cuando el túnel se ha caído y va a reconectarse.</summary>
         public event Action<string>? TunelCaido;
 
-        /// <summary>Disparado cuando un proveedor de túnel falla y se registra el motivo.</summary>
+        /// <summary>Disparado cuando un proveedor de túnel falla.</summary>
         public event Action<string>? FalloTunel;
 
-        /// <summary>Disparado antes de cada reintento de reconexión (intento, segundos de espera).</summary>
+        /// <summary>Disparado antes de cada reintento de reconexión.</summary>
         public event Action<int, int>? TunelReintentando;
 
         /// <summary>Motor de la cadena automática por señal de invitación (plan F0.4).</summary>
@@ -45,19 +107,25 @@ namespace Visor3D.RedP2P
 
         public RedP2PServicio(string nombreUsuario, int puertoLocal = ConfigRed.PuertoApiP2P)
         {
-            Nodo  = new P2PNodo(puertoLocal, nombreUsuario);
+            _nombreUsuario = LimitesEntrada.Recortar(nombreUsuario, LimitesEntrada.MaxNombre);
+            _iniciarTunelPropio = iniciarTunelPropio;
+            Nodo = new P2PNodo(puertoLocal, nombreUsuario);
+            TokenInvitacion = Nodo.TokenSesion;
             Tunel = new P2PTunnelManager(puertoLocal);
 
             Tunel.UrlObtenida += url =>
             {
+                if (string.IsNullOrWhiteSpace(_urlControlPropia))
+                    EstablecerUrlControlPropia(url);
                 UrlTunnelLista?.Invoke(url);
             };
 
             Tunel.TunnelMuerto += host => TunelCaido?.Invoke(host);
             Tunel.Reintentando += (intento, espera) => TunelReintentando?.Invoke(intento, espera);
             Tunel.FalloConexion += detalle => FalloTunel?.Invoke(detalle);
-
             Nodo.NuevoPar += url => NuevoPar?.Invoke(url);
+            Nodo.UsuariosActivosCambiado += n => UsuariosActivosCambiado?.Invoke(n);
+            Nodo.ReplicaNueva += r => ReplicaMundoNueva?.Invoke(r);
         }
 
         /// <summary>
@@ -77,18 +145,132 @@ namespace Visor3D.RedP2P
         /// <summary>Reinicia solo el túnel público y deja el nodo local atendiendo.</summary>
         public Task ReiniciarTunelAsync() => Tunel.ReiniciarAsync();
 
-        /// <summary>
-        /// Si el usuario pegó la URL de un amigo, intenta hacer ping y luego anuncio.
-        /// </summary>
-        public async Task<bool> ConectarConParAsync(string urlPar)
+        public void PublicarReplicaLocal(ReplicaEstadoMundo replica) => Nodo.PublicarReplica(replica);
+
+        /// <summary>Fuerza una pasada de sincronización inmediata con los pares conocidos.</summary>
+        public async Task SincronizarAhoraAsync()
         {
-            if (string.IsNullOrWhiteSpace(urlPar)) return false;
+            foreach (string par in Nodo.ObtenerPares())
+                await SincronizarParAsync(par, CancellationToken.None).ConfigureAwait(false);
+        }
 
-            bool vivo = await P2PNodo.PingParAsync(urlPar).ConfigureAwait(false);
-            if (vivo && UrlPublicaPropia != null)
-                await Nodo.AnunciarseAlParAsync(urlPar, UrlPublicaPropia).ConfigureAwait(false);
+        private async Task BucleSincronizacionAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(8), ct).ConfigureAwait(false);
+                    foreach (string par in Nodo.ObtenerPares())
+                        await SincronizarParAsync(par, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                catch { }
+            }
+        }
 
-            return vivo;
+        private HttpRequestMessage CrearMensaje(HttpMethod metodo, string url)
+        {
+            var mensaje = new HttpRequestMessage(metodo, url);
+            if (!string.IsNullOrWhiteSpace(TokenInvitacion))
+                mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", TokenInvitacion);
+            return mensaje;
+        }
+
+        private async Task SincronizarParAsync(string par, CancellationToken ct)
+        {
+            par = P2PNodo.NormalizarUrl(par);
+            if (string.IsNullOrWhiteSpace(par) || !UrlSegura.EsUrlParPermitida(par, out _)) return;
+
+            string huellaRemota = "";
+            if (!string.IsNullOrWhiteSpace(_urlControlPropia))
+            {
+                try
+                {
+                    var payload = new StringContent(JsonSerializer.Serialize(new
+                    {
+                        url = _urlControlPropia,
+                        usuario = _nombreUsuario,
+                        estado_huella = Nodo.HuellaEstado
+                    }), Encoding.UTF8, "application/json");
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/presencia");
+                    mensaje.Content = payload;
+                    using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        Nodo.RegistrarPar(par);
+                        string body = await LimitesEntrada.LeerRespuestaAsync(
+                            resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                            doc.RootElement.TryGetProperty("estado_huella", out var h) &&
+                            h.ValueKind == JsonValueKind.String)
+                            huellaRemota = h.GetString() ?? "";
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+
+            // Si las huellas agregadas coinciden, ambas cachés ya convergieron y no
+            // hace falta mover por el túnel ficheros potencialmente grandes.
+            if (!string.IsNullOrWhiteSpace(huellaRemota) &&
+                huellaRemota.Equals(Nodo.HuellaEstado, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            try
+            {
+                using var mensaje = CrearMensaje(HttpMethod.Get, $"{par}/estado");
+                using var resp = await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    string body = await LimitesEntrada.LeerRespuestaAsync(
+                        resp.Content, LimitesEntrada.MaxRespuestaProxy, ct).ConfigureAwait(false);
+                    using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxRespuestaProxy);
+                    if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                        doc.RootElement.TryGetProperty("replicas", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in arr.EnumerateArray())
+                        {
+                            var replica = item.Deserialize<ReplicaEstadoMundo>();
+                            if (replica != null) Nodo.ImportarReplica(replica);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+
+            foreach (var local in Nodo.ObtenerReplicas())
+            {
+                try
+                {
+                    var payload = new StringContent(JsonSerializer.Serialize(local), Encoding.UTF8, "application/json");
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/estado");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+        }
+
+        private async Task AnunciarSalidaAsync()
+        {
+            if (string.IsNullOrWhiteSpace(_urlControlPropia)) return;
+            var tareas = Nodo.ObtenerPares().Select(async par =>
+            {
+                try
+                {
+                    if (!UrlSegura.EsUrlParPermitida(par, out _)) return;
+                    var payload = new StringContent(JsonSerializer.Serialize(new { url = _urlControlPropia }), Encoding.UTF8, "application/json");
+                    using var mensaje = CrearMensaje(HttpMethod.Post, $"{par}/salida");
+                    mensaje.Content = payload;
+                    await Http.SendAsync(mensaje).ConfigureAwait(false);
+                }
+                catch { }
+            }).ToArray();
+            await Task.WhenAll(tareas).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -166,6 +348,7 @@ namespace Visor3D.RedP2P
             Cadena?.Dispose();
             Tunel.Dispose();
             Nodo.Dispose();
+            try { _ctsSync?.Dispose(); } catch { }
         }
     }
 }

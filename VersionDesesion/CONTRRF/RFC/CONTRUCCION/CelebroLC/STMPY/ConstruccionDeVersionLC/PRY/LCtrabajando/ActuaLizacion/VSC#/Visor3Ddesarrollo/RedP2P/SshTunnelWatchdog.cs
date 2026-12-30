@@ -132,8 +132,7 @@ namespace Visor3D.RedP2P
 
         /// <summary>Opciones SSH comunes a todos los candidatos.</summary>
         private const string OpcionesSshComunes =
-            "-o StrictHostKeyChecking=no " +
-            "-o UserKnownHostsFile=NUL " +
+            "-o StrictHostKeyChecking=accept-new " +
             "-o ServerAliveInterval=30 " +
             "-o ServerAliveCountMax=3 " +
             "-o ConnectTimeout=15 " +

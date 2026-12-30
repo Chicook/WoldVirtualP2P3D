@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -9,7 +10,6 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -74,15 +74,23 @@ namespace Visor3D
         private bool _descargandoActualizacion;
         private CancellationTokenSource? _ctsDescarga;
         private System.Windows.Threading.DispatcherTimer? _timerMigracion;
+        private bool _reiniciandoConexion;
+        private bool _cerrandoVentana;
 
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
         private bool _validacionTunelEnCurso = false;
-        private string _rutaDatosGodot = "";  // Ruta al directorio user:// de Godot
+        private string _rutaDatosGodot = "";  // Ruta al directorio user:// activo de Godot
         private string _rutaProyectoIsla3D = ""; // Proyecto elegido por el creador
+        private readonly SesionSemillaManager _sesionSemilla = new();
+        private System.Windows.Threading.DispatcherTimer? _timerReplicaMundo;
+        private string _huellaReplicaPublicada = "";
+        private string _origenReplicaMundo = "";
 
         // ── Servidor Oficial Blockchain & Cuentas (STM_BKCH puerto 8545) ─
         private readonly ServidorBlockchainOficial _servidorBlockchain = new();
+        private readonly object _candadoBlockchain = new();
+        private Task<bool>? _tareaBlockchain;
         private readonly ServidorLucIAOficial _servidorLucia = new();
         private System.Diagnostics.Process? _webNodoHelper;
         private GodotHwndHost? _constructorHost;
@@ -143,15 +151,16 @@ namespace Visor3D
             this.SizeChanged += (s, e) => AjustarBarraResponsive();
             this.Closing += (s, e) =>
             {
-                _cerrandoVentana = true;
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
                 try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
+                try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
                 DetenerTunelWebNodo();
                 _timerValidacionTunel?.Stop();
+                _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
@@ -189,6 +198,7 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
+            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -201,6 +211,9 @@ namespace Visor3D
 
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
+
+            // Copiar diagnóstico al portapapeles
+            BtnDiagnostico.Click += OnDiagnosticoClicked;
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
@@ -227,10 +240,17 @@ namespace Visor3D
             // Vigilar solicitudes de validación de túnel SSH desde LucIA (Godot)
             _timerValidacionTunel = new System.Windows.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(1)  // Poll cada segundo
+                Interval = TimeSpan.FromMilliseconds(250)  // Poll cada 250 ms
             };
-            _timerValidacionTunel.Tick += (s, e) => PollSolicitudValidacionTunel();
+            _timerValidacionTunel.Tick += (s, e) =>
+            {
+                PollSolicitudValidacionTunel();
+                PollIpcDao();   // v2.9.4: responder llamadas IPC del ServicioConexionModular
+            };
             _timerValidacionTunel.Start();
+
+            // v2.9.4: Iniciar bucle en segundo plano para respuesta IPC ultrarrápida (100 ms)
+            IniciarBucleIpcDao();
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
@@ -317,8 +337,11 @@ namespace Visor3D
                 : $"[WebNodo] No se pudo abrir: {App.WebNodo.StartError ?? "sin detalle"}");
 
             ActualizarEstadoCuentaUI();
-            _ = IniciarServidorBlockchainAsync();
+            _ = IniciarBlockchainUnaVezAsync();
             _ = IniciarServidorLuciaAsync();
+            // ── v2.9.4: mostrar el banner inmediatamente (⏳ generando…) y lanzar túnel ──
+            Dispatcher.Invoke(() => MostrarDireccionAnfitrion());
+            _ = EstablecerTunelEfimeroAsync();
 
             // Arranque directo en el despacho: no mostrar la antigua ventana
             // de bienvenida ni siquiera durante un frame.
@@ -402,6 +425,7 @@ namespace Visor3D
             DetenerChatSesion();
 
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -444,6 +468,7 @@ namespace Visor3D
         public void ActivarModoLogin(string username = "")
         {
             _godotHostMain?.StopGodot();
+            try { FinalizarSesionSemillaYReplicas(); } catch { }
             ContenedorGodotMain.Children.Clear();
             _godotHostMain = null;
 
@@ -476,8 +501,17 @@ namespace Visor3D
                 IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
 
                 bool ok = await _servidorBlockchain.IniciarAsync();
+                // Segunda opinión antes de pintar: si el puerto responde, está en línea
+                // aunque la ruta del script no se haya podido resolver.
+                if (!ok)
+                    ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
+                    // Subrutina de persistencia: la blockchain local debe quedar
+                    // encendida. Si el script se cae por un error propio, el
+                    // supervisor lo vuelve a levantar; ademas el proceso se
+                    // lanzo desacoplado del visor y sobrevive a su cierre.
+                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
@@ -491,10 +525,12 @@ namespace Visor3D
                     TxtEstadoBlockchainTop.Text = "⚠️ Blockchain: Offline";
                     BordeEstadoBlockchainTop.Background = new SolidColorBrush(Color.FromRgb(127, 29, 29));
                 }
+                return ok;
             }
             catch (Exception ex)
             {
                 Log($"[Blockchain] Error en IniciarServidorBlockchainAsync: {ex.Message}");
+                return false;
             }
         }
 
@@ -503,7 +539,9 @@ namespace Visor3D
             try
             {
                 bool ok = await _servidorLucia.IniciarAsync();
-                TxtEstadoLuciaTop.Text = ok ? "🧠 LucIA: 8765" : "🔴 LucIA: parada";
+                TxtEstadoLuciaTop.Text = ok ? "LucIA: conectada" :
+                    (_servidorLucia.UltimoError?.Contains("Ollama", StringComparison.OrdinalIgnoreCase) == true
+                        ? "LucIA: revisar Ollama/modelo" : "LucIA: error de arranque");
                 TxtEstadoLuciaTop.ToolTip = ok
                     ? "Cerebro de LucIA escuchando en 127.0.0.1:8765"
                     : (_servidorLucia.UltimoError ?? "No se pudo arrancar LucIA");
@@ -559,7 +597,7 @@ namespace Visor3D
                 if (!_servidorBlockchain.EstaEnLinea)
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
-                    await IniciarServidorBlockchainAsync();
+                    await IniciarBlockchainUnaVezAsync();
                 }
 
                 BarraInferiorLogin.Visibility = Visibility.Collapsed;
@@ -592,6 +630,8 @@ namespace Visor3D
                 IniciarGodotMain();
                 IniciarP2P(usuario);
                 string uuid = ObtenerUuidDelPerfil(usuario);
+                _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
+                IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)
@@ -615,6 +655,8 @@ namespace Visor3D
                 Log($"[Lucía 3D] Error al escribir flag de recepción: {ex.Message}");
             }
 
+            _ = EstablecerTunelEfimeroAsync();
+
             if (_godotHostMain != null)
             {
                 ReiniciarMotor3D();
@@ -632,30 +674,151 @@ namespace Visor3D
 
         private static string ResumirErrorTunel(string detalle)
         {
-            if (string.IsNullOrWhiteSpace(detalle)) return "Cloudflare no publicó una URL.";
+            if (!App.WebNodo.IsRunning)
+                await Task.Run(() => App.WebNodo.Start(), token);
+            if (!App.WebNodo.IsRunning)
+                await IniciarWebNodoExternoAsync();
+            if (!App.WebNodo.IsRunning)
+                return (false, 0, App.WebNodo.StartError ?? "WebNodo no pudo iniciar.");
 
-            var dns = Regex.Match(detalle,
-                @"lookup\s+([^:\s]+):\s*no such host|no such host.*?lookup\s+([^:\s]+)",
-                RegexOptions.IgnoreCase);
-            if (dns.Success)
+            int puerto = App.WebNodo.ActivePort;
+            string urlLocal = $"http://127.0.0.1:{puerto}/api/p2p-status";
+            for (int i = 0; i < 4; i++)
             {
-                string host = !string.IsNullOrWhiteSpace(dns.Groups[1].Value)
-                    ? dns.Groups[1].Value : dns.Groups[2].Value;
-                return $"DNS no resuelve {host}; revisa Internet/DNS y vuelve a intentarlo.";
+                if (token.IsCancellationRequested) return (false, puerto, "Cancelado.");
+                if (await RespondePortalHttpAsync(urlLocal, token))
+                    return (true, puerto, "");
+                await Task.Delay(250, token);
+            }
+            return (false, puerto, $"WebNodo no responde en 127.0.0.1:{puerto}.");
+        }
+
+        internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)
+        {
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(2200);
+                using var resp = await HttpSondaTunel.GetAsync(url, cts.Token).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return false;
+                string body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                return body.Contains("\"online\"", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<bool> ValidarTunelRecienCreadoAsync(
+            string pubUrl, int webPort, Process proc, CancellationToken token)
+        {
+            if (token.IsCancellationRequested || proc.HasExited) return false;
+
+            string sondaPublica = $"{pubUrl.TrimEnd('/')}/api/p2p-status";
+            string sondaLocal = $"http://127.0.0.1:{webPort}/api/p2p-status";
+            bool falloHttpExplicito = false;
+
+            // Absorbe la propagación inicial de DNS/edge en *.trycloudflare.com antes de anunciar la URL.
+            for (int intento = 0; intento < 6; intento++)
+            {
+                if (token.IsCancellationRequested || proc.HasExited) return false;
+                try
+                {
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    cts.CancelAfter(2200);
+                    using var resp = await HttpSondaTunel.GetAsync(sondaPublica, cts.Token).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        string body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                        if (body.Contains("\"online\"", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    if ((int)resp.StatusCode is 404 or 502)
+                        falloHttpExplicito = true;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    return false;
+                }
+                catch
+                {
+                    // DNS aún propagando o resolución hairpin local lenta.
+                }
+
+                await Task.Delay(750, token).ConfigureAwait(false);
             }
 
-            if (detalle.Contains("cloudflared.exe", StringComparison.OrdinalIgnoreCase) &&
-                detalle.Contains("no se pudo localizar", StringComparison.OrdinalIgnoreCase))
-                return "No se encuentra cloudflared.exe en la vista previa.";
+            if (token.IsCancellationRequested || proc.HasExited || falloHttpExplicito)
+                return false;
 
-            // La salida de cloudflared incluye avisos legales de varias líneas.
-            // El detalle completo queda en el log; la interfaz solo enseña el error.
-            string[] lineas = detalle.Split(new[] { " | ", Environment.NewLine, "\n" }, StringSplitOptions.RemoveEmptyEntries);
-            string relevante = lineas.LastOrDefault(l =>
-                l.Contains("error", StringComparison.OrdinalIgnoreCase) ||
-                l.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
-                l.Contains("no se pudo", StringComparison.OrdinalIgnoreCase)) ?? detalle;
-            return relevante.Length > 180 ? relevante[..177] + "…" : relevante.Trim();
+            // Si el proceso sigue vivo y el origen local responde, un resolver DNS local lento
+            // no debe inutilizar el túnel que sí es enroutable desde el exterior.
+            return await RespondePortalHttpAsync(sondaLocal, token).ConfigureAwait(false);
+        }
+
+        private bool ActivarTunelVerificado(
+            Process proc, string pubUrl, string textoEstado, string prefijoTooltip, CancellationToken token)
+        {
+            if (token.IsCancellationRequested || proc.HasExited)
+            {
+                MatarProcesoSilencioso(proc);
+                return false;
+            }
+
+            _tunnelProcess = proc;
+            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, proc.Id);
+            Dispatcher.Invoke(() =>
+            {
+                TxtEstadoP2P.Text = textoEstado;
+                App.WebNodo.PublicTunnelUrl = pubUrl;
+                GuardarP2PSessionConfig();
+                MostrarEnlacePublico(pubUrl);
+                BtnWebNodo.Content = "🌐 WebNodo (Online)";
+                BtnWebNodo.ToolTip = $"{prefijoTooltip}:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
+                BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(6, 78, 59));
+                BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(34, 197, 94));
+                try { Clipboard.SetText(pubUrl); } catch { }
+            });
+            EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
+            VigilarCaidaTunelWebNodo(proc, token);
+            return true;
+        }
+
+        private void VigilarCaidaTunelWebNodo(Process proc, CancellationToken token)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await proc.WaitForExitAsync(token).ConfigureAwait(false);
+                    if (token.IsCancellationRequested || !ReferenceEquals(_tunnelProcess, proc))
+                        return;
+
+                    _tunnelProcess = null;
+                    App.WebNodo.PublicTunnelUrl = null;
+                    Dispatcher.Invoke(() =>
+                        TxtEstadoP2P.Text = "🔄 Túnel público interrumpido; reconectando…");
+                    await Task.Delay(3000, token).ConfigureAwait(false);
+                    if (!token.IsCancellationRequested)
+                        await EstablecerTunelEfimeroAsync().ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { }
+                catch { }
+            });
+        }
+
+        private static void MatarProcesoSilencioso(Process? proc)
+        {
+            try
+            {
+                if (proc != null && !proc.HasExited)
+                    proc.Kill(entireProcessTree: true);
+            }
+            catch { }
+            try { proc?.Dispose(); } catch { }
         }
 
         /// <summary>
@@ -792,7 +955,7 @@ namespace Visor3D
         /// ES: Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
         /// EN: Writes the validation result to validacion_resultado.json for Godot to read.
         /// </summary>
-        private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
+        private void EscribirResultadoValidacion(bool exito, string mensaje)
         {
             try
             {
@@ -804,6 +967,13 @@ namespace Visor3D
                 bool esDegradado = exito && string.IsNullOrWhiteSpace(urlFinal);
 
                 var rutaResultado = Path.Combine(_rutaDatosGodot, "validacion_resultado.json");
+                string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
+                    ? _urlPublica
+                    : (App.WebNodo.PublicTunnelUrl ?? (_p2pServicio != null ? _p2pServicio.UrlPublicaPropia : null) ?? "");
+                string enlaceFinal = !string.IsNullOrWhiteSpace(_enlaceCompartible)
+                    ? _enlaceCompartible
+                    : (!string.IsNullOrWhiteSpace(urlFinal) ? EnlaceInvitacion(urlFinal) : "");
+
                 var datos = new
                 {
                     exito = exito,
@@ -832,14 +1002,7 @@ namespace Visor3D
                     WriteIndented = true
                 });
 
-                string temporalResultado = rutaResultado + ".tmp";
-                File.WriteAllText(temporalResultado, json);
-                try { File.Move(temporalResultado, rutaResultado, overwrite: true); }
-                catch
-                {
-                    File.Copy(temporalResultado, rutaResultado, overwrite: true);
-                    try { File.Delete(temporalResultado); } catch { }
-                }
+                File.WriteAllText(rutaResultado, json);
 
                 // Compatibilidad v2.9.3: escribir también user://tunel_lucia_url.json
                 // para que LuciaRecepcion.gd reciba la URL del túnel en vivo

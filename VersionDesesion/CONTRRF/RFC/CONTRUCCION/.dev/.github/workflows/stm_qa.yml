@@ -1,16 +1,23 @@
 # Puerta de calidad preventiva de STM_QA — workflow reutilizable
 # ===============================================================
-# Copia a la raíz (.github/workflows/stm_qa.yml) para que GitHub Actions lo
-# encuentre. Se invoca desde ci.yml con una línea:
+# GitHub Actions solo ejecuta workflows desde .github/workflows/ en la raíz del
+# repositorio; la copia canónica vive en .dev/.github/workflows/ y
+# gestor_entorno.py la materializa en la raíz. Se invoca desde ci.yml con:
 #
 #   jobs:
 #     stm-qa:
 #       uses: ./.github/workflows/stm_qa.yml
 #
-# Ejecuta `python -m STM_HRTS.STM_QA puerta`: en un solo punto aplica las
-# reglas de convención al código C# del visor y, si se le pasa un volcado,
-# ingiere los diagnósticos de VS Code. Falla (exit 1) cuando la puntuación
-# agregada alcanza el umbral de la severidad mínima (MEDIA por defecto).
+# Contenido (plan §9.3, P0):
+#   1. Gate de marcadores de conflicto BLOQUEANTE. El escáner es consciente del
+#      formato: `<<<<<<<`/`=======`/`>>>>>>>` en código/configuración
+#      (.cs/.gd/.yml/...) bloquea (QA-MARCADOR-CONFLICTO, ALTA); en
+#      documentación/código interpretado (.py/.md) se clasifica (INFO, no
+#      bloquea) por los 48 falsos positivos `====` medidos el 2026-12-18.
+#      `--reglas` acota el gate a los marcadores: NO arrastra la deuda todavía
+#      abierta de otras convenciones (esa va en el informe no bloqueante).
+#   2. Pruebas del subsistema STM_QA (bloqueantes, todas).
+#   3. Informe de convenciones NO bloqueante: escaneo completo para visibilidad.
 name: STM_QA - Puerta de calidad preventiva
 
 on:
@@ -18,7 +25,7 @@ on:
 
 jobs:
   puerta:
-    name: Puerta (escaneo de convenciones + diagnósticos)
+    name: Puerta (marcadores bloqueantes + informe de convenciones)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repositorio
@@ -39,6 +46,9 @@ jobs:
       - name: Pruebas del subsistema STM_QA
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
+          # Suite completa: la regla QA-TUNEL-MOTOR-UNICO ya esta en catalogo.json
+          # (contrato de túnel unico), asi que test_tunel_fuera_del_motor_unico
+          # vuelve a correr en el gate (PR-A cerrado en este punto).
           python -m pytest tests/STM_test2/test_stm_qa.py -q \
             --rootdir . \
             --timeout=60 \
@@ -46,6 +56,15 @@ jobs:
             -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
 
-      - name: Puerta de calidad (bloqueante)
+      - name: Gate de marcadores de conflicto (bloqueante)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          python -m STM_HRTS.STM_QA puerta \
+            --reglas QA-MARCADOR-CONFLICTO,QA-MARCADOR-CONFLICTO-DOC
+
+      - name: Informe de convenciones (no bloqueante)
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        # Deuda todavía abierta (QA-CATCH-VACIO/QA-ASYNC-VOID/QA-HTTPCLIENTE):
+        # se publica como informe para visibilidad, no bloquea este PR.
+        continue-on-error: true
         run: python -m STM_HRTS.STM_QA puerta

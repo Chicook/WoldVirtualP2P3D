@@ -1,35 +1,32 @@
 using System;
 using System.Security.Cryptography;
+using System.Text;
 using Visor3D.Seguridad.SesionUnica;
 using Xunit;
 
 namespace Visor3D.Tests
 {
     /// <summary>
-    /// Autorización Zero Trust del canal IPC. Cubre los vectores del review:
-    /// operación desconocida, token inexistente/revocado/expirado, nonce malformado
-    /// o repetido (replay) y falta de permiso explícito para la operación.
-    /// Ninguna petición debe autorizarse de forma implícita.
+    /// Canal IPC seguro: el MAC del mensaje (HMAC-SHA256 de nonce+type+payload)
+    /// debe aceptarse solo si coincide y una sola vez. Estos tests cubren el
+    /// caso negativo que exige F1.1: manipulación, firma inválida y replay.
     /// </summary>
     public class IpcCanalSeguroTests
     {
-        private static string NonceB64()
-            => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-
-        private static TokenSesion EmitirTokenValido()
+        private static string Mac(string nonce, string type, string payload, byte[] secreto)
         {
-            var sello = new ResultadoRevision(EstadoVerificacionSello.Valido, null, "prueba");
-            var token = MotorAutorizacion.EmitirToken("cuenta-prueba-" + Guid.NewGuid().ToString("N"), sello, TimeSpan.FromMinutes(5));
-            Assert.NotNull(token);
-            return token!;
+            using var hmac = new HMACSHA256(secreto);
+            return Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(nonce + type + payload)));
         }
 
-        private static MensajeIpc Mensaje(string type, string tokenId, string? nonce = null) => new()
+        private static byte[] Secreto() => RandomNumberGenerator.GetBytes(32);
+
+        private static MensajeIpc Mensaje(string nonce, string type, string payload, byte[] secreto) => new()
         {
-            Type    = type,
-            TokenId = tokenId,
-            Payload = "{}",
-            Nonce   = nonce ?? NonceB64()
+            Nonce = nonce,
+            Type = type,
+            Payload = payload,
+            Mac = Mac(nonce, type, payload, secreto)
         };
 
         [Fact]
@@ -62,64 +59,47 @@ namespace Visor3D.Tests
         }
 
         [Fact]
-        public void Nonce_malformado_se_deniega()
+        public void Rechaza_payload_manipulado_tras_firmar()
         {
-            var token = EmitirTokenValido();
+            byte[] secreto = Secreto();
+            var msg = Mensaje(Guid.NewGuid().ToString("N"), "CONSULTAR_SALDO", "{\"cuenta\":\"A\"}", secreto);
+            msg.Payload = "{\"cuenta\":\"B\"}";
 
-            var resp = IpcCanalSeguro.ProcesarOperacion(
-                Mensaje(nameof(OperacionSegura.VerificarIdentidad), token.Id, nonce: "###no-es-base64###"));
-
-            Assert.False(resp.Ok);
-            Assert.Equal("NONCE_INVALIDO", resp.Error);
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
         }
 
         [Fact]
-        public void Token_inexistente_se_deniega()
+        public void Rechaza_tipo_manipulado_tras_firmar()
         {
-            var resp = IpcCanalSeguro.ProcesarOperacion(
-                Mensaje(nameof(OperacionSegura.VerificarIdentidad), "token-que-no-existe"));
+            byte[] secreto = Secreto();
+            var msg = Mensaje(Guid.NewGuid().ToString("N"), "CONSULTAR_SALDO", "{}", secreto);
+            msg.Type = "TRANSFERIR";
 
-            Assert.False(resp.Ok);
-            Assert.False(string.IsNullOrEmpty(resp.Error));
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
         }
 
         [Fact]
-        public void Token_revocado_se_deniega()
+        public void Rechaza_firma_de_otro_secreto()
         {
-            var token = EmitirTokenValido();
-            Assert.True(MotorAutorizacion.RevocarToken(token.Id));
+            var msg = Mensaje(Guid.NewGuid().ToString("N"), "CONSULTAR_SALDO", "{}", Secreto());
 
-            var resp = IpcCanalSeguro.ProcesarOperacion(
-                Mensaje(nameof(OperacionSegura.VerificarIdentidad), token.Id));
-
-            Assert.False(resp.Ok);
-            Assert.False(string.IsNullOrEmpty(resp.Error));
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, Secreto()));
         }
 
         [Fact]
-        public void Token_expirado_se_deniega()
+        public void Rechaza_mac_mal_formado_sin_lanzar()
         {
-            var sello = new ResultadoRevision(EstadoVerificacionSello.Valido, null, "prueba");
-            var token = MotorAutorizacion.EmitirToken(
-                "cuenta-expirada-" + Guid.NewGuid().ToString("N"), sello, TimeSpan.FromMilliseconds(-1));
-            Assert.NotNull(token);
+            byte[] secreto = Secreto();
+            var msg = Mensaje(Guid.NewGuid().ToString("N"), "CONSULTAR_SALDO", "{}", secreto);
+            msg.Mac = "esto-no-es-base64";
 
-            var resp = IpcCanalSeguro.ProcesarOperacion(
-                Mensaje(nameof(OperacionSegura.VerificarIdentidad), token!.Id));
-
-            Assert.False(resp.Ok);
-            Assert.False(string.IsNullOrEmpty(resp.Error));
+            Assert.False(IpcCanalSeguro.VerificarMacMensaje(msg, secreto));
         }
 
         [Fact]
-        public void Operacion_sin_permiso_se_deniega()
+        public void Rechaza_mensaje_o_secreto_nulo()
         {
-            // Sello autoreparado: pierde el permiso de EliminarSello por política.
-            var sello = new ResultadoRevision(EstadoVerificacionSello.AutorreparadoDesdeArchivo, null, "prueba");
-            var token = MotorAutorizacion.EmitirToken(
-                "cuenta-autoreparada-" + Guid.NewGuid().ToString("N"), sello, TimeSpan.FromMinutes(5));
-            Assert.NotNull(token);
-            Assert.False(token!.PermiteOperacion(OperacionSegura.EliminarSello));
+            byte[] secreto = Secreto();
 
             var resp = IpcCanalSeguro.ProcesarOperacion(
                 Mensaje(nameof(OperacionSegura.EliminarSello), token.Id));
