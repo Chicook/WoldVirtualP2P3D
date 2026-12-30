@@ -5,8 +5,10 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -55,14 +57,20 @@ namespace Visor3D.Seguridad.SesionUnica
                 SetDllDirectory(string.Empty);
                 _dllSearchRestringido = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
             }
-            catch { /* intencional: endurecimiento best-effort; puede no existir en el SO */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("EndurecimientoProceso: error restringiendo búsqueda DLL", ex);
+            }
 
             try
             {
                 // 2. Aplicar Data Execution Prevention (DEP) estricto
                 _depHabilitado = SetProcessDEPPolicy(PROCESS_DEP_ENABLE);
             }
-            catch { /* intencional: DEP best-effort; no soportado se ignora */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("EndurecimientoProceso: error aplicando DEP", ex);
+            }
         }
 
         /// <summary>
@@ -82,7 +90,10 @@ namespace Visor3D.Seguridad.SesionUnica
             {
                 CheckRemoteDebuggerPresent(Process.GetCurrentProcess().Handle, ref remoteDebugger);
             }
-            catch { /* intencional: si falla la comprobacion se asume sin depurador */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("EndurecimientoProceso: error comprobando depurador remoto", ex);
+            }
 
             return remoteDebugger;
 #endif

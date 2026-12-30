@@ -39,6 +39,13 @@ for _ancestro in Path(__file__).resolve().parents:
         sys.pycache_prefix = str(_ancestro / ".dev" / "pycache")
         break
 
+for _ancestro in Path(__file__).resolve().parents:
+    if (_ancestro / "STM_HRTS").is_dir():
+        sys.path.insert(0, str(_ancestro))
+        break
+
+from STM_HRTS.seguridad import MAX_CUERPO_API, MAX_TEXTO, parsear_json_acotado
+
 from nucleo.orquestador_lucia import NucleoLucia
 from voz_lucia import precargar_voz, sintetizar_voz
 
@@ -142,16 +149,21 @@ def _cargar_puente():
     """Carga el puente de comandos de LucIA (STMGNRL) si está disponible.
 
     El servidor vive dentro del proyecto Godot, así que se sube por los
-    directorios hasta encontrar ``STMGNRL/mainLCSTM.py`` en vez de fiarse de
-    una profundidad fija.
+    directorios hasta encontrar ``STMGNRL/SistemaGeneral/mainLCSTM.py`` en vez
+    de fiarse de una profundidad fija, y se añade la raíz donde vive el
+    paquete ``VersionDesesion`` para poder importarlo.
     """
     for base in Path(__file__).resolve().parents:
-        if (base / "STMGNRL" / "mainLCSTM.py").is_file():
+        if (base / "STMGNRL" / "SistemaGeneral" / "mainLCSTM.py").is_file():
+            for pista in (base, *base.parents):
+                if pista.name == "VersionDesesion" and str(pista.parent) not in sys.path:
+                    sys.path.insert(0, str(pista.parent))
+                    break
             if str(base) not in sys.path:
                 sys.path.insert(0, str(base))
             break
     try:
-        from VersionDesesion.CONTRRF.TLLDCD.src.STMGNRL.SistemaGeneral.mainLCSTM import LucIAPuenteComandos
+        from STMGNRL.SistemaGeneral.mainLCSTM import LucIAPuenteComandos
 
         return LucIAPuenteComandos()
     except Exception as error:
@@ -207,21 +219,42 @@ class ServidorLucIA:
             self._enviar(conexion, {"tipo": "hola", "protocolo": 1, "modelo": self.modelo})
             lector = conexion.makefile("r", encoding="utf-8", errors="replace")
             try:
-                for linea in lector:
+                while True:
+                    linea = lector.readline(MAX_CUERPO_API + 1)
+                    if not linea:
+                        break
+                    if len(linea) > MAX_CUERPO_API:
+                        self._enviar(conexion, {"tipo": "error", "mensaje": "Mensaje demasiado grande"})
+                        # Drena el resto de la línea sobrante sin acumularla.
+                        if not linea.endswith("\n"):
+                            while True:
+                                resto = lector.readline(MAX_CUERPO_API + 1)
+                                if not resto or resto.endswith("\n"):
+                                    break
+                        continue
                     linea = linea.strip()
                     if not linea:
                         continue
                     try:
-                        mensaje = json.loads(linea)
-                    except json.JSONDecodeError:
+                        mensaje = parsear_json_acotado(linea, max_bytes=MAX_CUERPO_API)
+                    except ValueError:
                         self._enviar(conexion, {"tipo": "error", "mensaje": "JSON inválido"})
+                        continue
+                    if not isinstance(mensaje, dict):
+                        self._enviar(conexion, {"tipo": "error", "mensaje": "Mensaje inválido"})
                         continue
                     tipo = str(mensaje.get("tipo", ""))
                     if tipo == "ping":
                         self._enviar(conexion, {"tipo": "pong"})
                     elif tipo == "consulta":
-                        texto = str(mensaje.get("texto", "")).strip()
-                        if texto:
+                        crudo = mensaje.get("texto", "")
+                        if not isinstance(crudo, str):
+                            self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta inválida"})
+                            continue
+                        texto = crudo.strip()
+                        if len(texto) > MAX_TEXTO:
+                            self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta demasiado larga"})
+                        elif texto:
                             self._responder(conexion, texto)
                         else:
                             self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta vacía"})
@@ -229,6 +262,22 @@ class ServidorLucIA:
                 pass
             finally:
                 print("[cerebro] Godot desconectado")
+                self._cerrar_sesion("desconexion_godot")
+
+    def _cerrar_sesion(self, motivo: str) -> None:
+        """Cierre efímero: los pesos de la sesión se vuelcan a RAM/VRAM, se
+        resumen en un .md y se borran de PSNRL. Idempotente."""
+        try:
+            res = self.nucleo.cerrar_sesion(motivo)
+        except Exception as error:
+            print(f"[cerebro] Cierre efímero fallido: {error}")
+            return
+        for informe in res.get("informes", []):
+            print(f"[cerebro] Informe de pesos efímeros: {informe}")
+        if res.get("informes"):
+            print(f"[cerebro] PSNRL vaciado tras el volcado: {', '.join(res.get('psnrl', []))}")
+        elif not res.get("ok", True):
+            print(f"[cerebro] PSNRL no cerrado: {res.get('error', '')}")
 
     @staticmethod
     def _enviar(conexion: socket.socket, evento: Dict[str, Any]) -> None:
@@ -407,6 +456,10 @@ def main() -> int:
         ).servir()
     except KeyboardInterrupt:
         print("\n[cerebro] Puente detenido")
+    finally:
+        cierre = nucleo.cerrar_sesion("detencion_puente")
+        for informe in cierre.get("informes", []):
+            print(f"[cerebro] Informe de pesos efímeros: {informe}")
     return 0
 
 

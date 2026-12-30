@@ -48,7 +48,39 @@ from SBSTM.SistemasLC.STM_SBTM_2.IALOCAL import (
     cerrar_sesion_ialocal as _ialocal_cierre,
     MODELOS_DIR as _IALOCAL_MODELOS_DIR,
 )
+from STM_BKCH.stm_bkch1.robustez_local import (
+    cargar_ledger_resiliente,
+    guardar_ledger_atomico,
+)
 _IALOCAL_DISPONIBLE = True
+
+
+def _cerrar_psnrl_efimero(motivo: str, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Cierre efímero de PSNRL: volcado a RAM/VRAM, informe .md y borrado.
+
+    Se importa por nombre normal cuando el paquete principal ``STM_CH`` está
+    activo y, si no (p. ej. BKSVCB cargado desde el proceso de celebro_3D),
+    se carga por ruta de archivo. Nunca lanza: devuelve el resumen o el error.
+    """
+    try:
+        from STM_CH.STM_herramientas import pesos_efimeros
+    except Exception:
+        pesos_efimeros = None
+    if pesos_efimeros is None:
+        try:
+            import importlib.util
+            ruta = Path(__file__).resolve().parents[2] / "STM_CH" / "STM_herramientas" / "pesos_efimeros.py"
+            spec = importlib.util.spec_from_file_location("_bksvcb_pesos_efimeros", ruta)
+            if spec is None or spec.loader is None:
+                return {"ok": False, "error": f"no se pudo cargar {ruta}", "informe": "", "eliminados": []}
+            pesos_efimeros = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(pesos_efimeros)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"PSNRL efímero no disponible: {exc}", "informe": "", "eliminados": []}
+    try:
+        return pesos_efimeros.cerrar_sesion_efimera(motivo=motivo, extra=extra)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"PSNRL efímero falló: {exc}", "informe": "", "eliminados": []}
 
 
 class BloqueNeuronal:
@@ -141,11 +173,10 @@ class CelebroBlockchain:
         self._inicializar_o_cargar_cadena()
 
     def _inicializar_o_cargar_cadena(self) -> None:
-        """Carga el ledger previo desde disco o forja el bloque genesis."""
-        if LEDGER_PATH.exists():
+        """Carga el ledger previo (con respaldo) o forja el bloque genesis."""
+        raw, _origen = cargar_ledger_resiliente(LEDGER_PATH)
+        if isinstance(raw, dict):
             try:
-                with open(LEDGER_PATH, "r", encoding="utf-8") as f:
-                    raw = json.load(f)
                 bloques_cargados = []
                 for b in raw.get("cadena", []):
                     bloque = BloqueNeuronal(
@@ -160,7 +191,8 @@ class CelebroBlockchain:
                 if bloques_cargados:
                     self.cadena = bloques_cargados
                     return
-            except Exception: pass
+            except Exception:
+                pass
         self._crear_bloque_genesis()
 
     def _crear_bloque_genesis(self) -> None:
@@ -636,11 +668,14 @@ Este archivo es tu identificación portable en el metaverso.
         self.actualizador_activo = False
 
     def cerrar_sesion_y_subir_ipfs(self) -> Dict[str, Any]:
-        """Hook de cierre: persiste pesos y anuncia el estado real (H1, P0-1).
+        """Hook de cierre: persiste pesos, cierra el PSNRL efímero y es honesto (H1).
 
-        Ya NO borra el ledger ni el PSNRL.  Si el shim IPFS reporta ok=False,
-        emite un aviso honesto en lugar de anunciar sincronización completada.
-        El borrado de datos de sesión sólo puede ocurrir mediante
+        H1 (P0-1): el ledger NO se borra nunca aquí.  El PSNRL sí se cierra de
+        forma efímera (regla del dueño 2026-12-30): se vuelca a RAM/VRAM, se
+        redacta un informe .md en lenguaje natural y solo entonces se borran
+        los pesos de la sesión.  Si el shim IPFS reporta ok=False, emite un
+        aviso honesto en lugar de anunciar sincronización completada.
+        El borrado manual de ledger sigue exigiendo
         ``borrar_datos_sesion_confirmado(confirmado=True)`` con backup verificado.
         """
         self.detener_actualizador_red()
@@ -674,6 +709,14 @@ Este archivo es tu identificación portable en el metaverso.
         # Intentar subir PSNRL (el shim devolverá ok=False y no borrará nada)
         res_psnrl = self.ipfs_mgr.subir_y_limpiar_psnrl(forzar_borrado_sin_daemon=False)
 
+        # PSNRL efímero (regla del dueño 2026-12-30): volcar a RAM/VRAM,
+        # redactar el informe .md y solo entonces borrar los pesos de la sesión.
+        efimero = _cerrar_psnrl_efimero(motivo="cierre_sesion_blockchain",
+                                        extra={"ledger": str(LEDGER_PATH)})
+        if efimero.get("informe"):
+            print(f"  [PSNRL efímero] {efimero.get('archivos', 0)} archivos volcados a "
+                  f"RAM/VRAM y borrados | Informe: {efimero['informe']}")
+
         return {
             "cid_ledger": cid_ledger,
             "ledger_borrado": False,       # H1: nunca borrado en el cierre normal
@@ -682,6 +725,7 @@ Este archivo es tu identificación portable en el metaverso.
             "cids_psnrl": res_psnrl.get("cids", []),
             "borrados": res_psnrl.get("borrados", []),  # [] con el shim H1
             "psnrl_ok": res_psnrl.get("ok", False),
+            "efimero": efimero,
         }
 
     def validar_cadena(self) -> Tuple[bool, Optional[str]]:
@@ -704,11 +748,7 @@ Este archivo es tu identificación portable en el metaverso.
             "cadena": [b.to_dict() for b in self.cadena],
         }
         try:
-            tmp_path = LEDGER_PATH.with_suffix(".tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-            tmp_path.replace(LEDGER_PATH)
-            return True
+            return guardar_ledger_atomico(LEDGER_PATH, data)
         except Exception:
             return False
 

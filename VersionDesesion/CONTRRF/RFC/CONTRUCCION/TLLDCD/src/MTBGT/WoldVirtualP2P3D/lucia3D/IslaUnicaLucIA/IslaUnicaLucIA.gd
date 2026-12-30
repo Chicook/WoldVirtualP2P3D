@@ -130,7 +130,10 @@ func _realizar_conexion_dao() -> Dictionary:
 		if bool(conn.get("ok", false)):
 			var token: String = str(conn.get("body", {}).get("token", ""))
 			if not token.is_empty():
-				var registro: Dictionary = await sm.registrar(token, nick, avatar_scene)
+				var avatar_id := Catalogo.id_de_ruta(avatar_scene)
+				if avatar_id.is_empty():
+					avatar_id = avatar_scene
+				var registro: Dictionary = await sm.registrar(token, nick, avatar_id)
 				if bool(registro.get("ok", false)):
 					var cuerpo: Dictionary = registro.get("body", {})
 					var miembro: Dictionary = cuerpo.get("miembro", {})

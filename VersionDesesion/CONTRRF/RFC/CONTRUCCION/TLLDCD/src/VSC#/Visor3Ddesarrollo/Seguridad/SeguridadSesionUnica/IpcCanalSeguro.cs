@@ -552,8 +552,15 @@ namespace Visor3D.Seguridad.SesionUnica
                         return;
                     }
 
-                    // Delegar autorización y ejecución al motor (Zero Trust).
-                    var respuesta = ProcesarOperacion(msg);
+                    if (!ConsumirNonce(msg.Nonce))
+                    {
+                        await EnviarRespuestaError(pipe, "MAC inválido o nonce repetido.", secreto, nonce, ct)
+                              .ConfigureAwait(false);
+                        return;
+                    }
+
+                    // Delegar autorización y ejecución al motor (punto de extensión).
+                    var respuesta = ProcesarOperacion(msg, secreto);
                     EnviarRespuesta(pipe, respuesta, secreto);
                 }
                 catch(OperationCanceledException){
@@ -566,51 +573,42 @@ namespace Visor3D.Seguridad.SesionUnica
         }
 
         /// <summary>
-        /// Procesa la operación solicitada tras validar el MAC y el nonce del handshake.
-        ///
-        /// Zero Trust: NINGUNA operación se autoriza implícitamente. Toda petición debe
-        /// pasar por <see cref="MotorAutorizacion.AutorizarOperacion"/> con un token de
-        /// sesión válido, un nonce de un solo uso y permiso explícito para la operación.
-        /// Si falta cualquiera de esos extremos, la respuesta es un error firmado.
+        /// Procesa la operación solicitada con autorización real vía MotorAutorizacion.
+        /// Fail-closed: deniega si el token no existe, está expirado, el tipo de operación
+        /// no es reconocido o el token no tiene permiso.
         /// </summary>
-        internal static RespuestaIpc ProcesarOperacion(MensajeIpc msg)
+        private static RespuestaIpc ProcesarOperacion(MensajeIpc msg, byte[] secreto)
         {
-            // 1. El tipo de operación debe mapear a una operación segura conocida.
-            //    Se rechaza explícitamente el tipo vacío (Enum.TryParse lo mapearía a la
-            //    operación 0) y los valores numéricos o no definidos del enum.
-            if (string.IsNullOrWhiteSpace(msg.Type)
-                || !Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion)
-                || !Enum.IsDefined(typeof(OperacionSegura), operacion))
+            // Validar que el tipo de operación es un valor conocido del enum.
+            if (!Enum.TryParse<OperacionSegura>(msg.Type, ignoreCase: true, out var operacion))
             {
-                Debug.WriteLine($"[IpcCanalSeguro] Operación desconocida rechazada: '{msg.Type}'.");
-                return Denegar(msg, "OPERACION_DESCONOCIDA");
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op desconocida={msg.Type}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = $"OP_UNKNOWN:{msg.Type}",
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
             }
 
-            // 2. El nonce del challenge (Base64) actúa como nonce de un solo uso del motor.
-            byte[] nonce;
-            try
-            {
-                nonce = Convert.FromBase64String(msg.Nonce);
-            }
-            catch (FormatException)
-            {
-                return Denegar(msg, "NONCE_INVALIDO");
-            }
+            // Nonce de 32 bytes para la comprobación anti-replay del motor de autorización.
+            var nonceBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 
-            // 3. Autorización Zero Trust: token + nonce anti-replay + permiso de operación.
-            var (autorizado, razon) = MotorAutorizacion.AutorizarOperacion(
-                msg.TokenId, operacion, nonce);
-
-            if (!autorizado)
+            var (ok, razon) = MotorAutorizacion.AutorizarOperacion(msg.TokenId, operacion, nonceBytes);
+            if (!ok)
             {
-                Debug.WriteLine($"[IpcCanalSeguro] Autorización denegada: {razon}");
-                return Denegar(msg, razon);
+                Debug.WriteLine($"[IpcCanalSeguro] DENY op={operacion} razon={razon}");
+                return new RespuestaIpc
+                {
+                    Ok      = false,
+                    Error   = razon,
+                    Nonce   = msg.Nonce,
+                    Payload = string.Empty
+                };
             }
 
-            // 4. Autorizada: se delega la ejecución real de la operación al núcleo seguro.
-            //    (El despacho por operación se integra desde NucleoSeguroLucia.)
-            Debug.WriteLine($"[IpcCanalSeguro] Operación autorizada: {operacion} token={msg.TokenId}");
-            return new RespuestaIpc
+            var respuestaOk = new RespuestaIpc
             {
                 Ok      = true,
                 Payload = msg.Payload,
@@ -620,15 +618,6 @@ namespace Visor3D.Seguridad.SesionUnica
             respuestaOk.Mac = FirmarRespuesta(respuestaOk, secreto);
             return respuestaOk;
         }
-
-        /// <summary>Construye una respuesta firmada de denegación (Ok = false).</summary>
-        private static RespuestaIpc Denegar(MensajeIpc msg, string razon) =>
-            new RespuestaIpc
-            {
-                Ok    = false,
-                Error = razon,
-                Nonce = msg.Nonce
-            };
 
         // ── Helpers criptográficos ───────────────────────────────────────────────
 

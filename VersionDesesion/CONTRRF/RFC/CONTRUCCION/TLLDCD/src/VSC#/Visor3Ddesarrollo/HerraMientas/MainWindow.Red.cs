@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Reflection;
@@ -26,6 +27,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
+using Visor3D.RedP2P.Tuneles;
 using Visor3D.Seguridad;
 using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
@@ -38,6 +40,20 @@ namespace Visor3D
     // Movimiento mecánico sin cambios de comportamiento.
     public partial class MainWindow : Window
     {
+        private const int SaludTunelIntervaloSeg = 20;
+        private const int SaludTunelFallosMax = 3;
+        private const int SaludTunelAvisoDnsSeg = 60;
+        private readonly RotadorTuneles _rotadorTunelWebNodo = new();
+        private CancellationTokenSource? _ctsVigilanciaTunelWebNodo;
+        private int _intentosReconexionTunelWebNodo;
+
+        /// <summary>Backoff acotado con jitter para reconectar el WebNodo tras una caída.</summary>
+        internal static TimeSpan EsperaReconexionTunelWebNodo(int intento)
+        {
+            if (intento < 1) intento = 1;
+            double seg = Math.Min(30, 2 * Math.Pow(2, Math.Min(intento - 1, 5)));
+            return CatalogoProveedoresTunel.ConJitter(TimeSpan.FromSeconds(seg));
+        }
 
         private void OnBuscarRedClicked(object sender, RoutedEventArgs e)
         {
@@ -93,6 +109,7 @@ namespace Visor3D
                 var lan = await DescubrimientoP2P.BuscarEnLanAsync(incluirPropio: true);
                 _nodosRedLan = lan.Nodos;
                 _puertosRedLan = lan.Puertos;
+                _puertosApiRedLan = lan.PuertosApi;
                 _indiceNodoSeleccionado = 0;
                 errorLan = lan.Error;
 
@@ -135,57 +152,9 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
-        /// Normaliza las URLs y compara la sesión actual con la propuesta.
+        /// Godot escribe user://session_host.txt cuando migra el anfitrión.
+        /// Se relee para actualizar el enlace de invitación sin reiniciar.
         /// </summary>
-        /// <param name="contenidoArchivo">Contenido leído del archivo session_host.txt de Godot.</param>
-        /// <param name="hostSesionActual">URL del anfitrión actual de esta sesión.</param>
-        /// <param name="urlPublicaPropia">URL pública que este nodo intenta anunciar.</param>
-        /// <returns>(Cambio, SoyNuevoAnfitrion, NuevoHost)` donde:
-        /// - Cambio: true si la URL difiere de la actual.
-        /// - SoyNuevoAnfitrion: true si esta URL pertenece a este nodo (promoción a anfitrión).
-        /// - NuevoHost: la URL limpia y normalizada resultante.
-        /// </returns>
-        /// <remarks>
-        /// Spanish: Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
-        /// Normaliza las URLs y compara la sesión actual con la propuesta.
-        /// 
-        /// English: Evaluates whether the Godot session file content indicates a host change.
-        /// Normalizes URLs and compares the current session with the proposal.
-        /// </remarks>
-        internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(
-            string? contenidoArchivo, string? hostSesionActual, string? urlPublicaPropia)
-        {
-            string limpio = NormalizarUrlSesion(contenidoArchivo ?? "", out _, out _);
-            if (string.IsNullOrWhiteSpace(limpio)) return (false, false, "");
-
-            string actualLimpio = NormalizarUrlSesion(hostSesionActual ?? "", out _, out _);
-            if (limpio.Equals(actualLimpio, StringComparison.OrdinalIgnoreCase))
-                return (false, false, limpio);
-
-            string propiaLimpia = NormalizarUrlSesion(urlPublicaPropia ?? "", out _, out _);
-            bool soyNuevoAnfitrion = !string.IsNullOrEmpty(propiaLimpia) &&
-                                     limpio.Equals(propiaLimpia, StringComparison.OrdinalIgnoreCase);
-            return (true, soyNuevoAnfitrion, limpio);
-        }
-
-        /// <summary>
-        /// Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
-        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
-        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
-        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
-        /// </summary>
-        /// <remarks>
-        /// Spanish: Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
-        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
-        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
-        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
-        /// 
-        /// English: Checks if Godot has written a new session_host.txt file and updates
-        /// the host state in real time without restarting the application. If the file
-        /// was modified before the current startup, it is ignored (it's from a previous session).
-        /// Also validates the path against reparse points to avoid route escape.
-        /// </remarks>
         private void ComprobarHostMigrado()
         {
             try
@@ -193,7 +162,7 @@ namespace Visor3D
                 string path = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "Godot", "app_userdata", "WoldVirtualP2P3D", "session_host.txt");
-                if (!File.Exists(path) || RutasSeguras.TienePuntoReparseo(path)) return;
+                if (!File.Exists(path)) return;
 
                 // session_host.txt sólo lo escribe el anfitrión LOCAL, y su túnel
                 // efímero muere al cerrar el proceso. Un archivo anterior a este
@@ -201,58 +170,43 @@ namespace Visor3D
                 // clientes de un destino que ya no existe.
                 if (File.GetLastWriteTimeUtc(path) < _arranqueUtc) return;
 
-                string contenido;
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    contenido = LimitesEntrada.LeerTextoAcotado(fs, 16 * 1024);
+                string nuevo = File.ReadAllText(path).Trim();
+                if (string.IsNullOrWhiteSpace(nuevo)) return;
+                string limpio = NormalizarUrlSesion(nuevo, out _, out _);
+                if (string.IsNullOrWhiteSpace(limpio)) return;
 
-                var eval = EvaluarMigracionHost(contenido, _hostSesionUrl, _urlPublica);
-                if (!eval.Cambio) return;
-
-                _hostSesionUrl = eval.NuevoHost;
-                if (eval.SoyNuevoAnfitrion)
+                // Godot anuncia aquí al anfitrión de la sesión. Si el anuncio es este
+                // mismo equipo (nuestro túnel público) tras migrar o reiniciar el
+                // túnel, el anfitrión raíz somos nosotros: el enlace deja de apuntar
+                // al anfitrión anterior. Si es una IP LAN propia (o loopback) se
+                // ignora: un anfitrión local no puede migrar a cliente de sí mismo
+                // o se queda sin isla.
+                if (EsTunelPublicoPropio(limpio, _urlPublica))
                 {
-                    // Fuimos promovidos a anfitrión: ya no somos invitados del host caído,
-                    // ni debemos incluir ?host=<anterior> en nuevas invitaciones.
-                    _urlAmigoPendiente = "";
+                    if (!_urlPublica.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _hostSesionUrl = _urlPublica;
+                        _enlaceCompartible = EnlaceInvitacion(_urlPublica);
+                        AjustarBarraResponsive();
+                        TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{_urlPublica}\n\nTu portal: {_urlPublica}";
+                        Log($"[Migracion] Este nodo es el anfitrión de la sesión: {_urlPublica}");
+                    }
+                    return;
                 }
-                else if (_p2pServicio != null && Uri.TryCreate(eval.NuevoHost, UriKind.Absolute, out _))
-                {
-                    _ = _p2pServicio.ConectarConParAsync(eval.NuevoHost);
-                }
+                if (EsHostLocalPropio(limpio, _urlPublica)) return;
+                if (limpio.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase)) return;
 
+                _hostSesionUrl = limpio;
+                // Sólo se actualiza el enlace de invitación. _urlAmigoPendiente no se
+                // toca: eso decide el rol con el que arranca Godot y un anfitrión no
+                // debe arrancar como cliente de su propio túnel.
                 if (!string.IsNullOrEmpty(_urlPublica))
                     _enlaceCompartible = EnlaceInvitacion(_urlPublica);
-                GuardarP2PSessionConfig();
                 AjustarBarraResponsive();
-                TxtUrlP2P.ToolTip = eval.SoyNuevoAnfitrion
-                    ? $"Eres el nuevo anfitrión de la sesión:\n{_enlaceCompartible}\n\nTu portal: {_urlPublica}"
-                    : $"Anfitrión actual de la sesión:\n{eval.NuevoHost}\n\nTu portal: {_urlPublica}";
-                Log(eval.SoyNuevoAnfitrion
-                    ? $"[Migracion] Este nodo asumió el rol de anfitrión: {_urlPublica}"
-                    : $"[Migracion] Nuevo anfitrión de sesión: {eval.NuevoHost}");
+                TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{limpio}\n\nTu portal: {_urlPublica}";
+                Log($"[Migracion] Nuevo anfitrión de sesión: {limpio}");
             }
             catch { }
-        }
-
-        internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)
-        {
-            try
-            {
-                if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri)) return false;
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                cts.CancelAfter(2200);
-                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(3));
-                using var resp = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token)
-                    .ConfigureAwait(false);
-                if (!resp.IsSuccessStatusCode) return false;
-                string body = await LimitesEntrada.LeerRespuestaAsync(resp.Content, 64 * 1024, cts.Token)
-                    .ConfigureAwait(false);
-                return body.Contains("\"online\"", StringComparison.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         /// <summary>
@@ -295,69 +249,25 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
-        /// Delegado en la política única de credenciales para que el visor no
-        /// tenga dos reglas distintas de formato de token.
+        /// Detecta un cambio de anfitrión en <c>session_host.txt</c> y si este nodo
+        /// es el nuevo anfitrión (su portal coincide con el host anunciado).
         /// </summary>
-        /// <remarks>
-        /// Spanish: Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
-        /// Delegado en la política única de credenciales.
-        /// 
-        /// English: P2P session token: 32 lowercase hexadecimal characters.
-        /// Delegated to the single credential policy.
-        /// </remarks>
-        public static bool EsTokenInvitacion(string? valor) =>
-            SesionSegura.EsTokenSesionValido(valor);
-
-        /// <summary>
-        /// Un invitado adopta la invitación del anfitrión raíz: así su propio
-        /// WebNodo la exige si le toca re-alojar la sesión tras una migración.
-        /// </summary>
-        private void AdoptarTokenInvitacion(string? token)
+        internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(
+            string? contenidoArchivo, string? hostSesionActual, string? urlPublicaPropia)
         {
-            if (!EsTokenInvitacion(token)) return;
-            _tokenInvitacion = token!;
-            App.WebNodo.TokenInvitacion = token!;
-            try
-            {
-                if (_p2pServicio != null) _p2pServicio.TokenInvitacion = token!;
-                if (_chatServer != null) _chatServer.TokenSesion = token!;
-            }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            string limpio = NormalizarUrlSesion(contenidoArchivo ?? "", out _, out _);
+            if (string.IsNullOrWhiteSpace(limpio)) return (false, false, "");
+
+            string actualLimpio = NormalizarUrlSesion(hostSesionActual ?? "", out _, out _);
+            if (limpio.Equals(actualLimpio, StringComparison.OrdinalIgnoreCase))
+                return (false, false, limpio);
+
+            string propiaLimpia = NormalizarUrlSesion(urlPublicaPropia ?? "", out _, out _);
+            bool soyNuevoAnfitrion = !string.IsNullOrEmpty(propiaLimpia) &&
+                                     limpio.Equals(propiaLimpia, StringComparison.OrdinalIgnoreCase);
+            return (true, soyNuevoAnfitrion, limpio);
         }
 
-        /// <summary>
-        /// Invitación vigente: la adoptada del anfitrión raíz o, si este visor
-        /// abre la sesión, la que generó su propio WebNodo.
-        /// </summary>
-        private string TokenSesionP2P => !string.IsNullOrWhiteSpace(_tokenInvitacion)
-            ? _tokenInvitacion
-            : App.WebNodo.TokenInvitacion;
-
-        /// <summary>Portal compartible con anfitrión raíz e invitación de la sesión.</summary>
-        /// <remarks>
-        /// Spanish: Genera una URL de invitación que incluye el anfitrión raíz y el token
-        /// de la sesión si están disponibles. El formato resultante lleva la forma
-        /// https://host?host=anfitorio&invitacion=token.
-        /// 
-        /// English: Generates an invitation URL that includes the root host and session token
-        /// if available. The resulting format takes the form https://host?host=host&invitacion=token.
-        /// </remarks>
-        private string EnlaceInvitacion(string baseUrl) =>
-            ConstruirEnlaceInvitacion(baseUrl, _hostSesionUrl, TokenSesionP2P);
-
-        /// <summary>Construye la cadena de consulta de invitación para la URL pública.</summary>
-        /// <param name="baseUrl">URL base del túnel o portal.</param>
-        /// <param name="hostSesionUrl">URL del anfitrión raíz (opcional).</param>
-        /// <param name="token">Token de invitación P2P de 32 caracteres hexadecimales (opcional).</param>
-        /// <returns>URL completa con parámetros de anfitrión e invitación, o la URL base si no hay datos.</returns>
-        /// <remarks>
-        /// Spanish: Construye la cadena de consulta de invitación para la URL pública.
-        /// Agrega los parámetros ?host= y ?invitacion= si el anfitrión y/o token están presentes.
-        /// 
-        /// English: Constructs the invitation query string for the public URL.
-        /// Adds ?host= and ?invitacion= parameters if the host and/or token are present.
-        /// </remarks>
         internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)
         {
             string baseLimpia = (baseUrl ?? "").Trim().TrimEnd('/');
@@ -369,6 +279,76 @@ namespace Visor3D
                 !hostLimpio.Equals(baseLimpia, StringComparison.OrdinalIgnoreCase))
             {
                 sb.Append(sep).Append("host=").Append(Uri.EscapeDataString(hostLimpio));
+                sep = '&';
+            }
+            if (!string.IsNullOrWhiteSpace(token))
+                sb.Append(sep).Append("invitacion=").Append(Uri.EscapeDataString(token));
+            return sb.ToString();
+        }
+
+        /// <summary>Sonda el portal HTTP con cota de tiempo y bytes; exige 2xx.</summary>
+        internal static async Task<bool> RespondePortalHttpAsync(string url, CancellationToken token)
+        {
+            try
+            {
+                if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri) || uri is null) return false;
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(2200);
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(3));
+                using var resp = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                    .ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return false;
+                string body = await LimitesEntrada.LeerRespuestaAsync(resp.Content, 64 * 1024, cts.Token)
+                    .ConfigureAwait(false);
+                return body.Contains("\"online\"", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Token de sesión P2P: 32 caracteres hexadecimales.</summary>
+        public static bool EsTokenInvitacion(string? valor)
+        {
+            if (valor == null || valor.Length != 32) return false;
+            foreach (char c in valor)
+            {
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Un invitado adopta la invitación del anfitrión raíz: así su propio
+        /// WebNodo la exige si le toca re-alojar la sesión tras una migración.
+        /// </summary>
+        private void AdoptarTokenInvitacion(string? token)
+        {
+            if (!EsTokenInvitacion(token)) return;
+            _tokenInvitacion = token!;
+            App.WebNodo.TokenInvitacion = token!;
+        }
+
+        /// <summary>
+        /// Invitación vigente: la adoptada del anfitrión raíz o, si este visor
+        /// abre la sesión, la que generó su propio WebNodo.
+        /// </summary>
+        private string TokenSesionP2P => !string.IsNullOrWhiteSpace(_tokenInvitacion)
+            ? _tokenInvitacion
+            : App.WebNodo.TokenInvitacion;
+
+        /// <summary>Portal compartible con anfitrión raíz e invitación de la sesión.</summary>
+        private string EnlaceInvitacion(string baseUrl)
+        {
+            string token = TokenSesionP2P;
+            var sb = new StringBuilder(baseUrl);
+            char sep = baseUrl.Contains('?') ? '&' : '?';
+            if (!string.IsNullOrWhiteSpace(_hostSesionUrl) &&
+                !_hostSesionUrl.Equals(baseUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append(sep).Append("host=").Append(Uri.EscapeDataString(_hostSesionUrl));
                 sep = '&';
             }
             if (!string.IsNullOrWhiteSpace(token))
@@ -395,6 +375,23 @@ namespace Visor3D
             return $"{baseUrl}{sep}invitacion={Uri.EscapeDataString(token)}";
         }
 
+        /// <summary>
+        /// Destino HTTP de la señal/control para un destino de sesión. Un destino LAN
+        /// (<c>ip:puerto</c> de la baliza) apunta al WebSocket del mundo: la señal y el
+        /// control se piden por HTTP a la API P2P del anfitrión (puerto <c>_API_</c> de
+        /// la baliza, o el desplazado desde el puerto del mundo si no lo anuncia).
+        /// </summary>
+        private string UrlSenalDeDestino(string destino)
+        {
+            if (string.IsNullOrWhiteSpace(destino)) return destino;
+            if (destino.Contains("://")) return destino;
+            if (!TryParseConnectionTarget(destino, out string host, out int puertoMundo)) return destino;
+            int puertoApi = _puertosApiRedLan.TryGetValue(host, out int pa)
+                ? pa
+                : ConfigRed.PuertoApiDesdePuertoMundo(puertoMundo);
+            return $"http://{host}:{puertoApi}";
+        }
+
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
             host = "";
@@ -404,6 +401,8 @@ namespace Visor3D
             string s = input.Trim().Trim('"', '\'');
             if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
             else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
+            else if (s.StartsWith("wss://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6);
+            else if (s.StartsWith("ws://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(5);
             else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
 
             int slashIdx = s.IndexOf('/');
@@ -449,6 +448,79 @@ namespace Visor3D
             return true;
         }
 
+        /// <summary>True si el host es loopback (127.x, localhost, ::1): nunca es un par remoto.</summary>
+        internal static bool EsLoopback(string? host)
+        {
+            string h = (host ?? "").Trim().Trim('"', '\'');
+            if (h.Length == 0) return false;
+            return h.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                   h.Equals("::1", StringComparison.OrdinalIgnoreCase) ||
+                   h.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
+                   h.StartsWith("127.", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// True si el host es el de nuestro propio túnel público: tras una migración o un
+        /// reinicio del túnel, este nodo ES el anfitrión raíz y no un cliente de sí mismo.
+        /// </summary>
+        internal static bool EsTunelPublicoPropio(string? host, string? urlPublicaPropia)
+        {
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(urlPublicaPropia)) return false;
+            if (!TryParseConnectionTarget(urlPublicaPropia, out string hostPropio, out _) ||
+                string.IsNullOrEmpty(hostPropio))
+                return false;
+            string h = host.Trim();
+            if (TryParseConnectionTarget(h, out string parseado, out _) && !string.IsNullOrEmpty(parseado))
+                h = parseado;
+            return h.Equals(hostPropio, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True si el valor (URL, host o ip:puerto) apunta a esta misma máquina: loopback,
+        /// una IP LAN propia o nuestro túnel público. Lo que un anfitrión local anuncia
+        /// sobre sí mismo nunca es una migración ni un destino remoto.
+        /// </summary>
+        internal static bool EsHostLocalPropio(string? valor, string? urlPublicaPropia, IEnumerable<string>? ipsPropias = null)
+        {
+            if (string.IsNullOrWhiteSpace(valor)) return false;
+            string host = valor.Trim();
+            if (TryParseConnectionTarget(host, out string parseado, out _) && !string.IsNullOrEmpty(parseado))
+                host = parseado;
+            if (EsLoopback(host)) return true;
+            if (EsTunelPublicoPropio(host, urlPublicaPropia)) return true;
+            foreach (string ip in ipsPropias ?? IpsLanCompartibles())
+            {
+                if (!string.IsNullOrWhiteSpace(ip) && host.Equals(ip.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Decide el destino que se escribe en <c>p2p_session.json</c> para que Godot
+        /// resuelva su rol. Sin invitación explícita este visor es el anfitrión local y
+        /// nunca se escribe un destino que lo convierta en cliente (de su propia IP LAN
+        /// o de su propio túnel): Godot no degrada a servidor un cliente explícito y el
+        /// mundo se quedaría sin isla. Con invitación el destino es remoto, salvo
+        /// loopback o nuestro propio túnel público (nodo promovido a anfitrión).
+        /// </summary>
+        internal static (string PeerUrl, string RemoteIp, int RemotePort, bool EsClienteRemoto) ResolverDestinoSesion(
+            string? hostSesionUrl, string? urlAmigoPendiente, string? urlPublicaPropia)
+        {
+            const int puertoPorDefecto = 8911;
+            string invitacion = (urlAmigoPendiente ?? "").Trim();
+            if (invitacion.Length == 0) return ("", "", puertoPorDefecto, false);
+
+            string peerUrl = !string.IsNullOrWhiteSpace(hostSesionUrl)
+                ? hostSesionUrl.Trim()
+                : invitacion;
+            if (!TryParseConnectionTarget(peerUrl, out string host, out int port) || string.IsNullOrEmpty(host))
+                return ("", "", puertoPorDefecto, false);
+            if (EsLoopback(host) || EsTunelPublicoPropio(host, urlPublicaPropia))
+                return ("", "", puertoPorDefecto, false);
+            return (peerUrl, host, port, true);
+        }
+
         /// <summary>
         /// Al entrar como anfitrión, el banner queda a la espera del endpoint público del
         /// túnel efímero (SSH/Cloudflare), que se genera de forma asíncrona tras el login.
@@ -465,8 +537,8 @@ namespace Visor3D
                 ? "El enlace público efímero se está generando…"
                 : $"Enlace público en preparación…\n(Alternativa en la misma red local: {_ipsLanFallback})";
             BtnCopiarUrlP2P.Content = "📋 Copiar enlace";
-            // ── v2.9.4: el banner siempre es visible para que el usuario vea el estado del túnel ──
-            BannerP2P.Visibility = Visibility.Visible;
+            // La invitación ya no se muestra en la barra superior; queda disponible
+            // al regenerarla desde el menú de opciones.
 
             Console.WriteLine(string.IsNullOrEmpty(_ipsLanFallback)
                 ? "[Visor3D] ANFITRIÓN: generando túnel público (sin IPs LAN alternativas)."
@@ -488,13 +560,14 @@ namespace Visor3D
             // la sesión: sin ese token el proxy WebSocket del anfitrión no admite.
             _enlaceCompartible = EnlaceInvitacion(url);
 
+            if (BannerP2P != null)
+                BannerP2P.Visibility = Visibility.Visible;
+
             AjustarBarraResponsive();
             TxtUrlP2P.ToolTip =
                 $"Enlace de la sesión:\n{_enlaceCompartible}\n\n" +
                 $"Tu portal: {url}\nAnfitrión raíz: {_hostSesionUrl}";
             BtnCopiarUrlP2P.Content = "📋 Copiar enlace";
-            // ── v2.9.4: mostrar el banner con la URL activa del túnel ──
-            BannerP2P.Visibility = Visibility.Visible;
         }
 
         /// <summary>
@@ -582,24 +655,40 @@ namespace Visor3D
             try
             {
                 GuardarWebNodoRelay();
-                bool hasTarget = TryParseConnectionTarget(_urlAmigoPendiente, out string targetHost, out int targetPort);
-                bool esClienteRemoto = hasTarget && targetHost != "127.0.0.1" && targetHost != "localhost" && !string.IsNullOrEmpty(targetHost);
+                // Persistir el destino raíz resuelto, no el portal del invitado que
+                // pudo reenviar la invitación. Todos los clientes vuelven a Lucía.
+                // Un anfitrión local nunca se escribe como cliente de su propia IP o
+                // túnel: Godot no degrada a servidor un cliente explícito y se quedaría
+                // sin isla (la isla "desaparecía" al reiniciar el motor).
+                var destinoSesion = ResolverDestinoSesion(_hostSesionUrl, _urlAmigoPendiente, _urlPublica);
+                string peerUrl = destinoSesion.PeerUrl;
+                string targetHost = destinoSesion.RemoteIp;
+                int targetPort = destinoSesion.RemotePort;
+                bool esClienteRemoto = destinoSesion.EsClienteRemoto;
                 // misma raíz que la línea de órdenes del motor, para que el fichero de
                 // sesión no vuelva a apuntar al portal del invitado que compartió el enlace
-                string peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl) ? _hostSesionUrl : (_urlAmigoPendiente ?? "");
                 var sessionData = new
                 {
                     peerUrl,
                     invitacion = TokenSesionP2P,
-                    remoteIp = hasTarget ? targetHost : "",
-                    remotePort = hasTarget ? targetPort : 8911,
+                    remoteIp = esClienteRemoto ? targetHost : "",
+                    remotePort = targetPort,
                     esCliente = esClienteRemoto,
                     rolEfectivo = esClienteRemoto ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esClienteRemoto ? targetHost : "127.0.0.1",
                     myTunnelUrl = App.WebNodo.PublicTunnelUrl ?? "",
+                    // Identidad de nodo y señal firmada del túnel (WVP-TUNEL-V1):
+                    // el motor la lee junto con la invitación para anunciarse con
+                    // la misma identidad verificable que publica el portal.
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodoId = App.WebNodo.NodoId,
+                    nodoIdCorto = App.WebNodo.NodoIdCorto,
+                    tunelId = App.WebNodo.TunelId,
+                    senal = App.WebNodo.ObtenerSenalActual()?.AObjetoPublico(),
                     puertoLocal = 7890,
                     puertoGodot = 8911,
-                    esPrimerUsuario = !hasTarget,
+                    esPrimerUsuario = !esClienteRemoto,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
 
@@ -682,12 +771,6 @@ namespace Visor3D
             try
             {
                 _p2pServicio = new RedP2PServicio(user);
-                string tokenSesion = TokenSesionP2P;
-                if (!string.IsNullOrWhiteSpace(tokenSesion))
-                {
-                    _p2pServicio.TokenInvitacion = tokenSesion;
-                    _tokenInvitacion = tokenSesion;
-                }
 
                 _p2pServicio.UrlTunnelLista += url =>
                 {
@@ -708,6 +791,10 @@ namespace Visor3D
                 {
                     Dispatcher.Invoke(() =>
                     {
+                        // Este túnel auxiliar publica la API P2P (7890). El enlace
+                        // para entrar al mundo viaja por WebNodo; no reemplazar su
+                        // estado cuando el proveedor auxiliar SSH falla.
+                        if (!string.IsNullOrWhiteSpace(App.WebNodo?.PublicTunnelUrl)) return;
                         TxtEstadoP2P.Text = $"🔄 Túnel ({host}) caído; probando el siguiente proveedor…";
                         BordeEstadoP2P.Background = new System.Windows.Media.SolidColorBrush(
                             System.Windows.Media.Color.FromRgb(120, 53, 15));
@@ -718,6 +805,7 @@ namespace Visor3D
                 {
                     Dispatcher.Invoke(() =>
                     {
+                        if (!string.IsNullOrWhiteSpace(App.WebNodo?.PublicTunnelUrl)) return;
                         TxtEstadoP2P.Text = $"⚠ {detalle}";
                         BordeEstadoP2P.Background = new System.Windows.Media.SolidColorBrush(
                             System.Windows.Media.Color.FromRgb(120, 53, 15));
@@ -728,6 +816,7 @@ namespace Visor3D
                 {
                     Dispatcher.Invoke(() =>
                     {
+                        if (!string.IsNullOrWhiteSpace(App.WebNodo?.PublicTunnelUrl)) return;
                         string? fallo = _p2pServicio.UltimoFalloTunel;
                         TxtEstadoP2P.Text = string.IsNullOrWhiteSpace(fallo)
                             ? $"🔄 Reconectando túnel… (intento {intento}, en {espera}s)"
@@ -745,16 +834,34 @@ namespace Visor3D
 
                 await _p2pServicio.IniciarAsync();
 
-                // El anfitrión abre un túnel efímero propio. Un usuario registrado que
-                // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
-                // un segundo endpoint para la misma sesión.
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
-                    _ = EstablecerTunelEfimeroAsync();
+                // Levantar túnel público efímero para WebNodo (cloudflared / SSH)
+                _ = EstablecerTunelEfimeroAsync();
 
-                // Si había URL de invitación, preparar el enlace al anfitrión raíz.
+                // Si había URL de amigo ingresada en el login, conectarse automáticamente
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
-                    bool ok = await _p2pServicio.ConectarConParAsync(_urlAmigoPendiente);
+                    string destinoSenal = UrlSenalDeDestino(_urlAmigoPendiente);
+                    // En la misma máquina el portal exige el token de invitación: si
+                    // aún no lo tenemos, se pide por el apretón de manos local firmado
+                    // (secreto local + firma ECDSA del servidor) en lugar de copiar enlaces.
+                    if (string.IsNullOrWhiteSpace(_tokenInvitacion))
+                    {
+                        var adoptado = await CanalLocal.AutenticarAsync(destinoSenal);
+                        if (adoptado != null)
+                        {
+                            // AutenticarAsync ya verificó que el servidor presenta el
+                            // nodo_id y tunel_id del canal local; se confirma que la
+                            // invitación servida es válida antes de adoptarla.
+                            if (SesionSegura.EsTokenSesionValido(adoptado.Invitacion))
+                                Dispatcher.Invoke(() =>
+                                {
+                                    AdoptarTokenInvitacion(adoptado.Invitacion);
+                                    GuardarP2PSessionConfig();
+                                });
+                        }
+                    }
+
+                    bool ok = await _p2pServicio.ConectarConParAsync(UrlSenalDeDestino(_urlAmigoPendiente));
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
@@ -776,6 +883,16 @@ namespace Visor3D
                 ? _enlaceCompartible
                 : (!string.IsNullOrWhiteSpace(_urlPublica) ? _urlPublica : TxtUrlP2P.Text.Trim());
             if (string.IsNullOrWhiteSpace(enlace)) return;
+
+            if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
+            {
+                MessageBox.Show(
+                    "La conexión de Lucía se gestiona dentro de la sesión. No hace falta copiar un enlace de invitación.",
+                    "Sesión interna activa",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
 
             // Evitar copiar el texto de estado mientras el túnel aún no está listo.
             if (!enlace.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -919,17 +1036,21 @@ namespace Visor3D
 
                 string exe = Environment.ProcessPath ?? "";
                 if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+                {
+                    VisorLog.Warn("[WebNodo] No se puede preparar el portal auxiliar: no se localizó el ejecutable anfitrión.");
                     return false;
+                }
 
                 string script = Path.Combine(AppContext.BaseDirectory, "webnodo", "fallback.py");
                 string? srcActivo = GodotConfig.SrcActivo();
                 if (!File.Exists(script) && srcActivo != null)
                     script = Path.Combine(srcActivo, "VSC#", "Visor3Ddesarrollo", "webnodo", "fallback.py");
                 string python = GodotConfig.GetPythonExePath() ?? "";
-                string pythonw = Path.Combine(Path.GetDirectoryName(python) ?? "", "pythonw.exe");
-                if (File.Exists(pythonw)) python = pythonw;
                 if (!File.Exists(python) || !File.Exists(script))
+                {
+                    VisorLog.Warn($"[WebNodo] Portal auxiliar no iniciado: Python='{python}', script='{script}'.");
                     return false;
+                }
 
                 string dirUsuario = Path.Combine(TestUserDataDir, "user");
                 Directory.CreateDirectory(dirUsuario);
@@ -938,13 +1059,31 @@ namespace Visor3D
                 WebNodoService.GuardarReleasePortal(releasePortal);
                 string relay = GuardarWebNodoRelay();
 
-                _webNodoHelper = Process.Start(new ProcessStartInfo
+                var inicio = new ProcessStartInfo
                 {
                     FileName = python,
-                    Arguments = $"\"{script}\" --puerto 3030 --exe \"{exe}\" --release \"{releasePortal}\" --sesion \"{sesion}\" --relay \"{relay}\"",
+                    Arguments = $"\"{script}\" --puerto 3030 --exe \"{exe}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                });
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                _webNodoHelper = new Process { StartInfo = inicio, EnableRaisingEvents = true };
+                _webNodoHelper.OutputDataReceived += (_, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data)) VisorLog.Info($"[WebNodo/Python] {e.Data}");
+                };
+                _webNodoHelper.ErrorDataReceived += (_, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data)) VisorLog.Warn($"[WebNodo/Python] {e.Data}");
+                };
+                if (!_webNodoHelper.Start())
+                {
+                    VisorLog.Warn("[WebNodo] Python no pudo iniciar el portal auxiliar.");
+                    return false;
+                }
+                _webNodoHelper.BeginOutputReadLine();
+                _webNodoHelper.BeginErrorReadLine();
 
                 for (int i = 0; i < 20; i++)
                 {
@@ -961,7 +1100,11 @@ namespace Visor3D
                         }
                     }
                     catch { }
-                    if (_webNodoHelper != null && _webNodoHelper.HasExited) break;
+                    if (_webNodoHelper.HasExited)
+                    {
+                        VisorLog.Warn($"[WebNodo] El portal auxiliar terminó al arrancar (código {_webNodoHelper.ExitCode}).");
+                        break;
+                    }
                 }
             }
             catch (Exception ex)
@@ -997,16 +1140,9 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    // Se abre y se copia el enlace COMPARTIBLE (con la invitación de
-                    // sesión). El portal solo revela el enlace con invitación a quien
-                    // la presenta: abrir el túnel crudo dejaría al anfitrión sin
-                    // botón «Entrar» ni enlace de sesión en su propia página.
-                    string enlaceCompartible = string.IsNullOrWhiteSpace(_enlaceCompartible)
-                        ? publicUrl
-                        : _enlaceCompartible;
-                    try { Clipboard.SetText(enlaceCompartible); } catch { }
+                    try { Clipboard.SetText(publicUrl); } catch { }
 
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(enlaceCompartible)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
                     {
                         UseShellExecute = true
                     });
@@ -1065,7 +1201,6 @@ namespace Visor3D
 
         private async Task EstablecerTunelEfimeroCoreAsync()
         {
-            _ultimoErrorTunelPublico = "";
             var fallosProveedor = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             // Idempotente: si ya hay un túnel activo con URL, no volver a levantarlo
@@ -1085,14 +1220,14 @@ namespace Visor3D
                         System.Windows.Media.Color.FromRgb(6, 78, 59));
                     BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
                         System.Windows.Media.Color.FromRgb(34, 197, 94));
-                    try { Clipboard.SetText(pubUrl); } catch { }
                 });
-                EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
                 return;
             }
 
             try
             {
+                VisorLog.Info("[Tunel/Cloudflare] Iniciando publicación del WebNodo; respaldo SSH del catálogo disponible.");
+                Console.WriteLine("[Tunel/Cloudflare] Iniciando publicación del WebNodo.");
                 // Barrido defensivo: si una ejecución anterior murió sin limpiar (p. ej. el
                 // usuario "finalizó la tarea" desde el Administrador de tareas), aquí matamos
                 // el cloudflared/ssh huérfano antes de crear uno nuevo.
@@ -1105,114 +1240,387 @@ namespace Visor3D
                 }
 
                 int webPort = App.WebNodo.ActivePort;
-                string proveedorDeseado = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER") ?? "";
-
-                // Opción 1: cloudflared (si no se forzó "ssh")
-                string? cfExe = proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : await BuscarODescargarCloudflaredAsync(CancellationToken.None);
+                // Cloudflare Quick Tunnel es el proveedor preferido; si no publica
+                // una URL que sirva de verdad el portal, se prueba el respaldo SSH
+                // del catálogo único (mismas opciones endurecidas que el resto).
+                string? cfExe = await BuscarODescargarCloudflaredAsync(CancellationToken.None);
                 if (cfExe != null)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        cfExe,
-                        $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
-                        @"https://[\w\-]+\.trycloudflare\.com",
-                        12000,
-                        CancellationToken.None,
-                        detalle => fallosProveedor["Cloudflare"] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (_rotadorTunelWebNodo.EnCuarentena(CatalogoProveedoresTunel.ClaveCloudflare))
                     {
-                        _tunnelProcess = res.Process;
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        Dispatcher.Invoke(() =>
+                        fallosProveedor["Cloudflare"] = "Proveedor en cuarentena tras fallos recientes.";
+                        VisorLog.Warn("[Tunel/Cloudflare] Saltando Cloudflare: en cuarentena.");
+                    }
+                    else
+                    {
+                        VisorLog.Info($"[Tunel/Cloudflare] Ejecutando '{cfExe}' para el puerto local {webPort}.");
+                        System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
+                        var res = await TryRunProcessTunnelAsync(
+                            cfExe,
+                            $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
+                            @"https://[\w\-]+\.trycloudflare\.com",
+                            12000,
+                            CancellationToken.None,
+                            detalle =>
+                            {
+                                fallosProveedor["Cloudflare"] = detalle;
+                                VisorLog.Warn($"[Tunel/Cloudflare] {detalle}");
+                                Console.WriteLine($"[Tunel/Cloudflare] {detalle}");
+                            });
+                        if (res != null && !string.IsNullOrEmpty(res.Url))
                         {
-                            TxtEstadoP2P.Text = "🌍 Túnel público activo";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
-                        });
-                        EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
-                        return;
+                            if (await UrlPublicaSirvePortalAsync(res.Url, res.Process))
+                            {
+                                ActivarTunelWebNodo(res, "Cloudflare", CatalogoProveedoresTunel.ClaveCloudflare);
+                                return;
+                            }
+                            fallosProveedor["Cloudflare"] = $"URL pública no accesible: {res.Url}";
+                            VisorLog.Warn($"[Tunel/Cloudflare] {fallosProveedor["Cloudflare"]}");
+                            DetenerProcesoTunel(res.Process);
+                        }
+                        string causaCf = fallosProveedor.TryGetValue("Cloudflare", out string? detalleCf)
+                            ? detalleCf
+                            : "Cloudflare no publicó una URL válida.";
+                        _rotadorTunelWebNodo.RegistrarFallo(CatalogoProveedoresTunel.ClaveCloudflare, causaCf);
                     }
                 }
                 else
                 {
                     fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
+                    VisorLog.Warn("[Tunel/Cloudflare] No se pudo localizar o ejecutar cloudflared.exe.");
                 }
 
-                // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
+                // Respaldo SSH: 127.0.0.1 literal porque el portal escucha en IPv4
+                // (localhost puede resolver a ::1 y devolver 502).
+                foreach (var candidato in CatalogoProveedoresTunel.ObtenerCandidatos())
                 {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ConnectTimeout=15 -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
-
-                foreach (var c in candidates)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, CancellationToken.None,
-                        detalle => fallosProveedor[c.Name] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (candidato.EsCloudflare || string.IsNullOrWhiteSpace(candidato.Ejecutable))
+                        continue;
+                    if (_rotadorTunelWebNodo.EnCuarentena(candidato.Clave))
                     {
-                        _tunnelProcess = res.Process;
-                        TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
-                        string pubUrl = res.Url;
-                        Dispatcher.Invoke(() =>
+                        fallosProveedor[candidato.Nombre] = "Proveedor en cuarentena tras fallos recientes.";
+                        continue;
+                    }
+
+                    string argsSsh = string.Format(candidato.PlantillaArgs, webPort)
+                        .Replace("localhost:", "127.0.0.1:");
+                    VisorLog.Info($"[Tunel/{candidato.Nombre}] Probando proveedor de respaldo...");
+                    var resSsh = await TryRunProcessTunnelAsync(
+                        candidato.Ejecutable,
+                        argsSsh,
+                        candidato.PatronUrl,
+                        candidato.TimeoutMs,
+                        CancellationToken.None,
+                        detalle =>
                         {
-                            TxtEstadoP2P.Text = $"🌍 Túnel público ({c.Name})";
-                            App.WebNodo.PublicTunnelUrl = pubUrl;
-                            GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
-                            MostrarEnlacePublico(pubUrl);
-                            BtnWebNodo.Content = "🌐 WebNodo (Online)";
-                            BtnWebNodo.ToolTip = $"WebNodo público ({c.Name}):\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
-                            BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(6, 78, 59));
-                            BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                                System.Windows.Media.Color.FromRgb(34, 197, 94));
-                            try { Clipboard.SetText(pubUrl); } catch { }
+                            fallosProveedor[candidato.Nombre] = detalle;
+                            VisorLog.Warn($"[Tunel/{candidato.Nombre}] {detalle}");
+                            Console.WriteLine($"[Tunel/{candidato.Nombre}] {detalle}");
                         });
-                        EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
+                    if (resSsh == null || string.IsNullOrEmpty(resSsh.Url))
+                    {
+                        string causaSsh = fallosProveedor.TryGetValue(candidato.Nombre, out string? detalleSsh)
+                            ? detalleSsh
+                            : "No publicó URL.";
+                        _rotadorTunelWebNodo.RegistrarFallo(candidato.Clave, causaSsh);
+                        continue;
+                    }
+
+                    if (await UrlPublicaSirvePortalAsync(resSsh.Url, resSsh.Process))
+                    {
+                        ActivarTunelWebNodo(resSsh, candidato.Nombre, candidato.Clave);
                         return;
                     }
+
+                    fallosProveedor[candidato.Nombre] = $"URL pública no accesible: {resSsh.Url}";
+                    VisorLog.Warn($"[Tunel/{candidato.Nombre}] {fallosProveedor[candidato.Nombre]}");
+                    DetenerProcesoTunel(resSsh.Process);
+                    _rotadorTunelWebNodo.RegistrarFallo(candidato.Clave, fallosProveedor[candidato.Nombre]);
                 }
+
+                _rotadorTunelWebNodo.LimpiarActivo();
 
                 Dispatcher.Invoke(() =>
                 {
-                    string detalle = fallosProveedor.IsEmpty
-                        ? "No se recibió respuesta de cloudflared ni de los proveedores SSH."
+                    string detalleCompleto = fallosProveedor.IsEmpty
+                        ? "Cloudflare Quick Tunnel no publicó una URL."
                         : string.Join(" · ", fallosProveedor.Select(kv => $"{kv.Key}: {kv.Value}"));
-                    _ultimoErrorTunelPublico = detalle;
-                    TxtEstadoP2P.Text = $"🔴 Túnel no disponible: {detalle}";
+                    string detalleBreve = ResumirErrorTunel(detalleCompleto);
+                    _ultimoErrorTunelPublico = detalleBreve;
+                    TxtEstadoP2P.Text = $"🔴 Túnel no disponible: {detalleBreve}";
+                    VisorLog.Error($"[Tunel/Cloudflare] No se pudo publicar la URL: {detalleCompleto}");
+                    Console.WriteLine($"[Tunel/Cloudflare] No se pudo publicar la URL: {detalleCompleto}");
                 });
             }
             catch (Exception ex)
             {
                 _ultimoErrorTunelPublico = ex.Message;
+                VisorLog.Error("[Tunel/Cloudflare] Excepción al iniciar el túnel.", ex);
+                Console.WriteLine($"[Tunel/Cloudflare] Error: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[Tunel] Error: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Detiene de forma forzosa y limpia el proceso del túnel del portal (cloudflared/ssh):
-        /// mata todo su árbol de procesos y olvida su PID persistido. Idempotente.
+        /// Publica el WebNodo con una URL ya validada: registra el proceso, persiste
+        /// el PID y actualiza la UI. La validación previa evita abrir una URL muerta.
         /// </summary>
-        private void DetenerTunelWebNodo()
+        private void ActivarTunelWebNodo(
+            Visor3D.Services.P2PIPFS.EphemeralTunnelResult res, string proveedor, string claveProveedor)
         {
-            TunnelProcessRegistry.MatarYOlvidar(TunelWebNodoSlot, _tunnelProcess);
-            _tunnelProcess = null;
+            _ctsVigilanciaTunelWebNodo?.Cancel();
+            _ctsVigilanciaTunelWebNodo?.Dispose();
+            var ctsVigilancia = new CancellationTokenSource();
+            _ctsVigilanciaTunelWebNodo = ctsVigilancia;
+
+            _intentosReconexionTunelWebNodo = 0;
+            _rotadorTunelWebNodo.RegistrarExito(claveProveedor);
+            _rotadorTunelWebNodo.MarcarActivo(claveProveedor);
+            _tunnelProcess = res.Process;
+            VigilarCaidaTunel(res.Process, claveProveedor);
+            _ = VigilarSaludTunelWebNodoAsync(res.Process, res.Url, claveProveedor, ctsVigilancia.Token);
+            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, res.Process.Id);
+            string pubUrl = res.Url;
+            VisorLog.Info($"[Tunel/{proveedor}] URL pública lista y validada: {pubUrl}");
+            Console.WriteLine($"[Tunel/{proveedor}] URL pública lista y validada: {pubUrl}");
+            Dispatcher.Invoke(() =>
+            {
+                TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                App.WebNodo.PublicTunnelUrl = pubUrl;
+                GuardarP2PSessionConfig(); // Refrescar config con la URL del túnel
+                MostrarEnlacePublico(pubUrl);
+                BtnWebNodo.Content = "🌐 WebNodo (Online)";
+                BtnWebNodo.ToolTip = $"WebNodo público activo:\n{pubUrl}\nHaz clic para abrir en el navegador y copiar.";
+                BtnWebNodo.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(6, 78, 59));
+                BtnWebNodo.BorderBrush = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(34, 197, 94));
+            });
+        }
+
+        /// <summary>
+        /// Comprueba que la URL pública no sólo resuelva, sino que sirva el portal
+        /// WebNodo (marcador "Wold Virtual"). Reintenta para dar margen a DNS/túnel.
+        /// Igual que P2PTunnelManager, en Cloudflare <c>dns-pendiente</c> no descarta el
+        /// túnel mientras el proceso siga vivo: relanzarlo sólo crearía otro subdominio
+        /// con el mismo retraso de propagación. Los fallos que no son de DNS mantienen
+        /// el margen de ~45 s y el resto de proveedores se conforma con 3 intentos.
+        /// </summary>
+        private static async Task<bool> UrlPublicaSirvePortalAsync(string url, Process? proceso = null)
+        {
+            if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri) || uri is null)
+                return false;
+
+            bool esCloudflare = uri.Host.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase);
+            DateTime limite = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+            DateTime ultimoAvisoDns = DateTime.MinValue;
+            using var cliente = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+            for (int intento = 0; ; intento++)
+            {
+                bool dnsPendiente = false;
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    using var respuesta = await cliente.GetAsync(
+                        uri, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                    if (respuesta.IsSuccessStatusCode)
+                    {
+                        string html = await LimitesEntrada.LeerRespuestaAsync(
+                            respuesta.Content, 256 * 1024, cts.Token).ConfigureAwait(false);
+                        if (html.Contains("Wold Virtual", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                catch (HttpRequestException ex) when (ex.InnerException is SocketException sock &&
+                    (sock.SocketErrorCode == SocketError.HostNotFound ||
+                     sock.SocketErrorCode == SocketError.TryAgain))
+                {
+                    dnsPendiente = true;
+                }
+                catch
+                {
+                    // Túnel aún no disponible: se reintenta.
+                }
+
+                if (dnsPendiente && esCloudflare)
+                {
+                    if (proceso is { HasExited: true })
+                        return false;
+                    // La espera de DNS no consume el margen de fallos reales.
+                    limite = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+                    DateTime ahora = DateTime.UtcNow;
+                    if (ultimoAvisoDns == DateTime.MinValue ||
+                        (ahora - ultimoAvisoDns).TotalSeconds >= SaludTunelAvisoDnsSeg)
+                    {
+                        ultimoAvisoDns = ahora;
+                        VisorLog.Info($"[Tunel/Cloudflare] Esperando propagación DNS local para {url}; el túnel sigue vivo y no se descarta.");
+                    }
+                }
+                else
+                {
+                    bool quedan = esCloudflare ? DateTime.UtcNow < limite : intento < 2;
+                    if (!quedan)
+                        break;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            return false;
+        }
+
+        private static void DetenerProcesoTunel(Process? proceso)
+        {
+            if (proceso == null) return;
+            try
+            {
+                if (!proceso.HasExited)
+                    proceso.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
+            finally
+            {
+                proceso.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// El Quick Tunnel puede morir después de publicar una URL. Detecta esa
+        /// caída, limpia el enlace viejo y vuelve a publicar WebNodo automáticamente.
+        /// </summary>
+        private void VigilarCaidaTunel(Process proceso, string claveProveedor)
+        {
+            proceso.EnableRaisingEvents = true;
+            proceso.Exited += (_, _) =>
+            {
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(async () =>
+                    {
+                        if (!ReferenceEquals(_tunnelProcess, proceso)) return;
+
+                        CancelarVigilanciaSaludTunelWebNodo();
+                        _rotadorTunelWebNodo.LimpiarActivo();
+                        _rotadorTunelWebNodo.RegistrarFallo(claveProveedor, "proceso-terminado");
+                        _tunnelProcess = null;
+                        TunnelProcessRegistry.Olvidar(TunelWebNodoSlot);
+                        App.WebNodo.PublicTunnelUrl = null;
+                        _urlPublica = "";
+                        _enlaceCompartible = "";
+                        if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _hostSesionUrl = "";
+                        BtnWebNodo.Content = "🌐 WebNodo";
+                        BtnWebNodo.ToolTip = "El túnel se desconectó; se está intentando reconectar.";
+                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+                        BtnWebNodo.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
+                        TxtEstadoP2P.Text = "🔴 Túnel caído · reintentando conexión…";
+                        VisorLog.Warn("[Tunel/Cloudflare] El proceso del túnel terminó; se invalida la invitación y se reintentará.");
+
+                        if (_cerrandoVentana || _reiniciandoConexion) return;
+                        TimeSpan espera = EsperaReconexionTunelWebNodo(++_intentosReconexionTunelWebNodo);
+                        try { await Task.Delay(espera); }
+                        catch (OperationCanceledException) { return; }
+                        if (!_cerrandoVentana && !_reiniciandoConexion)
+                            await EstablecerTunelEfimeroAsync();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("[Tunel/Cloudflare] No se pudo procesar la caída del túnel.", ex);
+                }
+            };
+        }
+
+        private void CancelarVigilanciaSaludTunelWebNodo()
+        {
+            try { _ctsVigilanciaTunelWebNodo?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            try { _ctsVigilanciaTunelWebNodo?.Dispose(); }
+            catch (ObjectDisposedException) { }
+            _ctsVigilanciaTunelWebNodo = null;
+        }
+
+        /// <summary>
+        /// Vigila que la URL pública del WebNodo siga respondiendo aunque el proceso
+        /// (cloudflared/ssh) siga vivo. Un 429 entra en cuarentena; tres fallos
+        /// seguidos de salud matan el proceso para disparar la reconexión con backoff.
+        /// En Cloudflare, <c>dns-pendiente</c> no cuenta como fallo mientras el proceso
+        /// viva (misma protección que <c>P2PTunnelManager</c>).
+        /// </summary>
+        private async Task VigilarSaludTunelWebNodoAsync(
+            Process proceso, string url, string claveProveedor, CancellationToken token)
+        {
+            int fallos = 0;
+            DateTime ultimoAvisoDns = DateTime.MinValue;
+            bool esCloudflare = string.Equals(
+                claveProveedor, CatalogoProveedoresTunel.ClaveCloudflare, StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                using var verificador = new VerificadorSalud(TimeSpan.FromSeconds(8));
+                while (!token.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(SaludTunelIntervaloSeg), token).ConfigureAwait(false);
+                    if (token.IsCancellationRequested) return;
+                    if (!ReferenceEquals(_tunnelProcess, proceso) || proceso.HasExited) return;
+
+                    ResultadoSalud salud = await verificador.ComprobarAsync(url, token).ConfigureAwait(false);
+                    if (token.IsCancellationRequested) return;
+
+                    if (salud.Ok)
+                    {
+                        fallos = 0;
+                        ultimoAvisoDns = DateTime.MinValue;
+                        _rotadorTunelWebNodo.RegistrarExito(claveProveedor);
+                        continue;
+                    }
+
+                    if (salud.Motivo == "limite-429")
+                    {
+                        _rotadorTunelWebNodo.PonerEnCuarentena(claveProveedor, "salud:limite-429", salud.RetryAfter);
+                        VisorLog.Warn($"[Tunel/{claveProveedor}] 429 en la URL pública; cuarentena y reconexión.");
+                        MatarProcesoTunelParaReconectar(proceso);
+                        return;
+                    }
+
+                    if (salud.Motivo == "dns-pendiente" && esCloudflare)
+                    {
+                        DateTime ahora = DateTime.UtcNow;
+                        if (ultimoAvisoDns == DateTime.MinValue ||
+                            (ahora - ultimoAvisoDns).TotalSeconds >= SaludTunelAvisoDnsSeg)
+                        {
+                            ultimoAvisoDns = ahora;
+                            VisorLog.Info($"[Tunel/{claveProveedor}] Esperando propagación DNS local para {url}; el túnel sigue publicado y no se reconecta.");
+                        }
+                        continue;
+                    }
+
+                    fallos++;
+                    VisorLog.Warn($"[Tunel/{claveProveedor}] Health-check {fallos}/{SaludTunelFallosMax} falló: {salud.Motivo}");
+                    if (fallos >= SaludTunelFallosMax)
+                    {
+                        _rotadorTunelWebNodo.RegistrarFallo(claveProveedor, "salud:" + salud.Motivo);
+                        MatarProcesoTunelParaReconectar(proceso);
+                        return;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                VisorLog.Error("[Tunel/WebNodo] Error en la vigilancia de salud.", ex);
+            }
+        }
+
+        private static void MatarProcesoTunelParaReconectar(Process proceso)
+        {
+            try
+            {
+                if (!proceso.HasExited) proceso.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
         }
 
         private async Task ReiniciarConexionAsync()
@@ -1239,6 +1647,7 @@ namespace Visor3D
                 }
 
                 DetenerTunelWebNodo();
+                _intentosReconexionTunelWebNodo = 0;
                 App.WebNodo.PublicTunnelUrl = null;
                 _urlPublica = "";
                 _enlaceCompartible = "";
@@ -1296,12 +1705,112 @@ namespace Visor3D
             }
         }
 
+        private static string ResumirErrorTunel(string detalle)
+        {
+            if (string.IsNullOrWhiteSpace(detalle)) return "Cloudflare no publicó una URL.";
+
+            var dns = Regex.Match(detalle,
+                @"lookup\s+([^:\s]+):\s*no such host|no such host.*?lookup\s+([^:\s]+)",
+                RegexOptions.IgnoreCase);
+            if (dns.Success)
+            {
+                string host = !string.IsNullOrWhiteSpace(dns.Groups[1].Value)
+                    ? dns.Groups[1].Value : dns.Groups[2].Value;
+                return $"DNS no resuelve {host}; revisa Internet/DNS y vuelve a intentarlo.";
+            }
+
+            if (detalle.Contains("cloudflared.exe", StringComparison.OrdinalIgnoreCase) &&
+                detalle.Contains("no se pudo localizar", StringComparison.OrdinalIgnoreCase))
+                return "No se encuentra cloudflared.exe en la vista previa.";
+
+            // La salida de cloudflared incluye avisos legales de varias líneas.
+            // El detalle completo queda en el log; la interfaz solo enseña el error.
+            string[] lineas = detalle.Split(new[] { " | ", Environment.NewLine, "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            string relevante = lineas.LastOrDefault(l =>
+                l.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("no se pudo", StringComparison.OrdinalIgnoreCase)) ?? detalle;
+            return relevante.Length > 180 ? relevante[..177] + "…" : relevante.Trim();
+        }
+
+        /// <summary>
+        /// Comprueba el transporte del mundo anfitrión existente para la recepción.
+        /// No inicia otro túnel, otra Lucía ni otra DAO.
+        /// </summary>
+        private async Task ValidarSesionInternaAsync()
+        {
+            try
+            {
+                var limite = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+                bool mundoDisponible = false;
+                while (DateTime.UtcNow < limite)
+                {
+                    if (_cerrandoVentana) break;
+                    if (ComprobarPuertoLocalActivo(8911))
+                    {
+                        mundoDisponible = true;
+                        break;
+                    }
+                    await Task.Delay(250);
+                }
+
+                if (!mundoDisponible)
+                {
+                    EscribirResultadoValidacion(false,
+                        "Lucía y la DAO siguen abiertas, pero el mundo P2P anfitrión aún no escucha en 8911.");
+                    Dispatcher.Invoke(() => TxtEstadoP2P.Text = "DAO lista; mundo P2P aún iniciando");
+                    return;
+                }
+
+                string url = !string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl)
+                    ? App.WebNodo.PublicTunnelUrl
+                    : (_urlPublica ?? "");
+                _urlPublica = url;
+                EscribirResultadoValidacion(true, "Sesión interna de la DAO anfitriona disponible.");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "Lucía y DAO únicas listas; mundo P2P activo");
+            }
+            catch (Exception ex)
+            {
+                EscribirResultadoValidacion(false, $"No se pudo validar la sesión interna: {ex.Message}");
+                Dispatcher.Invoke(() => TxtEstadoP2P.Text = "No se pudo validar el mundo P2P");
+            }
+            finally
+            {
+                _validacionTunelEnCurso = false;
+            }
+        }
+
+        private static bool ComprobarPuertoLocalActivo(int puerto)
+        {
+            try
+            {
+                using var cliente = new System.Net.Sockets.TcpClient();
+                var conexion = cliente.ConnectAsync("127.0.0.1", puerto);
+                return conexion.Wait(TimeSpan.FromMilliseconds(350)) && cliente.Connected;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Detiene de forma forzosa y limpia el proceso del túnel del portal (cloudflared/ssh):
+        /// mata todo su árbol de procesos y olvida su PID persistido. Idempotente.
+        /// </summary>
+        private void DetenerTunelWebNodo()
+        {
+            CancelarVigilanciaSaludTunelWebNodo();
+            _rotadorTunelWebNodo.LimpiarActivo();
+            TunnelProcessRegistry.MatarYOlvidar(TunelWebNodoSlot, _tunnelProcess);
+            _tunnelProcess = null;
+        }
+
         private async Task<Visor3D.Services.P2PIPFS.EphemeralTunnelResult?> TryRunProcessTunnelAsync(
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token,
             Action<string>? onDiagnostic = null)
         {
-            return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(
-                exe, args, urlPattern, timeoutMs, token, onDiagnostic);
+            return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token);
         }
 
         private async Task<string?> BuscarODescargarCloudflaredAsync(CancellationToken token)
@@ -1311,10 +1820,8 @@ namespace Visor3D
             string appBase = AppDomain.CurrentDomain.BaseDirectory;
             string localAppDataWold = Path.Combine(localApp, "WoldVirtualP2P3D");
             string tempDir = Path.GetTempPath();
-            string? cloudflaredConfigurado = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
 
             string[] candidateLocations = {
-                cloudflaredConfigurado ?? "",
                 "cloudflared",
                 Path.Combine(appBase, "cloudflared.exe"),
                 Path.Combine(localAppDataWold, "cloudflared.exe"),
@@ -1396,17 +1903,28 @@ namespace Visor3D
                     _validacionTunelEnCurso = true;
                     File.Delete(rutaSolicitud);  // Eliminar solicitud procesada
 
+                    if (string.Equals(Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER"), "cloudflare", StringComparison.OrdinalIgnoreCase))
+                    {
+                        EscribirResultadoValidacion(false, "La validación SSH está desactivada; solo Cloudflare está habilitado.");
+                        _validacionTunelEnCurso = false;
+                        return;
+                    }
+
                     // Mostrar diálogo de confirmación manual
                     Dispatcher.Invoke(() => MostrarDialogoConfirmacionTunel());
                 }
                 else if (accion == "conectar")
                 {
-                    // Botón «CONECTAR» de la oficina de LucIA: valida la conexión
-                    // y levanta el túnel sin diálogo adicional.
+                    // Botón Conectar valida el estado interno de la DAO única.
                     _validacionTunelEnCurso = true;
                     File.Delete(rutaSolicitud);
-                    Dispatcher.Invoke(() => TxtEstadoP2P.Text = "🔗 Validando conexión con LucIA…");
-                    Dispatcher.BeginInvoke(new Action(() => { _ = ConectarOficinaAsync(); }));
+                    bool usoInterno = datos.RootElement.TryGetProperty("uso_interno", out var interno) && interno.ValueKind == System.Text.Json.JsonValueKind.True;
+                    Dispatcher.Invoke(() => TxtEstadoP2P.Text = "Validando conexión interna con LucIA…");
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (usoInterno) _ = ValidarSesionInternaAsync();
+                        else _ = ConectarOficinaAsync();
+                    }));
                 }
             }
             catch (Exception ex)
@@ -1458,6 +1976,13 @@ namespace Visor3D
         {
             try
             {
+                // Cuando el servicio modular está activo, su FileBridgeModule es
+                // el único consumidor del buzón. Si WPF lee las mismas peticiones,
+                // puede separar /connect de /register y dejar tokens huérfanos.
+                if (Environment.GetEnvironmentVariable("WVP_MODULAR_DAO") == "1" &&
+                    Environment.GetEnvironmentVariable("WVP_LAUNCH_SERVER") == "1")
+                    return;
+
                 // Calcular raíz IPC del mismo modo que el GDScript:
                 // $WVP_IPC_DIR o <godot_userdata>/wvp-ipc
                 string ipcDir = Environment.GetEnvironmentVariable("WVP_IPC_DIR") ?? "";
@@ -1469,6 +1994,16 @@ namespace Visor3D
                 }
                 if (string.IsNullOrWhiteSpace(ipcDir)) return;
 
+                // El resultado de Conectar es de un solo uso; descarta cualquier
+                // éxito previo para que Godot espere la respuesta de este intento.
+                string dirResultado = !string.IsNullOrEmpty(_rutaDatosGodot)
+                    ? _rutaDatosGodot
+                    : PerfilUsuario.GodotUserDataDir;
+                string rutaResultadoInterno = Path.Combine(dirResultado, "validacion_resultado.json");
+                if (File.Exists(rutaResultadoInterno))
+                {
+                    try { File.Delete(rutaResultadoInterno); } catch { }
+                }
                 string reqDir = Path.Combine(ipcDir, "requests");
                 string resDir = Path.Combine(ipcDir, "responses");
                 if (!Directory.Exists(reqDir)) return;
@@ -1481,6 +2016,14 @@ namespace Visor3D
                         string json = File.ReadAllText(reqFile);
                         var doc = System.Text.Json.JsonDocument.Parse(json);
                         string id     = doc.RootElement.TryGetProperty("id",     out var jId)     ? jId.GetString() ?? "" : "";
+                        string resFile = Path.GetFullPath(Path.Combine(resDir, id + ".res"));
+                        // El id viene de la petición: validar antes de borrar o despachar.
+                        string resDirFull = Path.GetFullPath(resDir) + Path.DirectorySeparatorChar;
+                        if (!resFile.StartsWith(resDirFull, StringComparison.OrdinalIgnoreCase))
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[IpcDao] id de petición rechazado: {id}");
+                            continue;
+                        }
                         string method = doc.RootElement.TryGetProperty("method", out var jMethod) ? jMethod.GetString() ?? "" : "";
                         string path   = doc.RootElement.TryGetProperty("path",   out var jPath)   ? jPath.GetString() ?? "" : "";
                         var    body   = doc.RootElement.TryGetProperty("body",   out var jBody)   ? jBody : default;
@@ -1498,7 +2041,6 @@ namespace Visor3D
                             body = responseBody ?? (object)new { error = "Ruta DAO no reconocida." }
                         });
 
-                        string resFile = Path.Combine(resDir, id + ".res");
                         string tmpFile = resFile + ".tmp";
                         File.WriteAllText(tmpFile, resJson);
                         try
@@ -1660,11 +2202,12 @@ namespace Visor3D
                 string mensaje = ok
                     ? $"Túnel WebNodo activo: {url}"
                     : $"No se pudo activar el túnel WebNodo. {_ultimoErrorTunelPublico}".Trim();
-                EscribirResultadoValidacion(ok, mensaje);
+                // El acceso interno no depende del URL compartible antiguo; basta
+                // devolver el estado del transporte para que la recepción valide.
+                EscribirResultadoValidacion(ok, mensaje, tunnelOnly: true);
                 Dispatcher.Invoke(() =>
                 {
-                    TxtEstadoP2P.Text = ok ? $"🟢 Conectado · {url}" : $"🔴 {mensaje}";
-                    if (ok) MostrarEnlacePublico(url);
+                    TxtEstadoP2P.Text = ok ? $"🟢 Conectado · {_urlPublica}" : "🔴 Sin túnel WebNodo";
                 });
             }
             catch (Exception ex)
@@ -1688,8 +2231,6 @@ namespace Visor3D
                 if (_p2pServicio == null)
                 {
                     _p2pServicio = new RedP2P.RedP2PServicio("LucIA-Host", 7890);
-                    string tokenSesion = TokenSesionP2P;
-                    if (!string.IsNullOrWhiteSpace(tokenSesion)) _p2pServicio.TokenInvitacion = tokenSesion;
                     await _p2pServicio.IniciarAsync();
                 }
 
@@ -1729,7 +2270,7 @@ namespace Visor3D
         /// <summary>
         /// Escribe el resultado de la validación en validacion_resultado.json para que Godot lo lea.
         /// </summary>
-        private void EscribirResultadoValidacion(bool exito, string mensaje)
+        private void EscribirResultadoValidacion(bool exito, string mensaje, bool tunnelOnly = false)
         {
             try
             {
@@ -1740,16 +2281,33 @@ namespace Visor3D
                 string urlFinal = !string.IsNullOrWhiteSpace(_urlPublica)
                     ? _urlPublica
                     : (App.WebNodo.PublicTunnelUrl ?? (_p2pServicio != null ? _p2pServicio.UrlPublicaPropia : null) ?? "");
-                string enlaceFinal = !string.IsNullOrWhiteSpace(_enlaceCompartible)
-                    ? _enlaceCompartible
-                    : (!string.IsNullOrWhiteSpace(urlFinal) ? EnlaceInvitacion(urlFinal) : "");
-
+                bool esDegradado = _p2pServicio != null && _p2pServicio.Tunel.EsModoDegradado;
+                string modoGlobal = esDegradado ? "Modo degradado (SSH gratuito)" : "Cloudflare Túnel";
                 var datos = new
                 {
                     exito = exito,
                     mensaje = mensaje,
                     url = urlFinal,
-                    enlace = enlaceFinal,
+                    // El enlace no se muestra ni se copia; peerUrl y token viajan
+                    // al proceso Godot local por este IPC para su recepción.
+                    enlace = "",
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodo_id = App.WebNodo.NodoId,
+                    nodo_id_corto = App.WebNodo.NodoIdCorto,
+                    tunel_id = App.WebNodo.TunelId,
+                    tunnel_only = tunnelOnly,
+                    transporte = new
+                    {
+                        webNodoOnline = !string.IsNullOrWhiteSpace(urlFinal),
+                        invitacionInterna = true,
+                        peerUrl = !string.IsNullOrWhiteSpace(_hostSesionUrl) ? _hostSesionUrl : urlFinal,
+                        invitacion = TokenSesionP2P,
+                        p2pTunnelOnline = _p2pServicio?.TunnelActivo ?? false,
+                        mundoWebSocketLocal = ComprobarPuertoLocalActivo(8911)
+                    },
+                    modo = modoGlobal,
+                    degradado = esDegradado,
                     timestamp = DateTime.UtcNow.ToString("o")
                 };
 
@@ -1758,7 +2316,14 @@ namespace Visor3D
                     WriteIndented = true
                 });
 
-                File.WriteAllText(rutaResultado, json);
+                string temporalResultado = rutaResultado + ".tmp";
+                File.WriteAllText(temporalResultado, json);
+                try { File.Move(temporalResultado, rutaResultado, overwrite: true); }
+                catch
+                {
+                    File.Copy(temporalResultado, rutaResultado, overwrite: true);
+                    try { File.Delete(temporalResultado); } catch { }
+                }
 
                 // Compatibilidad v2.9.3: escribir también user://tunel_lucia_url.json
                 // para que LuciaRecepcion.gd reciba la URL del túnel en vivo
@@ -1769,6 +2334,11 @@ namespace Visor3D
                     exito = exito,
                     url = pubUrl,
                     mensaje = mensaje,
+                    servicio = SenalTunel.Servicio,
+                    protocolo = SenalTunel.Protocolo,
+                    nodo_id = App.WebNodo.NodoId,
+                    nodo_id_corto = App.WebNodo.NodoIdCorto,
+                    tunel_id = App.WebNodo.TunelId,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
                 var jsonTunel = System.Text.Json.JsonSerializer.Serialize(datosTunel, new System.Text.Json.JsonSerializerOptions

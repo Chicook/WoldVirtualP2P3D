@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WoldVirtualP2P3D.ServidorUnificado</AssemblyName>
+    <RootNamespace>WoldVirtual.Servidor</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Modulos\**\*.cs" />
+  </ItemGroup>
+
+  <!-- Módulos del servidor C# existente (WoldVirtual3DP2P3D/Servidor/Modulos).
+       Se enlazan como código fuente para no duplicarlos ni bifurcarlos. -->
+  <ItemGroup>
+    <Compile Include="..\Visor3Ddesarrollo\WoldVirtual3DP2P3D\Servidor\Modulos\VersionInfo.cs" Link="Compartido\VersionInfo.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\WoldVirtual3DP2P3D\Servidor\Modulos\Blockchain\BlockchainModule.cs" Link="Compartido\BlockchainModule.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\WoldVirtual3DP2P3D\Servidor\Modulos\Dao\DaoModule.cs" Link="Compartido\DaoModule.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\WoldVirtual3DP2P3D\Servidor\Modulos\Sesiones\SesionModule.cs" Link="Compartido\SesionModule.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\WoldVirtual3DP2P3D\Servidor\Modulos\Tuneles\TunnelModule.cs" Link="Compartido\TunnelModule.cs" />
+  </ItemGroup>
+
+  <!-- Piezas C# del visor que el servidor reutiliza tal cual: tabla de puertos
+       (ConfigRed), relay de chat (ChatRelayServer/ChatProtocol) y política de
+       credenciales de sesión (SesionSegura/AuditoriaBlindaje), más VisorLog. -->
+  <ItemGroup>
+    <Compile Include="..\Visor3Ddesarrollo\RedP2P\ConfigRed.cs" Link="Visor\ConfigRed.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\RedP2P\SenalTunel.cs" Link="Visor\SenalTunel.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\RedP2P\CadenaEfimera.cs" Link="Visor\CadenaEfimera.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Chat\ChatProtocol.cs" Link="Visor\ChatProtocol.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Chat\ChatRelayServer.cs" Link="Visor\ChatRelayServer.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\SesionSegura.cs" Link="Visor\SesionSegura.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\AuditoriaBlindaje.cs" Link="Visor\AuditoriaBlindaje.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\CriptoSegura.cs" Link="Visor\CriptoSegura.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\LimitesEntrada.cs" Link="Visor\LimitesEntrada.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\UrlSegura.cs" Link="Visor\UrlSegura.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\Services\VisorLog.cs" Link="Visor\VisorLog.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="puente\puente_python.py" CopyToOutputDirectory="PreserveNewest" Link="puente\puente_python.py" />
+  </ItemGroup>
+</Project>

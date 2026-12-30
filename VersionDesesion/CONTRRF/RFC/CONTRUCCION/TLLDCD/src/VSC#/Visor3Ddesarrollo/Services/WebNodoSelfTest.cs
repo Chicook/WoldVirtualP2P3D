@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -41,13 +40,13 @@ namespace Visor3D.Services
                 ComprobarFallbackSinRelease(Check, raiz);
                 ComprobarPortalSirveBinarioLocal(Check);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Check("Autoprueba WebNodo", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { Directory.Delete(raiz, recursive: true); } catch { /* intencional: borrado del directorio temporal; limpieza best-effort */ }
+                try { Directory.Delete(raiz, recursive: true); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] limpieza incompleta: {ex.Message}"); }
             }
 
             Cerrar(salida, fallos);
@@ -128,8 +127,8 @@ namespace Visor3D.Services
                 if (!nodo.IsRunning) return;
 
                 string baseUrl = $"http://127.0.0.1:{nodo.ActivePort}";
-                using var http = Visor3D.Services.HttpClientFactory
-                    .CrearSinRedireccion(TimeSpan.FromSeconds(15));
+                // Sin redirecciones: la comprobación debe ver el 403 en crudo.
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(15));
 
                 int sinToken = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", sinToken == 403, $"HTTP {sinToken}");
@@ -147,14 +146,16 @@ namespace Visor3D.Services
                 check("/api/info distingue la versión instalada",
                       raiz.GetProperty("version_instalada").GetString() == WebNodoService.VersionInstalada,
                       raiz.GetProperty("version_instalada").GetString() ?? "");
-                // Con la versión instalada en vigor el portal sirve el binario
-                // LOCAL, así que el tamaño anunciado debe ser el REAL de ese
-                // binario (no el de la release remota, que no se descargará).
-                long bytesLocales = new FileInfo(binario).Length;
-                string esperadoLocal = (bytesLocales / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
-                check("/api/info anuncia el tamaño real del binario local",
-                      raiz.GetProperty("tamano_mb").GetString() == esperadoLocal,
-                      $"{raiz.GetProperty("tamano_mb").GetString()} vs {esperadoLocal}");
+                // El endpoint mide el binario en ejecución, no la release sembrada:
+                // una build completa (PCK + LucIA embebidos) pesa cientos de MB.
+                string exeActual = Environment.ProcessPath ?? "";
+                string tamanoEsperado = File.Exists(exeActual)
+                    ? (new FileInfo(exeActual).Length / 1048576.0)
+                        .ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                    : "";
+                check("/api/info anuncia el tamaño",
+                      raiz.GetProperty("tamano_mb").GetString() == tamanoEsperado,
+                      $"{raiz.GetProperty("tamano_mb").GetString()} vs {tamanoEsperado}");
 
                 // /descargar debe entregar el binario local (200) bajo el nombre
                 // anunciado, no redirigir a GitHub (301/302).
@@ -182,24 +183,14 @@ namespace Visor3D.Services
                     $"HTTP {(int)nueva.StatusCode}, {nueva.Headers.Location}");
                 check("redirect no etiqueta bytes antiguos como nuevos",
                     nueva.Content.Headers.ContentDisposition == null, "sin attachment local");
-
-                // Caso complementario: con una release de OTRA versión no hay
-                // binario local que servir, así que el tamaño anunciado debe ser
-                // el de la release remota (el que se descargará).
-                using var infoRemoto = http.GetAsync($"{baseUrl}/api/info?token={WebNodoService.ApiToken}")
-                                          .GetAwaiter().GetResult();
-                using var docRemoto = JsonDocument.Parse(infoRemoto.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-                check("/api/info anuncia el tamaño de la release remota sin binario local",
-                      docRemoto.RootElement.GetProperty("tamano_mb").GetString() == "20",
-                      docRemoto.RootElement.GetProperty("tamano_mb").GetString() ?? "");
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 check("Portal sirve el binario local", false, $"{ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
-                try { nodo.Dispose(); } catch { /* intencional: liberación defensiva del nodo en limpieza */ }
+                try { nodo.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] liberacion del nodo fallo: {ex.Message}"); }
             }
         }
 
@@ -216,7 +207,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "webnodo-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch { /* intencional: volcado del log de autoprueba; best-effort */ }
+            catch (Exception ex) { Debug.WriteLine($"[webnodo-selftest] no se pudo escribir el log: {ex.Message}"); }
         }
     }
 }

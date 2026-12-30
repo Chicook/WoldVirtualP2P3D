@@ -14,7 +14,6 @@ from typing import Dict, List, Optional
 from .rutas import (
     DEV_DIR,
     DEV_PYTEST_INI,
-    GITHUB_DIR,
     PRY_DIR,
     PYCACHE_DIR,
     PYTEST_CACHE_DIR,
@@ -35,42 +34,40 @@ from .rutas import (
 
 
 def obtener_python_activo(estricto: bool = False) -> Path:
-    """Devuelve el ejecutable de Python prioritario (.python > venv).
-    Si estricto=True, rechaza caer a sys.executable si no está contenido en .dev."""
-    if PYTHON_EXE.is_file():
-        return PYTHON_EXE
-    if VENV_PYTHON.is_file():
-        return VENV_PYTHON
-
-    interp_actual = Path(sys.executable).resolve()
-    dev_res = DEV_DIR.resolve()
-    es_contenido = dev_res in interp_actual.parents
-
-    if estricto and not es_contenido:
+    """Selecciona Python 3.15.2 en .dev; no cae al intérprete global del sistema."""
+    for candidato in (PYTHON_EXE, VENV_PYTHON):
+        if not candidato.is_file():
+            continue
+        res = subprocess.run(
+            [str(candidato), "--version"], capture_output=True, text=True, timeout=5, check=False
+        )
+        version = (res.stdout or res.stderr).strip()
+        if res.returncode == 0 and version == "Python 3.15.2":
+            return candidato
         raise RuntimeError(
-            f"[VIOLACIÓN DE AISLAMIENTO ZERO TRUST] Fallback a sys.executable bloqueado: "
-            f"'{interp_actual}' reside fuera del entorno aislado '{dev_res}'. "
-            f"Instale las dependencias en .dev/.python o .dev/venv."
+            f"Se requiere Python 3.15.2 dentro de .dev; {candidato} informa {version or res.returncode}."
         )
 
-    if not es_contenido:
-        print(
-            f"[AVISO SEGURIDAD ENTORNO] Fallback temporal a sys.executable ({interp_actual}) fuera de .dev. "
-            f"Se recomienda utilizar el entorno aislado canónico en {DEV_DIR}.",
-            file=sys.stderr
+    if estricto:
+        raise RuntimeError(
+            "VIOLACIÓN DE AISLAMIENTO ZERO TRUST: no hay Python 3.15.2 dentro de .dev "
+            f"({PYTHON_EXE} ni {VENV_PYTHON}); no se usará Python global."
         )
 
-    return interp_actual
+    raise RuntimeError(
+        f"No se encontró Python 3.15.2 en {PYTHON_EXE} ni en {VENV_PYTHON}; "
+        "no se usará Python global."
+    )
 
 
 def obtener_pythonw_activo(estricto: bool = False) -> Path:
     """Devuelve el ejecutable de Python sin ventana prioritario."""
     if PYTHONW_EXE.is_file():
         return PYTHONW_EXE
-    if VENV_PYTHONW.is_file():
-        return VENV_PYTHONW
     if PYTHON_EXE.is_file():
         return PYTHON_EXE
+    if VENV_PYTHONW.is_file():
+        return VENV_PYTHONW
     return obtener_python_activo(estricto=estricto)
 
 
@@ -84,11 +81,10 @@ def configurar_variables_entorno() -> Dict[str, str]:
     py_activo = obtener_python_activo()
 
     nuevos_valores = {
-        "VIRTUAL_ENV": str(VENV_DIR),
-        "PYTHONHOME": str(PYTHON_DIR),
         "WVP_PYTHON": str(py_activo),
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1",  # Evita errores de registro/seguridad en Windows
         "PYTEST_CACHE_DIR": str(PYTEST_CACHE_DIR),
+        "PYTEST_ADDOPTS": f"-o cache_dir={PYTEST_CACHE_DIR} -c {DEV_PYTEST_INI}",
         "RUFF_CACHE_DIR": str(RUFF_CACHE_DIR),
         # Todo bytecode compilado del ecosistema se escribe en .dev/pycache
         "PYTHONPYCACHEPREFIX": str(PYCACHE_DIR),
@@ -97,6 +93,17 @@ def configurar_variables_entorno() -> Dict[str, str]:
         "WVP_DEV_DIR": str(DEV_DIR),
         "WVP_SRC": str(TLLDCD_SRC),
     }
+
+    if py_activo.resolve() == PYTHON_EXE.resolve():
+        nuevos_valores["PYTHONHOME"] = str(PYTHON_DIR)
+    else:
+        os.environ.pop("PYTHONHOME", None)
+
+    # VIRTUAL_ENV solo debe anunciarse si el intérprete elegido es realmente el venv.
+    if VENV_DIR.resolve() in py_activo.resolve().parents:
+        nuevos_valores["VIRTUAL_ENV"] = str(VENV_DIR)
+    else:
+        os.environ.pop("VIRTUAL_ENV", None)
 
     for clave, valor in nuevos_valores.items():
         os.environ[clave] = valor
@@ -163,53 +170,27 @@ def traer_pytest_ini() -> bool:
     return movido
 
 
-def traer_github_config() -> bool:
-    """Trae la configuración .github (workflows) desde la raíz del repositorio hacia .dev/.github.
+def buscar_archivos_dev_desperdigados() -> List[Dict[str, str]]:
+    """Detecta archivos .yml, configuraciones o artefactos de desarrollo fuera de .dev."""
+    desperdigados = []
+    patrones_sospechosos = ["*.yml", "*.yaml", "pytest.ini", "tox.ini", ".ruff.toml"]
 
-    GitHub Actions solo lee .github/workflows en la raíz del repositorio, por lo que
-    esta carpeta se conserva como configuración canónica dentro de .dev (igual que
-    .vscode o pytest.ini) y NO en la raíz del proyecto. Aplica salvaguardas
-    Zero-Trust: validación de contención estricta y rechazo de enlaces simbólicos.
-    """
-    github_raiz = REPO_ROOT / ".github"
-    github_dev = GITHUB_DIR
-
-    # Validar que ambas rutas pertenezcan de forma estricta a REPO_ROOT
-    if not (asegurar_ruta_en_repositorio(github_raiz) and asegurar_ruta_en_repositorio(github_dev)):
-        raise PermissionError("[VIOLACIÓN DE FRONTERA] Ruta de .github inválida o fuera del repositorio.")
-
-    movido = False
-
-    if github_raiz.is_symlink():
-        # Salvaguarda: un enlace simbólico podría apuntar fuera del repositorio.
-        try:
-            github_raiz.unlink()
-            movido = True
-            print(f"[OK] Enlace simbólico .github eliminado de la raíz: {github_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al eliminar symlink .github: {err}")
-        return movido
-
-    if github_raiz.is_dir():
-        try:
-            if github_dev.exists():
-                # Fusionar la copia suelta de la raíz sobre la canónica de .dev.
-                shutil.copytree(github_raiz, github_dev, dirs_exist_ok=True)
-                shutil.rmtree(github_raiz)
-            else:
-                github_dev.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(github_raiz), str(github_dev))
-            movido = True
-            print(f"[OK] .github traído a: {github_dev}")
-            print(f"[OK] Copia suelta eliminada de la raíz: {github_raiz}")
-        except Exception as err:
-            print(f"[AVISO] Error al mover .github de raíz a .dev: {err}")
-    elif not github_dev.is_dir():
-        github_dev.mkdir(parents=True, exist_ok=True)
-        movido = True
-        print(f"[OK] .github inicializado en: {github_dev}")
-
-    return movido
+    dirs_a_revisar = [
+        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "TLLDCD" / "src",
+        REPO_ROOT / "VersionDesesion" / "CONTRRF" / "RFC" / "CONTRUCCION" / "STM_RFC",
+    ]
+    for d in dirs_a_revisar:
+        if not d.is_dir():
+            continue
+        for patron in patrones_sospechosos:
+            for arch in d.rglob(patron):
+                rel = str(arch.relative_to(REPO_ROOT))
+                desperdigados.append({
+                    "archivo": rel,
+                    "tipo": patron,
+                    "sugerencia": "Reubicar en .dev o gestionar desde gestor_entorno.py",
+                })
+    return desperdigados
 
 
 def actualizar_vscode_config() -> Path:
@@ -265,6 +246,7 @@ def actualizar_vscode_config() -> Path:
                 "program": "${workspaceFolder}/../STM_RFC/STM_RFPRMN/RFPRMN.py",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["--arranque"],
+                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}/../STM_RFC/STM_RFPRMN"
             },
@@ -275,6 +257,7 @@ def actualizar_vscode_config() -> Path:
                 "program": "${workspaceFolder}/gestor_entorno.py",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["sincronizar"],
+                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}"
             },
@@ -285,6 +268,7 @@ def actualizar_vscode_config() -> Path:
                 "module": "pytest",
                 "python": "${workspaceFolder}/.python/python.exe",
                 "args": ["-c", "${workspaceFolder}/pytest.ini", "-o", "cache_dir=${workspaceFolder}/.pytest_cache"],
+                "env": {"PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"},
                 "console": "integratedTerminal",
                 "cwd": "${workspaceFolder}"
             }
@@ -347,7 +331,18 @@ def ejecutar_pytest(args: Optional[List[str]] = None) -> int:
         f"cache_dir={PYTEST_CACHE_DIR}",
     ]
     if args:
-        args_completos.extend(args)
+        for a in args:
+            if not a.startswith("-"):
+                p_dev = DEV_DIR / a
+                p_root = REPO_ROOT / a
+                if p_dev.exists():
+                    args_completos.append(str(p_dev))
+                elif p_root.exists():
+                    args_completos.append(str(p_root))
+                else:
+                    args_completos.append(a)
+            else:
+                args_completos.append(a)
     else:
         args_completos.append(str(DEV_DIR / "tests"))
 

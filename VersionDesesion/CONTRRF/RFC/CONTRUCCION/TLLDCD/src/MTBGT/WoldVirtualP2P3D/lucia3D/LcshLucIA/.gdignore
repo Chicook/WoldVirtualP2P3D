@@ -1,3 +1,0 @@
-# Proyecto Godot independiente (tiene su propio project.godot).
-# .gdignore impide que el proyecto raiz lo explore/importe, evitando UIDs
-# y recursos duplicados con lucia3D/GLTF_lucIA. No borrar: es deliberado.

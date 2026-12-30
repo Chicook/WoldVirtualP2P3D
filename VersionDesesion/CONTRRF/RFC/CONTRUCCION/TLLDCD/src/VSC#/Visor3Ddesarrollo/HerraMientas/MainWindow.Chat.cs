@@ -205,9 +205,10 @@ namespace Visor3D
                 return $"{esquema}://{uri.Authority}/chat{consulta}";
             }
 
-            // IP o host:puerto de la red local: el relay del anfitrión escucha en 8920.
-            if (TryParseConnectionTarget(anfitrion, out string host, out _))
-                return $"ws://{host}:8920/chat{consulta}";
+            // IP o host:puerto de la red local: el relay del anfitrión se desplaza
+            // con su instancia igual que el mundo (8920 + offset de la baliza _WS_).
+            if (TryParseConnectionTarget(anfitrion, out string host, out int puertoMundo))
+                return $"ws://{host}:{Visor3D.RedP2P.ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo)}/chat{consulta}";
 
             return $"ws://127.0.0.1:{puertoLocal}/chat{consulta}";
         }
