@@ -22,8 +22,7 @@ _spec = importlib.util.spec_from_file_location(
 _muestras = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(_muestras)
-MUESTRA_DROPPER = _muestras.MUESTRA_DROPPER
-MUESTRA_EN_DISCO = _muestras.MUESTRA_EN_DISCO
+MUESTRA_EN_DISCO = _muestras.MUESTRA_JS
 CODIGO_LIMPIO = _muestras.CODIGO_LIMPIO
 MARCA_SINTETICA = _muestras.MARCA_SINTETICA
 _ioc_sintetico = _muestras._ioc_sintetico
@@ -185,13 +184,9 @@ def _repo_con(tmp_path: Path, nombre: str, contenido: str) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git no disponible")
-def test_historial_detecta_introduccion(tmp_path, monkeypatch):
-    _ioc_sintetico(monkeypatch)
-    monkeypatch.setattr(historial, "_SEVERIDAD_TERMINO", {MARCA_SINTETICA: ALTA})
-    repo = _repo_con(tmp_path, "transport.py", MUESTRA_EN_DISCO)
-    hallazgos = historial.escanear_historial(
-        repo=repo, terminos=(MARCA_SINTETICA,), rutas=(),
-    )
+def test_historial_detecta_introduccion(tmp_path):
+    repo = _repo_con(tmp_path, "transport.py", _muestras._muestra_historica())
+    hallazgos = historial.escanear_historial(repo=repo)
     assert hallazgos
     assert any(h.severidad == ALTA for h in hallazgos)
     assert all(h.origen.startswith("git:") for h in hallazgos)

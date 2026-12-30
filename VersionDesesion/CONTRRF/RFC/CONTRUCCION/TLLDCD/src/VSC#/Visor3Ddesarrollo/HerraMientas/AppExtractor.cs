@@ -319,8 +319,6 @@ namespace Visor3D
                     if (found.Length > 0 && found[0] != godotEnServidor)
                         File.Copy(found[0], godotEnServidor, overwrite: true);
                 }
-                if (!File.Exists(godotEnServidor))
-                    throw new InvalidDataException("El runtime embebido no contiene el ejecutable de Godot esperado.");
 
                 // 2. Mundo empaquetado → wvp3d.pck. La 2.8.7 lo embebe completo;
                 //    en builds delta viaja dentro del paquete volátil o no existe.
@@ -343,8 +341,6 @@ namespace Visor3D
                 string pckHash = CalcularSha256(PckPath) ?? "";
                 string godotHash = CalcularSha256(godotEnServidor) ?? "";
                 string patchHash = CalcularSha256(DaoPatchPath) ?? "";
-                if (string.IsNullOrWhiteSpace(godotHash))
-                    throw new InvalidDataException("No se pudo calcular el SHA-256 del ejecutable de Godot.");
                 File.WriteAllLines(VersionFile, new[]
                 {
                     AppVersion,
@@ -420,7 +416,7 @@ namespace Visor3D
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        internal static string? CalcularSha256(string path)
+        private static string? CalcularSha256(string path)
         {
             try
             {

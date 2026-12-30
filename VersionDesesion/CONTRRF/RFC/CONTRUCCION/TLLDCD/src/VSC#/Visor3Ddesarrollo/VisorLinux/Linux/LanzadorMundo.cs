@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using Visor3D.RedP2P;
 using Visor3D.Services;
 
 namespace Visor3D.Linux
@@ -97,7 +98,8 @@ namespace Visor3D.Linux
                 proceso.Exited += (_, _) =>
                 {
                     int codigo = -1;
-                    try { codigo = proceso.ExitCode; } catch { /* intencional: leer código de salida; cae a -1 */ }
+                    try { codigo = proceso.ExitCode; }
+                    catch (Exception ex) { Debug.WriteLine($"[motor] no se pudo leer el codigo de salida: {ex.Message}"); }
                     Salida?.Invoke($"[motor] proceso terminado (código {codigo}).");
                     Terminado?.Invoke(codigo);
                 };
@@ -116,8 +118,7 @@ namespace Visor3D.Linux
                     : "[visor] Anfitrión local (sin destino remoto).");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Error("[mundo] No se pudo lanzar el motor", ex);
                 Salida?.Invoke($"[visor] No se pudo lanzar el motor: {ex.Message}");
                 return false;
@@ -132,8 +133,7 @@ namespace Visor3D.Linux
             {
                 if (!proceso.HasExited) proceso.Kill(entireProcessTree: true);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[mundo] No se pudo detener el motor: {ex.Message}");
             }
         }
@@ -159,13 +159,13 @@ namespace Visor3D.Linux
                     peerUrl = esCliente ? peerUrl : "",
                     invitacion = token,
                     remoteIp = esCliente ? host : "",
-                    remotePort = esCliente ? puerto : Visor3D.RedP2P.ConfigRed.PuertoMotorWs,
+                    remotePort = esCliente ? puerto : ConfigRed.PuertoMotorWs,
                     esCliente,
                     rolEfectivo = esCliente ? "cliente_remoto" : "servidor_local",
                     hostResuelto = esCliente ? host : "127.0.0.1",
                     myTunnelUrl = miTunel ?? "",
-                    puertoLocal = Visor3D.RedP2P.ConfigRed.PuertoApiP2P,
-                    puertoGodot = Visor3D.RedP2P.ConfigRed.PuertoMotorWs,
+                    puertoLocal = ConfigRed.PuertoApiP2P,
+                    puertoGodot = ConfigRed.PuertoMotorWs,
                     esPrimerUsuario = !esCliente,
                     plataforma = "linux",
                     timestamp = DateTime.UtcNow.ToString("o"),
@@ -177,8 +177,7 @@ namespace Visor3D.Linux
                     JsonSerializer.Serialize(sesion, new JsonSerializerOptions { WriteIndented = true }),
                     new UTF8Encoding(false));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[mundo] No se pudo escribir p2p_session.json: {ex.Message}");
             }
         }
@@ -216,7 +215,9 @@ namespace Visor3D.Linux
         }
 
         public static bool TryParsearDestino(string? entrada, out string host, out int puerto)
-            => Visor3D.RedP2P.ConfigRed.ProbarDestino(entrada, out host, out puerto);
+        {
+            return ConfigRed.ProbarDestino(entrada, out host, out puerto);
+        }
 
         private static void AsegurarEjecutable(string ruta)
         {
@@ -227,8 +228,7 @@ namespace Visor3D.Linux
                 if ((modo & UnixFileMode.UserExecute) == 0)
                     File.SetUnixFileMode(ruta, modo | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 VisorLog.Warn($"[mundo] No se pudo marcar como ejecutable {ruta}: {ex.Message}");
             }
         }

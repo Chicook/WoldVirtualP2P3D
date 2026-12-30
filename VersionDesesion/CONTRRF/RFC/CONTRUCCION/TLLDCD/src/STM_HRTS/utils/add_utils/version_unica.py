@@ -110,7 +110,7 @@ def comprobar() -> list[str]:
         if partes & {"obj", "bin", "Actualizaciones"}:
             continue
         rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
-        if "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
+        if partes & {"obj", "bin", "Actualizaciones"} or "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue
         texto = fuente.read_text(encoding="utf-8", errors="ignore")
         for numero, linea in enumerate(texto.splitlines(), start=1):

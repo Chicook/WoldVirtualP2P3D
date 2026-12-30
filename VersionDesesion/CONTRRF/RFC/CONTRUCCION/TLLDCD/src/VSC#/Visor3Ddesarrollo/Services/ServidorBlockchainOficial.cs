@@ -48,11 +48,6 @@ namespace Visor3D.Services
         /// </summary>
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
-            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") == "1")
-            {
-                VisorLog.Info("[Blockchain] Desactivado por WVP_DISABLE_BLOCKCHAIN=1.");
-                return false;
-            }
             // No basta con la bandera cacheada: el proceso Python pudo morir o
             // quedarse bloqueado. Verificar el puerto antes de devolver exito.
             if (EstaEnLinea && await ConsultarSaludAsync()) return true;
@@ -103,6 +98,17 @@ namespace Visor3D.Services
                 string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D");
                 Directory.CreateDirectory(logDir);
                 string logFile = Path.Combine(logDir, "servidor_oficial.log");
+                var logLock = new object();
+                void RegistrarSalida(string? linea)
+                {
+                    if (string.IsNullOrWhiteSpace(linea)) return;
+                    try
+                    {
+                        lock (logLock)
+                            File.AppendAllText(logFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {linea}{Environment.NewLine}");
+                    }
+                    catch { }
+                }
 
                 try
                 {
@@ -119,8 +125,10 @@ namespace Visor3D.Services
                         UseShellExecute = false,
                         CreateNoWindow = true,
                         WindowStyle = ProcessWindowStyle.Hidden,
-                        RedirectStandardOutput = false,
-                        RedirectStandardError = false
+                        // Capturar la salida para que los fallos de importación,
+                        // permisos o puerto ocupado no queden invisibles.
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
                     };
 
                     VisorLog.Info($"[Blockchain] Arrancando servidor oficial: {psi.FileName} {psi.Arguments}");
@@ -128,10 +136,14 @@ namespace Visor3D.Services
 
                     if (_proceso != null && !_proceso.HasExited)
                     {
+                        _proceso.OutputDataReceived += (_, e) => RegistrarSalida(e.Data);
+                        _proceso.ErrorDataReceived += (_, e) => RegistrarSalida(e.Data);
+                        _proceso.BeginOutputReadLine();
+                        _proceso.BeginErrorReadLine();
                         TunnelProcessRegistry.Persistir(SlotPid, _proceso.Id);
 
-                        // El primer arranque en un equipo nuevo puede tardar en importar
-                        // numpy/SBSTM; esperar hasta 30 segundos a que responda /status.
+                        // El primer arranque en un equipo nuevo puede tardar en
+                        // importar numpy/SBSTM; esperar hasta 30 segundos.
                         for (int i = 0; i < 60; i++)
                         {
                             if (ct.IsCancellationRequested) break;
@@ -146,21 +158,25 @@ namespace Visor3D.Services
 
                             if (_proceso.HasExited)
                             {
-                                UltimoError = $"El proceso de Python terminó prematuramente (código: {_proceso.ExitCode}).";
+                                UltimoError = $"Python terminó prematuramente (código: {_proceso.ExitCode}). Registro: {logFile}";
                                 VisorLog.Error($"[Blockchain] {UltimoError}");
                                 return false;
                             }
                         }
                     }
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     UltimoError = $"Error al lanzar el servidor oficial: {ex.Message}";
                     VisorLog.Error($"[Blockchain] {UltimoError}");
                     return false;
                 }
 
                 EstaEnLinea = await ConsultarSaludConEsperaAsync(ct);
+                if (!EstaEnLinea)
+                {
+                    UltimoError = $"El servidor no respondió en {UrlServidor}. Registro: {logFile}";
+                    VisorLog.Error($"[Blockchain] {UltimoError}");
+                }
                 return EstaEnLinea;
             }
             finally
@@ -181,7 +197,7 @@ namespace Visor3D.Services
                 if (intento < 2)
                 {
                     try { await Task.Delay(400, ct); }
-                    catch (OperationCanceledException) { return false; }
+                    catch(OperationCanceledException){ return false; }
                 }
             }
             return false;
@@ -278,10 +294,7 @@ namespace Visor3D.Services
                     return true;
                 }
             }
-            catch
-            {
-                // Puerto cerrado o timeout
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
             EstaEnLinea = false;
             return false;
@@ -334,7 +347,10 @@ namespace Visor3D.Services
                     _proceso.WaitForExit(3000);
                 }
             }
-            catch { /* intencional: detención del servidor best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error deteniendo proceso", ex);
+            }
             finally
             {
                 _proceso = null;
@@ -366,7 +382,10 @@ namespace Visor3D.Services
                     }
                 }
             }
-            catch { /* intencional: limpieza de huérfano best-effort */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error limpiando huérfano", ex);
+            }
         }
 
         /// <summary>
@@ -428,7 +447,10 @@ namespace Visor3D.Services
                         return salida;
                 }
             }
-            catch { /* intencional: búsqueda en PATH opcional; sin python se sigue */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ServidorBlockchainOficial: error comprobando python", ex);
+            }
 
             return null;
         }
@@ -437,34 +459,76 @@ namespace Visor3D.Services
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string projectDir = GodotConfig.GetProjectPath();
-            string? srcDir = Directory.GetParent(Directory.GetParent(projectDir)?.FullName ?? "")?.FullName;
+            var raicesSrc = new List<string>();
+            void AgregarSrc(string? ruta)
+            {
+                if (string.IsNullOrWhiteSpace(ruta)) return;
+                string? actual = ruta;
+                if (File.Exists(actual)) actual = Path.GetDirectoryName(actual);
+                if (actual == null || !Directory.Exists(actual)) return;
+                actual = Path.GetFullPath(actual);
+                if (!raicesSrc.Contains(actual, StringComparer.OrdinalIgnoreCase)) raicesSrc.Add(actual);
+            }
+
+            // El proyecto Godot activo vive bajo src/MTBGT/WoldVirtualP2P3D.
+            // Subir hasta encontrar src permite funcionar tanto en checkout como
+            // si projectDir apunta a recursos extraídos bajo LocalAppData.
+            DirectoryInfo? dir = new(projectDir);
+            while (dir != null)
+            {
+                if (string.Equals(dir.Name, "src", StringComparison.OrdinalIgnoreCase))
+                {
+                    AgregarSrc(dir.FullName);
+                    break;
+                }
+                dir = dir.Parent;
+            }
+
+            foreach (string src in GodotConfig.SrcCandidatos()) AgregarSrc(src);
+
+            // También cubre desarrollo cuando el exe se inicia desde una salida
+            // de build situada dentro del repositorio, independientemente del CWD.
+            foreach (string inicio in new[] { baseDir, GodotConfig.RepoRoot() ?? "" })
+            {
+                if (string.IsNullOrWhiteSpace(inicio)) continue;
+                dir = new DirectoryInfo(inicio);
+                while (dir != null)
+                {
+                    if (string.Equals(dir.Name, "src", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AgregarSrc(dir.FullName);
+                        break;
+                    }
+                    dir = dir.Parent;
+                }
+            }
 
             var candidatos = new List<string>
             {
-                // Rutas.json fija el servidor en STM_BKCH\stm_bkch1 desde la reorganización
-                srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "stm_bkch1", "servidor_oficial.py") : "",
-                srcDir != null ? Path.Combine(srcDir, "STM_BKCH", "servidor_oficial.py") : "",
-                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
-                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "STM_BKCH", "servidor_oficial.py")),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "STM_BKCH", "servidor_oficial.py"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "servidor_oficial.py")
+                // En la publicación el script se copia junto al exe bajo STM_BKCH.
+                Path.Combine(baseDir, "STM_BKCH", "stm_bkch1", "servidor_oficial.py"),
+                Path.Combine(baseDir, "STM_BKCH", "servidor_oficial.py"),
+                Path.Combine(baseDir, "servidor_oficial.py")
             };
-            foreach (string src in GodotConfig.SrcCandidatos())
+            foreach (string src in raicesSrc)
             {
                 candidatos.Add(Path.Combine(src, "STM_BKCH", "stm_bkch1", "servidor_oficial.py"));
                 candidatos.Add(Path.Combine(src, "STM_BKCH", "servidor_oficial.py"));
             }
 
-            // El exe descargado de GitHub es un único archivo y no trae STM_BKCH
-            // al lado. El runtime de LucIA embebe el cierre mínimo de la blockchain
-            // bajo src/ y usa su Python aislado.
+            // El exe descargado de GitHub es un unico archivo y no trae STM_BKCH
+            // al lado. El runtime de LucIA embebe el cierre minimo de la
+            // blockchain en src/ y usa su Python aislado.
             candidatos.Add(Path.Combine(AppExtractor.LuciaDir, "src", "STM_BKCH", "stm_bkch1", "servidor_oficial.py"));
             candidatos.Add(Path.Combine(AppExtractor.LuciaDir, "src", "STM_BKCH", "servidor_oficial.py"));
 
-            foreach (var c in candidatos)
+            foreach (string candidato in candidatos)
             {
-                if (!string.IsNullOrWhiteSpace(c) && File.Exists(c))
-                    return c;
+                if (File.Exists(candidato))
+                {
+                    VisorLog.Info($"[Blockchain] Script Python localizado: {candidato}");
+                    return candidato;
+                }
             }
 
             return null;

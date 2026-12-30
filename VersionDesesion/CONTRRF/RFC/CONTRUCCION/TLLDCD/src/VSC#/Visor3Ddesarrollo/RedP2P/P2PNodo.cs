@@ -105,18 +105,13 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando cambia el número estimado de usuarios activos.</summary>
         public event Action<int>? UsuariosActivosCambiado;
 
-        /// <summary>
-        /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
-        /// que otro nodo de la red local la ingiera sin pasar por el portal.
-        /// </summary>
+        /// <summary>Señal de invitación propia, en JSON, servida por GET /senal.</summary>
         public string? SenalPropia { get; set; }
 
-        /// <summary>
-        /// Proveedor dinámico de señal propia; si se define, se evalúa en cada <c>GET /senal</c>.
-        /// </summary>
+        /// <summary>Proveedor dinámico de la señal propia; se evalúa en cada GET /senal.</summary>
         public Func<string?>? ProveedorSenalPropia { get; set; }
 
-        /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
+        /// <summary>Disparado al recibir la señal de otro nodo en POST /senal.</summary>
         public event Action<string?>? SenalRecibida;
 
         public P2PNodo(int puerto, string nombreUsuario)
@@ -343,7 +338,36 @@ namespace Visor3D.RedP2P
                     return;
                 }
 
-                if (ruta == "/ping")
+                if (ruta == "/senal" && req.HttpMethod == "GET")
+                {
+                    string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
+                    byte[] bytes = Encoding.UTF8.GetBytes(jsonSenal);
+                    res.StatusCode = 200;
+                    res.ContentType = "application/json; charset=utf-8";
+                    res.ContentLength64 = bytes.Length;
+                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+                }
+                else if (ruta == "/senal" && req.HttpMethod == "POST")
+                {
+                    try
+                    {
+                        string cuerpo = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(cuerpo, LimitesEntrada.MaxCuerpoApi);
+                        if (!LimitesEntrada.EsObjetoJson(doc.RootElement))
+                        {
+                            await ResponderAsync(res, 400, new { error = "payload_invalid" }).ConfigureAwait(false);
+                            return;
+                        }
+                        SenalRecibida?.Invoke(cuerpo);
+                        await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                    }
+                }
+                else if (ruta == "/ping")
                 {
                     await ResponderAsync(res, 200, new
                     {
@@ -363,37 +387,6 @@ namespace Visor3D.RedP2P
                         estado_huella = HuellaEstado,
                         replicas = _replicas.Count
                     }).ConfigureAwait(false);
-                }
-                else if (ruta == "/senal" && req.HttpMethod == "GET")
-                {
-                    string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
-                    // Cota defensiva: la señal es pequeña; nunca servir un cuerpo enorme.
-                    if (Encoding.UTF8.GetByteCount(jsonSenal) > LimitesEntrada.MaxCuerpoApi)
-                        jsonSenal = "{}";
-                    await ResponderTextoAsync(res, 200, jsonSenal).ConfigureAwait(false);
-                }
-                else if (ruta == "/senal" && req.HttpMethod == "POST")
-                {
-                    try
-                    {
-                        string cuerpoSenal = await LimitesEntrada.LeerTextoAsync(
-                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
-                        // Validación mínima fail-closed: debe ser un objeto JSON.
-                        using var docSenal = LimitesEntrada.ParsearJson(cuerpoSenal, LimitesEntrada.MaxCuerpoApi);
-                        if (!LimitesEntrada.EsObjetoJson(docSenal.RootElement))
-                        {
-                            await ResponderAsync(res, 400, new { error = "payload_invalid" }).ConfigureAwait(false);
-                            return;
-                        }
-                        SenalRecibida?.Invoke(cuerpoSenal);
-                        await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
-                    }
-                    catch (EntradaInvalidaException ex)
-                    {
-                        AuditoriaBlindaje.Amenaza("P2PNodo", "cuerpo_invalido", $"/senal {ex.Message}");
-                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
-                        return;
-                    }
                 }
                 else if (ruta == "/peer" && req.HttpMethod == "POST")
                 {
@@ -516,16 +509,6 @@ namespace Visor3D.RedP2P
         private static async Task ResponderAsync(HttpListenerResponse res, int codigo, object payload)
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-            res.StatusCode = codigo;
-            res.ContentType = "application/json; charset=utf-8";
-            res.ContentLength64 = bytes.Length;
-            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
-        }
-
-        /// <summary>Responde un cuerpo JSON ya serializado (p. ej. la señal propia firmada).</summary>
-        private static async Task ResponderTextoAsync(HttpListenerResponse res, int codigo, string json)
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(json);
             res.StatusCode = codigo;
             res.ContentType = "application/json; charset=utf-8";
             res.ContentLength64 = bytes.Length;

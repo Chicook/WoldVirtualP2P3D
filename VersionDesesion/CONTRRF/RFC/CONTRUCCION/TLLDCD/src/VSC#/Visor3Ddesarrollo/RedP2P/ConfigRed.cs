@@ -86,9 +86,17 @@ namespace Visor3D.RedP2P
             return valido ? desplazamiento : 0;
         }
 
-        public static bool EsPuertoReescribibleAlMotor(int puerto) =>
-            (puerto >= PuertoPortal && puerto <= PuertoPortalMax) ||
-            puerto == PuertoApiP2P || puerto is 80 or 443;
+        /// <summary>
+        /// True cuando el número leído en un enlace no es el del motor.
+        /// </summary>
+        public static bool EsPuertoReescribibleAlMotor(int puerto)
+        {
+            bool portal = puerto >= PuertoPortal && puerto <= PuertoPortalMax;
+            bool portalInst = puerto >= PuertoPortalInstancia && puerto <= PuertoPortalMaxInstancia;
+            bool api = puerto == PuertoApiP2P || puerto == PuertoApiP2PInstancia;
+            bool http = puerto == 80 || puerto == 443;
+            return portal || portalInst || api || http;
+        }
 
         /// <summary>Parsea URL/host y aplica una única regla de destino al WebSocket del motor.</summary>
         public static bool ProbarDestino(string? entrada, out string host, out int puerto)

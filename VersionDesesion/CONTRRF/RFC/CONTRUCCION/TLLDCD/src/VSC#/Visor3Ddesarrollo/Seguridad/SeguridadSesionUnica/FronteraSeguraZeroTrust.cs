@@ -6,6 +6,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -115,7 +116,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     Directory.CreateDirectory(_directorioPids);
                 }
-                catch { /* intencional: creacion de directorio best-effort */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("FronteraSeguraZeroTrust: error creando directorio de PIDs", ex);
+                }
 
                 // Localizar la raíz del repositorio a partir de BaseDirectory o CWD
                 string cursor = AppDomain.CurrentDomain.BaseDirectory;
@@ -231,10 +235,7 @@ namespace Visor3D.Seguridad.SesionUnica
                             }
                         }
                     }
-                    catch
-                    {
-                        // En caso de fallo al leer atributos o reparse point, mantener el chequeo estricto
-                    }
+                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
 
                 // Validación de contención en prefijo canónico
@@ -246,10 +247,7 @@ namespace Visor3D.Seguridad.SesionUnica
 
                 return false;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         private static bool EstaEnPrefijo(string rutaCompleta, string prefijoCanónico)
@@ -374,8 +372,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 string contenido = $"{pid}|{DateTime.UtcNow:O}|{Environment.MachineName}";
                 File.WriteAllText(archivoPid, contenido, Encoding.UTF8);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 AuditoriaSeguridad.Registrar(EventoAuditoria.ErrorCritico, "ZeroTrust", "Fallo",
                     $"No se pudo escribir archivo PID para {nombreServicio}: {ex.Message}");
             }
@@ -398,7 +395,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return pid;
                 }
             }
-            catch { /* intencional: lectura de PID opcional; se devuelve null */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error leyendo PID registrado", ex);
+            }
             return null;
         }
 
@@ -415,7 +415,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     File.Delete(archivoPid);
                 }
             }
-            catch { /* intencional: limpieza best-effort del archivo PID */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error limpiando PID registrado", ex);
+            }
         }
 
         /// <summary>
@@ -448,8 +451,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 {
                     rutaExe = proceso.MainModule?.FileName;
                 }
-                catch
-                {
+                catch{
                     // En caso de permisos insuficientes para MainModule, intentar consulta Win32 segura
                     rutaExe = ObtenerRutaProcesoWin32(pid);
                 }
@@ -479,13 +481,11 @@ namespace Visor3D.Seguridad.SesionUnica
                 detalle = $"Proceso verificado con éxito (PID {pid}, Exe: {rutaExe})";
                 return true;
             }
-            catch (ArgumentException)
-            {
+            catch(ArgumentException){
                 detalle = "El proceso no existe";
                 return false;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 detalle = $"Error al verificar proceso: {ex.Message}";
                 return false;
             }
@@ -513,7 +513,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         proceso.Kill(entireProcessTree: true);
                         proceso.WaitForExit(timeoutMs);
                     }
-                    catch { /* intencional: kill best-effort; el proceso pudo haber terminado */ }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("FronteraSeguraZeroTrust: error matando proceso en DetenerSeguro", ex);
+                    }
 
                     LimpiarPidRegistrado(nombreServicio);
                     AuditoriaSeguridad.Registrar(EventoAuditoria.OperacionIPC, "ZeroTrust", "Exito",
@@ -528,8 +531,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     return false;
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 AuditoriaSeguridad.Registrar(EventoAuditoria.ErrorCritico, "ZeroTrust", "Fallo",
                     $"Fallo al detener proceso {nombreServicio} (PID {pid}): {ex.Message}");
                 return false;
@@ -548,7 +550,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(path)) return path;
                 }
             }
-            catch { /* intencional: consulta WMI opcional; se degrada a vacio */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error obteniendo ruta ejecutable WMI", ex);
+            }
             return string.Empty;
         }
 
@@ -564,7 +569,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!string.IsNullOrEmpty(cmd)) return cmd;
                 }
             }
-            catch { /* intencional: consulta WMI opcional; se degrada a vacio */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("FronteraSeguraZeroTrust: error obteniendo línea de comandos WMI", ex);
+            }
             return string.Empty;
         }
 
@@ -590,8 +598,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     $"Archivo eliminado de forma segura: {canonica}");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 AuditoriaSeguridad.Registrar(EventoAuditoria.ErrorCritico, "ZeroTrust", "Fallo",
                     $"Error al eliminar archivo seguro '{canonica}': {ex.Message}");
                 throw;
@@ -634,8 +641,7 @@ namespace Visor3D.Seguridad.SesionUnica
                     $"Directorio eliminado de forma segura: {canonica}");
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 AuditoriaSeguridad.Registrar(EventoAuditoria.ErrorCritico, "ZeroTrust", "Fallo",
                     $"Error al limpiar directorio seguro '{canonica}': {ex.Message}");
                 throw;

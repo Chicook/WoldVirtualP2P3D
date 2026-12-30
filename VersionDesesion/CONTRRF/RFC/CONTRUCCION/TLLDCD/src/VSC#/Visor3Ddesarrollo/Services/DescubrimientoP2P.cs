@@ -10,7 +10,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
-using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -25,9 +24,7 @@ namespace Visor3D.Services
     {
         public const int PuertoBeacon = ConfigRed.PuertoBalizaUdp;
         public const int PuertoGodot = ConfigRed.PuertoMotorWs;
-        public const string MarcaBeacon = "WOLDVIRTUAL_HOST";
-        public const int LongitudMaximaBeacon = 128;
-        private const int MaxBytesCuerpo = 64 * 1024;
+        private const string MarcaBeacon = "WOLDVIRTUAL_HOST";
 
         public sealed class ResultadoLan
         {
@@ -56,8 +53,7 @@ namespace Visor3D.Services
                 udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 udp.Client.Bind(new IPEndPoint(IPAddress.Any, PuertoBeacon));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 res.Error = $"No se pudo escuchar el puerto {PuertoBeacon}: {ex.Message}";
                 return res;
             }
@@ -94,8 +90,7 @@ namespace Visor3D.Services
                 {
                     // ventana de escucha: seguir hasta agotar el tiempo
                 }
-                catch (SocketException)
-                {
+                catch(SocketException){
                     break;
                 }
             }
@@ -210,26 +205,13 @@ namespace Visor3D.Services
             if (string.IsNullOrWhiteSpace(json)) return false;
             try
             {
-                using var doc = JsonDocument.Parse(json, LimitesEntrada.OpcionesJson);
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) return false;
-                if (!root.TryGetProperty("online", out var online) || online.ValueKind != JsonValueKind.True)
-                    return false;
-
-                // Si el nodo declara la señal identificada (servicio WoldVirtualP2P3D),
-                // la firma ECDSA y la coherencia deben verificar; un texto que dice ser
-                // WoldVirtual sin firma válida se rechaza. Sin marcador se acepta como
-                // nodo legado (solo presencia) para no romper versiones anteriores.
-                bool declaraServicio = root.TryGetProperty("servicio", out _);
-                bool declaraSenal = root.TryGetProperty("senal", out _);
-                if (declaraServicio || declaraSenal)
-                    return await VerificarEstadoIdentificadoAsync(root).ConfigureAwait(false);
-                return true;
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(6));
+                string json = await http.GetStringAsync(endpoint, ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
+                return doc.RootElement.TryGetProperty("online", out var online)
+                       && online.ValueKind == JsonValueKind.True;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
@@ -409,10 +391,7 @@ namespace Visor3D.Services
                 await conexion.ConfigureAwait(false);
                 return tcp.Connected;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
     }
 }

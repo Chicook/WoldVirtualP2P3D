@@ -240,8 +240,6 @@ def test_h1_ota_fail_closed_en_codigo_csharp():
 # H1 Criterio 4: Fixtures sanitizados con datos puramente sintéticos
 # ---------------------------------------------------------------------------
 
-# xfail retirado el 2026-12-14 (F2): la deuda 2026-12-02 quedó cerrada —
-# STM_HRTS/utils/test_user_data/sintetico.json existe y el test pasa de verdad.
 def test_h1_fixtures_sinteticos_sin_secretos_reales():
     """Los fixtures en test_user_data deben ser 100% sintéticos (H1 / P0-2)."""
     test_user_dir = SRC_DIR / "STM_HRTS" / "utils" / "test_user_data"

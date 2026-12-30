@@ -200,22 +200,17 @@ namespace Visor3D.Chat
                     string? cabecera = await LeerCabeceraHttpAsync(stream, ctHandshake);
                     if (cabecera == null) return;
 
-                    string tokenEsperado = TokenSesion;
-                    if (!ValidarHandshake(cabecera, tokenEsperado, out string? error, out string? clave))
+                    if (!Handshake(stream, cabecera, out string? error))
                     {
-                        AuditoriaBlindaje.Amenaza("Chat", "handshake_rechazado", error ?? "desconocido");
-                        await ResponderHttpAsync(stream, error ?? "400 Bad Request", ctHandshake);
+                        await ResponderHttpAsync(stream, error ?? "400 Bad Request", ct);
                         return;
                     }
 
-                    if (!await EscribirHandshakeAsync(stream, clave!, ctHandshake))
-                        return;
-
-                    bool lleno;
+                    bool saturado;
                     lock (_gate)
                     {
-                        lleno = _clientes.Count >= ChatProtocol.MaxClients;
-                        if (!lleno)
+                        saturado = _clientes.Count >= ChatProtocol.MaxClients;
+                        if (!saturado)
                         {
                             cliente = new Cliente
                             {
@@ -226,7 +221,7 @@ namespace Visor3D.Chat
                             _clientes.Add(cliente);
                         }
                     }
-                    if (lleno)
+                    if (saturado)
                     {
                         await ResponderHttpAsync(stream, "503 Service Unavailable", ct);
                         return;

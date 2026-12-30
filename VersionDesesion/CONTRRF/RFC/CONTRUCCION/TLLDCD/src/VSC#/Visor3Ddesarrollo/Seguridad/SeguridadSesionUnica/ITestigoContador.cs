@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -80,7 +81,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch { /* intencional: el fallo implica TBS/TPM no disponible */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ITestigoContador: error comprobando disponibilidad TPM", ex);
+            }
             return false;
         }
 
@@ -141,8 +145,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 AlmacenSeguro.RegistrarUltimoContadorRegistro(nuevoValor);
                 return true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 motivoFallo = ex.Message;
                 return false;
             }
