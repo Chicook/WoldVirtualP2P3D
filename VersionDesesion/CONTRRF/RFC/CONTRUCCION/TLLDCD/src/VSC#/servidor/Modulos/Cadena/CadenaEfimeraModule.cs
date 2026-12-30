@@ -18,9 +18,9 @@ public sealed class CadenaEfimeraModule
 
     public CadenaEfimera Cadena => _cadena;
 
-    public object Estado => _cadena.Estado;
+    public object Estado => _cadena.Estado();
 
-    public object Resumen => _cadena.Resumen;
+    public object Resumen => _cadena.Resumen();
 
     public object Eslabones => new { total = _cadena.Total, eslabones = _cadena.Instantanea() };
 
