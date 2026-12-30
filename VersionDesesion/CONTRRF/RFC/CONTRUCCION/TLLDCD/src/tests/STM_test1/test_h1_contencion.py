@@ -5,7 +5,11 @@ Puede ejecutarse dos veces seguidas sin modificar ledger, PSNRL, runtime
 ni cachés reales del taller.
 
 Criterios de cierre H1 verificados aquí:
-  1. Un cierre normal preserva ledger y PSNRL (sus hashes no cambian).
+  1. Un cierre normal preserva el ledger (su hash no cambia). El PSNRL es la
+     única excepción deliberada: regla del dueño 2026-12-30, los pesos son
+     efímeros y se vuelcan a RAM/VRAM con informe .md antes de borrarse al
+     cerrar sesión (ver test_psnrl_efimeros.py); el shim IPFS y limpiar()
+     siguen sin borrar PSNRL por su cuenta.
   2. Una release sintética sin digest produce fallo visible, no prepara aplicación.
   3. El catálogo de herramientas no lista el script de packs.
   4. borrar_datos_sesion_confirmado(confirmado=False) rechaza el borrado.
@@ -26,7 +30,7 @@ if str(SRC_DIR) not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# H1 Criterio 1: cierre normal preserva ledger y PSNRL
+# H1 Criterio 1: cierre normal preserva el ledger (PSNRL efímero aparte, regla 2026-12-30)
 # ---------------------------------------------------------------------------
 
 def test_h1_cierre_no_borra_ledger(tmp_path, monkeypatch):

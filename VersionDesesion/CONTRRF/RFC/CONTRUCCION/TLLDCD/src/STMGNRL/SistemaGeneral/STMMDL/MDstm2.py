@@ -706,15 +706,21 @@ class OrquestadorSistemaLucIA(SelectorModelos):
             try:
                 res_cierre = self.servidor_bks.cerrar_sesion_y_subir_ipfs()
                 if res_cierre.get("ipfs_ok", False):
-                    print("  \033[38;5;48mSincronizacion IPFS completada. Ledger y pesos subidos.\033[0m")
+                    print("  \033[38;5;48mSincronizacion IPFS completada. Ledger subido y conservado.\033[0m")
                 else:
                     print(
                         "  \033[38;5;220m[H1] IPFS no disponible. "
-                        "Ledger y PSNRL CONSERVADOS en disco (no borrados).\033[0m"
+                        "Ledger CONSERVADO en disco (no borrado).\033[0m"
                     )
                     err = res_cierre.get("ipfs_error", "")
                     if err:
                         print(f"  \033[38;5;241m  Detalle: {err[:120]}\033[0m")
+                efimero = res_cierre.get("efimero") or {}
+                if efimero.get("informe"):
+                    print(f"  \033[38;5;48m[PSNRL efímero] {efimero.get('archivos', 0)} archivos "
+                          f"volcados a RAM/VRAM y borrados | Informe: {efimero['informe']}\033[0m")
+                elif efimero and not efimero.get("ok", True):
+                    print(f"  \033[38;5;214m[PSNRL efímero] {efimero.get('error') or efimero.get('motivo')}\033[0m")
             except Exception as e_close:
                 print(f"  \033[38;5;214mCierre: {e_close}\033[0m")
             print("\033[38;5;51m" + "=" * 76 + "\033[0m\n")

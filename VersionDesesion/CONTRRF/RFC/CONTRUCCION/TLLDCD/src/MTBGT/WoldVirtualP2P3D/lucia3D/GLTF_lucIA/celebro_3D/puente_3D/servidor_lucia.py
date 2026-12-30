@@ -149,16 +149,21 @@ def _cargar_puente():
     """Carga el puente de comandos de LucIA (STMGNRL) si está disponible.
 
     El servidor vive dentro del proyecto Godot, así que se sube por los
-    directorios hasta encontrar ``STMGNRL/mainLCSTM.py`` en vez de fiarse de
-    una profundidad fija.
+    directorios hasta encontrar ``STMGNRL/SistemaGeneral/mainLCSTM.py`` en vez
+    de fiarse de una profundidad fija, y se añade la raíz donde vive el
+    paquete ``VersionDesesion`` para poder importarlo.
     """
     for base in Path(__file__).resolve().parents:
-        if (base / "STMGNRL" / "mainLCSTM.py").is_file():
+        if (base / "STMGNRL" / "SistemaGeneral" / "mainLCSTM.py").is_file():
+            for pista in (base, *base.parents):
+                if pista.name == "VersionDesesion" and str(pista.parent) not in sys.path:
+                    sys.path.insert(0, str(pista.parent))
+                    break
             if str(base) not in sys.path:
                 sys.path.insert(0, str(base))
             break
     try:
-        from VersionDesesion.CONTRRF.TLLDCD.src.STMGNRL.SistemaGeneral.mainLCSTM import LucIAPuenteComandos
+        from STMGNRL.SistemaGeneral.mainLCSTM import LucIAPuenteComandos
 
         return LucIAPuenteComandos()
     except Exception as error:
@@ -257,6 +262,22 @@ class ServidorLucIA:
                 pass
             finally:
                 print("[cerebro] Godot desconectado")
+                self._cerrar_sesion("desconexion_godot")
+
+    def _cerrar_sesion(self, motivo: str) -> None:
+        """Cierre efímero: los pesos de la sesión se vuelcan a RAM/VRAM, se
+        resumen en un .md y se borran de PSNRL. Idempotente."""
+        try:
+            res = self.nucleo.cerrar_sesion(motivo)
+        except Exception as error:
+            print(f"[cerebro] Cierre efímero fallido: {error}")
+            return
+        for informe in res.get("informes", []):
+            print(f"[cerebro] Informe de pesos efímeros: {informe}")
+        if res.get("informes"):
+            print(f"[cerebro] PSNRL vaciado tras el volcado: {', '.join(res.get('psnrl', []))}")
+        elif not res.get("ok", True):
+            print(f"[cerebro] PSNRL no cerrado: {res.get('error', '')}")
 
     @staticmethod
     def _enviar(conexion: socket.socket, evento: Dict[str, Any]) -> None:
@@ -435,6 +456,10 @@ def main() -> int:
         ).servir()
     except KeyboardInterrupt:
         print("\n[cerebro] Puente detenido")
+    finally:
+        cierre = nucleo.cerrar_sesion("detencion_puente")
+        for informe in cierre.get("informes", []):
+            print(f"[cerebro] Informe de pesos efímeros: {informe}")
     return 0
 
 

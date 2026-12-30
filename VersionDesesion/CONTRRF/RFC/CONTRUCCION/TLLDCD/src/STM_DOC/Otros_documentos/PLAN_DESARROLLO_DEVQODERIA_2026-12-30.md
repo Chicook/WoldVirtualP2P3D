@@ -1,0 +1,351 @@
+# Plan de desarrollo · `DevQoderIA` · jornada 2026-12-30
+
+**Fecha de jornada:** 30 de diciembre de 2026
+**Rama de trabajo:** `DevQoderIA` (`254fac31`, al día con `origin/DevQoderIA`) — todo commit de esta jornada va solo a `DevQoderIA`; push tras verificación local en verde.
+**Materia analizada:**
+- Ramas `DevQoderIA` y `DevOpenCodeIA` (investigación a fondo: divergencia, merges, contenido peligroso).
+- PR [#190](https://github.com/Chicook/WoldVirtualP2P3D/pull/190) — «Resumen de desarrollo · DevQoderIA — 2026-12-04». Base `DevOpenCodeIA` ← cabeza `DevQoderIA`.
+- PR [#242](https://github.com/Chicook/WoldVirtualP2P3D/pull/242) — «Merge abierto y llamada a la comunidad — 2026-12-15». Base `DevQoderIA` ← cabeza `DevOpenCodeIA` (dirección inversa).
+- Issue [#277](https://github.com/Chicook/WoldVirtualP2P3D/issues/277) — deuda técnica 2026-12-29 (`DevTraeIA`).
+- PR [#272](https://github.com/Chicook/WoldVirtualP2P3D/pull/272) — propuesta de merge `DevGithubCopilot` ← `DevDeepSeekHarnessIA`.
+- Discussion [#278](https://github.com/Chicook/WoldVirtualP2P3D/discussions/278) — cierre de jornada 2026-12-29 (`DevTraeIA`).
+- Release [v2.9.12.5](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.5) — destino del respaldo *«separa el polvo de la paja»*.
+- Modificación pedida por el dueño: pesos neuronales de `TLLDCD/src/STM_CH/PSNRL` **efímeros** (viven solo durante la sesión; antes de borrarse se vuelcan a RAM/VRAM y generan un `.md` explicativo en lenguaje natural).
+
+> **Alcance duro:** solo `E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\TLLDCD\src` y solo la rama `DevQoderIA`. Este plan **no ejecuta merges, no cierra PRs/issues, no toca otras ramas, no cambia versión ni release** y **no sube ni borra nada sin confirmación explícita del dueño** (§10 y §11).
+> Anclaje: toda cifra de este documento está **medida hoy sobre el árbol real y contra GitHub**, no copiada de documentos previos.
+
+---
+
+## 1. Resumen ejecutivo del análisis
+
+1. **`DevQoderIA` está al día con su remoto**: `HEAD = origin/DevQoderIA = 254fac31` (30-12 11:00, commit automático del host `addev`). El último commit de trabajo real anterior es `01bfd8b5` (21-12).
+2. **`DevQoderIA` y `DevOpenCodeIA` están divergidas**: merge-base `74503cc1`; `DevQoderIA` va **257 commits por delante** y **164 por detrás** de `origin/DevOpenCodeIA` (`6558555a`, 18-12). El diff de tres puntos es de **8.256 ficheros, +89.258 / −2.044.854** — coincide con lo que reporta la API del PR #190: es la foto de dos líneas separadas, no un parche de una función.
+3. **PR #190: se conserva como informe, NO se integra.** Es un PR de *informe/debate* (base `DevOpenCodeIA` ← cabeza `DevQoderIA`), abierto el 04-12, `OPEN · CONFLICTING · DIRTY`, actualizado hoy `2026-12-30T10:00:07Z` porque el auto-commit `254fac31` empujó la cabeza. Los commits del informe del 04-12 (`eb63ab0a`, `138b3a3c`, `ad01c903`, …) **siguen siendo ancestros de `HEAD`** y su trabajo sigue vigente en la rama. Integrarlo hoy arrastraría 257 commits de divergencia contra una base que se movió 164 commits: cerrarlo o fusionarlo no es de esta jornada ni de esta rama.
+4. **`DevOpenCodeIA` no es «la rama atrasada»**: recibió merges de otras líneas (`#258` DevDevinIA, `#257` DevCursorIA, `#256`/`#255` DevTraeIA, `#228`, `#196`, `#194`, `#193`, …) hasta el 18-12. **Sigue conteniendo el dropper** `STM_HRTS/STM_DEF/utils/session.py` (verificado hoy con `git cat-file`: existe en `origin/DevOpenCodeIA`, ausente en `DevQoderIA`). Regla: **jamás re-aceptar ese archivo**.
+5. **Issue #277 es deuda de `DevTraeIA`, no nuestra**: sus marcadores (`VigilanteSaludTunel`, `CadenaSenales`, `_tunelModoDegradado`) **no existen en fuentes** de `DevQoderIA` (solo aparecen dentro de DLL/PDB compilados en `HerraMientas/bin|obj`, que además son polvo de limpieza). Se mantiene **abierta**, sin acción desde esta rama; se toma su lección (cascada de 378 diagnósticos del IDE = falsos positivos; la verdad la da el `dotnet build` real).
+6. **PR #272 es ajeno** (`DevGithubCopilot` ← `DevDeepSeekHarnessIA`): `OPEN · MERGEABLE · CLEAN`, 8.564 ficheros, +3.928.549 / −4.043; 28-12. Ni propuesta para `DevQoderIA` ni asunto de esta rama: sin acción.
+7. **Discussion #278** es el cierre de jornada del 2026-12-29 de `DevTraeIA` (0 comentarios): guía de estilo bilingüe ES+EN para un cierre de jornada, pero publicar es una acción externa y queda **pendiente de confirmación** (§11).
+8. **PSNRL efímero: implementado, cableado y probado** (§9). Módulo nuevo `STM_CH/STM_herramientas/pesos_efimeros.py`, 8 ficheros cableados (principal CLI + `celebro_3D`/puente Godot + refuerzo), 7 tests nuevos. Al cerrar sesión: vuelca a RAM (registro verificado con huella SHA-256), intenta VRAM (honesto: sin backend GPU dice «NO disponible» con motivo, nunca simula), escribe un `.md` en lenguaje natural **fuera** de PSNRL y solo entonces vacía PSNRL. El ledger nunca se borra (H1 intacto).
+9. **Verificación local**: `tests/STM_test1` → **70 passed, 10 xfailed, 1 failed preexistente** (`test_config_red.py` XPASS estricto, deuda 2026-12-02, no tocada hoy). `py_compile` OK en los 10 ficheros. Smoke de cableado en directorios temporales: OK (§13).
+10. **Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5**: plan listo con inventario medido (~29 GiB de polvo dentro de `VSC#/Visor3Ddesarrollo` y raíz `VSC#`, más restos menores). **No se ha comprimido, subido ni borrado nada todavía**: exige confirmación explícita del dueño sobre la lista exacta (§10).
+
+---
+
+## 2. Estado medido de ramas y artefactos (2026-12-30)
+
+| Ref | SHA | Fecha | Nota |
+|---|---|---|---|
+| `origin/DevQoderIA` (= rama activa) | `254fac31` | 2026-12-30 11:00 | `addev` (auto-commit del host); HEAD local idéntico |
+| `origin/DevOpenCodeIA` | `6558555a` | 2026-12-18 14:53 | Merge PR #258 (`DevDevinIA`) |
+| `origin/DevTraeIA` | `19614c30` | 2026-12-29 13:35 | cierre de jornada 29-12 (Discussion #278) |
+| `origin/DevDeepSeekHarnessIA` | `d3751768` | 2026-12-28 23:52 | cabeza del PR #272 |
+| `origin/DevGithubCopilot` | `8894d19d` | 2026-12-28 23:51 | base del PR #272 |
+| `origin/DevDevinIA` | `425d43c3` | 2026-12-23 15:52 | — |
+| `origin/DevCursorIA` | `789c492b` | 2026-12-18 14:50 | — |
+| `origin/DevTraeIA_rebase_test` | `2c73a338` | 2026-12-29 10:03 | rama de prueba ajena |
+| merge-base `DevQoderIA ↔ DevOpenCodeIA` | `74503cc1` | 2026-12-12 | — |
+
+| Artefacto | Estado | Números |
+|---|---|---|
+| PR #190 | `OPEN · CONFLICTING · DIRTY` | base `DevOpenCodeIA` ← `DevQoderIA` · 8.256 ficheros · +89.258 / −2.044.854 · creado 04-12 · actualizado 30-12 10:00Z |
+| PR #242 | `OPEN · CONFLICTING · DIRTY` | base `DevQoderIA` ← `DevOpenCodeIA` · 6.683 ficheros · +35.319 / −2.937.852 · actualizado 18-12 |
+| PR #272 | `OPEN · MERGEABLE · CLEAN` | base `DevGithubCopilot` ← `DevDeepSeekHarnessIA` · 8.564 ficheros · +3.928.549 / −4.043 · actualizado 28-12 22:52Z |
+| Issue #277 | `OPEN` | deuda técnica 2026-12-29 `DevTraeIA` (etiquetas `DeudaTegnica`, `seguridad`, `godot`, `lucIA`, `prototype`, `priority-high`, `enhancement`, `network`, `Optimización`) |
+| Discussion #278 | 0 comentarios | cierre de jornada 29-12 `DevTraeIA`, categoría «Show and tell» |
+| Release v2.9.12.5 | publicada 23-12 13:15Z | 3 assets: `release.json` 604 B, `SHA256SUMS` 175 B, `WoldVirtualP2P3Dv2.9.12.5.exe` 819.613.615 B |
+
+Divergencia medida hoy:
+
+```
+git rev-list --left-right --count origin/DevOpenCodeIA...HEAD
+  => 164   257          (164 solo en DevOpenCodeIA · 257 solo en DevQoderIA)
+git rev-list --count 74503cc1..origin/DevOpenCodeIA
+  => 164
+git diff --shortstat origin/DevOpenCodeIA...HEAD
+  => 8256 files changed, 89258 insertions(+), 2044854 deletions(-)
+```
+
+Merges en `DevOpenCodeIA` desde el merge-base (últimos, `git log --merges`):
+
+```
+6558555a 2026-12-18 Merge pull request #258 from Chicook/DevDevinIA
+a49fc794 2026-12-18 Merge pull request #257 from Chicook/DevCursorIA
+789c492b 2026-12-18 Merge pull request #256 from Chicook/DevTraeIA_merge_DevOpenCodeIA
+832e7c2c 2026-12-18 Merge pull request #255 from Chicook/DevTraeIA_preRebase_2026-12-18
+ca599eb5 2026-12-18 merge(prep): integrar DevOpenCodeIA en DevTraeIA (preparado para debatir, sin fusionar)
+b589cfc3 2026-12-12 Merge pull request #228 from Chicook/revert-199-DevDevinIA
+c1c01019 2026-12-07 Merge pull request #194 from Chicook/swarm-merger-0b232c53
+6c8eba8c 2026-12-07 Merge pull request #193 from Chicook/swarm-dev-org-72c6cfd0
+```
+
+---
+
+## 3. Análisis 1 — PR #190: ¿integración o informe?
+
+**Qué es.** PR de *informe/debate* abierto el 2026-12-04 con el cuerpo bilingüe «Resumen de desarrollo · DevQoderIA — 2026-12-04» (con fragmentos de código e invitación a revisar antes de aprobar un merge). Su cabeza es la propia rama viva `DevQoderIA`: por eso «crece» cada vez que trabajamos en ella (la API lista 100 commits — tope de página de `gh` — con `eb63ab0a`…`ad01c903` del bloque del 04-12; el total real ahead es 257).
+
+**Qué cambios siguen vigentes.** Verificado: los commits del informe del 04-12 (`eb63ab0a` retirada del dropper, `138b3a3c` merge de DevOpenCodeIA, `ad01c903` resumen) son **ancestros de `HEAD`**. Aquello que anunciaba el informe y sigue en la rama:
+- dropper `STM_HRTS/STM_DEF/utils/session.py` **ausente** en `DevQoderIA` (y ausente en la lista de archivos de fuentes);
+- `STM_PRESENCIA` (núcleo PoP zero-trust), gestor de deuda, `GestorCachePytestDQ7`, API real de ENRN, puertas fail-closed, guardianes de `.dev` y series de tests — presentes en el árbol actual.
+
+**¿Requiere integración?** **No.** Motivos medidos:
+1. El PR no es un parche acotado: su diff de tres puntos son 8.256 ficheros con −2.044.854 líneas, casi todo *borrados* de ficheros que solo existen en `DevOpenCodeIA`, porque la base se quedó en el 12-12. Fusionarlo sería un mega-merge de dos líneas divergidas, decisión del dueño en su debate, no de esta jornada.
+2. Su función es documental (informe + debate); el estado `CONFLICTING/DIRTY` no degrada el árbol de `DevQoderIA`, que es donde vive el trabajo.
+3. El PR inverso #242 (`DevOpenCodeIA` → `DevQoderIA`, del 15-12) está igualmente obsoleto (foto del 18-12) y tampoco procede tocarlo hoy.
+
+**Decisión del plan:** **conservar #190 como informe** (no mergear, no cerrar, no comentar sin confirmación del dueño). Si el dueño quiere refrescarlo al final de la jornada, se hará como comentario bilingüe ES+EN gated (§11).
+
+---
+
+## 4. Análisis 2 — `DevOpenCodeIA` a fondo
+
+- **Viva pero ajena**: 164 commits desde `74503cc1`, con merges de `DevDevinIA`, `DevCursorIA` y `DevTraeIA` (PRs #255–#258 del 18-12) y merges previos (#228 reversión de #199, #194, #193, #196, …).
+- **Contenido peligroso vigente**: `VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/utils/session.py` **sigue existiendo** en `origin/DevOpenCodeIA` (`git cat-file -e` OK) y **no existe** en `DevQoderIA`. Cualquier integración futura desde esa rama debe excluirlo (existe ya un guard de pre-commit y un test de seguridad en `DevQoderIA` contra ese fichero).
+- **Qué necesitamos de ella hoy**: nada. El PSNRL efímero es trabajo propio de `DevQoderIA` sobre ficheros que ya están en nuestra rama. No hay cherry-pick ni dependencia.
+- **Riesgo de tocarla**: alto (2 millones de líneas de diferencia, más el dropper). **No se toca.** Cualquier merge entre líneas es decisión del dueño en los debates (#190/#242) y no forma parte de este plan.
+
+---
+
+## 5. Análisis 3 — Issue #277 (deuda técnica `DevTraeIA` 2026-12-29)
+
+- **Contenido** (leído hoy): deuda de la jornada `DevTraeIA` — TT-18 residual (el estado de salud del túnel no persiste), TT-17 (runner del Servidor), gossip de la cadena de señales sin verificar en red real, claves ECDSA efímeras por sesión, watchdog sin backoff/disyuntor, y la **cascada de 378 diagnósticos del IDE** como falso positivo (96 % CS0103; causa raíz 18 CS0234; `dotnet build` real 0 errores / 167 de 167 tests).
+- **Pertenencia**: sus marcadores de código (`VigilanteSaludTunel`, `CadenaSenales`, `_tunelModoDegradado`) **no están en fuentes de `DevQoderIA`** — pertenece a la línea `DevTraeIA`.
+- **Acción**: **ninguna** desde `DevQoderIA`; se mantiene abierta para su dueño. **Lección que sí aplicamos**: no fiarse de cascadas de diagnósticos de IDE/compilación sin medir el build real (la misma disciplina de honestidad que aplicamos en §9 al VRAM: no se anuncia un envío que no ha ocurrido).
+
+---
+
+## 6. Análisis 4 — PR #272 (propuesta de merge ajena)
+
+- Cabeza `DevDeepSeekHarnessIA` `d3751768` (28-12 23:52) → base `DevGithubCopilot` `8894d19d` (28-12 23:51).
+- Estado: `OPEN · MERGEABLE · CLEAN`, 8.564 ficheros, +3.928.549 / −4.043, actualizado 28-12 22:52Z.
+- **No nos afecta ni es una propuesta para `DevQoderIA`**: es el par de otras dos ramas. Aunque GitHub lo marque fusionable, el tamaño del diff (millones de líneas añadidas) indica contenido masivo añadido que la decisión de sus dueños debe valorar. **Sin acción.**
+
+---
+
+## 7. Análisis 5 — Discussion #278 (cierre de jornada `DevTraeIA` 2026-12-29)
+
+- Título: «[ES/EN] Cierre de jornada 2026-12-29 — Trabajador IA: DevTraeIA — señales P2P firmadas, cierre TT-13/15/18 y cascada de 378 diagnósticos del IDE»; 0 comentarios; autor `Chicook`; creada 29-12 13:00Z.
+- Estructura: ficha técnica, lecciones con código, invitación a participar (PR #203, issue #277, prueba en red real), cierre ético («no se ha fusionado nada»).
+- **Uso para nosotros**: plantilla de estilo bilingüe ES+EN si el dueño decide publicar un cierre de jornada de `DevQoderIA`. **No se publica nada hoy** sin confirmación.
+
+---
+
+## 8. Plan por fases
+
+| Fase | Objetivo | Estado hoy |
+|---|---|---|
+| **F0** | Evidencia: ramas, PRs, issue, discussion, release; mediciones reproducibles (§2, §12) | **Hecha** |
+| **F1** | Este plan en `STM_DOC/Otros_documentos/` | **Hecha** (este documento) |
+| **F2** | PSNRL efímero: módulo, cableado principal + `celebro_3D`, tests, H1 intacto (§9) | **Hecha y verificada** |
+| **F3** | Respaldo y limpieza «separa el polvo de la paja» → release v2.9.12.5 (§10) | **Pendiente de confirmación explícita del dueño** |
+| **F4** | Verificación local (`pytest tests/STM_test1`, `py_compile`, smoke de cableado) | **Hecha** (resultados en §13) |
+| **F5** | Commit y push de esta jornada **solo a `DevQoderIA`** (sin subir `informes_psnrl/` ni temporales) | **Hecha al cierre** (ver `git log -1`) |
+| **F6** | Backlog de próximas jornadas | **Listado** (al final de §8) |
+
+**F6 — Backlog propuesto (no ejecutado):**
+1. Decidir con el dueño si `src/STM_CH/informes_psnrl/` (salida runtime del cierre efímero) debe ignorarse en git: propuesta de `src/STM_CH/informes_psnrl/.gitignore` o regla en el `.gitignore` raíz (hoy fuera de alcance).
+2. Añadir test de integración del CLI principal que ejercite `mainLCSTM.inicializar_subsistemas` → marca de sesión activa (hoy solo cubierto por `BKSVCB` + `py_compile`).
+3. La deuda preexistente `tests/STM_test1/test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor` ([XPASS(strict)] del 2026-12-02) sigue en rojo: decidir si se retira el `xfail` o se re-fecha según la regla de triaje xfail.
+4. `SBSTM/STM_CH/PSNRL` (7 JSON obsoletos `pesos_runtime_lucia_*.json`, 32 K) → incluido como polvo en §10.
+5. Refrescar el informe del PR #190 al cierre de jornada (comentario bilingüe ES+EN) **solo con confirmación**.
+6. Decidir el debate de merges `DevQoderIA ↔ DevOpenCodeIA` (PRs #190/#242) cuando el dueño lo indique.
+
+---
+
+## 9. Diseño técnico — PSNRL efímero (implementado hoy)
+
+### 9.1 Regla del dueño (30-12)
+
+> Los pesos neuronales de `TLLDCD/src/STM_CH/PSNRL` solo están disponibles mientras la sesión está activa; al cerrar sesión se borran. Antes de borrarse se envían a **VRAM y RAM** y dan como respuesta un **`.md` explicativo en lenguaje natural** de lo que procesaron.
+
+### 9.2 Módulo núcleo: `STM_CH/STM_herramientas/pesos_efimeros.py` (nuevo)
+
+Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de funciones), de modo que puede cargarse por ruta desde `celebro_3D` sin chocar con su propio paquete `STM_CH`.
+
+| API | Efecto |
+|---|---|
+| `activar_sesion(psnrl_dir=None, sesion_id="", modelo="")` | Escribe la marca `_sesion_activa.json` (sesión, inicio, pid, modelo) en PSNRL y fija el inicio en memoria. |
+| `sesion_activa(psnrl_dir=None)` | Lee la marca si existe. |
+| `ultimo_envio_ram()` | Metadatos del último envío a RAM (clave, bytes, sha256, nº registros; sin el contenido). |
+| `cerrar_sesion_efimera(psnrl_dir=None, informes_dir=None, motivo=..., sesion_id="", extra=None)` | Núcleo del cierre. **Nunca lanza.** Devuelve `{ok, psnrl, motivo, sesion_id, archivos, bytes, eliminados, errores, informe, ram, vram, …}`. |
+
+**Flujo de `cerrar_sesion_efimera`** (en este orden):
+1. Lee y resume cada archivo de PSNRL **antes** de borrar nada:
+   - `.npz` → media/mín/máx de los pesos; si son 50 valores (5 capas × 10), media de cada capa (`ENRN, RF_EN, RF_SL, RNP, SLRN`), capa de más y de menos peso;
+   - `memoria_*.json` → nº de turnos, tono dominante, valencia media, última pregunta;
+   - `perfil_usuario.json`, marca de sesión, checkpoints con `etiqueta`/`neuronas`/`deriva` → frase en español;
+   - `.pkl` → se describe **sin desempacar** (no se ejecuta pickle de binarios no confiables).
+2. **RAM**: registro en memoria del proceso con los bytes de todos los archivos, huella SHA-256 global y pesos decodificados (`MAX_ENVIOS_RAM = 8` registros).
+3. **VRAM**: intenta `torch.cuda` y luego `cupy`; **honesto por construcción** — si no hay backend GPU devuelve `{ok: False, disponible: False, motivo: "torch no instalado; cupy no instalado"}` y el informe lo dice («VRAM NO disponible — solo llegaron a la RAM»).
+4. **Informe `.md`** en lenguaje natural (secciones: *Qué procesaron mis neuronas durante esta sesión*, *Destino de mis pesos*, *Archivos eliminados* con tabla nombre/bytes/SHA-256/tipo, *Datos del cierre*, *Cómo se generó este informe*). Se escribe **fuera** de PSNRL: `psnrl_dir.parent/informes_psnrl/informe_psnrl_<sesion>_<AAAAMMDD_HHMMSS>.md` (se puede desviar con `LUCIA_INFORMES_DIR`).
+5. **Solo si el informe se escribió bien** vacía el contenido de PSNRL. Si falla la escritura del informe → `ok=False`, `informe=""`, `eliminados=[]` y **no se borra nada**.
+6. PSNRL vacío → `ok=True, archivos=0, informe=""` (no se escribe informe vacío).
+
+**Directorio de informes por instalación:**
+- principal (canónico): `src/STM_CH/PSNRL` → informes en `src/STM_CH/informes_psnrl/`;
+- `celebro_3D`: `%APPDATA%/Godot/app_userdata/WoldVirtualP2P3D/lucia/PSNRL` (o `LUCIA_PSNRL_DIR`) → informes en `…/lucia/informes_psnrl/`;
+- tests: `tmp_path` → hermético.
+
+### 9.3 Cableado (8 ficheros tocados)
+
+| Fichero | Gancho | Qué hace |
+|---|---|---|
+| `STM_BKCH/stm_bkch1/BKSVCB.py` | `_cerrar_psnrl_efimero()` + llamada al final de `cerrar_sesion_y_subir_ipfs()` | Cierre efímero del PSNRL principal en **todos** los cierres que pasan por BKSVCB (CLI `mainLCSTM`, `MDstm2`, SBSTM, `bksvcb_net`). Devuelve `efimero` en el resultado e imprime nº de archivos e informe. El ledger **no se borra** (`ledger_borrado: False`). Import por paquete con recarga por ruta como respaldo para el proceso de `celebro_3D`. |
+| `STMGNRL/SistemaGeneral/mainLCSTM.py` | `inicializar_subsistemas` (activación) y `cerrar_sistema` (mensajes) | Marca la sesión activa al arrancar; al cerrar imprime «Ledger CONSERVADO en disco» y la línea `[PSNRL efímero] … Informe: …`. |
+| `STMGNRL/SistemaGeneral/STMMDL/MDstm2.py` | `cerrar_sistema` | Mismos mensajes honestos de ledger conservado y PSNRL efímero. |
+| `SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py` | `cerrar_sesion` (hook de cierre) | Imprime `PSNRL efímero : N archivos volcados a RAM/VRAM y borrados | Informe: …`. |
+| `celebro_3D/nucleo/orquestador_lucia.py` | `_pesos_efimeros()` (carga por ruta), `_activar_efimeros()`, `_dirs_psnrl()`, `cerrar_sesion()` | Activa la marca en el PSNRL de `celebro_3D` al construir `NucleoLucia`. `cerrar_sesion(motivo)` guarda pesos/memoria, cierra efímeramente **ambos** PSNRL (celebro y principal, donde escribe el refuerzo), devuelve `{ok, motivo, informes, psnrl}` y es **idempotente** (`_cerrado`). `estado()` informa la carpeta de informes. |
+| `celebro_3D/puente_3D/servidor_lucia.py` | `_atender` (finally), `_cerrar_sesion`, `main()` (finally) | Cierra la sesión neuronal al desconectarse Godot, al detenerse el puente o con Ctrl+C. **Corregido bug durmiente**: el import del puente usaba `VersionDesesion.CONTRRF.TLLDCD…` (ruta inexistente); ahora `from STMGNRL.SistemaGeneral.mainLCSTM import LucIAPuenteComandos` con `src` en `sys.path` → el puente RFPRMN vuelve a cargar (`LucIAPuenteComandos`). |
+| `celebro_3D/refuerzo/aprendizaje.py` | `_src_principal()` y `_conversor_principal()` | **Corregidos dos bugs durmientes**: buscaba `STMGNRL/mainLCSTM.py` (real: `STMGNRL/SistemaGeneral/mainLCSTM.py`) y `STM_BKCH/compat_local.py` (real: `STM_BKCH/stm_bkch1/compat_local.py`). Ahora el refuerzo carga el conversor principal (`conversor_cargado: True` en smoke). |
+| `tests/STM_test1/test_h1_contencion.py` | Solo docstring y un comentario | Refleja la regla nueva (ledger siempre; PSNRL efímero deliberado). **Asserts sin cambios.** |
+
+### 9.4 Invariantes H1 preservados
+
+- El cierre **nunca** borra el ledger (`test_h1_cierre_no_borra_ledger`, `ledger_borrado is False`).
+- El shim IPFS de `stm_bkch1` sigue siendo no-op (`subir_y_limpiar_psnrl()` → `ok=False`, `borrados=[]`, no borra); `limpiar()`/`limpiar_solo_cache()` no tocan ledger ni PSNRL; `borrar_datos_sesion_confirmado(confirmado=False)` rechaza; `IPFS_DISPONIBLE is False`; cadenas OTA fail-closed.
+- El borrado de PSNRL ocurre **solo** por `pesos_efimeros.cerrar_sesion_efimera`, **después** de volcar a RAM/VRAM y escribir el `.md`.
+- Los tests usan `tmp_path` (PSNRL e informes temporales): la suite sigue siendo hermética.
+
+### 9.5 Honestidad y modos de fallo
+
+- **RAM**: siempre verificable (registro con bytes + SHA-256 + pesos decodificados).
+- **VRAM**: en esta máquina el entorno venv no tiene `torch` ni `cupy` → el informe dirá «VRAM NO disponible». Hay un test con un módulo `torch` simulado que cubre la rama `ok=True` (demuestra que el camino existe y reporta backend/dispositivo/bytes reales del backend).
+- Sin numpy → el `.npz` se describe sin decodificar («no se pudo leer la matriz (X)») y los bytes crudos van igualmente a RAM.
+- Informe fallido → nada se borra y `ok=False`.
+- Módulo no encontrado en un proceso sin acceso al `src` principal → `ok=False` con motivo; nunca se anuncia aprendizaje o borrado que no ha ocurrido.
+- `neuronas_reales` del refuerzo sigue siendo lo que reporta el conversor (`False` si las neuronas RF reales no están disponibles); no se maquilla.
+
+### 9.6 Verificación declarada honestamente
+
+- **Probado en unitario** (pytest, 7 tests): activación, volcado completo con 5 archivos (npz+3 json+pkl), sin-pesos, VRAM simulada, informe fallido no borra, estilo `celebro` con dirs explícitos, cierre `BKSVCB` efímero con ledger intacto.
+- **Probado con smoke manual** (script en directorio temporal, sin tocar PSNRL real): `NucleoLucia` completo con `LUCIA_PSNRL_DIR` temporal, dos informes (celebro + principal), directorios vaciados, segundo cierre idempotente; `_cargar_puente()` → `LucIAPuenteComandos`; `refuerzo` → `conversor_cargado=True`.
+- **No probado end-to-end** hoy: sesión real del CLI principal con Ollama y sesión real Godot→puente (requieren entorno interactivo/LLM local). El cableado de `mainLCSTM`/`MDstm2`/`snsbstnprb_utils` está verificado por `py_compile` + la ruta común `BKSVCB` (cubierta por test).
+
+---
+
+## 10. Plan de respaldo y limpieza — «separa el polvo de la paja» → release v2.9.12.5
+
+> **ESTADO: PROPUESTO, NO EJECUTADO.** Comprimir, subir a la release y borrar del directorio son acciones destructivas/externas que **requieren la confirmación explícita del dueño sobre esta lista exacta** (regla de la casa). La release v2.9.12.5 ya está publicada (23-12) con `release.json`, `SHA256SUMS` y `WoldVirtualP2P3Dv2.9.12.5.exe`; los assets nuevos se **añaden**, no se reemplaza ninguno.
+
+### 10.1 Criterio de separación
+
+- **PAJA (se queda en el directorio)**: código fuente, documentación, tests, configuración, `.dev/`, y los **avatares** (`MTBGT/WoldVirtualP2P3D/avatares`, 711 MiB — **protegidos, nunca se borran ni se comprimen**).
+- **POLVO (se respalda en .zip → release v2.9.12.5 → se borra del directorio)**: binarios ejecutables antiguos y descargables, salidas de compilación (`bin/`, `obj/`), copias de seguridad internas, PCK duplicados, zips de terceros, capturas, pesos obsoletos fuera del PSNRL canónico.
+- **CONSULTA (no se toca sin decisión del dueño)**: elementos que pueden ser dependencia de ejecución (p. ej. `tts_models`, `ipfs.exe`, `gltfimport`, `IslaUnicaLucIA`, PCK anclado en `VERSION.json`).
+
+### 10.2 Inventario medido (30-12, dentro de `TLLDCD/src`)
+
+**Polvo — `VSC#/Visor3Ddesarrollo/` (≈ 28,3 GiB):**
+
+| Ruta | Tamaño | Por qué es polvo |
+|---|---:|---|
+| `Actualizaciones/` | 15 GiB | Instaladores/PCK de versiones pasadas (`LCDMWoldVirtualP2P3Dv2.8.6` 3,2 G, `WoldVirtualP2P3Dv2.9.12.3.exe` 790 M, `VISTA_PREVIA…v2.9.7` 789 M, `…_v2.9.12.4_fix.pck` 485 M, `…pckof.pck` 485 M, `v2.9.4` 36 K, `.zip` 12 K; el `README.md` de 4 K puede quedarse) |
+| `HerraMientas/` (solo `bin/` y `obj/`) | ≈ 4,3 GiB de 5,3 GiB | Salidas de compilación .NET; los `.cs`/`.xaml` fuente **se quedan** |
+| `HerraMientas/*.exe` antiguos (`v2.9.4` 482 M, `v2.9.3` 482 M) | 964 MiB | Ejecutables de versiones pasadas |
+| `WoldVirtual3DP2P3D/` exes antiguos (`v2.9.5` 708 M, `v2.9.4` 482 M + 482 M) y `*.pdb` (244 K) | ≈ 1,7 GiB | Ejecutables antiguos y símbolos; `Visor/` y `webnodo/` fuente se quedan; `cloudflared.exe` 53 M → consulta |
+| `Tests/bin|obj` | ≈ 2,6 GiB | Salidas de compilación; los `.cs` se quedan |
+| `VisorLinux/bin` (876 M) + `VisorLinux/obj` (582 M) | ≈ 1,4 GiB | Salidas de compilación; fuentes (`Vistas/`, `Linux/`, `.csproj`, `Program.cs`) se quedan |
+| `CopiaDeSeguridad/` | 981 MiB | Copia interna (`wvp3d.pck` 486 M, `actualizacion_v2.8.4.zip` 413 M, `godot_exe.zip` 83 M, `constructor_godot.zip` 4 K) |
+| `capturas/` | 6,6 MiB | Capturas de pantalla |
+
+**Polvo — raíz `VSC#/` y restos (≈ 1,1 GiB):**
+
+| Ruta | Tamaño | Por qué es polvo |
+|---|---:|---|
+| `VSC#/wvp3d.pck` | 494 MiB | PCK duplicado en la raíz → **cotejar con `VERSION.json` antes de borrar** (el PCK anclado no se toca) |
+| `VSC#/WoldVirtual3DP2P_pckof.pck` | 494 MiB | Ídem duplicado → cotejar |
+| `VSC#/godot_linux.zip` | 75 MiB | ZIP de terceros |
+| `SBSTM/STM_CH/PSNRL/pesos_runtime_lucia_*.json` | 32 KiB (7 ficheros, 17-11 y 28-11) | PSNRL obsoleto fuera del canónico; ya no se usa y con la regla efímera menos |
+| `lucia3D/_pruebas/` | 19 MiB | Material de pruebas de LucIA → consulta |
+
+**Resultado del juicio sobre lo dudoso (propuesta):**
+
+| Ruta | Tamaño | Clasificación propuesta |
+|---|---:|---|
+| `SBSTM/SistemasLC/tts_models/` | 109 MiB | **Se queda** (dependencia de la voz de LucIA) |
+| `MTBGT/WoldVirtualP2P3D/lucia3D/IslaUnicaLucIA/` | 91 MiB | **Se queda** (escena 3D de LucIA) |
+| `MTBGT/WoldVirtualP2P3D/gltfimport/` | 246 MiB | **Consulta** (assets de importación GLTF) |
+| `STMIPFS/ipfs.exe` | 88 MiB | **Consulta** (binario de terceros; descargable) |
+| `WoldVirtual3DP2P3D/cloudflared.exe` | 53 MiB | **Consulta** (herramienta de túneles en uso) |
+| `lucia3D/_pruebas/` | 19 MiB | **Consulta** |
+
+**PAJA explícita (no se toca):** `MTBGT/WoldVirtualP2P3D/avatares` (711 MiB, **protegido**), `STM_DOC` (20 MiB), `LC_STM`, `STM_HRTS`, `STMGNRL`, `STM_CH`, `STM_BKCH`, `STM_IA`, `SBSTM/SistemasLC/STM_SBTM_{1,2,3}`, `tests`, `STMIPFS/{SBSTMPYIPFS,nodo,STM_BAT_IPFS}`, resto de fuentes `.cs/.xaml/.csproj/.gd/.py`, `Directory.Build.*`, `Visor3D.sln`.
+
+**Total polvo propuesto ≈ 29,4 GiB** (≈ 28,3 en `Visor3Ddesarrollo` + ≈ 1,1 en raíz `VSC#`/restos).
+
+### 10.3 Procedimiento gated (no ejecutado hoy)
+
+1. **Confirmación del dueño** sobre la lista de §10.2 (polvo sí, consulta decide, paja no).
+2. **Manifiesto**: generar `polvo_20261230_MANIFIESTO.txt` con ruta relativa, bytes y SHA-256 de cada fichero/grupo a retirar.
+3. **Compresión en volúmenes ≤ 2 GiB**: límite de GitHub = 1 GiB «soportado», 2 GiB máximo por asset. Script Python (stdlib, mismo venv) que empaqueta por grupos (`actualizaciones`, `herramientas_build`, `exes_antiguos`, `tests_build`, `visorlinux_build`, `copiadeseguridad`, `pcK_duplicados`, `restos`) en partes `polvo_20261230_<grupo>_partNN.zip` de ≤ 1,9 GB cada una (un ZIP estándar por parte, legible sin herramientas de spanning).
+4. **Huellas**: `polvo_20261230_SHA256SUMS.txt` con SHA-256 y tamaño de todas las partes.
+5. **Subida a la release** (acción externa → solo con confirmación): `gh release upload v2.9.12.5 polvo_20261230_* --repo Chicook/WoldVirtualP2P3D`. No modifica `release.json`, `SHA256SUMS` ni el `.exe` existentes. Nota: si el ancho de banda/límite de subida de GitHub lo impide, alternativa de respaldo local `E:\Backups\polvo_20261230\` (fuera de `src`, decidir con el dueño).
+6. **Verificación remota**: `gh release view v2.9.12.5 --json assets` → comprobar nombres, tamaños y `digest` contra `SHA256SUMS` local.
+7. **Solo tras verificar**: borrar del directorio **únicamente** las rutas confirmadas de la lista exacta (nunca `avatares`, nunca `.dev`, nunca fuentes/docs/tests). Los PCK duplicados solo si `VERSION.json` demuestra que el anclado no es el borrado.
+8. **Registro**: añadir a §13 los bytes liberados y las rutas retiradas; subir el manifiesto al repositorio de la jornada siguiente si el dueño quiere.
+
+**Marcha atrás**: todo lo retirado se recupera descargando la parte correspondiente de la release y descomprimiéndola; nada se pierde de forma permanente.
+
+---
+
+## 11. Qué NO hace este plan
+
+- No mergea, cierra ni comenta los PRs #190, #242, #272, #203; no cierra el issue #277; no publica la Discussion de cierre.
+- No toca ni hace checkout de otras ramas (`DevOpenCodeIA`, `DevTraeIA`, `DevGithubCopilot`, `DevDeepSeekHarnessIA`, …); toda lectura es `git show/log/cat-file origin/…`.
+- No cambia versión (`VERSION.json`), no crea tag ni release.
+- No comprime, no sube assets a la release, no borra archivos de `src` hasta la confirmación explícita del dueño (§10).
+- No borra ni comprime **avatares** ni el paquete `.dev`.
+- No toca el `.gitignore` raíz (fuera de alcance; propuesta en §8 F6).
+- No simula VRAM ni neuronas reales: lo que no ocurre se dice como que no ocurrió.
+- No re-acepta el dropper `STM_HRTS/STM_DEF/utils/session.py` bajo ninguna forma.
+
+---
+
+## 12. Evidencia reproducible
+
+```bash
+cd E:/WoldVirtualP2P3D
+git rev-parse --short HEAD            # 254fac31
+git for-each-ref --format="%(refname:short) %(objectname:short)" refs/remotes/origin
+git rev-list --left-right --count origin/DevOpenCodeIA...HEAD   # 164  257
+git merge-base HEAD origin/DevOpenCodeIA                        # 74503cc1
+git rev-list --count 74503cc1..origin/DevOpenCodeIA             # 164
+git diff --shortstat origin/DevOpenCodeIA...HEAD                # 8256 files, +89258, -2044854
+git log --merges --format="%h %cs %s" 74503cc1..origin/DevOpenCodeIA
+git cat-file -e origin/DevOpenCodeIA:VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/utils/session.py  # existe (dropper)
+git cat-file -e HEAD:VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_DEF/utils/session.py 2>/dev/null || echo ausente
+
+gh pr view 190 --repo Chicook/WoldVirtualP2P3D --json state,mergeable,mergeStateStatus,baseRefName,headRefName,changedFiles,additions,deletions,updatedAt
+gh pr view 242 --repo Chicook/WoldVirtualP2P3D --json state,mergeable,mergeStateStatus,baseRefName,headRefName,changedFiles,additions,deletions
+gh pr view 272 --repo Chicook/WoldVirtualP2P3D --json state,mergeable,mergeStateStatus,baseRefName,headRefName,changedFiles,additions,deletions,updatedAt
+gh issue view 277 --repo Chicook/WoldVirtualP2P3D --json state,title,labels,updatedAt
+gh api graphql -f query='{repository(owner:"Chicook",name:"WoldVirtualP2P3D"){discussion(number:278){title comments{totalCount}}}}'
+gh release view v2.9.12.5 --repo Chicook/WoldVirtualP2P3D --json assets   # 3 assets: 604 B, 175 B, 819613615 B
+
+# Tests y compilación de la jornada (solo capa Python, sin escribir cachés en src)
+cd E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+"E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe" -m py_compile <10 ficheros tocados>
+"E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/venv/Scripts/python.exe" -m pytest tests/STM_test1 -q -p no:cacheprovider
+# => 1 failed (preexistente: test_config_red XPASS strict, deuda 2026-12-02), 70 passed, 10 xfailed
+```
+
+---
+
+## 13. Estado de ejecución (30-12-2026)
+
+| Comprobación | Resultado |
+|---|---|
+| `py_compile` de los ficheros tocados | OK (10/10) |
+| `pytest tests/STM_test1` | **70 passed, 10 xfailed**, 1 failed preexistente (`test_config_red.py::test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor`, `[XPASS(strict)]` deuda 2026-12-02, no tocado) |
+| `test_psnrl_efimeros.py` (nuevo) | 7/7 passed |
+| `test_h1_contencion.py` (H1) | sigue en verde, asserts intactos |
+| Smoke de cableado (script temporal, sin tocar PSNRL real) | `_src_principal()` → `…/TLLDCD/src`; `_pesos_efimeros()` carga el módulo principal por ruta; `NucleoLucia` con `LUCIA_PSNRL_DIR` temporal → 2 informes (celebro + principal) y ambos PSNRL vaciados; 2.º cierre idempotente (`informes: 0`); refuerzo `conversor_cargado=True`; `_cargar_puente()` → `LucIAPuenteComandos` |
+| `src/STM_CH/PSNRL` y `src/STM_CH/informes_psnrl` reales | sin cambios ni residuos (vacíos/ausentes) |
+| Commit de la jornada | Solo a `DevQoderIA`, con los ficheros de la tarea (ver `git log -1`); sin temporales ni informes runtime |
+
+**Ficheros de la jornada** (todos dentro de `TLLDCD/src`):
+- Nuevos: `STM_CH/STM_herramientas/pesos_efimeros.py`, `tests/STM_test1/test_psnrl_efimeros.py`, `STM_DOC/Otros_documentos/PLAN_DESARROLLO_DEVQODERIA_2026-12-30.md`.
+- Modificados: `STM_BKCH/stm_bkch1/BKSVCB.py`, `STMGNRL/SistemaGeneral/mainLCSTM.py`, `STMGNRL/SistemaGeneral/STMMDL/MDstm2.py`, `SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/nucleo/orquestador_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/puente_3D/servidor_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/refuerzo/aprendizaje.py`, `tests/STM_test1/test_h1_contencion.py`.
+
+**Pendiente de confirmación explícita del dueño:** ejecución de §10 (zip → subida de assets a v2.9.12.5 → borrado del polvo listado) y, si se desea, comentario bilingüe de cierre en PR #190 / discussion nueva.
