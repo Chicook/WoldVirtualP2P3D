@@ -401,6 +401,8 @@ namespace Visor3D
             string s = input.Trim().Trim('"', '\'');
             if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
             else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
+            else if (s.StartsWith("wss://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6);
+            else if (s.StartsWith("ws://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(5);
             else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
 
             int slashIdx = s.IndexOf('/');
@@ -467,7 +469,10 @@ namespace Visor3D
             if (!TryParseConnectionTarget(urlPublicaPropia, out string hostPropio, out _) ||
                 string.IsNullOrEmpty(hostPropio))
                 return false;
-            return host.Trim().Equals(hostPropio, StringComparison.OrdinalIgnoreCase);
+            string h = host.Trim();
+            if (TryParseConnectionTarget(h, out string parseado, out _) && !string.IsNullOrEmpty(parseado))
+                h = parseado;
+            return h.Equals(hostPropio, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
