@@ -19,6 +19,7 @@ namespace Visor3D.Tests
     /// usuario 3 se conecta al túnel del usuario 2, y así sucesivamente. Cada eslabón
     /// queda encadenado al hash anterior y verificado con ECDSA P-256.
     /// </summary>
+    [Collection("Tuneles")]
     public sealed class CadenaEfimeraTests
     {
         private static SenalTunelPublicada Senal(IdentidadNodo id, string url) =>
@@ -149,6 +150,8 @@ namespace Visor3D.Tests
         [Fact]
         public async Task Servicio_conecta_al_tunel_padre_y_lanza_su_senal_en_la_cadena()
         {
+            // Al hacer Dispose, el servicio purga el historial de sesión; se aísla del perfil real.
+            using var entorno = new EntornoAisladoSesion();
             int puertoStub = PuertoLibre();
             string urlPadre = $"http://127.0.0.1:{puertoStub}";
             using var idPadre = IdentidadNodo.Generar();
