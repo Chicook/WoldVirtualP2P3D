@@ -1,12 +1,14 @@
-# `WoldVirtualP2P3Dv2.9.12.6/` — paquete local de release (SIN PUBLICAR)
+# `WoldVirtualP2P3Dv2.9.12.6/` — paquete de release (publicado 30-12-2026)
 
 Carpeta de staging creada el **30-12-2026** en la rama `DevQoderIA` con todo lo necesario para
 incorporar a **WoldVirtualP2P3D v2.9.12.6** lo desarrollado hoy (F7 servidor C# unificado, F8 cadena
 efímera de túneles, solo Cloudflare Quick Tunnel, sesión sin historial/cloudflared efímero, PSNRL
 efímero).
 
-> **NO subido a GitHub.** El responsable lo prueba primero; la subida (release `v2.9.12.6` + assets)
-> queda pendiente de su autorización expresa.
+> **PUBLICADO el 30-12-2026** con autorización expresa del responsable en la release **`WoldVirtualP2P3Dv2.9.12.6`**
+> (https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/WoldVirtualP2P3Dv2.9.12.6) junto con el respaldo de la
+> jornada. Los binarios locales de esta carpeta se subieron como assets, se verificaron por digest contra
+> `SHA256SUMS` y se retiraron del disco en la limpieza posterior (re-descargables de la release).
 
 Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CAMBIO_v2.9.12.6.md).
 
@@ -17,7 +19,7 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 | `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 472 800 B | `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6.exe` | 96 717 478 B | `cafadb7d53da2bc7557bd1c331f6e0cae7a45db1a7662af03600ebb5a59242bd` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 B | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` | ignorado (`*.zip`) |
-| `release.json` | 604 B | `a0b5680bc34faad6b2dd4319de6fe8b4dd445dfd1e09c3fb93b8337f1773721e` | ignorado (`**/release.json`) |
+| `release.json` | 668 B | `1ec7eb713edc8fbf35662059cd370ec2fb63536c351b2e89fbd684396503e4f5` | ignorado (`**/release.json`) |
 | `SHA256SUMS` | 292 B | — | ignorado (`**/SHA256SUMS`) |
 | `NOTAS_DE_CAMBIO_v2.9.12.6.md` | — | — | versionado |
 | `README.md` (este) | — | — | versionado |
@@ -107,16 +109,24 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 | `godot_exe.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/godot_exe.zip` | `ef472613f249c1123f17655417aeade55a628c59994be0c4befd508bb9ca6137` |
 | `constructor_godot.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/constructor_godot.zip` | `dff13c8968dc6b22b2b07a06f2979e14ee3ec66cf9a7fc3e3463e7e87d495f40` |
 
-## Pendiente (cuando el responsable apruebe tras probar)
+## Publicación (30-12-2026)
 
-Publicar la release `v2.9.12.6` con los assets de esta carpeta (`WoldVirtualP2P3Dv2.9.12.6.exe`,
-`WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip`, `release.json`, `SHA256SUMS`), cuerpo bilingüe
-ES+EN, y verificar el digest del asset en GitHub. **No ejecutado.**
+Ejecutada con autorización expresa del responsable: release **`WoldVirtualP2P3Dv2.9.12.6`** (tag y título
+`WoldVirtualP2P3Dv2.9.12.6`) con cuerpo bilingüe ES+EN (qué hace el visor y cómo probarlo), assets
+`WoldVirtualP2P3Dv2.9.12.6.exe`, `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip`, `release.json` y
+`SHA256SUMS` (digest remoto verificado contra `SHA256SUMS`), más el respaldo de la jornada
+(`Respaldo_DevQoderIA_2026-12-30_*`: fuente, builds, manifiesto, huellas y resumen). `release.json` se
+actualizó al tag real (`WoldVirtualP2P3Dv2.9.12.6`); el servidor suelto
+`WoldVirtualServidorUnificado_v2.9.12.6.exe` (idéntico byte a byte al `.exe` interior del `.zip`) va dentro
+del respaldo de builds y no como asset (evita que el OTA elija un segundo `.exe` con la misma versión).
 
 ## English summary
 
-Local-only staging folder for **WoldVirtualP2P3D v2.9.12.6** (release **not uploaded** until owner
-testing and approval). Contains the self-contained single-file visor exe (828 472 800 B, SHA-256
+Staging folder for **WoldVirtualP2P3D v2.9.12.6**, **published on 2026-12-30** as release
+**`WoldVirtualP2P3Dv2.9.12.6`** with the owner's explicit approval (bilingual ES+EN notes, assets verified
+by digest against `SHA256SUMS`, plus the day's backup `Respaldo_DevQoderIA_2026-12-30_*`; local binaries
+were removed after the verified upload and are re-downloadable from the release). Contains the
+self-contained single-file visor exe (828 472 800 B, SHA-256
 `7def6b65…`, PE 2.9.12.6; rebuilt four times after the owner's tests: WebNodo `HEAD` health-check
 fix, Cloudflare Quick Tunnel DNS grace window, RedP2P `P2PTunnelManager` no longer relaunching
 the tunnel in a loop while Cloudflare reports `dns-pendiente` and the process is alive, the same
