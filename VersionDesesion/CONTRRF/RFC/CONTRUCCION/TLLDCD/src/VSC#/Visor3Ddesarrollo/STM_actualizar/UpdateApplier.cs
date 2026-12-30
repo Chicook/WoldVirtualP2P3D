@@ -2,6 +2,7 @@ using System;
 using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Visor3D.Seguridad.Blindaje;
 

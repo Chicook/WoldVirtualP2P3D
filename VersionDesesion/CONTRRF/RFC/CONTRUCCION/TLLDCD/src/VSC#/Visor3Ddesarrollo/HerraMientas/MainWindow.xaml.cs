@@ -219,8 +219,12 @@ namespace Visor3D
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
+            string? instPreview = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
+            string previewRoot = string.IsNullOrEmpty(instPreview)
+                ? "preview_userdata"
+                : "preview_userdata_" + instPreview;
             _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+                AppContext.BaseDirectory, previewRoot, "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
             _rutaDatosGodot = _sesionSemilla.UserDataActiva;

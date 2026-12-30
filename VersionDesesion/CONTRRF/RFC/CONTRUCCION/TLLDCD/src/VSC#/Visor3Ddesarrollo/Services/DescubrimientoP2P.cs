@@ -56,7 +56,8 @@ namespace Visor3D.Services
                 udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 udp.Client.Bind(new IPEndPoint(IPAddress.Any, PuertoBeacon));
             }
-            catch(Exception ex){
+            catch (Exception ex)
+            {
                 res.Error = $"No se pudo escuchar el puerto {PuertoBeacon}: {ex.Message}";
                 return res;
             }
@@ -93,7 +94,8 @@ namespace Visor3D.Services
                 {
                     // ventana de escucha: seguir hasta agotar el tiempo
                 }
-                catch(SocketException){
+                catch (SocketException)
+                {
                     break;
                 }
             }
@@ -224,7 +226,10 @@ namespace Visor3D.Services
                     return await VerificarEstadoIdentificadoAsync(root).ConfigureAwait(false);
                 return true;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -404,7 +409,10 @@ namespace Visor3D.Services
                 await conexion.ConfigureAwait(false);
                 return tcp.Connected;
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
+            catch
+            {
+                return false;
+            }
         }
     }
 }
