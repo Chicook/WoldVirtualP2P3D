@@ -206,7 +206,6 @@ namespace Visor3D
         public static string GetGodotExePath()
         {
             string godotName = AppExtractor.NombreMotorWin;
-            string godotName = $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
 
             // 1. Recursos extraidos al LocalAppData (exe standalone)
             if (File.Exists(AppExtractor.GodotExePath)) return AppExtractor.GodotExePath;

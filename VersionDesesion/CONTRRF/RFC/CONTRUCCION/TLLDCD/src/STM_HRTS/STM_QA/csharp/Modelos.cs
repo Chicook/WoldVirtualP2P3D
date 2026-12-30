@@ -102,12 +102,40 @@ public sealed class HallazgoCalidad
     }
 }
 
+/// <summary>
+/// Hallazgos de un barrido junto con las senales de cobertura del inventario.
+/// <c>Incompleto</c> es la senal que exige el gate (plan §9.3): si el inventario
+/// supera el limite de ficheros, el barrido se trunca y el informe NUNCA debe
+/// presentarse como "sin conflictos".
+/// </summary>
+public sealed record ResultadoEscaneo(
+    List<HallazgoCalidad> Hallazgos,
+    int Inventario,
+    int Limite,
+    bool Incompleto,
+    List<string> Motivos)
+{
+    public Dictionary<string, object?> ComoDiccionario() => new()
+    {
+        ["inventario"] = Inventario,
+        ["limite"] = Limite,
+        ["incompleto"] = Incompleto,
+        ["motivos"] = Motivos,
+    };
+}
+
 /// <summary>Resultado agregado de una pasada del motor de calidad.</summary>
 public sealed class InformeCalidad
 {
     public List<HallazgoCalidad> Hallazgos { get; } = new();
     public List<Diagnostico> Diagnosticos { get; } = new();
     public Dictionary<string, object?> Resumen { get; } = new();
+
+    /// <summary>El barrido no cubrio todo el inventario (nunca se reporta como limpio).</summary>
+    public bool Incompleto { get; set; }
+
+    /// <summary>Motivos de cobertura, p. ej. el truncado del inventario.</summary>
+    public List<string> Motivos { get; } = new();
 
     /// <summary>Puntos: peso de las reglas + peso de las severidades ingeridas.</summary>
     public int Puntos()

@@ -1,0 +1,42 @@
+SCRIPT ERROR: Parse Error: Could not preload resource script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gd:27)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gd:27)
+ERROR: Failed to load script "res://lucia3D/IslaUnicaLucIA/ONBOARDING/OnboardingDAO.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:14)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:38)
+SCRIPT ERROR: Parse Error: Assigned value for constant "PUERTO_WS" isn't a constant expression.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:38)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "PUERTO_WS" constant because the value doesn't have a set type.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:38)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:39)
+SCRIPT ERROR: Parse Error: Assigned value for constant "PUERTO_BEACON" isn't a constant expression.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:39)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "PUERTO_BEACON" constant because the value doesn't have a set type.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:39)
+SCRIPT ERROR: Parse Error: a number is required in operator %.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:387)
+SCRIPT ERROR: Parse Error: Cannot pass a value of type "null" as "int".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:869)
+SCRIPT ERROR: Parse Error: Cannot pass a value of type "null" as "int".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:901)
+SCRIPT ERROR: Parse Error: Cannot pass a value of type "null" as "int".
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:1391)
+SCRIPT ERROR: Parse Error: a number is required in operator %.
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:1397)
+SCRIPT ERROR: Parse Error: The variable type is being inferred from a Variant value, so it will be typed as Variant. (Warning treated as error.)
+   at: GDScript::reload (res://gdscrip/ChunkManager.gd:60)
+ERROR: Failed to load script "res://gdscrip/ChunkManager.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://gdscrip/Boot.gd:259)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "red" variable because the value doesn't have a set type.
+   at: GDScript::reload (res://gdscrip/Boot.gd:259)
+SCRIPT ERROR: Parse Error: Could not resolve script "res://gdscrip/Red.gd".
+   at: GDScript::reload (res://gdscrip/Boot.gd:497)
+ERROR: Failed to load script "res://gdscrip/Boot.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)

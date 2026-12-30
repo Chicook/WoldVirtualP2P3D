@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 
 namespace Visor3D.Services
@@ -49,6 +51,8 @@ namespace Visor3D.Services
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var tarea = DescubrimientoP2P.BuscarEnLanAsync(1500, cts.Token, incluirPropio: true);
+            // Autoprueba síncrona (Run() devuelve un código de salida): se espera
+            // al enlace del socket antes de inyectar la baliza.
             Thread.Sleep(250);
 
             try
@@ -93,7 +97,25 @@ namespace Visor3D.Services
                 bool presencia = DescubrimientoP2P.ConsultarNodoAsync(baseUrl).GetAwaiter().GetResult();
                 check("/api/p2p-status sin token (presencia)", presencia, baseUrl);
 
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(10));
+                string estadoPublico = http.GetStringAsync($"{baseUrl}/api/p2p-status").GetAwaiter().GetResult();
+                using (var doc = JsonDocument.Parse(estadoPublico))
+                {
+                    bool sinInvitacion = doc.RootElement.TryGetProperty("invitacion_url", out var enlace) &&
+                                         string.IsNullOrEmpty(enlace.GetString());
+                    check("/api/p2p-status no expone la invitación sin token", sinInvitacion, "");
+                }
+
+                string estadoAutorizado = http.GetStringAsync(
+                    $"{baseUrl}/api/p2p-status?invitacion={Uri.EscapeDataString(nodo.TokenInvitacion)}")
+                    .GetAwaiter().GetResult();
+                using (var doc = JsonDocument.Parse(estadoAutorizado))
+                {
+                    bool conInvitacion = doc.RootElement.TryGetProperty("invitacion_url", out var enlace) &&
+                                         (enlace.GetString() ?? "").Contains(nodo.TokenInvitacion, StringComparison.Ordinal);
+                    check("/api/p2p-status conserva el enlace para el invitado autenticado", conInvitacion, "");
+                }
+
                 int codigo = (int)http.GetAsync($"{baseUrl}/api/info").GetAwaiter().GetResult().StatusCode;
                 check("/api/info sigue exigiendo token", codigo == 403, $"HTTP {codigo}");
             }
@@ -102,7 +124,8 @@ namespace Visor3D.Services
             }
             finally
             {
-                try { nodo.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                try { nodo.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[red-selftest] liberacion del nodo fallo: {ex.Message}"); }
             }
         }
 
@@ -119,7 +142,7 @@ namespace Visor3D.Services
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "red-selftest.log"), salida.ToString(), Encoding.UTF8);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex) { Debug.WriteLine($"[red-selftest] no se pudo escribir el log: {ex.Message}"); }
         }
     }
 }

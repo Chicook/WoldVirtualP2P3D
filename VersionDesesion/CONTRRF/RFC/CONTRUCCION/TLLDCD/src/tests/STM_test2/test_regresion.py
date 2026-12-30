@@ -65,8 +65,14 @@ def test_sin_sintaxis_rota_en_todo_el_src():
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        # Copias congeladas dentro de payloads de actualización (.exe) y
+        # espejos en Actualizaciones/: no son fuente viva del taller.
+        if any(part.lower().endswith(".exe") or part == "Actualizaciones" for part in p.parts):
+            continue
         try:
-            ast.parse(p.read_text(encoding="utf-8", errors="replace"))
+            # utf-8-sig descarta un BOM inicial: Python lo acepta como fuente valida
+            # (lo hace compile()), asi que no es un error de sintaxis real.
+            ast.parse(p.read_text(encoding="utf-8-sig", errors="replace"))
         except SyntaxError as exc:
             rotos.append(f"{p.relative_to(SRC_DIR)} L{exc.lineno}: {exc.msg}")
     assert not rotos, "Archivos con error de sintaxis:\n  " + "\n  ".join(rotos)
@@ -113,7 +119,7 @@ def test_vault_legado_queda_detras_del_flag(monkeypatch):
 
 
 def test_config_pytest_unica_en_raiz():
-    """pytest.ini viaja con el paquete, en STM_HRTS/utils/add_utils/."""
+    """pytest.ini viaja con el paquete; la cache se centraliza en .dev."""
     from STM_HRTS.utils.add_utils.rutas import (
         ADD_UTILS_DIR,
         DEV_DIR,
@@ -132,11 +138,11 @@ def test_config_pytest_unica_en_raiz():
     assert not (STM_HRTS_DIR / "pytest.ini").exists(), (
         "No debe duplicarse pytest.ini en STM_HRTS/"
     )
-    assert PYTEST_CACHE == DEV_DIR / ".pytest_cache", (
-        "La cache de pytest vive en CONTRUCCION/.dev/.pytest_cache"
+    assert str(PYTEST_CACHE).startswith(str(DEV_DIR)), (
+        f"La cache de pytest se centraliza en .dev, no en {PYTEST_CACHE}"
     )
-    assert "STM_HRTS" in PYTEST_INI.read_text(encoding="utf-8"), (
-        "pytest.ini debe redirigir la cache a STM_HRTS/"
+    assert ".dev" in PYTEST_INI.read_text(encoding="utf-8"), (
+        "pytest.ini debe redirigir la cache a .dev"
     )
 
 

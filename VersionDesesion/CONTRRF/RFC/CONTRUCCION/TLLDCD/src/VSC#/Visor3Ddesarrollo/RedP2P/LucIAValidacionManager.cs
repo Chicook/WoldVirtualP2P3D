@@ -1,14 +1,9 @@
-using System;
-using Visor3D.Services;
-using System.IO;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using System;                      // Tipos base / Base types (Action, Console, IDisposable)
 using System.IO;                   // Archivos y rutas / Files and paths
 using System.Text.Json;            // Serialización JSON / JSON serialization
 using System.Threading;            // CancellationTokenSource
 using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
+using Visor3D.Services;            // VisorLog
 
 namespace Visor3D.RedP2P
 {
@@ -192,6 +187,7 @@ namespace Visor3D.RedP2P
                     Mensaje = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES: Escritura atómica: archivo temporal + renombrar, para que Godot
                 //     nunca lea un archivo a medio escribir.
@@ -204,7 +200,6 @@ namespace Visor3D.RedP2P
 
                 Console.WriteLine($"[LucIAValidacion] tunel_lucia_url.json → exito={exito}, url={url}");
             }
-            catch(Exception ex){
             catch (Exception ex)
             {
                 // ES: Un fallo de escritura no debe tumbar la app; solo se registra.
@@ -232,6 +227,7 @@ namespace Visor3D.RedP2P
                     Mensaje   = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES/EN: Escritura atómica / Atomic write (temp + move).
                 string temporal = _rutaTunelDaoUrl + ".tmp";
@@ -291,8 +287,10 @@ namespace Visor3D.RedP2P
                         ? $"Conexión verificada. Túnel: {url}"
                         : "Túnel aún no disponible. Espera un momento.");
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                catch { /* ES: ignorar errores / EN: ignore errors */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error en callback legado", ex);
+                }
             });
         }
 
@@ -313,7 +311,10 @@ namespace Visor3D.RedP2P
                 string json = JsonSerializer.Serialize(resultado, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_rutaResultado, json);
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("LucIAValidacion: error escribiendo resultado legado", ex);
+            }
         }
 
         /// <summary>
@@ -349,22 +350,18 @@ namespace Visor3D.RedP2P
                 cts   = _cts;              _cts              = null;
             }
 
-            try { cts?.Cancel(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { tm?.Detener(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { tm?.Dispose(); }    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { tmDao?.Detener(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { tmDao?.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            try { cts?.Dispose(); }   catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-            // ES: Cancelar, detener y liberar cada recurso; cada paso ignora errores
-            //     para que uno que falle no impida los demás.
-            // EN: Cancel, stop and dispose each resource; each step swallows errors so
-            //     one failure doesn't prevent the others.
-            try { cts?.Cancel(); } catch { }
-            try { tm?.Detener(); }    catch { }
-            try { tm?.Dispose(); }    catch { }
-            try { tmDao?.Detener(); } catch { }
-            try { tmDao?.Dispose(); } catch { }
-            try { cts?.Dispose(); }   catch { }
+            try { cts?.Cancel(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error cancelando CTS", ex); }
+            try { tm?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel", ex); }
+            try { tm?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel", ex); }
+            try { tmDao?.Detener(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error deteniendo tunnel DAO", ex); }
+            try { tmDao?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing tunnel DAO", ex); }
+            try { cts?.Dispose(); }
+            catch (Exception ex) { VisorLog.Error("LucIAValidacion: error disposing CTS", ex); }
 
             // ES: Apagar el watcher legado y desuscribir sus eventos.
             // EN: Shut down the legacy watcher and unsubscribe its events.
@@ -377,7 +374,10 @@ namespace Visor3D.RedP2P
                     fw.Changed -= _OnValidacionLegadaSolicitada;
                     fw.Dispose();
                 }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("LucIAValidacion: error disposing watcher", ex);
+                }
             }
 
             // ES: Avisar a Godot de que ambos túneles están inactivos.

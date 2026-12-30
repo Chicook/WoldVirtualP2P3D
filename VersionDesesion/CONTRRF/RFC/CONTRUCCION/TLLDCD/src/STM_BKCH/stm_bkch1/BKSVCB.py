@@ -48,7 +48,20 @@ from SBSTM.SistemasLC.STM_SBTM_2.IALOCAL import (
     cerrar_sesion_ialocal as _ialocal_cierre,
     MODELOS_DIR as _IALOCAL_MODELOS_DIR,
 )
+from STM_BKCH.stm_bkch1.robustez_local import (
+    cargar_ledger_resiliente,
+    guardar_ledger_atomico,
+)
 _IALOCAL_DISPONIBLE = True
+
+
+def _notificar_evento_svix(evento: str, datos: Dict[str, Any]) -> None:
+    """Envia un evento clave a Svix sin romper la blockchain si falla."""
+    try:
+        from STM_SGR.STM_CNX.svix_webhooks import enviar_evento_clave
+        enviar_evento_clave(evento, datos)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Webhook Svix omitido (%s): %s", evento, exc)
 
 
 class BloqueNeuronal:
@@ -141,11 +154,10 @@ class CelebroBlockchain:
         self._inicializar_o_cargar_cadena()
 
     def _inicializar_o_cargar_cadena(self) -> None:
-        """Carga el ledger previo desde disco o forja el bloque genesis."""
-        if LEDGER_PATH.exists():
+        """Carga el ledger previo (con respaldo) o forja el bloque genesis."""
+        raw, _origen = cargar_ledger_resiliente(LEDGER_PATH)
+        if isinstance(raw, dict):
             try:
-                with open(LEDGER_PATH, "r", encoding="utf-8") as f:
-                    raw = json.load(f)
                 bloques_cargados = []
                 for b in raw.get("cadena", []):
                     bloque = BloqueNeuronal(
@@ -160,7 +172,8 @@ class CelebroBlockchain:
                 if bloques_cargados:
                     self.cadena = bloques_cargados
                     return
-            except Exception: pass
+            except Exception:
+                pass
         self._crear_bloque_genesis()
 
     def _crear_bloque_genesis(self) -> None:
@@ -273,6 +286,10 @@ class CelebroBlockchain:
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de cuenta."}
+        _notificar_evento_svix("cuenta.creada", {
+            "nick": nick, "cuenta_hash": bloque.hash_bloque,
+            "indice_bloque": bloque.indice,
+        })
         return {
             "codigo": 201, "nick": nick, "cuenta_hash": bloque.hash_bloque,
             "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
@@ -336,6 +353,10 @@ class CelebroBlockchain:
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de migración."}
+        _notificar_evento_svix("cuenta.migrada", {
+            "nick": nick, "cuenta_hash": bloque.hash_bloque,
+            "indice_bloque": bloque.indice,
+        })
         return {
             "codigo": 200, "nick": nick, "cuenta_hash": bloque.hash_bloque,
             "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
@@ -566,6 +587,10 @@ Este archivo es tu identificación portable en el metaverso.
         bloque = self.minar_transacciones_pendientes()
         if not bloque:
             return {"codigo": 500, "error": "No se pudo minar el bloque de avatar."}
+        _notificar_evento_svix("avatar.original", {
+            "cuenta_hash": cuenta, "nick": nick_cuenta,
+            "indice_bloque": bloque.indice,
+        })
         return {"codigo": 201, "indice_bloque": bloque.indice, "bloque": bloque.to_dict(),
                 "neuronal": res_neural.get("neural", {})}
 
@@ -588,6 +613,12 @@ Este archivo es tu identificación portable en el metaverso.
             if nuevo_bloque.minar_bloque():
                 self.cadena.append(nuevo_bloque)
                 self.guardar_ledger()
+                _notificar_evento_svix("bloque.minado", {
+                    "indice": nuevo_bloque.indice,
+                    "hash": nuevo_bloque.hash_bloque,
+                    "merkle_root": nuevo_bloque.merkle_root,
+                    "total_transacciones": len(nuevo_bloque.transacciones),
+                })
                 return nuevo_bloque
             return None
 
@@ -704,11 +735,7 @@ Este archivo es tu identificación portable en el metaverso.
             "cadena": [b.to_dict() for b in self.cadena],
         }
         try:
-            tmp_path = LEDGER_PATH.with_suffix(".tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-            tmp_path.replace(LEDGER_PATH)
-            return True
+            return guardar_ledger_atomico(LEDGER_PATH, data)
         except Exception:
             return False
 

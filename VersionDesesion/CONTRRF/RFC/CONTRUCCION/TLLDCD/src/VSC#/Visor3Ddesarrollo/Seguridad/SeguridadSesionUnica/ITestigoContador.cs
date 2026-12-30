@@ -81,7 +81,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return true;
                 }
             }
-            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            catch (Exception ex)
+            {
+                VisorLog.Error("ITestigoContador: error comprobando disponibilidad TPM", ex);
+            }
             return false;
         }
 

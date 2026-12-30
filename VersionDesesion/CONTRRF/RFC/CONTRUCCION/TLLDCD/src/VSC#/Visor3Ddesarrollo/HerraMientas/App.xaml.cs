@@ -64,6 +64,25 @@ namespace Visor3D
                 return;
             }
 
+            // Alta de cuenta local sin GUI: --alta-usuario <usuario> <clave>.
+            // Deja dos usuarios de prueba en el perfil activo (WVP_PROFILE_ROOT).
+            int indiceAltaUsuario = Array.FindIndex(e.Args,
+                a => a.Equals("--alta-usuario", StringComparison.OrdinalIgnoreCase));
+            if (indiceAltaUsuario >= 0)
+            {
+                Environment.Exit(AltaUsuarioCli.Ejecutar(e.Args, indiceAltaUsuario));
+                return;
+            }
+
+            // Comprobación de login de una cuenta existente: --verificar-usuario <usuario> <clave>.
+            int indiceVerificarUsuario = Array.FindIndex(e.Args,
+                a => a.Equals("--verificar-usuario", StringComparison.OrdinalIgnoreCase));
+            if (indiceVerificarUsuario >= 0)
+            {
+                Environment.Exit(AltaUsuarioCli.Verificar(e.Args, indiceVerificarUsuario));
+                return;
+            }
+
             // Proceso auxiliar para el portal: HttpListener funciona en MTA y
             // falla con "Controlador no válido" en el hilo STA de WPF.
             if (Array.Exists(e.Args, a => a.Equals("--webnodo-helper", StringComparison.OrdinalIgnoreCase)))
@@ -95,6 +114,8 @@ namespace Visor3D
                     }
                     catch (Exception ex) { VisorLog.FalloMudo(ex); }
                     if (servicio.IsRunning)
+                        // Proceso auxiliar sin ventana: se mantiene vivo indefinidamente
+                        // sirviendo el portal; aquí no hay operación asíncrona que esperar.
                         System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
                     else
                         Environment.Exit(2);
@@ -272,8 +293,20 @@ namespace Visor3D
             // cualquier subsistema Python sea invocado. No bloquea el arranque.
             RutasSyncService.LanzarEnSegundoPlano();
 
+            // El splash es la unica ventana: sin ShutdownMode explicito WPF
+            // cerraria la aplicacion al pulsar Empezar, antes de abrir el visor.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var inicio = new InicioWindow();
+            if (inicio.ShowDialog() != true)
+            {
+                Shutdown(0);
+                return;
+            }
+
             var mainWindow = new MainWindow(initialConnectionUrl, estadoGlobal.FaltaTodo);
+            MainWindow = mainWindow;
             mainWindow.Show();
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
             VisorLog.Info("[Inicio] MainWindow.Show ejecutado.");
             InstanciaUnica.EscucharInvitaciones(enlace =>
                 mainWindow.Dispatcher.BeginInvoke(new Action(() => mainWindow.AbrirInvitacion(enlace))));

@@ -17,6 +17,9 @@
   <Target Name="ExigirVersionUnica" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(WoldVersionFile)')" Text="Falta VERSION.json en $(WoldVersionFile)" />
     <Error Condition="'$(WoldVersion)' == ''" Text="VERSION.json no contiene un semver en el campo version" />
+  </Target>
+
+  <!--
     Fuente única de versión (U5.1): src/VERSION.json. Este fichero vive en
     VSC#/ para que todos los proyectos C# del visor lo hereden subiendo por el
     árbol. Lee la tabla con ReadAllText y extrae 'version' y 'motor' con una
@@ -29,6 +32,8 @@
     <WoldVersion>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldVersion>
     <WoldMotor>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;motor&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value.Trim())</WoldMotor>
     <WoldVersionFull>$(WoldVersion).0</WoldVersionFull>
+    <WoldPckSha256>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;pck_sha256&quot;\s*:\s*&quot;([0-9a-fA-F]{64})&quot;').Groups[1].Value.ToLowerInvariant())</WoldPckSha256>
+    <WoldPckBytes>$([System.Text.RegularExpressions.Regex]::Match($(_WoldVersionJson), '&quot;pck_bytes&quot;\s*:\s*([0-9]+)').Groups[1].Value)</WoldPckBytes>
   </PropertyGroup>
 
   <Target Name="WoldGuardarFuenteVersion" BeforeTargets="PrepareForBuild">

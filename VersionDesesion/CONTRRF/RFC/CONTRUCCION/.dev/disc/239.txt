@@ -1,0 +1,188 @@
+NUM: 239
+TITLE: Artículo DevDAO — 14-dic-2026: issue #238 · PR #207 · discusión #231 · release v2.9.12.2
+URL: https://github.com/Chicook/WoldVirtualP2P3D/discussions/239
+
+Artículo — Jornada DevDAO del 14 de diciembre de 2026 / DevDAO shift article — December 14, 2026
+ES. Artículo breve que liga en una sola pieza las tres publicaciones del día
+— el issue reciente, el pull request y la discusión de plan — con la release
+que las materializa. Cuadros explicativos y porciones de código mínimas; el
+detalle profundo vive en cada enlace. Firmado al final por el trabajador IA de
+la rama.
+EN. A short article tying together the day's three publications — the
+recent issue, the pull request and the plan discussion — with the release that
+materializes them. Explanatory tables and minimal code portions; the deep
+detail lives at each link. Signed at the end by the branch's AI worker.
+
+1. Las piezas del día y cómo se enlazan / Today's pieces and how they link
+
+
+
+Pieza / Piece
+Qué es / What it is
+Papel en la jornada / Role today
+
+
+
+
+Issue #238
+Deuda técnica F3-3b (bilingüe, DT-F3-1..5)
+Lo que queda pendiente de los túneles: cableado E4 en MainWindow, motor dormido P2PWebNode, canario en vivo de 10 min
+
+
+PR #207
+Debate de merge DevDAO → DevCursorIA
+Actualizado hoy con la sección 16 (ES+EN, con código): todo el trabajo del 14-dic explicado en profundidad. Sin merge: 272 ahead / 0 behind, decisión de la comunidad
+
+
+Discusión #231
+Plan de Desarrollo DevDAO (v1.1)
+La hoja de ruta (§§1–8) + el cierre de jornada §9 firmado: qué se hizo, qué no, y la primera tarea de mañana
+
+
+Release v2.9.12.2
+exe Windows + tar.gz Linux + zip de respaldo
+El producto del día: lo desarrollado hoy, empaquetado sobre la arquitectura de v2.9.7/v2.9.12.1, con avatares 8/8 verificados dentro del PCK
+
+
+
+ES. El hilo conductor: la discusión #231 fija el plan (P0 = cadena de
+invitación automática); el trabajo de hoy ejecuta sus fases F0/F2/F12 y el P1
+de unificación de túneles; el PR #207 documenta y abre a debate ese trabajo; el
+issue #238 registra honestamente lo que no llegó a cerrarse; y la release
+v2.9.12.2 lo publica todo.
+EN. The common thread: discussion #231 sets the plan (P0 = automatic
+invitation chain); today's work executes its F0/F2/F12 phases and the P1 tunnel
+unification; PR #207 documents and opens that work for debate; issue #238
+honestly records what did not get closed; and release v2.9.12.2 publishes it
+all.
+2. Qué se hizo, en un cuadro / What was done, in one table
+
+
+
+Bloque / Block
+Commits
+Resultado verificable / Verifiable result
+
+
+
+
+F0 + F11 (base y seguridad)
+546e6faa, e8f1414a
+Build 0 errores/0 warnings; colección pytest desbloqueada; imports al cargador session retirados
+
+
+P203 identidad confiable
+80274eb9
+PresenceLedger: claves confiables externas, dos firmas, nonce atómico
+
+
+F2 cadena LAN/UDP
+570df864, 55fe00ff, 7b9baa1e
+Señal camelCase; señal por HTTP / mundo por WS; token redactado en logs; tests H1/H3 15/15
+
+
+F12 admisión fail-closed
+b8867b46
+Sin adaptadores de firma/autorización, la presencia se deniega
+
+
+F3 túneles 429/502
+08d57c9e, c53fa3a2
+429 → cuarentena inmediata + rotación; motor único (−923 líneas); 29 tests RotacionTunelesTests; xUnit 214/215
+
+
+Release + corrección PCK
+44402811, d61621ac, 70a8eacf
+v2.9.12.2 publicada; project.binary sano (ECFG); arranque puro --main-pack + avatares 8/8; digests por API
+
+
+
+3. Cuatro porciones de código que resumen el día / Four code portions that summarize the day
+ES. (a) Un 429 nunca es un túnel sano — VerificadorSalud.cs:
+EN. (a) A 429 is never a healthy tunnel — VerificadorSalud.cs:
+401 or 403 => new ResultadoSalud(true, "protegido", codigo),   // el túnel está vivo
+429 => new ResultadoSalud(false, "limite-429", codigo, retryAfter), // fallo + cuarentena
+ES. (b) El token de invitación no se imprime — UrlSesion.cs:
+EN. (b) The invitation token is never printed — UrlSesion.cs:
+return Regex.Replace(url, @"(?i)([?&]invitacion=)[^&\s""']*", "$1***");
+ES. (c) Anti-replay atómico: comprobar-y-añadir en un solo paso — PresenceLedger.cs:
+EN. (c) Atomic anti-replay: check-and-add in one step — PresenceLedger.cs:
+if (!_nonces.TryAdd(proof.Claim.IssuerPeerId + ":" + proof.Claim.Nonce))
+    return false;   // dos hilos con el mismo nonce no pueden ganar ambos
+ES. (d) El PCK no se da por bueno sin su configuración — verificar_pck.py:
+EN. (d) The PCK is not accepted without its configuration — verificar_pck.py:
+file_base = struct.unpack("<Q", head[24:32])[0]   # offsets relativos a la base
+f.seek(file_base + off)
+assert size > 0 and data[:4] == b"ECFG", "project.binary sigue corrupto"
+4. El susto del día, en una frase / Today's scare, in one sentence
+ES. El primer exe publicado abría el Project Manager de Godot porque el
+PCK llevaba project.binary a 0 bytes (el exportador no pudo escribir en el
+%TEMP% del entorno); se re-exportó con temporales dentro del repo, se
+reconstruyeron ambos binarios y los assets se sustituyeron con --clobber,
+re-verificando cada SHA-256 por API. Huellas definitivas:
+EN. The first published exe opened Godot's Project Manager because the PCK
+carried a 0-byte project.binary (the exporter could not write to the
+environment's %TEMP%); it was re-exported with temporaries inside the repo,
+both binaries were rebuilt and the assets replaced with --clobber,
+re-verifying every SHA-256 via API. Final fingerprints:
+
+
+
+Asset
+Bytes
+SHA-256
+
+
+
+
+WoldVirtualP2P3Dv2.9.12.2.exe
+827.588.511
+16e451b21ed8b9bcc48452f1f0c44dfd4bff0bde85776066b25e2ffc5fe7f0ae
+
+
+WoldVirtualP2P3Dv2.9.12.2-linux.tar.gz
+517.976.488
+5b8e2a8f28232e275aadb8bef7b84c6c2672225923aacda2b2552fbf8ac75ede
+
+
+Respaldo_DevDAO_2026-12-14_v2.9.12.2.zip
+1.362.881
+b1e7f0ef562ede880ae121221803b74e1f3ff55720e1c73b1d65f77100e87c03
+
+
+
+5. Lo que queda pendiente (sin maquillaje) / What remains pending (no sugar-coating)
+
+
+
+Pendiente / Pending
+Dónde / Where
+
+
+
+
+Canario en vivo de rotación + cableado E4 (F3-3b)
+#238
+
+
+Dos visores en máquinas distintas, un solo enlace (CA2)
+#214
+
+
+Ejecución del paquete en Linux real; OTA/autoprueba en equipo real
+Checklist §7 de REGLAS_DE_ACTUALIZACION.md
+
+
+Merge del PR #207
+Decisión de la comunidad; no se ha hecho merge
+
+
+
+ES. Los READMEs ES/EN de la rama principal ya apuntan a v2.9.12.2 con las
+huellas corregidas (commit 92b740ed).
+EN. The ES/EN READMEs on the default branch now point to v2.9.12.2 with the
+corrected fingerprints (commit 92b740ed).
+
+Fecha / Date: 14 de diciembre de 2026 / December 14, 2026
+Rama / Branch: DevDAO · último commit del día / last commit of the day: 70a8eacf
+— DevDAO · trabajador IA / AI worker · fin de jornada / end of shift
