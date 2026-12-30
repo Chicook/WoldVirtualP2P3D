@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -95,6 +98,12 @@ namespace Visor3D.RedP2P
 
         /// <summary>Disparado cuando se registra un nuevo par.</summary>
         public event Action<string>? NuevoPar;
+
+        /// <summary>Disparado cuando llega una réplica nueva o más reciente.</summary>
+        public event Action<ReplicaEstadoMundo>? ReplicaNueva;
+
+        /// <summary>Disparado cuando cambia el número estimado de usuarios activos.</summary>
+        public event Action<int>? UsuariosActivosCambiado;
 
         /// <summary>
         /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
@@ -303,7 +312,11 @@ namespace Visor3D.RedP2P
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (HttpListenerException) { break; }
-                catch { /* intencional: error de escucha transitorio; el bucle continua */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("P2PNodo: error en bucle de escucha", ex);
+                    break;
+                }
             }
         }
 
@@ -332,65 +345,166 @@ namespace Visor3D.RedP2P
 
                 if (ruta == "/ping")
                 {
-                    nodo = _nombreUsuario,
-                    version = "0.2.0",
-                    puerto = Puerto,
-                    pares = Pares.Count,
-                    usuarios_activos = UsuariosActivos,
-                    estado_huella = HuellaEstado,
-                    replicas = _replicas.Count
-                };
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info));
-            }
-            else if (ruta == "/senal" && ctx.Request.HttpMethod == "GET")
-            {
-                ctx.Response.StatusCode = 200;
-                string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
-                respuesta = Encoding.UTF8.GetBytes(jsonSenal);
-            }
-            else if (ruta == "/senal" && ctx.Request.HttpMethod == "POST")
-            {
-                using var lectorSenal = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
-                string cuerpoSenal = await lectorSenal.ReadToEndAsync().ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(cuerpoSenal))
+                    await ResponderAsync(res, 200, new
+                    {
+                        status = "pong",
+                        usuarios_activos = UsuariosActivos
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/info")
                 {
-                    ctx.Response.StatusCode = 400;
-                    respuesta = Encoding.UTF8.GetBytes("{\"error\":\"senal vacia\"}");
+                    await ResponderAsync(res, 200, new
+                    {
+                        nodo = _nombreUsuario,
+                        version = "0.2.0",
+                        puerto = Puerto,
+                        pares = Pares.Count,
+                        usuarios_activos = UsuariosActivos,
+                        estado_huella = HuellaEstado,
+                        replicas = _replicas.Count
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/senal" && req.HttpMethod == "GET")
+                {
+                    string jsonSenal = ProveedorSenalPropia?.Invoke() ?? SenalPropia ?? "{}";
+                    // Cota defensiva: la señal es pequeña; nunca servir un cuerpo enorme.
+                    if (Encoding.UTF8.GetByteCount(jsonSenal) > LimitesEntrada.MaxCuerpoApi)
+                        jsonSenal = "{}";
+                    await ResponderTextoAsync(res, 200, jsonSenal).ConfigureAwait(false);
+                }
+                else if (ruta == "/senal" && req.HttpMethod == "POST")
+                {
+                    try
+                    {
+                        string cuerpoSenal = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        // Validación mínima fail-closed: debe ser un objeto JSON.
+                        using var docSenal = LimitesEntrada.ParsearJson(cuerpoSenal, LimitesEntrada.MaxCuerpoApi);
+                        if (!LimitesEntrada.EsObjetoJson(docSenal.RootElement))
+                        {
+                            await ResponderAsync(res, 400, new { error = "payload_invalid" }).ConfigureAwait(false);
+                            return;
+                        }
+                        SenalRecibida?.Invoke(cuerpoSenal);
+                        await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException ex)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "cuerpo_invalido", $"/senal {ex.Message}");
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                }
+                else if (ruta == "/peer" && req.HttpMethod == "POST")
+                {
+                    try
+                    {
+                        string body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement) &&
+                            doc.RootElement.TryGetProperty("url", out var urlProp) &&
+                            urlProp.ValueKind == JsonValueKind.String)
+                        {
+                            RegistrarPar(urlProp.GetString() ?? "", "");
+                        }
+                    }
+                    catch (EntradaInvalidaException ex)
+                    {
+                        AuditoriaBlindaje.Amenaza("P2PNodo", "cuerpo_invalido", $"/peer {ex.Message}");
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("P2PNodo: error procesando /peer", ex);
+                    }
+
+                    await ResponderAsync(res, 200, new
+                    {
+                        status = "ok",
+                        pares = ObtenerPares(),
+                        usuarios_activos = UsuariosActivos
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/presencia" && req.HttpMethod == "POST")
+                {
+                    string body;
+                    try
+                    {
+                        body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_too_large" }).ConfigureAwait(false);
+                        return;
+                    }
+                    RegistrarPar(LeerCadenaJson(body, "url"), LeerCadenaJson(body, "usuario"));
+                    await ResponderAsync(res, 200, new
+                    {
+                        status = "ok",
+                        usuarios_activos = UsuariosActivos,
+                        estado_huella = HuellaEstado
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/salida" && req.HttpMethod == "POST")
+                {
+                    string body;
+                    try
+                    {
+                        body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_too_large" }).ConfigureAwait(false);
+                        return;
+                    }
+                    RegistrarSalida(LeerCadenaJson(body, "url"));
+                    await ResponderAsync(res, 200, new { status = "ok" }).ConfigureAwait(false);
+                }
+                else if (ruta == "/estado" && req.HttpMethod == "GET")
+                {
+                    await ResponderAsync(res, 200, new
+                    {
+                        formato = 1,
+                        estado_huella = HuellaEstado,
+                        replicas = ObtenerReplicas()
+                    }).ConfigureAwait(false);
+                }
+                else if (ruta == "/estado" && req.HttpMethod == "POST")
+                {
+                    bool ok = false;
+                    try
+                    {
+                        string body = await LimitesEntrada.LeerTextoAsync(
+                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
+                        using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoApi);
+                        if (LimitesEntrada.EsObjetoJson(doc.RootElement))
+                        {
+                            var replica = doc.RootElement.Deserialize<ReplicaEstadoMundo>();
+                            ok = replica != null && ImportarReplica(replica);
+                        }
+                    }
+                    catch (EntradaInvalidaException)
+                    {
+                        await ResponderAsync(res, 413, new { error = "payload_invalid" }).ConfigureAwait(false);
+                        return;
+                    }
+                    catch { }
+                    await ResponderAsync(res, 200, new { status = ok ? "updated" : "ok" }).ConfigureAwait(false);
                 }
                 else
                 {
-                    SenalRecibida?.Invoke(cuerpoSenal);
-                    ctx.Response.StatusCode = 200;
-                    respuesta = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
+                    await ResponderAsync(res, 404, new { error = "not_found" }).ConfigureAwait(false);
                 }
             }
-            else if (ruta == "/peer" && ctx.Request.HttpMethod == "POST")
+            catch (Exception ex)
             {
-                // Registrar par remoto
-                using var reader = new System.IO.StreamReader(ctx.Request.InputStream, Encoding.UTF8);
-                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
-                try
-                {
-                    using var doc = JsonDocument.Parse(body);
-                    if (doc.RootElement.TryGetProperty("url", out var urlProp))
-                    {
-                        string? urlPar = urlProp.GetString();
-                        if (!string.IsNullOrWhiteSpace(urlPar) && !Pares.Contains(urlPar!))
-                        {
-                            Pares.Add(urlPar!);
-                            NuevoPar?.Invoke(urlPar!);
-                        }
-                    }
-                }
-                catch { /* intencional: cuerpo JSON invalido; se ignora el par */ }
-
-                ctx.Response.StatusCode = 200;
-                respuesta = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-                {
-                    status = "ok",
-                    pares = ObtenerPares(),
-                    usuarios_activos = UsuariosActivos
-                }));
+                VisorLog.Error("P2PNodo: error procesando petición", ex);
+                try { res.StatusCode = 500; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             finally
             {
@@ -408,38 +522,74 @@ namespace Visor3D.RedP2P
             await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
         }
 
+        /// <summary>Responde un cuerpo JSON ya serializado (p. ej. la señal propia firmada).</summary>
+        private static async Task ResponderTextoAsync(HttpListenerResponse res, int codigo, string json)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            res.StatusCode = codigo;
+            res.ContentType = "application/json; charset=utf-8";
+            res.ContentLength64 = bytes.Length;
+            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        }
+
         private static string LeerCadenaJson(string body, string propiedad)
         {
             try
             {
-                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(8));
-                var payload = new StringContent(
-                    JsonSerializer.Serialize(new { url = miUrlPublica }),
+                using var doc = LimitesEntrada.ParsearJson(body, LimitesEntrada.MaxCuerpoPresencia);
+                if (!LimitesEntrada.EsObjetoJson(doc.RootElement)) return "";
+                return doc.RootElement.TryGetProperty(propiedad, out var prop) && prop.ValueKind == JsonValueKind.String
+                    ? prop.GetString() ?? ""
+                    : "";
+            }
+            catch { return ""; }
+        }
+
+        private void DepurarPresenciaBloqueado()
+        {
+            var limite = DateTime.UtcNow - ExpiracionPresencia;
+            foreach (var clave in _presencia.Where(p => p.Value.UltimoLatidoUtc < limite).Select(p => p.Key).ToList())
+                _presencia.Remove(clave);
+        }
+
+        /// <summary>Intenta contactar al par en <paramref name="urlPar"/> para anunciarse.</summary>
+        public async Task AnunciarseAlParAsync(string urlPar, string miUrlPublica, string invitacion = "")
+        {
+            try
+            {
+                urlPar = NormalizarUrl(urlPar);
+                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return;
+                if (!UrlSegura.EsUrlParPermitida(NormalizarUrl(miUrlPublica), out _)) return;
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+                using var mensaje = new HttpRequestMessage(HttpMethod.Post, $"{urlPar}/peer");
+                string credencial = !string.IsNullOrWhiteSpace(invitacion) ? invitacion : TokenSesion;
+                if (!string.IsNullOrWhiteSpace(credencial))
+                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, credencial);
+                mensaje.Content = new StringContent(
+                    JsonSerializer.Serialize(new
+                    {
+                        url = NormalizarUrl(miUrlPublica),
+                        usuario = _nombreUsuario
+                    }),
                     Encoding.UTF8, "application/json");
                 using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
             }
             catch { /* el par puede no estar disponible aún */ }
         }
 
-        /// <summary>
-        /// Verifica si el par en <paramref name="urlPar"/> responde al ping o estado del portal.
-        /// </summary>
-        public static async Task<bool> PingParAsync(string urlPar)
+        /// <summary>Verifica si el par en <paramref name="urlPar"/> responde al ping.</summary>
+        public static async Task<bool> PingParAsync(string urlPar, string invitacion = "")
         {
             try
             {
-                using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(5));
-                string baseUrl = urlPar.TrimEnd('/');
-                foreach (string ruta in new[] { "/api/p2p-status", "/ping" })
-                {
-                    try
-                    {
-                        var resp = await http.GetAsync($"{baseUrl}{ruta}").ConfigureAwait(false);
-                        if (resp.IsSuccessStatusCode) return true;
-                    }
-                    catch { /* intencional: probar ruta alternativa */ }
-                }
-                return false;
+                urlPar = NormalizarUrl(urlPar);
+                if (!UrlSegura.EsUrlParPermitida(urlPar, out _)) return false;
+                using var http = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(5));
+                using var mensaje = new HttpRequestMessage(HttpMethod.Get, $"{urlPar}/ping");
+                if (!string.IsNullOrWhiteSpace(invitacion))
+                    mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion, invitacion);
+                using var resp = await http.SendAsync(mensaje).ConfigureAwait(false);
+                return resp.IsSuccessStatusCode;
             }
             catch { return false; }
         }
@@ -447,7 +597,14 @@ namespace Visor3D.RedP2P
         public void Detener()
         {
             _cts?.Cancel();
-            try { _listener?.Stop(); } catch { /* intencional: parada del listener best-effort */ }
+            try
+            {
+                _listener?.Stop();
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("P2PNodo: error al detener listener", ex);
+            }
         }
 
         public void Dispose()

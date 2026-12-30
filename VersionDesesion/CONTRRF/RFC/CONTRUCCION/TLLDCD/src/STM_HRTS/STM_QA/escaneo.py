@@ -111,14 +111,9 @@ def _hallazgo(base: HallazgoCalidad, origen: str, linea: int, fragmento: str) ->
 def escanear_patron(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
     """Regla generica por linea: delata cada linea que case con el patron.
 
-
-def escanear_tunel_fuera_motor(texto: str, origen: str, patron: "re.Pattern[str]", base: HallazgoCalidad) -> List[HallazgoCalidad]:
-    """Plantillas de lanzamiento de tunel efimero fuera del motor unificado.
-
-    El unico lugar legitimo para las plantillas de proveedor (argumentos de ssh
-    y cloudflared) es ``CatalogoProveedoresTunel.cs``. Volver a escribir esas
-    cadenas en otro motor rompe la fuente unica (hallazgo H-08): por eso el
-    patron se busca linea a linea y el propio catalogo se excluye por nombre.
+    La comparten varias reglas del catalogo (``new HttpClient`` directo,
+    marcadores de conflicto...): la severidad y la descripcion vienen de la
+    ``Regla``, no del codigo, asi que una sola pasada sirve para todas.
     """
     hallazgos: List[HallazgoCalidad] = []
     for numero, linea in enumerate(texto.splitlines(), start=1):
@@ -169,7 +164,9 @@ _IMPLEMENTACIONES = {
     "QA-HTTPCLIENTE-DIRECTO": "patron",
     "QA-CATCH-VACIO": "catch",
     "QA-ASYNC-VOID": "asyncvoid",
-    "QA-TUNEL-MOTOR-UNICO": "tunel",
+    "QA-TUNEL-MOTOR-UNICO": "patron",
+    "QA-MARCADOR-CONFLICTO": "patron",
+    "QA-MARCADOR-CONFLICTO-DOC": "patron",
 }
 
 
@@ -197,10 +194,6 @@ def _aplicar_reglas(
             hallazgos.extend(escanear_catch_vacio(texto, origen, base))
         elif clase == "asyncvoid":
             hallazgos.extend(escanear_async_void(texto, origen, base))
-        elif clase == "tunel":
-            patron = catalogo.patron_compilado(regla.id)
-            if patron is not None:
-                hallazgos.extend(escanear_tunel_fuera_motor(texto, origen, patron, base))
     return hallazgos
 
 
@@ -316,6 +309,6 @@ def resumen(hallazgos: List[HallazgoCalidad]) -> dict:
 
 __all__ = [
     "analizar_fichero", "escanear_arbol", "resumen",
-    "escanear_httpclient", "escanear_catch_vacio", "escanear_async_void",
-    "escanear_tunel_fuera_motor", "DIRS_IGNORADOS", "LIMITE_BYTES",
+    "escanear_patron", "escanear_catch_vacio", "escanear_async_void",
+    "DIRS_IGNORADOS", "LIMITE_BYTES", "LIMITE_FICHEROS",
 ]

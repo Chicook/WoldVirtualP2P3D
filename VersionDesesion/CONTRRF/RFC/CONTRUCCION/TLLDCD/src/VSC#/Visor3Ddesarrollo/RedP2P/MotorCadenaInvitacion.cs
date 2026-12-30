@@ -184,20 +184,17 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
-        /// Normaliza un destino de cadena a HTTP: la señal y la DAO viajan por el
-        /// portal/API (http/https), nunca por el WebSocket del mundo. Un destino
-        /// LAN sin esquema (<c>ip:puerto</c>) o una URL <c>ws(s)://</c> heredada
-        /// del registro se convierten antes de pedir o publicar la señal.
+        /// Mensaje HTTP con la credencial de la sesión: los nodos endurecidos
+        /// (P2PNodo/WebNodo) rechazan con 403 cualquier llamada sin ella.
         /// </summary>
-        public static string NormalizarDestinoHttp(string destino)
+        private HttpRequestMessage CrearMensaje(HttpMethod metodo, string url, string? cuerpo = null)
         {
-            string limpio = (destino ?? string.Empty).Trim().TrimEnd('/');
-            if (limpio.StartsWith("wss://", StringComparison.OrdinalIgnoreCase))
-                return "https://" + limpio["wss://".Length..];
-            if (limpio.StartsWith("ws://", StringComparison.OrdinalIgnoreCase))
-                return "http://" + limpio["ws://".Length..];
-            if (!limpio.Contains("://")) return "http://" + limpio;
-            return limpio;
+            var mensaje = new HttpRequestMessage(metodo, url);
+            if (!string.IsNullOrWhiteSpace(_secreto))
+                mensaje.Headers.TryAddWithoutValidation("X-WVP-Invitacion", _secreto);
+            if (cuerpo != null)
+                mensaje.Content = new StringContent(cuerpo, Encoding.UTF8, "application/json");
+            return mensaje;
         }
 
         /// <summary>Lee la señal publicada por un nodo. Devuelve null si no responde o no es JSON.</summary>
@@ -209,7 +206,8 @@ namespace Visor3D.RedP2P
                 string url = $"{baseHttp}{ruta}";
                 try
                 {
-                    using var respuesta = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Get, url);
+                    using var respuesta = await _http.SendAsync(mensaje, ct).ConfigureAwait(false);
                     if (!respuesta.IsSuccessStatusCode) continue;
                     string cuerpo = await respuesta.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(cuerpo) && cuerpo.TrimStart().StartsWith("{")) return cuerpo;
@@ -236,8 +234,8 @@ namespace Visor3D.RedP2P
                 string url = $"{baseHttp}{ruta}";
                 try
                 {
-                    using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-                    using var respuesta = await _http.PostAsync(url, contenido, ct).ConfigureAwait(false);
+                    using var mensaje = CrearMensaje(HttpMethod.Post, url, cuerpo);
+                    using var respuesta = await _http.SendAsync(mensaje, ct).ConfigureAwait(false);
                     if (respuesta.IsSuccessStatusCode) return true;
                     UltimoFallo = $"{(int)respuesta.StatusCode} en {url}";
                 }

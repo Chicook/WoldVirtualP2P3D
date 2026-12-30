@@ -438,16 +438,15 @@ namespace Visor3D
                     string srcProjectDir = string.IsNullOrWhiteSpace(srcActivo)
                         ? ""
                         : System.IO.Path.Combine(srcActivo, "MTBGT", "WoldVirtualP2P3D");
-                    if (Environment.GetEnvironmentVariable("WVP_FORCE_PACK") != "1"
-                        && !string.IsNullOrWhiteSpace(srcProjectDir)
+                    if (!string.IsNullOrWhiteSpace(srcProjectDir)
                         && System.IO.File.Exists(System.IO.Path.Combine(srcProjectDir, "project.godot")))
                     {
                         projectDir = srcProjectDir;
                         mainPack   = "";   // nunca cargar el PCK empaquetado en versiones anteriores
                         // Buscar el Godot del árbol de desarrollo (si está disponible)
-                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                        string? godotSrc = System.IO.Path.Combine(srcActivo!, "..", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (!System.IO.File.Exists(godotSrc))
-                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", "Godot_v4.7.2-stable_win64.exe");
+                            godotSrc = System.IO.Path.Combine(srcActivo!, "VSC#", "Servidor3D", AppExtractor.NombreMotorWin);
                         if (System.IO.File.Exists(godotSrc ?? ""))
                             godotExe = godotSrc!;
                         string? envGodot = System.Environment.GetEnvironmentVariable("WVP_GODOT_EXE");
@@ -469,7 +468,7 @@ namespace Visor3D
                     {
                         string godotFuente = Path.Combine(
                             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                            "Desktop", "AreaDeTrabajo", "Godot_v4.7.2-stable_win64.exe");
+                            "Desktop", "AreaDeTrabajo", AppExtractor.NombreMotorWin);
                         if (File.Exists(godotFuente)) godotExe = godotFuente;
                     }
 #endif
@@ -510,7 +509,7 @@ namespace Visor3D
                             rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})";
                             if (!destino.Equals(_urlAmigoPendiente, StringComparison.OrdinalIgnoreCase))
                             {
-                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {_urlAmigoPendiente}";
+                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(_urlAmigoPendiente)}";
                             }
                             Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
                             System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
@@ -530,8 +529,6 @@ namespace Visor3D
                             Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
                             System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados (URL sin parsear): {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
                         }
-                        // El invitado también genera su propio túnel efímero para encadenar la señal a U3.
-                        _ = EstablecerTunelEfimeroAsync();
                     }
                     else
                     {

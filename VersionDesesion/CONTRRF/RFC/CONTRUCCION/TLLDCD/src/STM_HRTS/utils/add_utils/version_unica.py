@@ -105,7 +105,10 @@ def comprobar() -> list[str]:
 
     for fuente in sorted(VSC_DIR.rglob("*.cs")):
         partes = set(fuente.relative_to(VSC_DIR).parts)
-        # bin/obj son salida. Actualizaciones guarda exe ya publicados.
+        # bin/obj son salida. Actualizaciones guarda exe ya publicados y
+        # WoldVirtual3DP2P3D/Desarrollo es un arbol legacy empaquetado.
+        if partes & {"obj", "bin", "Actualizaciones"}:
+            continue
         rel_str = str(fuente.relative_to(VSC_DIR)).replace("\\", "/")
         if "WoldVirtual3DP2P3D/Desarrollo/" in rel_str:
             continue

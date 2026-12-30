@@ -14,7 +14,15 @@ import numpy as np
 
 logger = logging.getLogger("lucIA.RedNeuronal.Voz")
 
-_DIR_SRC = Path(__file__).resolve().parents[3]  # .../RFC/src
+_STMPY_DIR = Path(__file__).resolve().parents[2]  # .../STMPY
+_DIR_SRC = next(
+    (c for c in (
+        Path(__file__).resolve().parents[3],  # layout anterior: .../RFC/src
+        _STMPY_DIR / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src",
+        _STMPY_DIR.parent / "TLLDCD" / "src",
+    ) if (c / "SBSTM").is_dir()),
+    _STMPY_DIR / "ConstruccionDeVersionLC" / "RFC" / "TLLDCD" / "src",
+)
 _MODELS_DIR = _DIR_SRC / "SBSTM" / "SistemasLC" / "tts_models"
 
 _MODELOS_PRIORITARIOS: List[Tuple[str, str, str]] = [

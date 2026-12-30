@@ -49,7 +49,10 @@ namespace Visor3D.Services
         public async Task<bool> IniciarAsync(CancellationToken ct = default)
         {
             if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") == "1")
+            {
+                VisorLog.Info("[LucIA] Desactivada por WVP_DISABLE_LUCIA=1.");
                 return false;
+            }
             await _inicio.WaitAsync(ct);
             try
             {
@@ -140,8 +143,9 @@ namespace Visor3D.Services
             string url = (Environment.GetEnvironmentVariable("LUCIA_OLLAMA_URL") ?? "http://127.0.0.1:11434").TrimEnd('/');
             using var http = Visor3D.Services.HttpClientFactory.Crear(TimeSpan.FromSeconds(3));
             string? datos = null;
-            try { datos = await http.GetStringAsync(url + "/api/tags", ct); }
-            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { /* intencional: Ollama aun no responde; se intenta arrancarlo o se degrada sin LUCIA */ }
+            try { datos = await HttpClientesVisor.ObtenerTextoAcotado(
+                    http, url + "/api/tags", LimitesEntrada.MaxCuerpoPresencia, ct); }
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { }
             if (datos == null && url == "http://127.0.0.1:11434")
             {
                 string? ejecutable = new[]

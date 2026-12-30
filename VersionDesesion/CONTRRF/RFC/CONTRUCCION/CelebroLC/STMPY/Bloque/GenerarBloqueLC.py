@@ -2,7 +2,7 @@ import sys, json, uuid, hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-_STMPY_DIR = "E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC/STMPY"
+_STMPY_DIR = str(Path(__file__).resolve().parent.parent)
 
 
 def _bk():
@@ -19,9 +19,7 @@ def generar(sesion_uuid="bklc-inventario"):
     los resultados."""
     BKLC = _bk()
     raiz_proyecto = BKLC.NeuronaPrincipal.ArChivosLC._raiz_proyecto()
-    carpeta_sesion = (raiz_proyecto / "VersionDesesion" / "CONTRRF" / "RFC"
-                     / "CONTRUCCION" / "CelebroLC"
-                     / f"EnTreNamientoLC_{sesion_uuid}")
+    carpeta_sesion = raiz_proyecto / f"EnTreNamientoLC_{sesion_uuid}"
     json_path = carpeta_sesion / "ArChivosLC.json"
 
     # Cargar o generar el inventario
@@ -32,12 +30,11 @@ def generar(sesion_uuid="bklc-inventario"):
     inventario = json.loads(json_path.read_text(encoding="utf-8"))
 
     # Resumen por directorio principal
-    directorios = ["VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev",
-                   "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC",
-                   "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion",
-                   "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC",
-                   "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD",
-                   "VersionDesesion/SistemaPrincipal/PRY/Archivo"]
+    directorios = [".dev",
+                   "STMPY",
+                   "STMPY/ConstruccionDeVersionLC/RFC/TLLDCD/src",
+                   "STMPY/RedNeuronal",
+                   "EnTreNamientoLC_bklc-inventario"]
     resumen_dirs = {}
     for d in directorios:
         cnt = sum(1 for a in inventario["archivos"] if a["ruta"].startswith(d))
@@ -75,21 +72,19 @@ def generar(sesion_uuid="bklc-inventario"):
     md_path = carpeta_sesion / f"ARTICULO_ArChivosLC_{sesion_uuid}.md"
 
     nombres_cortos = {
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": ".dev",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": "CelebroLC",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": "Refactorizacion",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": "STM_RFC",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": "TLLDCD",
-        "VersionDesesion/SistemaPrincipal/PRY/Archivo": "SistemaPrincipal/PRY/Archivo",
+        ".dev": ".dev",
+        "STMPY": "STMPY",
+        "STMPY/ConstruccionDeVersionLC/RFC/TLLDCD/src": "TLLDCD/src",
+        "STMPY/RedNeuronal": "RedNeuronal",
+        "EnTreNamientoLC_bklc-inventario": "EnTreNamientoLC",
     }
 
     descripcion_dirs = {
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev": "Entorno de desarrollo y copias de trabajo. Contiene variantes del sistema (fix-ipc, stm_bkch) usadas para pruebas de integracion de procesos (IPC).",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/CelebroLC": "Nucleo del sistema neuronal. Contiene BKLC.py (blockchain local, neurona principal, subsistemas), stm1 (10 bloques iniciales), stm2 (bloques auxiliares) y la carpeta de sesion EnTreNamientoLC.",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/Refactorizacion": "Version refactorizada del sistema. Contiene src/LC_STM (red neuronal RF_SL, RFSL), src/STM_DOC (documentacion modular), src/VSC# (visor 3D).",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/STM_RFC": "Sistema de gestion de archivos y modelos. Contiene STM_RFPRMN (gestion, descarga, fragmentos, analisis, modelos, pesos, calidad, comentarios).",
-        "VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD": "Visor 3D de escritorio (C# / WPF). Contiene el visor 3D, herramientas, chat, tuneles SSH, actualizador, tests.",
-        "VersionDesesion/SistemaPrincipal/PRY/Archivo": "Archivo principal del proyecto. Contiene Comunidad, DocPrincipal, y copias de seguridad (WoldVirtualP2P3D).",
+        ".dev": "Entorno de desarrollo: gestor de rutas, documentacion y herramientas bajo E:/CelebroLC/.dev.",
+        "STMPY": "Nucleo del sistema neuronal. Contiene BKLC.py (blockchain local, neurona principal, subsistemas), stm1, stm2, stm3 y las carpetas de trabajo.",
+        "STMPY/ConstruccionDeVersionLC/RFC/TLLDCD/src": "Codigo fuente del sistema (STM, visor 3D y subsistemas) dentro de ConstruccionDeVersionLC/RFC/TLLDCD/src.",
+        "STMPY/RedNeuronal": "Red neuronal del sistema (ENRN, RF_EN, RF_SL, RNP, SLRN).",
+        "EnTreNamientoLC_bklc-inventario": "Carpeta de sesion con el inventario de archivos, la cadena y el articulo generado.",
     }
 
     articulo = []

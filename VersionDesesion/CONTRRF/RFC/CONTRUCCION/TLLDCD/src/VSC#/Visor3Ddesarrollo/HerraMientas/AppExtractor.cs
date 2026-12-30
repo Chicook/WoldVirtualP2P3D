@@ -264,9 +264,13 @@ namespace Visor3D
                         // extraccion). El mundo completo es obligatorio: un marcador
                         // de una build delta anterior no puede darse por valido.
                         bool pckOk = !expectsPck ||
-                            (!string.IsNullOrEmpty(expectedPckHash) && CalcularSha256(PckPath) == expectedPckHash);
-                        bool godotOk = !string.IsNullOrWhiteSpace(expectedGodotHash) &&
-                            CalcularSha256(GodotExePath) == expectedGodotHash;
+                            (!string.IsNullOrEmpty(pckHashEmbebido) &&
+                             CalcularSha256(PckPath) == pckHashEmbebido &&
+                             expectedPckHash == pckHashEmbebido);
+                        bool godotOk = string.IsNullOrEmpty(expectedGodotHash) ||
+                            (CalcularSha256(GodotExePath) == expectedGodotHash &&
+                             (string.IsNullOrEmpty(godotZipHashEmbebido) ||
+                              expectedGodotZipHash == godotZipHashEmbebido));
                         bool patchOk = !expectsPatch ||
                             (!string.IsNullOrEmpty(expectedPatchHash) && CalcularSha256(DaoPatchPath) == expectedPatchHash);
                         bool luciaOk = !expectsLucia ||
@@ -427,21 +431,8 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        internal static string ResolverRutaEntrada(string destDir, string entryName)
-        {
-            string relativePath = entryName.Replace('\\', '/');
-            if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))
-                throw new InvalidDataException($"Ruta absoluta o inválida en ZIP: {entryName}");
-
-            string destDirFull = Path.GetFullPath(destDir);
-            string destDirWithSep = Path.EndsInDirectorySeparator(destDirFull)
-                ? destDirFull
-                : destDirFull + Path.DirectorySeparatorChar;
-            string targetPath = Path.GetFullPath(Path.Combine(destDirFull, relativePath));
-            if (!targetPath.StartsWith(destDirWithSep, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Ruta fuera del directorio de extracción: {entryName}");
-            return targetPath;
-        }
+        private static string ResolverRutaEntrada(string destDir, string entryName) =>
+            RutasSeguras.ResolverEntradaZip(destDir, entryName);
 
         private static bool ExtractResource(Assembly asm, string resourceName, string destDir)
         {

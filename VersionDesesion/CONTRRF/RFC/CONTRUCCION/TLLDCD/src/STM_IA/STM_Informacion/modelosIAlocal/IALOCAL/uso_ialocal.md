@@ -316,3 +316,30 @@ Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historia
 
 ## qwen2.5:7b — OK
 Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_39fe9025
+
+## qwen2.5:7b — OK
+Pregunta: hola lucia buenas  noches
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a8398c52
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_a8398c52
+
+## qwen2.5:7b — OK
+Pregunta: hola  lucia
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_6c3718e4
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_6c3718e4
+
+## qwen2.5:7b — OK
+Pregunta: hola como estas
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f
+
+## qwen2.5:7b — OK
+Pregunta: [INSTRUCCION] Eres LucIA. Antes de responder, LEE Y REPASA el historial de esta conversacion guardado en LCchat_74b2196f
