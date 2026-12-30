@@ -21,7 +21,7 @@ $env:WVP_SERVER_EXE = $serverExe
 $env:WVP_LAUNCH_SERVER = "1"
 $env:WVP_PORT = "8765"
 $env:CLOUDFLARED_EXE = $cloudflared
-$env:WVP_TUNNEL_PROVIDER = "cloudflare"
+$env:WVP_TUNNEL_PROVIDER = "ssh"
 
 New-Item -ItemType Directory -Force -Path @($env:WVP_IPC_DIR, $env:WVP_DATA_DIR) | Out-Null
 

@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
@@ -102,10 +103,8 @@ namespace Visor3D.Chat
 
         public event Action<string>? Log;
 
-        public bool Start(int puertoPreferido = -1, int intentos = -1)
+        public bool Start(int puertoPreferido = ConfigRed.PuertoChat, int intentos = ConfigRed.RangoChat)
         {
-            if (puertoPreferido <= 0) puertoPreferido = Visor3D.RedP2P.ConfigRed.PuertoChatInstancia;
-            if (intentos <= 0) intentos = Visor3D.RedP2P.ConfigRed.RangoChat;
             lock (_gate)
             {
                 if (_disposed || _listener != null) return _listener != null;
@@ -164,10 +163,10 @@ namespace Visor3D.Chat
             {
                 TcpClient tcp;
                 try { tcp = await listener.AcceptTcpClientAsync(ct); }
-                catch (OperationCanceledException) { break; }
-                catch (ObjectDisposedException) { break; }
-                catch (SocketException) { break; }
-                catch { continue; }
+                catch(OperationCanceledException){ break; }
+                catch(ObjectDisposedException){ break; }
+                catch(SocketException){ break; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); continue; }
 
                 bool aceptar;
                 lock (_gate)
@@ -235,8 +234,7 @@ namespace Visor3D.Chat
                     await BucleClienteAsync(cliente!, ct);
                 }
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 System.Diagnostics.Debug.WriteLine($"[ChatRelay] Cliente: {ex.Message}");
             }
             finally
@@ -739,7 +737,7 @@ namespace Visor3D.Chat
             {
                 await c.SendLock.WaitAsync(ct);
             }
-            catch { return; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return; }
 
             try
             {
@@ -768,10 +766,7 @@ namespace Visor3D.Chat
                 if (len > 0) await c.Stream.WriteAsync(payload, ct);
                 await c.Stream.FlushAsync(ct);
             }
-            catch
-            {
-                // La lectura del socket detectará la caída y retirará al cliente.
-            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             finally
             {
                 try { c.SendLock.Release(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
@@ -1055,7 +1050,7 @@ namespace Visor3D.Chat
             {
                 int n;
                 try { n = await stream.ReadAsync(buffer.AsMemory(total, cantidad - total), ct); }
-                catch { return false; }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
                 if (n <= 0) return false;
                 total += n;
             }

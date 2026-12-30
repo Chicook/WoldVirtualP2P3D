@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.IO;
 using System.Text.Json;
 using Visor3D.Seguridad.SesionUnica;
@@ -23,18 +24,6 @@ namespace Visor3D.Seguridad
     /// </summary>
     public static class PerfilUsuario
     {
-        private static string? SufijoInstancia()
-        {
-            string? id = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
-            if (string.IsNullOrEmpty(id)) return null;
-            foreach (char c in id)
-            {
-                if (!char.IsLetterOrDigit(c) && c != '.' && c != '_' && c != '-')
-                    return null;
-            }
-            return id;
-        }
-
         private static string RaizPerfil =>
             Environment.GetEnvironmentVariable("WVP_PROFILE_ROOT") is { Length: > 0 } raiz
                 ? raiz
@@ -45,10 +34,9 @@ namespace Visor3D.Seguridad
                 ? raiz
                 : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
-        public static string BaseDir { get; } = SufijoInstancia() is { } inst &&
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WVP_PROFILE_ROOT"))
-                ? Path.Combine(RaizPerfil, "WoldVirtualP2P3D", "instancias", inst)
-                : Path.Combine(RaizPerfil, "WoldVirtualP2P3D");
+        public static string BaseDir { get; } = Path.Combine(
+            RaizPerfil,
+            "WoldVirtualP2P3D");
 
         public static string UserDir => Path.Combine(BaseDir, "user");
         public static string PerfilPath => Path.Combine(UserDir, "user_profile.json");
@@ -57,12 +45,10 @@ namespace Visor3D.Seguridad
 
         /// <summary>
         /// Directorio de datos de Godot (%APPDATA%\Godot\app_userdata\WoldVirtualP2P3D).
-        /// En modo multi-instancia (WVP_INSTANCE_ID) se aísla por instancia para evitar colisiones.
         /// </summary>
-        public static string GodotUserDataDir => SufijoInstancia() is { } inst &&
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WVP_GODOT_USERDATA_ROOT"))
-                ? Path.Combine(RaizGodot, "WoldVirtualP2P3D_instancias", inst, "Godot", "app_userdata", "WoldVirtualP2P3D")
-                : Path.Combine(RaizGodot, "Godot", "app_userdata", "WoldVirtualP2P3D");
+        public static string GodotUserDataDir => Path.Combine(
+            RaizGodot,
+            "Godot", "app_userdata", "WoldVirtualP2P3D");
 
         /// <summary>
         /// Ruta de cuenta.json (sistema oficial de cuenta por bloque minado).
@@ -103,10 +89,7 @@ namespace Visor3D.Seguridad
                     string nick = root.TryGetProperty("nick", out var n) ? n.GetString() ?? "" : "";
                     return !string.IsNullOrWhiteSpace(hash) && hash.Length == 64 && !string.IsNullOrWhiteSpace(nick);
                 }
-                catch
-                {
-                    return false;
-                }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
             }
         }
 
@@ -131,7 +114,7 @@ namespace Visor3D.Seguridad
                     return (nick, hash, fecha);
                 }
             }
-            catch { /* intencional: lectura opcional; se degrada a valores por defecto */ }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             return ("", "", "");
         }
 
@@ -165,7 +148,7 @@ namespace Visor3D.Seguridad
                         if (!string.IsNullOrWhiteSpace(nombre)) return nombre;
                     }
                 }
-                catch { /* perfil ilegible: se prueba el siguiente */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             }
             return "";
         }
@@ -232,7 +215,7 @@ namespace Visor3D.Seguridad
                 string hash = raiz.TryGetProperty("passwordHash", out var h) ? h.GetString() ?? "" : "";
                 return !string.IsNullOrWhiteSpace(usuario) && !string.IsNullOrWhiteSpace(hash);
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
 
         /// <summary>
@@ -275,7 +258,7 @@ namespace Visor3D.Seguridad
                 File.Copy(origen, destino);
                 return true;
             }
-            catch { return false; }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }
     }
 }

@@ -93,3 +93,42 @@ dotnet test VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesar
 ## English summary
 
 This branch answers the PR #174 review without merging it: a root-level `.github/workflows/ci.yml` mirrors `.dev/verificar.ps1` and adds Ubuntu (Python 3.15.2), Windows pytest, and a `dotnet-windows` job that builds the WPF viewer and runs the xUnit suite. New tests cover the OTA surface the reviewer requested — missing and wrong digests, corrupted/incomplete downloads with `.part` retention, range resume, extraction-cache revalidation, zip-slip rejection, and update-application failure paths (no `.bat` launched, current viewer untouched). Local evidence: **75/75 dotnet tests** and a green Python suite; Linux results can only come from Actions (no WSL/Docker here). The removed remote loader is now guarded by three automated checks: no file, no import, no textual reference. D1–D7 are recorded, with D1 (`>=3.15,<3.16` proposed instead of the exact pin) and D6 (`Index.html`/`index.html`) still open for maintainer confirmation. Godot-engine and real-PCK validation remain outstanding, and the route-manager tests still need the `.dev` sys.path fix (CG-5) when this CI is ported to PR #174.
+
+---
+
+## Adenda 2026-12-04 (ES)
+
+- **P0 #183 cerrado en la punta:** el commit `7512dd9b` había reintroducido el
+  dropper `utils/session.py` y su import. Retirados en `eb63ab0a` siguiendo el
+  contrato del guard (ausencia del fichero). Histórico conservado como
+  evidencia de auditoría, sin reescritura. Guard 3/3 verde, puerta ABIERTA,
+  suite 151 passed / 5 skipped / 81 xfailed / 6 xpassed / 0 failed.
+- **D6 resuelta** (ratificada por el mantenedor con el plan 2026-12-04):
+  `Comunidad/Index.html` (ES) → `index.html`; `Comunidad/index.html` (EN) →
+  `index_en.html`. Commit `d6d27f2f`.
+- **DQ-7:** `cache_dir` corregido al rootdir real; pytest 9.2 rechaza cualquier
+  `..` en `cache_dir` (limitación upstream documentada en el ini).
+- **DQ-8 / F2 mínimo:** puerta STM_DEF y sincronizador neuronal son puertas
+  bloqueantes de `verificar.ps1` (D4 se respeta: sin `.github` en raíz).
+- **DQ-3 hallazgo:** el PCK 2.9.6 real (`5d1ddef9…`, 508.086.360 B) no coincide
+  con lo declarado en `VERSION.json` (`9c9439…`, 509.257.972 B). Decisión
+  pendiente; la declaración no se toca.
+- Build WPF no verificable hoy en el sandbox (denegación de escrituras a
+  procesos .NET, quirk ambiental conocido); sin cambios C# en estos commits.
+
+## Addendum 2026-12-04 (EN)
+
+- **#183 P0 closed at the tip:** commit `7512dd9b` had reintroduced the
+  `utils/session.py` dropper and its import. Removed in `eb63ab0a` per the
+  guard contract (file must be absent). History kept as audit evidence, no
+  rewrite. Guard 3/3 green, gate OPEN, suite 151 passed / 0 failed.
+- **D6 resolved** (maintainer ratified via the 2026-12-04 plan): ES page is now
+  `index.html`, EN page `index_en.html` (commit `d6d27f2f`).
+- **DQ-7:** `cache_dir` fixed against the real rootdir; pytest 9.2 rejects any
+  `..` in `cache_dir` (upstream limitation documented in the ini).
+- **DQ-8 / F2 minimum:** STM_DEF gate and neural synchronizer are now blocking
+  gates in `verificar.ps1` (D4 respected: no root `.github`).
+- **DQ-3 finding:** the real 2.9.6 PCK (`5d1ddef9…`, 508,086,360 B) does not
+  match `VERSION.json` (`9c9439…`, 509,257,972 B). Decision pending.
+- WPF build unverifiable in today's sandbox (.NET write denials, known
+  environmental quirk); these commits touch no C#.

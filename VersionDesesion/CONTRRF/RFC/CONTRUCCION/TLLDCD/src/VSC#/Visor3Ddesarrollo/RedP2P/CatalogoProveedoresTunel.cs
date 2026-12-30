@@ -182,6 +182,27 @@ namespace Visor3D.RedP2P
         }
 
         /// <summary>
+        /// Catálogo restringido al flujo de cadena efímera de túneles: solo Cloudflare
+        /// Quick Tunnel, sin proveedores SSH de respaldo. El proveedor aparece siempre
+        /// (aunque <c>cloudflared.exe</c> aún no esté instalado) porque el motor lo
+        /// descarga al primer intento. Al ser el único proveedor, no se le aplica
+        /// cuarentena por fallos seguidos (solo un 429 explícito lo enfría brevemente)
+        /// para que un fallo transitorio no deje la cadena sin túneles.
+        /// </summary>
+        public static IReadOnlyList<ProveedorTunel> ObtenerSoloCloudflare()
+        {
+            string? cf = ResolverCloudflared();
+            return new[]
+            {
+                new ProveedorTunel(
+                    ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
+                    ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true,
+                    UmbralFallos: int.MaxValue,
+                    Cuarentena: TimeSpan.FromSeconds(20))
+            };
+        }
+
+        /// <summary>
         /// Resuelve la ruta de <c>cloudflared.exe</c> buscando en las ubicaciones habituales.
         /// No descarga: la descarga la hacen los módulos que la necesiten (evita efectos de red aquí).
         /// </summary>

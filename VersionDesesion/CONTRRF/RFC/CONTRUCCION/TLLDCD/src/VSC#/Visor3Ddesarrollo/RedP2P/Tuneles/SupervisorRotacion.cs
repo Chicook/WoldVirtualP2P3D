@@ -26,6 +26,8 @@ namespace Visor3D.RedP2P.Tuneles
         private const string CausaRenovacion = "limite-tiempo";
         private const string CausaSinUrl = "sin-url";
         private const string CausaLimite429 = "limite-429";
+        private const int AvisoDnsSeg = 60;
+        private const int EsperaGraciaDnsSeg = 5;
 
         private readonly RotadorTuneles _rotador;
         private readonly GestorProcesosTunel _gestor;
@@ -57,6 +59,9 @@ namespace Visor3D.RedP2P.Tuneles
 
         /// <summary>URL pública anunciada (null hasta que el health-check responde).</summary>
         public string? UrlActual { get { lock (_sync) return _urlActual; } }
+
+        /// <summary>Espera entre reintentos del health-check inicial con DNS pendiente (ajustable en pruebas).</summary>
+        internal TimeSpan IntervaloGraciaDns { get; set; } = TimeSpan.FromSeconds(EsperaGraciaDnsSeg);
 
         /// <summary>Nombre legible del proveedor activo.</summary>
         public string? ProveedorActual { get { lock (_sync) return _proveedorActual; } }
@@ -123,7 +128,7 @@ namespace Visor3D.RedP2P.Tuneles
                         }
 
                         ResultadoSalud saludInicial = await SaludInicialConGraciaAsync(
-                            sesion.Url, prov.EsCloudflare, token).ConfigureAwait(false);
+                            sesion, prov.EsCloudflare, token).ConfigureAwait(false);
 
                         if (!saludInicial.Ok)
                         {
@@ -184,26 +189,38 @@ namespace Visor3D.RedP2P.Tuneles
 
         /// <summary>
         /// Health-check inicial con gracia de propagación DNS para subdominios recién creados
-        /// (*.trycloudflare.com): hasta 45 s de reintentos solo mientras el motivo sea dns-pendiente.
+        /// (*.trycloudflare.com): igual que <c>P2PTunnelManager</c>, mientras el motivo sea
+        /// <c>dns-pendiente</c> y el proceso viva se reintenta sin descartar el túnel (relanzarlo
+        /// solo crearía otro subdominio con el mismo retraso). Si el proceso termina o el motivo
+        /// cambia (429, timeout, 5xx…), devuelve el resultado para rotar.
         /// </summary>
         private async Task<ResultadoSalud> SaludInicialConGraciaAsync(
-            string url, bool esCloudflare, CancellationToken token)
+            SesionTunel sesion, bool esCloudflare, CancellationToken token)
         {
-            var inicio = DateTimeOffset.UtcNow;
+            DateTime ultimoAvisoDns = DateTime.MinValue;
             while (true)
             {
-                ResultadoSalud r = await _salud.ComprobarAsync(url, token).ConfigureAwait(false);
-                if (r.Ok || !esCloudflare || r.Motivo != "dns-pendiente" ||
-                    (DateTimeOffset.UtcNow - inicio).TotalSeconds >= 45)
+                ResultadoSalud r = await _salud.ComprobarAsync(sesion.Url, token).ConfigureAwait(false);
+                if (r.Ok || !esCloudflare || r.Motivo != "dns-pendiente" || sesion.HaTerminado)
                     return r;
-                await Task.Delay(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
+
+                DateTime ahora = DateTime.UtcNow;
+                if (ultimoAvisoDns == DateTime.MinValue ||
+                    (ahora - ultimoAvisoDns).TotalSeconds >= AvisoDnsSeg)
+                {
+                    ultimoAvisoDns = ahora;
+                    TunelLog.Info($"[Rotacion/{_slot}] Esperando propagación DNS local para {sesion.Url}; el túnel sigue vivo y no se descarta.");
+                }
+                await Task.Delay(IntervaloGraciaDns, token).ConfigureAwait(false);
             }
         }
 
         /// <summary>
         /// Vigila la sesión publicada. Devuelve la causa del corte, o null si se canceló.
         /// Renueva por tiempo, detecta la muerte del proceso y tolera los fallos de salud
-        /// configurados antes de rotar; el 429 rota de inmediato.
+        /// configurados antes de rotar; el 429 rota de inmediato. En Cloudflare,
+        /// <c>dns-pendiente</c> no cuenta como fallo mientras el proceso viva (misma
+        /// protección que <c>P2PTunnelManager</c> para no relanzar en bucle).
         /// </summary>
         private async Task<(string? Causa, ResultadoSalud? Salud)> VigilarAsync(
             SesionTunel sesion,
@@ -211,6 +228,7 @@ namespace Visor3D.RedP2P.Tuneles
             CancellationToken token)
         {
             int fallosSalud = 0;
+            DateTime ultimoAvisoDns = DateTime.MinValue;
 
             while (!token.IsCancellationRequested)
             {
@@ -235,11 +253,24 @@ namespace Visor3D.RedP2P.Tuneles
                 if (salud.Ok)
                 {
                     fallosSalud = 0;
+                    ultimoAvisoDns = DateTime.MinValue;
                     continue;
                 }
 
                 if (salud.Motivo == CausaLimite429)
                     return ("salud:" + salud.Motivo, salud);
+
+                if (salud.Motivo == "dns-pendiente" && proveedor.EsCloudflare)
+                {
+                    DateTime ahora = DateTime.UtcNow;
+                    if (ultimoAvisoDns == DateTime.MinValue ||
+                        (ahora - ultimoAvisoDns).TotalSeconds >= AvisoDnsSeg)
+                    {
+                        ultimoAvisoDns = ahora;
+                        TunelLog.Info($"[Rotacion/{_slot}] Esperando propagación DNS local para {sesion.Url}; el túnel sigue publicado y no se relanza.");
+                    }
+                    continue;
+                }
 
                 fallosSalud++;
                 TunelLog.Info($"[Rotacion/{_slot}] Health-check {fallosSalud}/{_fallosSaludParaRotar} falló: {salud.Motivo}.");

@@ -158,6 +158,9 @@ static func id_valido(id: String) -> bool:
 static func crear(id: String) -> Node3D:
 	var m := modelo(id)
 	if m.is_empty():
+		# El servidor DAO puede devolver la ruta de la escena en vez del id.
+		m = modelo(id_de_ruta(id))
+	if m.is_empty():
 		return null
 	var ruta := str(m["escena"])
 	if not ResourceLoader.exists(ruta):

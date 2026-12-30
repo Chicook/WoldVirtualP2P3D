@@ -1,17 +1,9 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using Visor3D.RedP2P;
 
 namespace WoldVirtual.Servidor.Modulos.Tuneles;
 
-/// <summary>
-/// Publica el servidor local con un túnel saliente efímero opcional.
-///
-/// Delega en <see cref="CatalogoProveedoresTunel"/> la lista de proveedores, sus argumentos,
-/// el patrón de URL y el tiempo de espera (una sola fuente de verdad compartida con el visor,
-/// hallazgo H-08). Persiste el PID del proceso de túnel con <see cref="TunnelProcessRegistry"/>
-/// para poder eliminar un huérfano si el servidor cae sin cierre limpio (efimeridad).
-/// </summary>
+/// <summary>Publica el servidor local con un túnel saliente efímero opcional.</summary>
 public sealed class TunnelModule : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -21,7 +13,6 @@ public sealed class TunnelModule : IAsyncDisposable
     private string? _publicUrl;
     private string _provider = "ninguno";
     private string? _error;
-    private string _slot = "servidor";
 
     /// <summary>Slot del registro de PID: hay un único túnel por instancia de servidor.</summary>
     private const string Slot = "servidor";
@@ -51,7 +42,7 @@ public sealed class TunnelModule : IAsyncDisposable
     public async Task DetenerAsync()
     {
         if (_stop is null) return;
-        try { _stop.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
+        try { _stop.Cancel(); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
         RegistroPidTunel.MatarYOlvidar(Slot, process);
@@ -64,47 +55,35 @@ public sealed class TunnelModule : IAsyncDisposable
     private async Task RunLoopAsync(int port, CancellationToken ct)
     {
         var delay = TimeSpan.FromSeconds(4);
-        int idx = 0;
         while (!ct.IsCancellationRequested)
         {
-            var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
-            if (candidatos.Count == 0)
+            var preferencia = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER");
+            var launch = string.Equals(preferencia, "ssh", StringComparison.OrdinalIgnoreCase)
+                ? FindSsh()
+                : FindCloudflared() ?? FindSsh();
+            if (launch is null)
             {
                 SetError("Instala cloudflared o activa OpenSSH para publicar el host.");
-                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
-                delay = SiguienteBackoff(delay);
+                await PauseAsync(TimeSpan.FromSeconds(10), ct);
                 continue;
             }
 
-            var cand = candidatos[idx++ % candidatos.Count];
-            if (string.IsNullOrWhiteSpace(cand.Ejecutable))
-            {
-                SetError($"El proveedor {cand.Nombre} no tiene ejecutable disponible.");
-                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
-                delay = SiguienteBackoff(delay);
-                continue;
-            }
-
-            IDisposable? turno = null;
             try
             {
-                // Turno por proveedor: serializa los intentos para no chocar con el límite 1-túnel/IP.
-                turno = await CatalogoProveedoresTunel.AdquirirTurnoAsync(cand.Clave, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-
                 var urlSource = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-                var start = new ProcessStartInfo(cand.Ejecutable!) { UseShellExecute = false, CreateNoWindow = true };
-                start.Arguments = string.Format(cand.PlantillaArgs, port);
+                var start = new ProcessStartInfo(launch.Value.File) { UseShellExecute = false, CreateNoWindow = true };
+                foreach (var arg in launch.Value.Args(port)) start.ArgumentList.Add(arg);
                 start.RedirectStandardOutput = true;
                 start.RedirectStandardError = true;
                 var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-                process.OutputDataReceived += (_, e) => Scan(e.Data, cand.PatronUrl, urlSource);
-                process.ErrorDataReceived += (_, e) => Scan(e.Data, cand.PatronUrl, urlSource);
+                process.OutputDataReceived += (_, e) => Scan(e.Data, urlSource);
+                process.ErrorDataReceived += (_, e) => Scan(e.Data, urlSource);
                 if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar el cliente de túnel.");
                 process.BeginOutputReadLine(); process.BeginErrorReadLine();
                 RegistroPidTunel.Persistir(Slot, process.Id);
                 lock (_gate) { _process = process; _provider = launch.Value.Name; _error = null; _publicUrl = null; }
 
-                var timeout = Task.Delay(cand.TimeoutMs, ct);
+                var timeout = Task.Delay(TimeSpan.FromSeconds(35), ct);
                 var completed = await Task.WhenAny(urlSource.Task, process.WaitForExitAsync(ct), timeout);
                 if (completed == urlSource.Task)
                 {
@@ -116,32 +95,24 @@ public sealed class TunnelModule : IAsyncDisposable
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
                 RegistroPidTunel.MatarYOlvidar(Slot, process);
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
-                TunnelProcessRegistry.Olvidar(_slot);
-                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
-                delay = SiguienteBackoff(delay);
+                await PauseAsync(delay, ct);
+                delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 1.5));
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
                 SetError(ex.Message);
-                await PauseAsync(CatalogoProveedoresTunel.ConJitter(delay), ct);
-                delay = SiguienteBackoff(delay);
-            }
-            finally
-            {
-                turno?.Dispose();
+                await PauseAsync(delay, ct);
+                delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 1.5));
             }
         }
     }
 
-    /// <summary>Calcula el siguiente backoff exponencial (máx. 30 s); el jitter se aplica al pausar.</summary>
-    private static TimeSpan SiguienteBackoff(TimeSpan actual)
-        => TimeSpan.FromSeconds(Math.Min(30, actual.TotalSeconds * 1.5));
-
-    private static void Scan(string? line, string patron, TaskCompletionSource<string> source)
+    private static void Scan(string? line, TaskCompletionSource<string> source)
     {
         if (string.IsNullOrWhiteSpace(line) || source.Task.IsCompleted) return;
-        var url = Regex.Match(line, patron, RegexOptions.IgnoreCase);
+        var url = Regex.Match(line, @"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
+        if (!url.Success) url = Regex.Match(line, @"https?://[a-z0-9-]+\.lhr\.life", RegexOptions.IgnoreCase);
         if (url.Success) source.TrySetResult(url.Value.TrimEnd('/'));
     }
 

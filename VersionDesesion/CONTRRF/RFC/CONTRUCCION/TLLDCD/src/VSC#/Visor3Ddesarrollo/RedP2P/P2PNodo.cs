@@ -60,6 +60,7 @@ namespace Visor3D.RedP2P
         private readonly Dictionary<string, PresenciaPar> _presencia = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ReplicaEstadoMundo> _replicas = new(StringComparer.OrdinalIgnoreCase);
         private string _urlPropia = "";
+        private SenalTunelPublicada? _senalPublicada;
         private string _tokenSesion = CriptoSegura.NuevoTokenHex();
 
         public int Puerto { get; }
@@ -105,20 +106,6 @@ namespace Visor3D.RedP2P
         /// <summary>Disparado cuando cambia el número estimado de usuarios activos.</summary>
         public event Action<int>? UsuariosActivosCambiado;
 
-        /// <summary>
-        /// Señal de invitación propia, en JSON. La sirve <c>GET /senal</c> para
-        /// que otro nodo de la red local la ingiera sin pasar por el portal.
-        /// </summary>
-        public string? SenalPropia { get; set; }
-
-        /// <summary>
-        /// Proveedor dinámico de señal propia; si se define, se evalúa en cada <c>GET /senal</c>.
-        /// </summary>
-        public Func<string?>? ProveedorSenalPropia { get; set; }
-
-        /// <summary>Disparado al recibir la señal de otro nodo en <c>POST /senal</c>.</summary>
-        public event Action<string?>? SenalRecibida;
-
         public P2PNodo(int puerto, string nombreUsuario)
         {
             Puerto = puerto;
@@ -161,6 +148,17 @@ namespace Visor3D.RedP2P
         public void EstablecerUrlPropia(string url)
         {
             lock (_sync) _urlPropia = NormalizarUrl(url);
+        }
+
+        public SenalTunelPublicada? SenalPublicada
+        {
+            get { lock (_sync) return _senalPublicada; }
+        }
+
+        /// <summary>Señal firmada del túnel propio que otros nodos pueden verificar.</summary>
+        public void EstablecerSenalPublicada(SenalTunelPublicada? senal)
+        {
+            lock (_sync) _senalPublicada = senal;
         }
 
         public List<string> ObtenerPares()
@@ -360,6 +358,8 @@ namespace Visor3D.RedP2P
                 }
                 else if (ruta == "/info")
                 {
+                    SenalTunelPublicada? senalInfo;
+                    lock (_sync) senalInfo = _senalPublicada;
                     await ResponderAsync(res, 200, new
                     {
                         nodo = _nombreUsuario,
@@ -527,16 +527,6 @@ namespace Visor3D.RedP2P
         private static async Task ResponderAsync(HttpListenerResponse res, int codigo, object payload)
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-            res.StatusCode = codigo;
-            res.ContentType = "application/json; charset=utf-8";
-            res.ContentLength64 = bytes.Length;
-            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
-        }
-
-        /// <summary>Responde un cuerpo JSON ya serializado (p. ej. la señal propia firmada).</summary>
-        private static async Task ResponderTextoAsync(HttpListenerResponse res, int codigo, string json)
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(json);
             res.StatusCode = codigo;
             res.ContentType = "application/json; charset=utf-8";
             res.ContentLength64 = bytes.Length;

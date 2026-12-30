@@ -174,6 +174,7 @@ namespace Visor3D
                 _timerLucia?.Stop();
                 _timerBlockchain?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
+                try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -224,12 +225,8 @@ namespace Visor3D
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
-            string? instPreview = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
-            string previewRoot = string.IsNullOrEmpty(instPreview)
-                ? "preview_userdata"
-                : "preview_userdata_" + instPreview;
             _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, previewRoot, "Godot", "app_userdata", "WoldVirtualP2P3D");
+                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
             _rutaDatosGodot = _sesionSemilla.UserDataActiva;
@@ -260,39 +257,33 @@ namespace Visor3D
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
-            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") != "1")
+            _timerLucia = new System.Windows.Threading.DispatcherTimer
             {
-                _timerLucia = new System.Windows.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromSeconds(6)
-                };
-                _timerLucia.Tick += async (s, e) =>
-                {
-                    if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
-                    _iniciandoLucia = true;
-                    try { await IniciarServidorLuciaAsync(); }
-                    finally { _iniciandoLucia = false; }
-                };
-                _timerLucia.Start();
-            }
+                Interval = TimeSpan.FromSeconds(6)
+            };
+            _timerLucia.Tick += async (s, e) =>
+            {
+                if (_iniciandoLucia) return;
+                _iniciandoLucia = true;
+                try { await IniciarServidorLuciaAsync(); }
+                finally { _iniciandoLucia = false; }
+            };
+            _timerLucia.Start();
 
             // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
             // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
-            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") != "1")
+            _timerBlockchain = new System.Windows.Threading.DispatcherTimer
             {
-                _timerBlockchain = new System.Windows.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromSeconds(10)
-                };
-                _timerBlockchain.Tick += async (s, e) =>
-                {
-                    if (_iniciandoBlockchain) return;
-                    _iniciandoBlockchain = true;
-                    try { await VigilarBlockchainAsync(); }
-                    finally { _iniciandoBlockchain = false; }
-                };
-                _timerBlockchain.Start();
-            }
+                Interval = TimeSpan.FromSeconds(10)
+            };
+            _timerBlockchain.Tick += async (s, e) =>
+            {
+                if (_iniciandoBlockchain) return;
+                _iniciandoBlockchain = true;
+                try { await VigilarBlockchainAsync(); }
+                finally { _iniciandoBlockchain = false; }
+            };
+            _timerBlockchain.Start();
         }
 
         private async Task VigilarBlockchainAsync()
@@ -515,6 +506,7 @@ namespace Visor3D
             _p2pServicio?.Dispose();
             _p2pServicio = null;
             DetenerTunelWebNodo();
+            try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             BannerP2P.Visibility = Visibility.Collapsed;
             TxtUrlP2P.Text = "";
             _urlPublica = "";

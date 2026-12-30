@@ -95,12 +95,17 @@ namespace Visor3D.RedP2P
         }
 
         public P2PTunnelManager(int puertoLocal = -1, string? slot = null, string rutaSalud = "/",
-            RotadorTuneles? rotador = null, Func<VerificadorSalud>? fabricaSalud = null)
+            RotadorTuneles? rotador = null, Func<VerificadorSalud>? fabricaSalud = null, bool soloCloudflare = false)
         {
             if (puertoLocal < 0) puertoLocal = ConfigRed.PuertoApiP2P;
             PuertoLocal = puertoLocal;
             _slot = $"p2p-{puertoLocal}";
         }
+
+        /// <summary>True si el gestor está restringido a Cloudflare Quick Tunnel (flujo de cadena efímera).</summary>
+        public bool SoloCloudflare { get; }
+
+        internal RotadorTuneles RotadorPruebas => _rotador;
 
         /// <summary>
         /// Arranca (de forma no bloqueante) el bucle de vigilancia del túnel. Es idempotente:
@@ -228,6 +233,8 @@ namespace Visor3D.RedP2P
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            if (cand.EsCloudflare)
+                EstadoSesionTunel.AplicarPerfilEfimero(psi);
 
             Process? proc = null;
             IDisposable? turno = null;
@@ -364,16 +371,6 @@ namespace Visor3D.RedP2P
             }
 
             await IniciarAsync().ConfigureAwait(false);
-        }
-
-        /// <summary>
-        /// Reinicia solo el túnel público: cierra el proceso actual y vuelve a arrancar
-        /// el bucle de vigilancia. El nodo local sigue atendiendo.
-        /// </summary>
-        public Task ReiniciarAsync()
-        {
-            Detener();
-            return IniciarAsync();
         }
 
         /// <summary>

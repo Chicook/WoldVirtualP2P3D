@@ -9,11 +9,13 @@ const PUERTO_BEACON := 8912
 const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
+const PASO_INSTANCIA := 20
+const MAX_INSTANCIAS_LOCALES := 50
 
-# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24 bytes
-# ("WOLDVIRTUAL_HOST_WS_8911"): BALIZA_MAX_BYTES descarta datagramas mayores
-# (ruido o intento de amplificacion) y BALIZA_MARCA fija el prefijo exacto que
-# deben respetar tambien el C# (DescubrimientoP2P) y el emisor (ChunkManager).
+# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24-36 bytes:
+# BALIZA_MAX_BYTES descarta datagramas mayores (ruido o intento de amplificación)
+# y BALIZA_MARCA fija el prefijo exacto que respetan C# (DescubrimientoP2P) y el
+# emisor (ChunkManager). Es una sugerencia de descubrimiento, no una identidad.
 const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
 const BALIZA_MAX_BYTES := 128
 
@@ -29,10 +31,23 @@ static func sesion_validada() -> bool:
 static func limpiar_validacion() -> void:
 	_objetivo_validado.clear()
 
+# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
+static var _objetivo_validado: Dictionary = {}
 
-## Devuelve {host, port, force_host, is_client, invitacion, source}.
+static func guardar_validacion(objetivo: Dictionary) -> void:
+	_objetivo_validado = objetivo.duplicate(true)
+
+static func sesion_validada() -> bool:
+	return not _objetivo_validado.is_empty()
+
+static func limpiar_validacion() -> void:
+	_objetivo_validado.clear()
+
+
+## Devuelve {host, port, force_host, is_client, invitacion, nodo_id_corto, source}.
 ## `invitacion` es la credencial de la sesión que el proxy del anfitrión exige
 ## en el handshake WebSocket (`?invitacion=`); sin ella no se entra al mundo.
+## `nodo_id_corto` es la huella de 16 hex de la identidad del nodo anfitrión.
 static func resolver_objetivo() -> Dictionary:
 	if sesion_validada():
 		return _objetivo_validado.duplicate(true)
@@ -42,6 +57,7 @@ static func resolver_objetivo() -> Dictionary:
 		"force_host": false,
 		"is_client": false,
 		"invitacion": "",
+		"nodo_id_corto": "",
 		"source": "predeterminado (loopback local)"
 	}
 
@@ -148,12 +164,14 @@ static func resolver_objetivo() -> Dictionary:
 					var rol: String = str(j.get("rolEfectivo", "")).strip_edges()
 					var p_url: String = str(j.get("peerUrl", "")).strip_edges()
 					var p_invitacion: String = str(j.get("invitacion", "")).strip_edges()
+					var p_nodo_corto: String = str(j.get("nodoIdCorto", "")).strip_edges().to_lower()
 
 					# El anfitrión también publica su propio `peerUrl` (el túnel que
 					# comparte). Sin esta comprobación se interpretaba a sí mismo como
 					# cliente y se quedaba sin isla. Manda el rol explícito.
 					if not es_cliente and (es_primero or rol == "servidor_local"):
 						res["force_host"] = true
+						res["nodo_id_corto"] = p_nodo_corto
 						res["source"] = "p2p_session.json (anfitrión local: " + ruta + ")"
 						return res
 
@@ -162,6 +180,7 @@ static func resolver_objetivo() -> Dictionary:
 						res["port"] = remote_port if remote_port > 0 else PUERTO_WS
 						res["is_client"] = true
 						res["invitacion"] = p_invitacion
+						res["nodo_id_corto"] = p_nodo_corto
 						res["source"] = "p2p_session.json (remoteIp explicito: " + ruta + ")"
 						return res
 
@@ -172,6 +191,7 @@ static func resolver_objetivo() -> Dictionary:
 							res["port"] = parsed["port"]
 							res["is_client"] = true
 							res["invitacion"] = p_invitacion if not p_invitacion.is_empty() else token_de_url(p_url)
+							res["nodo_id_corto"] = p_nodo_corto
 							res["source"] = "p2p_session.json (peerUrl: " + ruta + ")"
 							return res
 
@@ -180,11 +200,13 @@ static func resolver_objetivo() -> Dictionary:
 						res["port"] = remote_port if remote_port > 0 else PUERTO_WS
 						res["is_client"] = true
 						res["invitacion"] = p_invitacion
+						res["nodo_id_corto"] = p_nodo_corto
 						res["source"] = "p2p_session.json (cliente explícito)"
 						return res
 
 					if es_primero:
 						res["force_host"] = true
+						res["nodo_id_corto"] = p_nodo_corto
 						res["source"] = "p2p_session.json (esPrimerUsuario=true)"
 						return res
 
@@ -194,6 +216,7 @@ static func resolver_objetivo() -> Dictionary:
 		res["host"] = lan_host["host"]
 		res["port"] = int(lan_host.get("port", PUERTO_WS))
 		res["is_client"] = true
+		res["nodo_id_corto"] = str(lan_host.get("nodo_id_corto", ""))
 		res["source"] = "Auto-descubrimiento en red local (Beacon UDP LAN)"
 		return res
 
@@ -282,6 +305,112 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 	return {"host": host, "port": port}
 
 
+## Puerto WebSocket anunciado en la baliza, o 0 si el texto no tiene la forma
+## exacta `WOLDVIRTUAL_HOST_WS_<puerto>[_API_<puerto>][_N_<16hex>]`.
+static func parsear_puerto_ws_baliza(msg: String) -> int:
+	var prefijo := BALIZA_MARCA + "_WS_"
+	if not msg.begins_with(prefijo):
+		return 0
+	var resto := msg.substr(prefijo.length())
+	var cola := ""
+	var corte := resto.find("_")
+	if corte >= 0:
+		cola = resto.substr(corte)
+		resto = resto.substr(0, corte)
+	if not resto.is_valid_int() or resto.begins_with("-") or resto.begins_with("+"):
+		return 0
+	var puerto := int(resto)
+	if puerto <= 0 or puerto > 65535:
+		return 0
+	if not cola.is_empty():
+		var prefijo_api := "_API_"
+		if cola.begins_with(prefijo_api):
+			var api := cola.substr(prefijo_api.length())
+			var cola_nodo := ""
+			var corte_api := api.find("_")
+			if corte_api >= 0:
+				cola_nodo = api.substr(corte_api)
+				api = api.substr(0, corte_api)
+			if not api.is_valid_int() or api.begins_with("-") or api.begins_with("+"):
+				return 0
+			var puerto_api := int(api)
+			if puerto_api <= 0 or puerto_api > 65535:
+				return 0
+			if not cola_nodo.is_empty() and not es_huella_nodo_baliza(cola_nodo):
+				return 0
+		elif not es_huella_nodo_baliza(cola):
+			return 0
+	return puerto
+
+
+## Huella corta (16 hex minúsculas) de la identidad del nodo en la baliza
+## (`_N_<16hex>`), o "" si no viene o no tiene la forma exacta.
+static func huella_nodo_baliza(msg: String) -> String:
+	var marca := "_N_"
+	var idx := msg.rfind(marca)
+	if idx < 0:
+		return ""
+	var huella := msg.substr(idx + marca.length())
+	if not es_huella_nodo_baliza(marca + huella):
+		return ""
+	return huella
+
+
+static func es_huella_nodo_baliza(s: String) -> bool:
+	if not s.begins_with("_N_"):
+		return false
+	var h := s.substr(3)
+	if h.length() != 16:
+		return false
+	for i in range(h.length()):
+		var c := h[i]
+		if not ((c >= "0" and c <= "9") or (c >= "a" and c <= "f")):
+			return false
+	return true
+
+
+## Huella corta del nodo local según el canal de confianza que publica C#
+## (user://canal_local.json) o la identidad persistente; "" si no existe.
+static func nodo_id_local_corto() -> String:
+	for ruta in ["user://canal_local.json", "user://identidad_nodo.json"]:
+		if not FileAccess.file_exists(ruta):
+			continue
+		var fa := FileAccess.open(ruta, FileAccess.READ)
+		if fa == null:
+			continue
+		var txt := fa.get_as_text()
+		fa.close()
+		var j = JSON.parse_string(txt)
+		if not (j is Dictionary):
+			continue
+		var nodo_id := str(j.get("nodo_id", "")).strip_edges().to_lower()
+		if nodo_id.length() >= 16:
+			return nodo_id.substr(0, 16)
+	return ""
+
+
+## La baliza sólo se acepta desde la red local (IPv4 privada, loopback o enlace local).
+static func ip_lan_permitida(ip: String) -> bool:
+	if not ip.is_valid_ip_address():
+		return false
+	var partes := ip.split(".")
+	if partes.size() != 4:
+		return false
+	var a := int(partes[0])
+	var b := int(partes[1])
+	if a == 10:
+		return true
+	if a == 172 and b >= 16 and b <= 31:
+		return true
+	if a == 192 and b == 168:
+		return true
+	if a == 127:
+		return true
+	if a == 169 and b == 254:
+		return true
+	return false
+
+
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
 	var bind_err := listener.bind(PUERTO_BEACON)
@@ -293,31 +422,20 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 		OS.delay_msec(25)
 		if listener.get_available_packet_count() > 0:
 			var pkt := listener.get_packet()
+			if pkt.size() > BALIZA_MAX_BYTES:
+				continue
 			var msg := pkt.get_string_from_utf8()
 			var sender_ip := listener.get_packet_ip()
-			# El anuncio UDP es una sugerencia de descubrimiento, nunca una prueba
-			# de identidad (R-04). Se descarta todo lo que no encaje en la forma
-			# acordada: tamaño fuera de cota, prefijo distinto o ausencia del
-			# separador _WS_. La identidad real se confirma en el handshake WS.
-			var baliza_valida: bool = pkt.size() <= BALIZA_MAX_BYTES \
-				and msg.begins_with(BALIZA_MARCA) \
-				and not sender_ip.is_empty() \
-				and msg.find("_WS_") >= 0
-			if baliza_valida:
+			var beacon_port := parsear_puerto_ws_baliza(msg)
+			if beacon_port > 0 and ip_lan_permitida(sender_ip):
 				var mis_ips := IP.get_local_addresses()
 				if not mis_ips.has(sender_ip) and sender_ip != "127.0.0.1":
 					listener.close()
-					var beacon_port := PUERTO_WS
-					var idx_ws := msg.find("_WS_")
-					if idx_ws >= 0:
-						var resto := msg.substr(idx_ws + 4)
-						var corte := resto.find("_")
-						if corte >= 0:
-							resto = resto.substr(0, corte)
-						var p_sub := int(resto.strip_edges())
-						if p_sub > 0 and p_sub <= 65535:
-							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)
-					return {"host": sender_ip, "port": beacon_port}
+					return {
+						"host": sender_ip,
+						"port": beacon_port,
+						"nodo_id_corto": huella_nodo_baliza(msg)
+					}
 	listener.close()
 	return {}

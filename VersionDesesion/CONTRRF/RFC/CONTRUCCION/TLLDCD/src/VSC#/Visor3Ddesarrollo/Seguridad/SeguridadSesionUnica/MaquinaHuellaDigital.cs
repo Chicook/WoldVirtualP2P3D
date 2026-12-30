@@ -1,4 +1,5 @@
 using System;
+using Visor3D.Services;
 using System.Collections.Generic;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -6,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {
@@ -110,7 +112,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     Marshal.FreeHGlobal(buffer);
                 }
             }
-            catch { /* intencional: tabla SMBIOS no disponible; se degrada a null */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("MaquinaHuellaDigital: error obteniendo tabla SMBIOS", ex);
+            }
             return null;
         }
 
@@ -144,7 +149,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { /* intencional: fallback WMI best-effort de placa base */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("MaquinaHuellaDigital: error WMI BaseBoard", ex);
+                }
             }
 
             try
@@ -156,8 +164,11 @@ namespace Visor3D.Seguridad.SesionUnica
                     cpu = $"{obj["ProcessorId"]}";
                     break;
                 }
-            }
-            catch { /* intencional: WMI de CPU opcional; se ignora el fallo */ }
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("MaquinaHuellaDigital: error WMI Processor", ex);
+                }
 
             if (string.IsNullOrEmpty(bios))
             {
@@ -170,7 +181,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         break;
                     }
                 }
-                catch { /* intencional: fallback WMI best-effort de BIOS */ }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("MaquinaHuellaDigital: error WMI BaseBoard", ex);
+                }
             }
 
             try
@@ -182,16 +196,22 @@ namespace Visor3D.Seguridad.SesionUnica
                     disk = $"{obj["SerialNumber"]}";
                     break;
                 }
-            }
-            catch { /* intencional: WMI de disco opcional; se ignora el fallo */ }
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("MaquinaHuellaDigital: error WMI Processor", ex);
+                }
 
             try
             {
                 // MachineGuid nativo de Windows (Registry) sin sobrecarga WMI
                 using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
                 machineGuid = key?.GetValue("MachineGuid")?.ToString() ?? "";
-            }
-            catch { /* intencional: lectura de registro opcional; cae a MachineName */ }
+                }
+                catch (Exception ex)
+                {
+                    VisorLog.Error("MaquinaHuellaDigital: error WMI Processor", ex);
+                }
 
             if (string.IsNullOrWhiteSpace(machineGuid))
                 machineGuid = Environment.MachineName;

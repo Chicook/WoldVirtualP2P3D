@@ -11,7 +11,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
-using System.Linq;
 using Visor3D.RedP2P;
 using Visor3D.Seguridad.Blindaje;
 
@@ -47,8 +46,25 @@ namespace Visor3D.Services.P2PIPFS
         /// <summary>URL del gateway local en puerto 8082 para acceder a cualquier CID IPFS.</summary>
         public string LocalIpfsGatewayUrl => $"http://127.0.0.1:{Port}/ipfs/";
 
-        /// <summary>True si hay un t├║mel SSH reverso activo hacia internet.</summary>
-        public bool IsTunnelActive => _tunnelProcess != null && !_tunnelProcess.HasExited;
+        /// <summary>True si el gestor de túnel unificado tiene proceso vivo y URL pública.</summary>
+        public bool IsTunnelActive => _tunel.Activo;
+
+        /// <summary>True si el túnel activo corre en modo degradado (SSH gratuito) vs Cloudflare.</summary>
+        public bool IsDegradedMode => _tunel.EsModoDegradado;
+
+        /// <summary>Identificador efímero del túnel usado para firmar la señal WVP-TUNEL-V1.</summary>
+        public string TunelId => _tunelId;
+
+        internal P2PTunnelManager TunelPruebas => _tunel;
+
+        /// <summary>URL pública del túnel WebNodo, o null si no hay túnel activo.</summary>
+        public string? UrlTunelPublica { get { lock (_senalSync) return _urlTunel; } }
+
+        /// <summary>Disparado cuando el watchdog detecta que el túnel cayó (T2-03).</summary>
+        public event Action? OnTunnelDied;
+
+        /// <summary>Disparado cuando el watchdog reestablece exitosamente el túnel (T2-03).</summary>
+        public event Action<string>? OnTunnelReconnected;
 
         // ÔöÇÔöÇ Campos privados ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private HttpListener             _listener;
@@ -58,9 +74,12 @@ namespace Visor3D.Services.P2PIPFS
 
         private IpfsManager?             _ipfsManager;
         private IpfsPublisher?           _ipfsPublisher;
-        private Process?                 _tunnelProcess;   // Proceso SSH del túnel reverso activo
-        // Slot del registro de PID persistido (permite barrer huérfanos de este túnel tras un crash).
-        private const string             TunelSlot = "webnodo-p2p";
+        private readonly P2PTunnelManager _tunel;
+        private readonly string           _tunelId = CriptoSegura.NuevoTokenHex();
+        private readonly object           _senalSync = new();
+        private string?                   _urlTunel;
+        private SenalTunelPublicada?      _senalActual;
+        private TaskCompletionSource<string?>? _esperaUrlTunel;
         private int                      _internalPort;
         private TcpListener?             _proxyListener;   // Proxy TCP local para reescribir Host header
 
@@ -94,6 +113,12 @@ namespace Visor3D.Services.P2PIPFS
 
             // TimeOut global generoso para archivos grandes
             _http.Timeout = TimeSpan.FromMinutes(20);
+
+            _tunel = new P2PTunnelManager(Port, "webnodo", "/status", soloCloudflare: true);
+            _tunel.UrlObtenida += OnTunelUrlObtenida;
+            _tunel.TunnelMuerto += OnTunelCaido;
+            _tunel.Reintentando += (intento, espera) => LogStatus($"Reintentando túnel ({intento}) en {espera} s...");
+            _tunel.FalloConexion += motivo => Debug.WriteLine($"[Tunel] {motivo}");
         }
 
         // ÔöÇÔöÇ Inicio ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -110,8 +135,7 @@ namespace Visor3D.Services.P2PIPFS
                 _proxyListener.Start();
                 Task.Run(() => ProxyLoop(_cts.Token));
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[Proxy-Start] Error: {ex.Message}");
                 LogStatus($"ÔÜá´©Å Error iniciando proxy local: {ex.Message}");
             }
@@ -134,14 +158,12 @@ namespace Visor3D.Services.P2PIPFS
                 _proxyListener = null;
             }
 
-            // Matar t├║mel SSH ÔÇö cuando muere, la URL p├║blica deja de funcionar (dise├▒o intencional)
-            if (_tunnelProcess != null)
-            {
-                try { _tunnelProcess.Kill(entireProcessTree: true); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                try { _tunnelProcess.Dispose(); }                    catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
-                Visor3D.RedP2P.TunnelProcessRegistry.MatarYOlvidar("webnodo", _tunnelProcess);
-                _tunnelProcess = null;
-            }
+            // Detener el gestor de túnel unificado: al morir, la URL pública deja de funcionar
+            try { _tunel.Detener(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { _tunel.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            lock (_senalSync) { _urlTunel = null; _senalActual = null; }
+            Interlocked.Exchange(ref _esperaUrlTunel, null)?.TrySetResult(null);
 
             if (_listener?.IsListening == true)
                 try { _listener.Stop(); _listener.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
@@ -161,35 +183,27 @@ namespace Visor3D.Services.P2PIPFS
         // ÔöÇÔöÇ Flujo principal: T├║mel SSH (prioritario) ÔåÆ IPFS/CDN (background) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private async Task RunMainFlowAsync()
         {
-            // Paso 1 ÔÇö Generar ZIP
             GenerateRepositoryZip();
             if (!ZipReady)
             {
-                LogStatus("ÔØî Error generando ZIP. Solo enlace local disponible.");
+                LogStatus("❌ Error generando ZIP. Solo enlace local disponible.");
                 GatewayUrl = LocalUrl;
                 return;
             }
 
             double mb = GetFileSizeMB(ZipPath);
-            LogStatus($"Ô£à ZIP listo ({mb:F1} MB). Estableciendo presencia en red...");
+            LogStatus($"✅ ZIP listo ({mb:F1} MB). Estableciendo presencia en red...");
 
-            // Paso 2 ÔÇö T├║mel SSH reverso (PC-a-PC, visible mientras conectado, desaparece al cerrar)
-            string? tunnelUrl = await TryEstablishTunnelAsync(_cts?.Token ?? default);
+            // Motor único de túneles (catálogo, rotación, cuarentena y health-check).
+            _ = _tunel.IniciarAsync();
+            string? tunnelUrl = await EsperarUrlTunelAsync(TimeSpan.FromSeconds(35), _cts?.Token ?? default);
             if (!string.IsNullOrEmpty(tunnelUrl))
-            {
-                ZipPublicUrl = $"{tunnelUrl}/visor.zip";
-                GatewayUrl   = tunnelUrl;
-                IsOnIpfs     = false;
-                LogStatus("­ƒîì ┬íNodo visible! URL activa mientras est├®s conectado.");
+                LogStatus("🌐 ¡Nodo visible! URL activa mientras estés conectado.");
+            else
+                LogStatus("⚠️ Túnel no disponible todavía. Reintentando en segundo plano; usando IPFS + CDN...");
 
-                // IPFS en paralelo para seeding DHT adicional (no bloquea)
-                _ = Task.Run(() => RunIpfsBackgroundAsync(_cts?.Token ?? default));
-                return;
-            }
-
-            // Paso 3 ÔÇö SSH no disponible: intentar IPFS + CDN
-            LogStatus("ÔÜá´©Å T├║mel SSH no disponible. Intentando IPFS + CDN...");
-            await RunIpfsBackgroundAsync(_cts?.Token ?? default);
+            // IPFS en paralelo para seeding DHT adicional (no bloquea)
+            _ = Task.Run(() => RunIpfsBackgroundAsync(_cts?.Token ?? default));
         }
 
         // ÔöÇÔöÇ T├║nel P├║blico ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -200,27 +214,12 @@ namespace Visor3D.Services.P2PIPFS
         /// </summary>
         private async Task<string?> TryEstablishTunnelAsync(CancellationToken token)
         {
-            // Barrer restos de un intento anterior que no pudo limpiarse (crash / cierre forzado).
-            TunnelProcessRegistry.BarrerHuerfano(TunelSlot);
-
-            LogStatus("­ƒöî Estableciendo t├║nel p├║blico PC-a-PC...");
-
-            // ÔöÇÔöÇ Opci├│n 1: cloudflared (HTTPS sin advertencia de seguridad) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-            string? cfExe = await FindOrDownloadCloudflaredAsync(token);
-            if (cfExe != null)
+            bool habiaTunel;
+            lock (_senalSync)
             {
-                LogStatus("   ÔåÆ Cloudflare Quick Tunnel (sin advertencia)...");
-                string? cfUrl = await TryRunProcessTunnelAsync(
-                    cfExe,
-                    string.Format(CatalogoProveedoresTunel.ArgsCloudflare, Port),
-                    CatalogoProveedoresTunel.PatronCloudflare,
-                    CatalogoProveedoresTunel.TimeoutCloudflareMs, token);
-                if (!string.IsNullOrEmpty(cfUrl))
-                {
-                    LogStatus($"­ƒîì T├║nel activo ÔÇö Cloudflare: {cfUrl}");
-                    return cfUrl;
-                }
-                LogStatus("   Ôå│ cloudflared sin respuesta. Probando SSH...");
+                habiaTunel = !string.IsNullOrWhiteSpace(_urlTunel);
+                _urlTunel = url;
+                _senalActual = null;
             }
 
 
@@ -255,52 +254,17 @@ namespace Visor3D.Services.P2PIPFS
             return null;
         }
 
-        // ÔöÇÔöÇ Buscar (y descargar si no existe) cloudflared ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-        private async Task<string?> FindOrDownloadCloudflaredAsync(CancellationToken token)
+        private void OnTunelCaido(string motivo)
         {
-            // Catálogo único: búsqueda en las ubicaciones habituales (evita copias divergentes de la lista).
-            string? catalogo = CatalogoProveedoresTunel.ResolverCloudflared();
-            if (catalogo is not null) return catalogo;
-
-            string localApp  = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string appBase   = AppDomain.CurrentDomain.BaseDirectory;
-
-            // Ruta local donde lo descargamos si no est├í instalado
-            string localCf = Path.Combine(appBase, "cloudflared.exe");
-
-            string[] locations =
+            lock (_senalSync)
             {
-                "cloudflared",       // En el PATH del sistema
-                localCf,
-                Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
-                Path.Combine(progFiles, "Cloudflare", "cloudflared.exe"),
-                @"C:\ProgramData\chocolatey\bin\cloudflared.exe",
-                Path.Combine(localApp, "Microsoft", "WinGet", "Links", "cloudflared.exe"),
-            };
-
-            // ÔöÇÔöÇ 1. Buscar en el sistema ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
-            foreach (var loc in locations)
-            {
-                try
-                {
-                    using var test = Process.Start(new ProcessStartInfo
-                    {
-                        FileName               = loc,
-                        Arguments              = "--version",
-                        UseShellExecute        = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError  = true,
-                        CreateNoWindow         = true
-                    });
-                    if (test != null && test.WaitForExit(3000) && test.ExitCode == 0)
-                    {
-                        Debug.WriteLine($"[Cloudflared] Encontrado: {loc}");
-                        return loc;
-                    }
-                }
-                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+                _urlTunel = null;
+                _senalActual = null;
             }
+            Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Túnel WebNodo caído: {motivo}", "WARN");
+            LogStatus("⚠️ Túnel WebNodo caído. Reconectando...");
+            OnTunnelDied?.Invoke();
+        }
 
             // 2. No encontrado -> descargar automáticamente
             if (RutasSeguras.TienePuntoReparseo(appBase))
@@ -313,46 +277,36 @@ namespace Visor3D.Services.P2PIPFS
             LogStatus("Descargando cloudflared (tunel sin advertencia)...");
             try
             {
-                const string cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
-                using var dl = HttpClientesVisor.Obtener(
-                    TimeSpan.FromMinutes(3), userAgent: "WoldVirtualP2P/1.0");
-
-                using var resp = await dl.GetAsync(cfUrl, HttpCompletionOption.ResponseHeadersRead, token);
-                if (resp.IsSuccessStatusCode)
-                {
-                    await using var fs = File.Create(localCf);
-                    await resp.Content.CopyToAsync(fs, token);
-                    LogStatus("Ô£à cloudflared descargado correctamente.");
-                    Debug.WriteLine($"[Cloudflared] Descargado en: {localCf}");
-                    return localCf;
-                }
-                LogStatus($"ÔÜá´©Å Descarga de cloudflared fall├│: HTTP {(int)resp.StatusCode}");
+                using var limite = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limite.CancelAfter(timeout);
+                using var registro = limite.Token.Register(() => espera.TrySetResult(null));
+                return await espera.Task.ConfigureAwait(false);
             }
-            catch (Exception ex)
-            {
-                LogStatus($"ÔÜá´©Å No se pudo descargar cloudflared: {ex.Message}");
-                Debug.WriteLine($"[Cloudflared-DL] {ex}");
-            }
-
-            return null;
+            catch (OperationCanceledException) { return null; }
         }
 
-        // ÔöÇÔöÇ Ejecutor gen├®rico de proceso de t├║nel ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         /// <summary>
-        /// Lanza un proceso de t├║nel (cloudflared, ssh, etc.), escanea stdout+stderr
-        /// buscando una URL con <paramref name="urlPattern"/> y devuelve la URL al detectarla.
-        /// Si no la encuentra dentro de <paramref name="timeoutMs"/>, mata el proceso y devuelve null.
+        /// Señal firmada (WVP-TUNEL-V1) de la URL pública actual del túnel WebNodo.
+        /// Se recalcula si cambia la URL y se comparte entre llamadas para la misma URL.
         /// </summary>
-        private async Task<string?> TryRunProcessTunnelAsync(
-            string exe, string args, string urlPattern, int timeoutMs, CancellationToken token)
+        public SenalTunelPublicada? ObtenerSenalActual()
         {
-            var result = await EphemeralTunnelRunner.StartAsync(exe, args, urlPattern, timeoutMs, token, null, TunelSlot);
-            if (result == null) return null;
-
-            _tunnelProcess = result.Process;
-            return result.Url;
+            string? url;
+            lock (_senalSync)
+            {
+                url = _urlTunel;
+                if (_senalActual != null && _senalActual.Url == url) return _senalActual;
+            }
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            SenalTunelPublicada? creada;
+            try { creada = SenalTunelPublicada.Crear(url!, _tunelId, IdentidadNodo.Compartida); }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); creada = null; }
+            lock (_senalSync)
+            {
+                if (_urlTunel == url) _senalActual = creada;
+            }
+            return creada;
         }
-
 
         // ÔöÇÔöÇ IPFS + CDN (ejecutado en background o como fallback si SSH falla) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private async Task RunIpfsBackgroundAsync(CancellationToken token)
@@ -363,7 +317,7 @@ namespace Visor3D.Services.P2PIPFS
 
             bool ipfsReady = false;
             try   { ipfsReady = await _ipfsManager.EnsureReadyAsync(token); }
-            catch (Exception ex) { LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
+            catch(Exception ex){ LogStatus($"ÔÜá´©Å IPFS: {ex.Message}"); }
 
             if (ipfsReady && _ipfsPublisher != null)
             {
@@ -384,7 +338,7 @@ namespace Visor3D.Services.P2PIPFS
                     if (!string.IsNullOrEmpty(landingCid))
                     {
                         // Solo actualizar GatewayUrl si el t├║mel no est├í activo
-                        if (string.IsNullOrEmpty(GatewayUrl) || GatewayUrl == LocalUrl)
+                        if (!IsTunnelActive && (string.IsNullOrEmpty(GatewayUrl) || GatewayUrl == LocalUrl))
                         {
                             string bestGw = await SelectBestGatewayUrlAsync(landingCid);
                             int    idx    = bestGw.IndexOf("/ipfs/");
@@ -405,7 +359,7 @@ namespace Visor3D.Services.P2PIPFS
             }
 
             // CDN fallback (solo si no hay t├║nel ni IPFS)
-            if (!string.IsNullOrEmpty(GatewayUrl) && GatewayUrl != LocalUrl) return;
+            if (IsTunnelActive || (!string.IsNullOrEmpty(GatewayUrl) && GatewayUrl != LocalUrl)) return;
 
             LogStatus("ÔÜá´©Å IPFS no disponible. Intentando CDN...");
             string? cdnUrl = await TryUploadZipAsync();
@@ -464,8 +418,7 @@ namespace Visor3D.Services.P2PIPFS
                         using var resp = await httpClient.SendAsync(req, cts.Token);
                         return (gw, true);
                     }
-                    catch (Exception ex)
-                    {
+                    catch(Exception ex){
                         Debug.WriteLine($"[GatewayTest] {gw} bloqueado o inactivo: {ex.Message}");
                         return (gw, false);
                     }
@@ -518,8 +471,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.GetAsync($"{gw}{landingCid}");
                             Debug.WriteLine($"[Preload-Landing] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Landing-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -534,8 +486,7 @@ namespace Visor3D.Services.P2PIPFS
                             var resp = await client.SendAsync(req);
                             Debug.WriteLine($"[Preload-Zip] {gw} ÔåÆ {(int)resp.StatusCode}");
                         }
-                        catch (Exception ex)
-                        {
+                        catch(Exception ex){
                             Debug.WriteLine($"[Preload-Zip-Error] {gw} ÔåÆ {ex.Message}");
                         }
                     }));
@@ -604,7 +555,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Pixeldrain] Error: {ex.Message}"); }
             return null;
         }
 
@@ -624,7 +575,7 @@ namespace Visor3D.Services.P2PIPFS
                         server = servers[0].GetProperty("name").GetString() ?? server;
                     }
                 }
-                catch { /* usar server por defecto */ }
+                catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
 
                 Debug.WriteLine($"[GoFile] Usando servidor: {server}");
 
@@ -652,7 +603,7 @@ namespace Visor3D.Services.P2PIPFS
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[GoFile] Error: {ex.Message}"); }
             return null;
         }
 
@@ -676,7 +627,7 @@ namespace Visor3D.Services.P2PIPFS
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[Transfer.sh] Error: {ex.Message}"); }
             return null;
         }
 
@@ -702,7 +653,7 @@ namespace Visor3D.Services.P2PIPFS
                 if (resp.IsSuccessStatusCode && (result.StartsWith("https://") || result.StartsWith("http://")))
                     return result;
             }
-            catch (Exception ex) { Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
+            catch(Exception ex){ Debug.WriteLine($"[0x0.st] Error: {ex.Message}"); }
             return null;
         }
 
@@ -726,8 +677,8 @@ namespace Visor3D.Services.P2PIPFS
 
                     try { ctx.Response.OutputStream.Close(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex) { Debug.WriteLine($"[HTTP] {ex.Message}"); }
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){ Debug.WriteLine($"[HTTP] {ex.Message}"); }
             }
         }
 
@@ -775,8 +726,7 @@ namespace Visor3D.Services.P2PIPFS
                 await using var upstreamStream = await proxyResp.Content.ReadAsStreamAsync();
                 await upstreamStream.CopyToAsync(r.OutputStream);
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 Debug.WriteLine($"[IPFS-Proxy] Error: {ex.Message}");
                 byte[] err = Encoding.UTF8.GetBytes(
                     $"Error al obtener contenido IPFS (Kubo puede estar iniciando): {ex.Message}");
@@ -807,12 +757,19 @@ namespace Visor3D.Services.P2PIPFS
 
         private async Task ServeStatusAsync(HttpListenerResponse r)
         {
-            string json = $"{{\"zipReady\":{ZipReady.ToString().ToLower()}," +
-                          $"\"isOnIpfs\":{IsOnIpfs.ToString().ToLower()}," +
-                          $"\"publicUrl\":\"{ZipPublicUrl ?? ""}\"," +
-                          $"\"gatewayUrl\":\"{GatewayUrl ?? ""}\"," +
-                          $"\"localUrl\":\"{LocalUrl}\"}}";
-            byte[] buf = Encoding.UTF8.GetBytes(json);
+            SenalTunelPublicada? senal = ObtenerSenalActual();
+            object payload = new
+            {
+                zipReady = ZipReady,
+                isOnIpfs = IsOnIpfs,
+                publicUrl = ZipPublicUrl ?? "",
+                gatewayUrl = GatewayUrl ?? "",
+                localUrl = LocalUrl,
+                tunnelActive = IsTunnelActive,
+                tunnelUrl = UrlTunelPublica ?? "",
+                senal = (object?)senal?.AObjetoPublico()
+            };
+            byte[] buf = JsonSerializer.SerializeToUtf8Bytes(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             r.StatusCode = 200; r.ContentType = "application/json; charset=UTF-8";
             r.ContentLength64 = buf.Length;
             await r.OutputStream.WriteAsync(buf, 0, buf.Length);
@@ -864,8 +821,7 @@ namespace Visor3D.Services.P2PIPFS
                 AddDirectoryToZip(archive, _repoPath, _repoPath);
                 ZipReady = true;
             }
-            catch (Exception ex)
-            {
+            catch(Exception ex){
                 LogStatus($"Error al comprimir: {ex.Message}");
                 Debug.WriteLine($"[ZIP] {ex}");
             }
@@ -882,7 +838,7 @@ namespace Visor3D.Services.P2PIPFS
 
                 string rel = Path.GetRelativePath(rootDir, file);
                 try { archive.CreateEntryFromFile(file, rel); }
-                catch (Exception ex) { Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
+                catch(Exception ex){ Debug.WriteLine($"[ZIP-skip] {rel}: {ex.Message}"); }
             }
             foreach (string dir in Directory.GetDirectories(sourceDir))
             {
@@ -987,7 +943,7 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
         // ÔöÇÔöÇ Utilidades ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         private double GetFileSizeMB(string path)
         {
-            try { return new FileInfo(path).Length / 1_048_576.0; } catch { return 0; }
+            try { return new FileInfo(path).Length / 1_048_576.0; } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return 0; }
         }
 
         private int FindAvailablePort(int start)
@@ -1005,9 +961,8 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
                     TcpClient client = await _proxyListener!.AcceptTcpClientAsync(token);
                     _ = Task.Run(() => HandleProxyClientAsync(client, token));
                 }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex)
-                {
+                catch(ObjectDisposedException){ break; }
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy] Error de aceptaci├│n: {ex.Message}");
                 }
             }
@@ -1092,8 +1047,7 @@ a.btn.disabled{{border-color:#334;color:#556;pointer-events:none;cursor:not-allo
 
                     await Task.WhenAll(clientToTarget, targetToClient);
                 }
-                catch (Exception ex)
-                {
+                catch(Exception ex){
                     Debug.WriteLine($"[Proxy-Session] Error de comunicaci├│n: {ex.Message}");
                 }
             }

@@ -1,4 +1,9 @@
 extends Node3D
+class_name ChunkManager
+## [ES] Orquestador del mundo 3D y de la sesión P2P de islas. La creación de
+##      nodos 3D se delega en IslandNodeFactory y la geometría en IslandGrid.
+## [EN] 3D world and P2P island session orchestrator. 3D node creation is
+##      delegated to IslandNodeFactory and layout geometry to IslandGrid.
 
 ## Se emite cuando MI isla está generada y el avatar colocado en ella.
 ## El Boot la usa para cerrar la ventana de carga.
@@ -8,12 +13,17 @@ signal mi_isla_lista
 signal avatar_asignado(anterior: String, nuevo: String, turno: int, reciclado: bool)
 ## Resultado de "Registra tu isla" para que la interfaz muestre éxito o error.
 signal isla_registrada(exito: bool, mensaje: String)
+## [ES] Se emite cuando el nodo o el propietario de una isla se actualiza.
+## [EN] Emitted when an island node or owner is updated.
+signal isla_actualizada(index: int)
+## [ES] Se emite cuando una isla sale del mundo en este peer.
+## [EN] Emitted when an island is removed from the world on this peer.
+signal isla_retirada(index: int)
 
 const Pers = preload("res://gdscrip/Personalizacion.gd")
 const Turnos = preload("res://gdscrip/Turnos.gd")
 const Red = preload("res://gdscrip/Red.gd")
 const Identidad = preload("res://gdscrip/Identidad.gd")
-const ISLAND_TERRAIN: PackedScene = preload("res://gltfimport/terrenoblok/ISLA3DCHUNK.gltf")
 
 ## Registro exclusivo del anfitrión: UUID estable -> índice de isla.
 const REGISTRO_ISLAS := "user://islas_registro.cfg"
@@ -22,15 +32,14 @@ const REGISTRO_ISLAS := "user://islas_registro.cfg"
 
 @export var chunk_size: float = 199.5
 
-@onready var original_island = $ISLA3DCHUNK
-@onready var original_ocean = $Oceano3D
-@onready var userbase = $USERBASE
+@onready var original_island: Node3D = $ISLA3DCHUNK
+@onready var original_ocean: Node3D = $Oceano3D
+@onready var userbase: Node3D = $USERBASE
 ## Constructor opcional: si la escena no lo incluye, la isla no es editable.
-@onready var _constructor = get_node_or_null("Constructor")
+@onready var _constructor: Node = get_node_or_null("Constructor")
 
-# La plantilla oculta no debe interceptar rayos: guardamos las capas de sus
-# cuerpos para devolvérselas a cada isla duplicada.
-var _capas_plantilla: Array = []
+# Fábrica 3D: encapsula el duplicado de plantillas y las capas de colisión.
+var _fabrica_islas: IslandNodeFactory = null
 
 ## Transporte de red único: WebSocket (TCP). Es el único canal que atraviesa los
 ## túneles efímeros (cloudflared / serveo / localhost.run) que levanta el Visor C#,
@@ -296,7 +305,33 @@ func _esperar_avatar() -> void:
 	mi_isla_lista.emit()
 
 
-func _ready():
+## [ES] API tipada de solo lectura para consumidores 3D (explorador, HUD).
+## [EN] Typed read-only API for 3D consumers (explorer, HUD).
+func obtener_nodos_isla() -> Dictionary:
+	return island_nodes
+
+
+func obtener_islas_activas() -> Dictionary:
+	return active_islands
+
+
+func obtener_propietarios_isla() -> Dictionary:
+	return island_owners
+
+
+func obtener_nombres_propietario() -> Dictionary:
+	return owner_names
+
+
+func obtener_mi_indice_isla() -> int:
+	return my_own_index
+
+
+func obtener_tamano_chunk() -> float:
+	return chunk_size
+
+
+func _ready() -> void:
 	# Garantizar entorno con cielo y nubes si la escena se ejecuta de forma aislada
 	if get_tree().root.find_child("WorldEnvironment", true, false) == null:
 		var env_node := WorldEnvironment.new()
@@ -314,7 +349,8 @@ func _ready():
 	# Escondemos la isla original hasta saber si somos host o cliente
 	original_island.hide()
 	original_ocean.hide()
-	_desactivar_colision_plantilla()
+	_fabrica_islas = IslandNodeFactory.new()
+	_fabrica_islas.configurar(original_island, original_ocean)
 	_instanciar_oceano_dao()
 	_mi_nick = _leer_nick()
 	_mi_uuid = Identidad.asegurar_identidad()
@@ -413,14 +449,11 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 	# Visor C# reenvía a través del túnel efímero (cloudflared/serveo/localhost.run),
 	# por lo que los clientes remotos SÍ pueden alcanzarlo. Si se usase ENet (UDP)
 	# como peer principal, los clientes del túnel nunca completarían el handshake.
-	print("[ChunkManager/WS] Creando Servidor WebSocket en puerto ", Red.puerto_ws_local(), "...")
+	print("[ChunkManager/WS] Creando Servidor WebSocket en puerto ", PUERTO_WS, "...")
 	var modo_local := false
 	if not reutilizar:
 		ws_peer = WebSocketMultiplayerPeer.new()
-		var puerto_srv := _last_target_port if _last_target_port > 0 else Red.puerto_ws_local()
-		if not _is_explicit_client:
-			puerto_srv = Red.puerto_ws_local()
-		var err := ws_peer.create_server(puerto_srv)
+		var err := ws_peer.create_server(_last_target_port)
 		if err != OK:
 			if Red.sesion_validada() or _is_explicit_client:
 				printerr("[ChunkManager/WS] ERROR al crear servidor WebSocket: ", err)
@@ -469,7 +502,7 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 	_broadcast_roster()
 	# En modo local no hay anfitrión que anunciar en p2p_session.json.
 	if not modo_local:
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 
 func _on_connected_fail():
 	_fallo_migracion = true
@@ -776,6 +809,7 @@ func _sync_island_owner(index: int, id: int, nick: String, uuid: String) -> void
 		_mi_isla_guardada = index
 		if Identidad.uuid_valido(_mi_uuid):
 			Identidad.guardar_mi_isla(index, _mi_uuid)
+	isla_actualizada.emit(index)
 
 # El servidor CONSERVA el registro del peer salido y también su isla instanciada.
 # Las construcciones de un jugador desconectado siguen siendo visitables por los
@@ -902,7 +936,7 @@ func _promover_a_servidor() -> void:
 	multiplayer.multiplayer_peer = null
 	await get_tree().create_timer(0.6).timeout
 	ws_peer = WebSocketMultiplayerPeer.new()
-	var err := ws_peer.create_server(Red.puerto_ws_local())
+	var err := ws_peer.create_server(PUERTO_WS)
 	if err != OK:
 		print("[Migracion] No se pudo crear el servidor (", err, ").")
 		return
@@ -948,7 +982,7 @@ func _promover_a_servidor() -> void:
 	_roster = {new_id: {"order": 0, "url": _mi_url, "ip": _mi_ip, "nick": _mi_nick}}
 	_next_order = 1
 	_broadcast_roster()
-	_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+	_escribir_host_sesion(_mi_url)
 	print("[Migracion] Ahora soy el anfitrion. next_island_index=", next_island_index)
 	_migrando = false
 
@@ -1000,35 +1034,26 @@ func _my_island_index(tm) -> int:
 	return best if best >= 0 else 0
 
 @rpc("authority", "call_local", "reliable")
-func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: String = ""):
+func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: String = "") -> void:
 	if index < 0:
 		return # índices negativos son la DAO, nunca una isla de jugador
-	var nueva := not spawned_indices.has(index)
-	var new_island = null
+	var nueva: bool = not spawned_indices.has(index)
+	var new_island: Node3D = null
 	if nueva:
+		if _fabrica_islas == null:
+			push_error("No se pudo instanciar la isla %d: fábrica 3D no configurada" % index)
+			return
 		spawned_indices[index] = true
 		print("Generando isla ", index, " para el jugador ", id)
-		var centro := _centro_isla(index)
-		# Instanciar el GLTF original evita heredar el estado oculto y las capas
-		# de colisión desactivadas de la plantilla que se oculta en _ready().
-		new_island = ISLAND_TERRAIN.instantiate()
-		if new_island == null:
+		var centro: Vector2 = _centro_isla(index)
+		var nodos: Dictionary = _fabrica_islas.crear(index, self, centro)
+		if nodos.is_empty():
 			spawned_indices.erase(index)
-			push_error("No se pudo instanciar el terreno GLTF de la isla %d" % index)
+			push_error("No se pudo instanciar la isla %d" % index)
 			return
-		new_island.name = "IslaJugador_%d" % index
-		new_island.transform = original_island.transform
-		new_island.show()
-		add_child(new_island)
-		new_island.position.x += centro.x
-		new_island.position.z += centro.y
-		_reactivar_colision_isla(new_island)
-		var new_ocean = original_ocean.duplicate()
-		new_ocean.show()
-		add_child(new_ocean)
-		new_ocean.position.x += centro.x
-		new_ocean.position.z += centro.y
-		island_nodes[index] = [new_island, new_ocean]
+		new_island = nodos.get("isla") as Node3D
+		var oceano: Node3D = nodos.get("oceano") as Node3D
+		island_nodes[index] = [new_island, oceano]
 	# Dueño estable conocido en todos los peers (los clientes no ven active_islands).
 	_vincular_propietario(index, id, nick, uuid)
 	# La isla acaba de nacer: preparar su terreno editable y sus objetos.
@@ -1036,6 +1061,7 @@ func _spawn_island_for_player(id: int, index: int, nick: String = "", uuid: Stri
 		_constructor.registrar_isla(index, new_island)
 	if id == multiplayer.get_unique_id():
 		_activar_mi_isla(index)
+	isla_actualizada.emit(index)
 
 
 ## Retira del mundo la isla de un jugador que ya no está conectado: sin dueño
@@ -1057,42 +1083,8 @@ func _despawn_island(index: int) -> void:
 			nodo.queue_free()
 	if _constructor != null and _constructor.has_method("olvidar_isla"):
 		_constructor.olvidar_isla(index)
-	var tm = get_node_or_null("TeleportManager")
-	if tm != null and tm.has_method("forget_island"):
-		tm.forget_island(index)
+	isla_retirada.emit(index)
 	print("Isla ", index, " retirada: su dueño ya no está conectado")
-
-
-func _cuerpos_colision(raiz: Node, base: Node = null) -> Array:
-	if base == null:
-		base = raiz
-	var salida: Array = []
-	for hijo in raiz.get_children():
-		if hijo is CollisionObject3D:
-			salida.append({
-				"ruta": base.get_path_to(hijo),
-				"capa": hijo.collision_layer,
-				"mascara": hijo.collision_mask,
-			})
-		salida.append_array(_cuerpos_colision(hijo, base))
-	return salida
-
-
-func _desactivar_colision_plantilla() -> void:
-	_capas_plantilla = _cuerpos_colision(original_island)
-	for c in _capas_plantilla:
-		var cuerpo := original_island.get_node_or_null(c["ruta"]) as CollisionObject3D
-		if cuerpo != null:
-			cuerpo.collision_layer = 0
-			cuerpo.collision_mask = 0
-
-
-func _reactivar_colision_isla(nodo_isla: Node) -> void:
-	for c in _capas_plantilla:
-		var cuerpo := nodo_isla.get_node_or_null(c["ruta"]) as CollisionObject3D
-		if cuerpo != null:
-			cuerpo.collision_layer = int(c["capa"])
-			cuerpo.collision_mask = int(c["mascara"])
 
 
 ## Reparto en cruz cardinal alrededor de la Isla Única LucIA (origen):
@@ -1100,18 +1092,7 @@ func _reactivar_colision_isla(nodo_isla: Node) -> void:
 ## 3 al sur (detrás). A partir del cuarto el patrón se repite en anillos cada
 ## vez más alejados, de modo que el origen queda siempre libre para la DAO.
 func _centro_isla(index: int) -> Vector2:
-	var anillo := int(float(index) / 4.0)
-	var slot := index % 4
-	var dist := float(anillo + 1) * chunk_size
-	match slot:
-		0:
-			return Vector2(0.0, -dist)
-		1:
-			return Vector2(dist, 0.0)
-		2:
-			return Vector2(-dist, 0.0)
-		_:
-			return Vector2(0.0, dist)
+	return IslandGrid.centro(index, chunk_size)
 
 
 ## Instancia una sola vez la Isla Única LucIA en el origen. No usa índices ni
@@ -1121,15 +1102,11 @@ func _centro_isla(index: int) -> Vector2:
 ## Aquí solo se crea su agua, con el mismo bloque oceánico que acompaña a cada
 ## isla personal; no se instancia una segunda copia de la sede.
 func _instanciar_oceano_dao() -> void:
-	if get_node_or_null("OceanoDAO") != null:
+	if _fabrica_islas == null:
 		return
-	var oceano_dao := original_ocean.duplicate() as Node3D
+	var oceano_dao: Node3D = _fabrica_islas.crear_oceano_dao(self)
 	if oceano_dao == null:
 		return
-	oceano_dao.name = "OceanoDAO"
-	oceano_dao.position = Vector3.ZERO
-	oceano_dao.show()
-	add_child(oceano_dao)
 	print("[DAO] Agua de sede compartida en el origen (0,0,0)")
 
 
@@ -1292,7 +1269,7 @@ func _actualizar_mi_url() -> void:
 		if _roster.has(mid):
 			_roster[mid]["url"] = _mi_url
 			_broadcast_roster()
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 	elif _mi_id > 0:
 		rpc_id(1, "_reportar_direccion", _mi_url, _mi_ip)
 
@@ -1406,5 +1383,10 @@ func _iniciar_lan_beacon() -> void:
 
 func _emitir_beacon_lan() -> void:
 	if _beacon_udp and multiplayer.is_server():
-		var msg := ("WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]).to_utf8_buffer()
-		_beacon_udp.put_packet(msg)
+		var texto := "WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]
+		var huella := Red.nodo_id_local_corto()
+		if not huella.is_empty():
+			texto += "_N_" + huella
+		var msg := texto.to_utf8_buffer()
+		if msg.size() <= Red.BALIZA_MAX_BYTES:
+			_beacon_udp.put_packet(msg)
