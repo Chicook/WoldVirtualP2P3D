@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Visor3D.RedP2P;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.BlockchainOficial;
+using WoldVirtual.Servidor.Modulos.Cadena;
 using WoldVirtual.Servidor.Modulos.Chat;
 using WoldVirtual.Servidor.Modulos.Comun;
 using WoldVirtual.Servidor.Modulos.Dao;
@@ -24,7 +25,7 @@ namespace WoldVirtual.Servidor.Modulos.Ipc;
 public sealed class PuenteArchivosModule(
     BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel, SesionModule sesiones,
     LuciaModule lucia, BlockchainOficialModule oficial, PsnrlModule psnrl,
-    OrquestadorModule orquestador, RedModule red, ChatModule chat)
+    OrquestadorModule orquestador, RedModule red, ChatModule chat, CadenaEfimeraModule cadena)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -140,7 +141,7 @@ public sealed class PuenteArchivosModule(
 
         // ---------------------------------------------------------------- salud
         if (method == "GET" && path == "/api/health")
-            return (200, ResumenServidor.Construir(blockchain, dao, tunnel, sesiones, lucia, oficial, psnrl, orquestador, red, chat, this));
+            return (200, ResumenServidor.Construir(blockchain, dao, tunnel, sesiones, lucia, oficial, psnrl, orquestador, red, chat, this, cadena));
 
         // -------------------------------------------------- cadena local C#
         if (method == "GET" && path == "/api/blockchain/status") return (200, blockchain.Estado);
@@ -278,6 +279,44 @@ public sealed class PuenteArchivosModule(
             return (200, chat.Iniciar(puerto, Get("token")));
         }
         if (method == "POST" && path == "/api/chat/detener") return (200, chat.Detener());
+
+        // ------------------------------------------- cadena efímera de túneles
+        if (method == "GET" && path == "/api/cadena/estado") return (200, cadena.Estado);
+        if (method == "GET" && path == "/api/cadena/eslabones") return (200, cadena.Eslabones);
+        if (method == "GET" && path == "/api/cadena/verificar") return (200, cadena.Verificar());
+        if (method == "GET" && path == "/api/cadena/cabeza")
+        {
+            var cabeza = cadena.Cadena.Cabeza;
+            return cabeza is null
+                ? (404, (object)new { error = "La cadena efímera está vacía." })
+                : (200, (object)cabeza);
+        }
+        const string eslabonPrefix = "/api/cadena/eslabon/";
+        if (method == "GET" && path.StartsWith(eslabonPrefix, StringComparison.Ordinal) &&
+            int.TryParse(path[eslabonPrefix.Length..], out var indiceEslabon))
+        {
+            var eslabon = cadena.Cadena.Obtener(indiceEslabon);
+            return eslabon is null
+                ? (404, (object)new { error = "Eslabón no encontrado." })
+                : (200, (object)eslabon);
+        }
+        if (method == "POST" && path == "/api/cadena/eslabon")
+        {
+            var solicitud = new AltaEslabonRequest
+            {
+                Senal = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("senal", out var senalEl)
+                    ? senalEl.Clone() : null,
+                ConectadoA = Get("conectado_a"),
+                Alias = Get("alias")
+            };
+            var (status, body) = cadena.Registrar(solicitud);
+            return (status, body);
+        }
+        if (method == "POST" && path == "/api/cadena/reiniciar")
+        {
+            cadena.Reiniciar();
+            return (200, new { ok = true, total = cadena.Cadena.Total });
+        }
 
         return (404, new { error = "Ruta local no disponible en el puente." });
     }

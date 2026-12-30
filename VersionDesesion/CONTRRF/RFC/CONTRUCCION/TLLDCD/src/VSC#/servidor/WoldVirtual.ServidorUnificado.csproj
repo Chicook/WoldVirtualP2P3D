@@ -29,6 +29,8 @@
        credenciales de sesión (SesionSegura/AuditoriaBlindaje), más VisorLog. -->
   <ItemGroup>
     <Compile Include="..\Visor3Ddesarrollo\RedP2P\ConfigRed.cs" Link="Visor\ConfigRed.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\RedP2P\SenalTunel.cs" Link="Visor\SenalTunel.cs" />
+    <Compile Include="..\Visor3Ddesarrollo\RedP2P\CadenaEfimera.cs" Link="Visor\CadenaEfimera.cs" />
     <Compile Include="..\Visor3Ddesarrollo\Chat\ChatProtocol.cs" Link="Visor\ChatProtocol.cs" />
     <Compile Include="..\Visor3Ddesarrollo\Chat\ChatRelayServer.cs" Link="Visor\ChatRelayServer.cs" />
     <Compile Include="..\Visor3Ddesarrollo\Seguridad\Blindaje\SesionSegura.cs" Link="Visor\SesionSegura.cs" />

@@ -1,5 +1,6 @@
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.BlockchainOficial;
+using WoldVirtual.Servidor.Modulos.Cadena;
 using WoldVirtual.Servidor.Modulos.Chat;
 using WoldVirtual.Servidor.Modulos.Dao;
 using WoldVirtual.Servidor.Modulos.Ipc;
@@ -22,7 +23,8 @@ public static class ResumenServidor
     public static object Construir(
         BlockchainModule blockchain, DaoModule dao, TunnelModule tunnel, SesionModule sesiones,
         LuciaModule lucia, BlockchainOficialModule oficial, PsnrlModule psnrl,
-        OrquestadorModule orquestador, RedModule red, ChatModule chat, PuenteArchivosModule ipc)
+        OrquestadorModule orquestador, RedModule red, ChatModule chat, PuenteArchivosModule ipc,
+        CadenaEfimeraModule cadena)
     {
         return new
         {
@@ -39,6 +41,7 @@ public static class ResumenServidor
             orquestador = orquestador.Estado,
             red = red.Resumen,
             chat = chat.Estado,
+            cadena = cadena.Resumen,
             ipc = new { activo = ipc.Activo, raiz = ipc.Root }
         };
     }

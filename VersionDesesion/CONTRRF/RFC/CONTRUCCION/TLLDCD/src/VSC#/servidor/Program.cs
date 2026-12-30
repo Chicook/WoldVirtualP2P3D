@@ -1,6 +1,7 @@
 using WoldVirtual.Servidor;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.BlockchainOficial;
+using WoldVirtual.Servidor.Modulos.Cadena;
 using WoldVirtual.Servidor.Modulos.Chat;
 using WoldVirtual.Servidor.Modulos.Comun;
 using WoldVirtual.Servidor.Modulos.Dao;
@@ -31,6 +32,7 @@ builder.Services.AddSingleton<PsnrlModule>();
 builder.Services.AddSingleton<OrquestadorModule>();
 builder.Services.AddSingleton<RedModule>();
 builder.Services.AddSingleton<ChatModule>();
+builder.Services.AddSingleton<CadenaEfimeraModule>();
 builder.Services.AddSingleton<PuenteArchivosModule>();
 
 var app = builder.Build();
@@ -46,15 +48,15 @@ app.MapGet("/", (LuciaModule lucia, BlockchainOficialModule oficial, RedModule r
     {
         "blockchain-local", "dao-presencia", "sesiones-p2p", "tunel-efimero", "puente-archivos-ipc",
         "lucia-python", "blockchain-oficial-python", "psnrl-efimero", "orquestador-lucia",
-        "red-config", "chat-relay"
+        "red-config", "chat-relay", "cadena-efimera-tuneles"
     },
     puertos = new { servidor = port, lucia = lucia.Puerto, blockchain_oficial = oficial.Puerto, red = red.Puertos }
 }));
 
 app.MapGet("/api/health", (BlockchainModule b, DaoModule d, TunnelModule t, SesionModule s,
     LuciaModule l, BlockchainOficialModule o, PsnrlModule p, OrquestadorModule q, RedModule r,
-    ChatModule c, PuenteArchivosModule i) =>
-    Results.Ok(ResumenServidor.Construir(b, d, t, s, l, o, p, q, r, c, i)));
+    ChatModule c, PuenteArchivosModule i, CadenaEfimeraModule ce) =>
+    Results.Ok(ResumenServidor.Construir(b, d, t, s, l, o, p, q, r, c, i, ce)));
 
 app.MapBlockchainEndpoints();
 app.MapDaoEndpoints();
@@ -66,6 +68,7 @@ app.MapPsnrlEndpoints();
 app.MapOrquestadorEndpoints();
 app.MapRedEndpoints();
 app.MapChatEndpoints();
+app.MapCadenaEndpoints();
 
 var stop = app.Lifetime.ApplicationStopping;
 var blockchainModule = app.Services.GetRequiredService<BlockchainModule>();
