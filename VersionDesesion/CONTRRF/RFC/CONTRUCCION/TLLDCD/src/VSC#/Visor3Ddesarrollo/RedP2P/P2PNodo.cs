@@ -60,6 +60,7 @@ namespace Visor3D.RedP2P
         private readonly Dictionary<string, PresenciaPar> _presencia = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ReplicaEstadoMundo> _replicas = new(StringComparer.OrdinalIgnoreCase);
         private string _urlPropia = "";
+        private SenalTunelPublicada? _senalPublicada;
         private string _tokenSesion = CriptoSegura.NuevoTokenHex();
 
         public int Puerto { get; }
@@ -140,6 +141,17 @@ namespace Visor3D.RedP2P
         public void EstablecerUrlPropia(string url)
         {
             lock (_sync) _urlPropia = NormalizarUrl(url);
+        }
+
+        public SenalTunelPublicada? SenalPublicada
+        {
+            get { lock (_sync) return _senalPublicada; }
+        }
+
+        /// <summary>Señal firmada del túnel propio que otros nodos pueden verificar.</summary>
+        public void EstablecerSenalPublicada(SenalTunelPublicada? senal)
+        {
+            lock (_sync) _senalPublicada = senal;
         }
 
         public List<string> ObtenerPares()
@@ -339,6 +351,8 @@ namespace Visor3D.RedP2P
                 }
                 else if (ruta == "/info")
                 {
+                    SenalTunelPublicada? senalInfo;
+                    lock (_sync) senalInfo = _senalPublicada;
                     await ResponderAsync(res, 200, new
                     {
                         nodo = _nombreUsuario,
@@ -347,7 +361,8 @@ namespace Visor3D.RedP2P
                         pares = Pares.Count,
                         usuarios_activos = UsuariosActivos,
                         estado_huella = HuellaEstado,
-                        replicas = _replicas.Count
+                        replicas = _replicas.Count,
+                        senal = (object?)senalInfo?.AObjetoPublico()
                     }).ConfigureAwait(false);
                 }
                 else if (ruta == "/peer" && req.HttpMethod == "POST")

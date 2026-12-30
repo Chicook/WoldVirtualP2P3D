@@ -331,14 +331,6 @@ namespace Visor3D.RedP2P
 
             lock (_sync)
             {
-                // NOTA/NOTE (ES): Dispose() pone _disposeado = true ANTES de llamar a
-                //   Detener(), así que este return se ejecuta y los túneles NO se detienen
-                //   al hacer Dispose(). Posible bug; ver explicación aparte.
-                // NOTE (EN): Dispose() sets _disposeado = true BEFORE calling Detener(),
-                //   so this return fires and the tunnels are NOT stopped on Dispose().
-                //   Possible bug.
-                if (_disposeado) return;
-
                 Console.WriteLine("[LucIAValidacion] Deteniendo túneles HOST (isla + DAO)…");
 
                 // ES: Copiar referencias a locales y anular los campos, así el resto
