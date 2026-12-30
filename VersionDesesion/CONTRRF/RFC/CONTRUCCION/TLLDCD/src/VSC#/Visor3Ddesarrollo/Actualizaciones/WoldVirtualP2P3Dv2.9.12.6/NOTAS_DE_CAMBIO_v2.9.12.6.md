@@ -31,13 +31,29 @@ En la misma sesión se corrigió además el bloqueo de arranque de `STM_DEF` (im
 reintroducidos por un merge; commit `2d224ee7`) y se regeneró la caché local `.godot/global_script_class_cache.cfg`
 (ignorada por git) que causaba errores de parseo de `ChunkManager`/`TeleportManager` tras el merge.
 
+### Recompilación 30-12 (tercera pasada: bucle `dns-pendiente` de RedP2P)
+
+`tunnel.log` de la misma sesión mostraba un bucle en `[P2PTunnel]`: URL de Cloudflare publicada y, a los
+~92 s, `Health-check sin respuesta 3/3 … (dns-pendiente)` → `URL sin respuesta 3 veces; se relanzará el túnel`,
+tres veces seguidas con tres subdominios distintos (más un `429 [10000] Tunnelstore request failed` al aprovisionar).
+
+| Síntoma | Causa | Arreglo |
+|---|---|---|
+| Recién publicado el túnel Cloudflare, `dns-pendiente` a los +52/+72/+92 s y relanzamiento en bucle cada ~90 s | En `P2PTunnelManager.VigilarSaludAsync` la gracia de DNS caducaba a los 45 s desde la publicación; el subdominio nuevo `*.trycloudflare.com` aún no propagaba (o quedaba en caché negativa del resolutor local) y cada relanzamiento creaba otro subdominio con el mismo retraso, gastaba cuota de aprovisionamiento (429) y cambiaba la URL publicada | `RedP2P/P2PTunnelManager.cs`: en Cloudflare, `dns-pendiente` no cuenta como fallo mientras el proceso siga vivo; se sigue comprobando cada 20 s con un aviso en `tunnel.log` cada 60 s. La muerte del proceso, el `429` y los fallos no-DNS (timeout, 5xx…) siguen relanzando/rotando igual. `HealthGraciaDnsSeg` se sustituye por `HealthAvisoDnsSeg = 60` |
+
+Tests nuevos en `Tests/RotacionTunelesTests.cs`: `Gestor_cloudflare_dns_pendiente_no_relanza_el_tunel` (más de
+`HealthFallosMax` comprobaciones en `dns-pendiente` → una sola URL, sin `TunnelMuerto`, sin fallos en el rotador) y
+`Gestor_cloudflare_fallos_http_reales_si_relanzan_el_tunel` (502 → relanza y suma 1 fallo). `dotnet test` filtrado
+WebNodo/Túnel/Rotación **79/79**. `SupervisorRotacion` no se toca (solo lo usan los tests; en producción el gestor es
+`P2PTunnelManager`); el Servidor Unificado no compila `P2PTunnelManager.cs`, así que su exe/zip no cambian.
+
 ## Artefacto
 
 | Dato | Valor |
 |---|---|
 | Asset público | `WoldVirtualP2P3Dv2.9.12.6.exe` |
 | Tamaño | 828 468 704 B (790,1 MiB) |
-| SHA-256 | `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` (recompilación 30-12; primer build: `65cc9959…` ya reemplazado) |
+| SHA-256 | `273deba814e3dc9e18e9b7b0ca6580af0798d5dc11d791e06e78ec533b9d1d71` (recompilación 30-12, 3.ª pasada; builds previos `65cc9959…` y `8421013a…` ya reemplazados) |
 | PE `FileVersion` / `ProductVersion` | `2.9.12.6` / `2.9.12.6` |
 | PE `ProductName` / `OriginalFilename` | `DAOLCDMWoldVirtualP2P3Dv2.9.12.6` / `DAOLCDMWoldVirtualP2P3Dv2.9.12.6.dll` |
 | PE `CompanyName` | `WoldVirtualP2P3D` |
@@ -84,4 +100,4 @@ Resultado: exit 0, 0 errores, 18 advertencias preexistentes (CS0105/CS0168/CS016
 
 ## English summary
 
-Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 468 704 B, SHA-256 `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` (rebuilt on 30-12 after the owner's first tests; first build was `65cc9959…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuild adds the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable) and the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.
+Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 468 704 B, SHA-256 `273deba814e3dc9e18e9b7b0ca6580af0798d5dc11d791e06e78ec533b9d1d71` (rebuilt on 30-12 after the owner's first tests; earlier builds were `65cc9959…` and `8421013a…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuilds add the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable), the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`, and the RedP2P `P2PTunnelManager` fix: for Cloudflare, `dns-pendiente` no longer counts as a failure while the cloudflared process is alive (it waits and logs a notice every 60 s instead of relaunching the tunnel in a ~90 s loop with a new URL each time); process death, 429 and non-DNS failures still relaunch. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.

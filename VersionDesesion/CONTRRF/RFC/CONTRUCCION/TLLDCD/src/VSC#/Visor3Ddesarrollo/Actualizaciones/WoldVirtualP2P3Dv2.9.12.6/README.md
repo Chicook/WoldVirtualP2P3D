@@ -14,10 +14,10 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 
 | Fichero | Tamaño | SHA-256 | En Git |
 |---|---|---|---|
-| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 468 704 B | `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` | ignorado (`*.exe`) |
+| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 468 704 B | `273deba814e3dc9e18e9b7b0ca6580af0798d5dc11d791e06e78ec533b9d1d71` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6.exe` | 96 717 478 B | `cafadb7d53da2bc7557bd1c331f6e0cae7a45db1a7662af03600ebb5a59242bd` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 B | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` | ignorado (`*.zip`) |
-| `release.json` | 621 B | `523e9d41b97f723018857d163fab7cf23a497b17b856809881351242ac2a8958` | ignorado (`**/release.json`) |
+| `release.json` | 621 B | `48648fb381ad380548ac6837b8729aeae4ab5d0595a4460e9de2f738be2578a3` | ignorado (`**/release.json`) |
 | `SHA256SUMS` | 292 B | — | ignorado (`**/SHA256SUMS`) |
 | `NOTAS_DE_CAMBIO_v2.9.12.6.md` | — | — | versionado |
 | `README.md` (este) | — | — | versionado |
@@ -68,6 +68,13 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
   (antes respondían con `ProtocolViolationException` y el vigilante marcaba `servidor-500` y rotaba
   el túnel) y `UrlPublicaSirvePortalAsync` da ~45 s de margen de propagación DNS a los subdominios
   nuevos `*.trycloudflare.com` antes de descartar el proveedor.
+- **Recompilación (30-12, 2.ª pasada):** `P2PTunnelManager` (RedP2P) ya no entra en bucle cuando el
+  health-check de Cloudflare devuelve `dns-pendiente`: mientras el proceso de `cloudflared` siga vivo,
+  el subdominio nuevo se sigue esperando (aviso en `tunnel.log` cada 60 s) en lugar de relanzar el
+  túnel cada ~90 s con una URL nueva; la muerte del proceso, el `429` y los fallos no-DNS (timeout,
+  5xx…) siguen relanzando. Tests nuevos: `Gestor_cloudflare_dns_pendiente_no_relanza_el_tunel` y
+  `Gestor_cloudflare_fallos_http_reales_si_relanzan_el_tunel` (suite filtrada WebNodo/Túnel/Rotación
+  **79/79**). Solo afecta al visor; el servidor unificado no compila `P2PTunnelManager.cs`.
 - Servidor unificado publicado (single-file): prueba de humo aislada OK (`/` 200 `version 2.9.12.6`
   con 12 módulos, `/api/health ok:true`, `/api/cadena/estado` y `/api/cadena/verificar` válidos).
 
@@ -90,8 +97,10 @@ ES+EN, y verificar el digest del asset en GitHub. **No ejecutado.**
 
 Local-only staging folder for **WoldVirtualP2P3D v2.9.12.6** (release **not uploaded** until owner
 testing and approval). Contains the self-contained single-file visor exe (828 468 704 B, SHA-256
-`8421013a…`, PE 2.9.12.6; rebuilt after the owner's first tests with the WebNodo `HEAD`
-health-check fix and the Cloudflare Quick Tunnel DNS grace window) built from `DevQoderIA` with
+`273deba8…`, PE 2.9.12.6; rebuilt twice after the owner's first tests: WebNodo `HEAD` health-check
+fix, Cloudflare Quick Tunnel DNS grace window, and RedP2P `P2PTunnelManager` no longer relaunching
+the tunnel in a loop while Cloudflare reports `dns-pendiente` and the process is alive) built from
+`DevQoderIA` with
 today's unified C# server (F7), ephemeral
 tunnel chain (F8), Cloudflare-only tunnels, ephemeral `cloudflared` session profiles with purge on
 session close, and ephemeral PSNRL weights; the official `pckof` PCK (`6ad8f0e6…`) and the

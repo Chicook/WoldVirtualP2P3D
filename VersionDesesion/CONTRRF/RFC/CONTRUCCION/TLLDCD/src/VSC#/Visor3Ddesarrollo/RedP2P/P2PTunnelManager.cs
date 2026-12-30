@@ -35,7 +35,7 @@ namespace Visor3D.RedP2P
         // Health-check de la URL pública (TT-15): verifica que el túnel siga vivo aunque el
         // proceso no haya terminado (Cloudflare puede morir en silencio dejando la URL muerta).
         private const int HealthGraciaInicialSeg = 12; // gracia inicial tras publicar URL
-        private const int HealthGraciaDnsSeg = 45;     // margen para propagación DNS local
+        private const int HealthAvisoDnsSeg = 60;      // cadencia del aviso de DNS pendiente
         private const int HealthIntervaloSeg = 20;     // periodo entre comprobaciones
         private const int HealthTimeoutSeg = 10;       // timeout de la petición GET
         private const int HealthFallosMax = 3;         // fallos seguidos para declarar el túnel muerto
@@ -398,6 +398,11 @@ namespace Visor3D.RedP2P
         /// (TT-15), con la clasificación compartida de <see cref="VerificadorSalud"/>: 401/403/404
         /// significan túnel vivo; 429 es rate-limit y devuelve el fallo de inmediato para rotar
         /// con cuarentena (E3); el resto de fallos tolera <see cref="HealthFallosMax"/> seguidos.
+        /// En Cloudflare, <c>dns-pendiente</c> no cuenta como fallo: un subdominio recién creado
+        /// puede tardar en propagarse (o quedar en la caché negativa del resolutor local) y
+        /// relanzar el túnel solo crearía otro subdominio con el mismo retraso, además de gastar
+        /// cuota de aprovisionamiento (429) y cambiar la URL publicada. Un túnel caído sigue
+        /// detectándose por la muerte del proceso o por fallos que no sean de DNS.
         /// Devuelve la salud que provocó el corte, o null si murió el proceso o se canceló.
         /// </summary>
         private async Task<ResultadoSalud?> VigilarSaludAsync(
@@ -406,7 +411,6 @@ namespace Visor3D.RedP2P
             using var verificador = _fabricaSalud?.Invoke()
                 ?? new VerificadorSalud(TimeSpan.FromSeconds(HealthTimeoutSeg));
             string destino = url.TrimEnd('/') + _rutaSalud;
-            var inicio = DateTime.UtcNow;
 
             // Gracia inicial para propagación DNS de subdominios recién creados (*.trycloudflare.com).
             var gracia = Task.Delay(GraciaInicialSalud, token);
@@ -414,6 +418,7 @@ namespace Visor3D.RedP2P
             try { await gracia.ConfigureAwait(false); } catch (OperationCanceledException) { return null; }
 
             int fallos = 0;
+            DateTime ultimoAvisoDns = DateTime.MinValue;
             while (!token.IsCancellationRequested)
             {
                 if (_rotador.DebeRenovar(cand.Clave, inicioSesion))
@@ -423,13 +428,18 @@ namespace Visor3D.RedP2P
                 if (salud.Ok)
                 {
                     fallos = 0;
+                    ultimoAvisoDns = DateTime.MinValue;
                     _rotador.RegistrarExito(cand.Clave);
                 }
-                else if (salud.Motivo == "dns-pendiente" &&
-                         cand.EsCloudflare &&
-                         (DateTime.UtcNow - inicio).TotalSeconds < HealthGraciaDnsSeg)
+                else if (salud.Motivo == "dns-pendiente" && cand.EsCloudflare)
                 {
-                    TunelLog.Info($"[P2PTunnel] Esperando propagación DNS local para {url}");
+                    DateTime ahora = DateTime.UtcNow;
+                    if (ultimoAvisoDns == DateTime.MinValue ||
+                        (ahora - ultimoAvisoDns).TotalSeconds >= HealthAvisoDnsSeg)
+                    {
+                        ultimoAvisoDns = ahora;
+                        TunelLog.Info($"[P2PTunnel] Esperando propagación DNS local para {url}; el túnel sigue publicado y no se relanza.");
+                    }
                 }
                 else if (salud.Motivo == "limite-429")
                 {
