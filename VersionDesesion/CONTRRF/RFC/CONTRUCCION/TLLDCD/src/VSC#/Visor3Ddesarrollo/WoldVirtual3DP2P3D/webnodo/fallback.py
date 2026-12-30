@@ -12,7 +12,9 @@ import re
 import secrets
 import select
 import socket
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, urlparse
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def leer_json(ruta: Path | None) -> dict:
@@ -63,6 +65,13 @@ def main() -> int:
     exe = Path(args.exe).resolve() if args.exe else None
     release_path = Path(args.release).resolve() if args.release else None
     sesion_path = Path(args.sesion).resolve() if args.sesion else None
+    if sesion_path is None:
+        # El visor C# escribe la sesión (con la señal firmada del túnel) en el
+        # directorio de usuario del motor; se usa como fuente si existe.
+        appdata = os.environ.get("APPDATA", "")
+        candidata = Path(appdata) / "Godot" / "app_userdata" / "WoldVirtualP2P3D" / "p2p_session.json" if appdata else None
+        if candidata is not None and candidata.is_file():
+            sesion_path = candidata
     relay_path = Path(args.relay).resolve() if args.relay else None
     token_independiente = secrets.token_hex(16) if release_path is None else ""
 
@@ -89,6 +98,12 @@ def main() -> int:
             self.send_header("Content-Type", tipo)
             self.send_header("Content-Length", str(len(cuerpo)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-WVP-Servicio", "WoldVirtualP2P3D")
+            self.send_header("X-WVP-Senal", "WVP-TUNEL-V1")
+            sesion = leer_json(sesion_path)
+            nodo_id = sesion.get("nodoId")
+            if isinstance(nodo_id, str) and re.fullmatch(r"[0-9a-f]{64}", nodo_id):
+                self.send_header("X-WVP-Nodo", nodo_id)
             self.end_headers()
             self.wfile.write(cuerpo)
 
@@ -163,11 +178,61 @@ def main() -> int:
                 except (OSError, UnicodeError):
                     self.close_connection = True
 
+        def _proxy_control_p2p(self, solicitud):
+            relay = leer_json(relay_path)
+            esperado = relay.get("invitacion", "")
+            recibido = parse_qs(solicitud.query).get("invitacion", [""])[0] or self.headers.get("X-WVP-Invitacion", "")
+            if not isinstance(esperado, str) or not esperado or not hmac.compare_digest(esperado.encode(), recibido.encode()):
+                self._json(403, {"error": "forbidden"})
+                return
+            subruta = solicitud.path[4:] if len(solicitud.path) > 4 else "/"
+            if not subruta.startswith("/"):
+                subruta = "/" + subruta
+            consulta = f"?{solicitud.query}" if solicitud.query else ""
+            try:
+                puerto_ctrl = int(os.environ.get("WVP_P2P_CONTROL_PORT", "7890"))
+            except ValueError:
+                puerto_ctrl = 7890
+            if not 1 <= puerto_ctrl <= 65535:
+                puerto_ctrl = 7890
+            cuerpo = None
+            cabeceras = {}
+            if self.command == "POST":
+                try:
+                    largo = max(0, min(int(self.headers.get("Content-Length", "0")), 48 * 1024 * 1024))
+                except ValueError:
+                    largo = 0
+                cuerpo = self.rfile.read(largo) if largo > 0 else b""
+                cabeceras["Content-Type"] = self.headers.get("Content-Type", "application/json; charset=utf-8")
+            destino = f"http://127.0.0.1:{puerto_ctrl}{subruta}{consulta}"
+            opener = build_opener(ProxyHandler({}))
+            try:
+                peticion = Request(destino, data=cuerpo, headers=cabeceras, method=self.command)
+                with opener.open(peticion, timeout=8) as remota:
+                    respuesta = remota.read()
+                    tipo = remota.headers.get("Content-Type", "application/json; charset=utf-8")
+                    self._enviar(remota.status, respuesta, tipo)
+            except HTTPError as err:
+                self._enviar(err.code, err.read(), err.headers.get("Content-Type", "application/json; charset=utf-8"))
+            except (URLError, OSError):
+                self._json(503, {"error": "control_p2p_no_disponible"})
+
+        def do_POST(self):
+            solicitud = urlparse(self.path)
+            ruta = solicitud.path
+            if ruta == "/p2p" or ruta.startswith("/p2p/"):
+                self._proxy_control_p2p(solicitud)
+                return
+            self._json(404, {"error": "not found"})
+
         def do_GET(self):
             solicitud = urlparse(self.path)
             ruta = solicitud.path
             if self.headers.get("Upgrade", "").lower() == "websocket":
                 self._websocket(solicitud)
+                return
+            if ruta == "/p2p" or ruta.startswith("/p2p/"):
+                self._proxy_control_p2p(solicitud)
                 return
             datos = estado_release()
             token = datos.get("api_token", token_independiente)
@@ -211,15 +276,26 @@ def main() -> int:
                     "url_descarga": "/descargar",
                 })
             elif ruta == "/api/p2p-status":
-                tunnel = url_http(leer_json(sesion_path).get("myTunnelUrl"))
+                sesion = leer_json(sesion_path)
+                tunnel = url_http(sesion.get("myTunnelUrl"))
                 if any(clave.lower() in ("invitacion", "tokenp2p")
                        for clave in parse_qs(urlparse(tunnel).query, keep_blank_values=True)):
                     tunnel = ""
-                self._json(200, {
+                estado = {
                     "online": bool(tunnel),
                     "tunnel_url": tunnel,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
-                })
+                }
+                # Señal identificada del nodo (WVP-TUNEL-V1) firmada por el visor C#:
+                # este portal solo la relega tal cual; el cliente verifica la firma.
+                if sesion.get("servicio") == "WoldVirtualP2P3D":
+                    estado["servicio"] = sesion["servicio"]
+                    estado["protocolo"] = sesion.get("protocolo", 1)
+                    if isinstance(sesion.get("nodoId"), str):
+                        estado["nodo_id"] = sesion["nodoId"]
+                    if isinstance(sesion.get("senal"), dict):
+                        estado["senal"] = sesion["senal"]
+                self._json(200, estado)
             elif ruta == "/descargar" or ruta.startswith("/descargar/"):
                 if local:
                     self._archivo(exe, "application/octet-stream", datos["nombre"])
