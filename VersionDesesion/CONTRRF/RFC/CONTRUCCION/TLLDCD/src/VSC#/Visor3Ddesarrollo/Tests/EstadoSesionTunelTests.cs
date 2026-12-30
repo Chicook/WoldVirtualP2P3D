@@ -135,12 +135,12 @@ namespace Visor3D.Tests
             Assert.False(File.Exists(entorno.P2PSessionLocal));
             Assert.False(File.Exists(entorno.P2PSessionGodot));
 
+            // Idempotente: sin restos, no devuelve nada.
+            Assert.Empty(EstadoSesionTunel.LimpiarHistorialSesion());
+
             // La sesión siguiente estrena identidad: Cloudflare no ve el mismo nodo.
             string nodoIdNuevo = IdentidadNodo.Compartida.NodoId;
             Assert.NotEqual(nodoIdAnterior, nodoIdNuevo);
-
-            // Idempotente: sin restos, no devuelve nada.
-            Assert.Empty(EstadoSesionTunel.LimpiarHistorialSesion());
         }
 
         [Fact]
