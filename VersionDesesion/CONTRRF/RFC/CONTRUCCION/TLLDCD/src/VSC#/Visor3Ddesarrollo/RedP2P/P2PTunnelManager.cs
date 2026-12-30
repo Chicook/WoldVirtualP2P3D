@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Visor3D.RedP2P.Tuneles;
 using Visor3D.Services;
 
 namespace Visor3D.RedP2P
@@ -48,6 +49,14 @@ namespace Visor3D.RedP2P
         private bool _deseaActivo;
         private string? _urlPublica;
         private string? _ultimoFallo;
+        private string? _proveedorActual;
+        private bool _esModoDegradado;
+
+        /// <summary>Gracia inicial tras publicar la URL antes del primer health-check (ajustable en pruebas).</summary>
+        internal TimeSpan GraciaInicialSalud { get; set; } = TimeSpan.FromSeconds(HealthGraciaInicialSeg);
+
+        /// <summary>Periodo entre health-checks de la URL publicada (ajustable en pruebas).</summary>
+        internal TimeSpan IntervaloSalud { get; set; } = TimeSpan.FromSeconds(HealthIntervaloSeg);
 
         /// <summary>Identificador del PID persistido en disco (uno por puerto local).</summary>
         public string Slot => _slot;
@@ -192,15 +201,20 @@ namespace Visor3D.RedP2P
                 cursor++;
 
                 bool establecido = false;
+                ResultadoSalud? saludFallo = null;
+                string causa = "sin-url";
                 try
                 {
-                    establecido = await EjecutarIntentoAsync(cand, token).ConfigureAwait(false);
+                    (establecido, saludFallo) = await EjecutarIntentoAsync(cand, token).ConfigureAwait(false);
+                    if (establecido && saludFallo is null) causa = "proceso-terminado";
+                    else if (saludFallo is not null) causa = "salud:" + saludFallo.Motivo;
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"[P2PTunnel] Error en intento '{cand.Nombre}': {ex.Message}");
                     RegistrarFallo($"{cand.Nombre}: {ex.Message}");
+                    causa = "error:" + ex.Message;
                 }
 
                 if (token.IsCancellationRequested || !QuiereActivo()) break;

@@ -25,6 +25,9 @@ var _lucia: Node3D = null
 var _aro_holo: Node3D = null
 var _artefactos: Array[Node3D] = []
 var _t := 0.0
+# Paleta de materiales: cada combinación (color, rugosidad, metal, emisión) se
+# crea una sola vez y se reutiliza (defecto D4: antes se creaba por llamada).
+var _mat_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -59,6 +62,10 @@ func _process(delta: float) -> void:
 
 func _mat(color: Color, roughness := 0.7, metal := 0.0,
 		emision := Color.BLACK, energia := 1.0) -> StandardMaterial3D:
+	var clave := "%s|%s|%s|%s|%s" % [color, roughness, metal, emision, energia]
+	var cacheado: StandardMaterial3D = _mat_cache.get(clave)
+	if cacheado != null:
+		return cacheado
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = roughness
@@ -67,6 +74,7 @@ func _mat(color: Color, roughness := 0.7, metal := 0.0,
 		m.emission_enabled = true
 		m.emission = emision
 		m.emission_energy_multiplier = energia
+	_mat_cache[clave] = m
 	return m
 
 
@@ -114,6 +122,43 @@ func _aro(nombre: String, radio_int: float, radio_ext: float, pos: Vector3,
 	mi.position = pos
 	(padre if padre != null else self).add_child(mi)
 	return mi
+
+
+func _malla_caja(tam: Vector3) -> BoxMesh:
+	var caja := BoxMesh.new()
+	caja.size = tam
+	return caja
+
+
+func _malla_cilindro(radio_sup: float, radio_inf: float, alto: float) -> CylinderMesh:
+	var cil := CylinderMesh.new()
+	cil.top_radius = radio_sup
+	cil.bottom_radius = radio_inf
+	cil.height = alto
+	cil.radial_segments = 96
+	return cil
+
+
+func _multimesh(nombre: String, malla: Mesh, mat: Material,
+		transformaciones: Array, con_sombra := true, padre: Node3D = null) -> MultiMeshInstance3D:
+	# Agrupa en una sola malla instanciada los nodos repetidos (pilares, petril,
+	# tambor): mismo aspecto y posición, menos nodos y menos draw calls.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = malla
+	mm.instance_count = transformaciones.size()
+	for i in transformaciones.size():
+		mm.set_instance_transform(i, transformaciones[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nombre
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	if con_sombra:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	else:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(padre if padre != null else self).add_child(mmi)
+	return mmi
 
 
 func _colision(nombre: String, forma: Shape3D, pos: Vector3, rot := Vector3.ZERO,
@@ -231,6 +276,9 @@ func _construir_terrazas() -> void:
 	# Petril de la terraza, con huecos en las cuatro rampas.
 	var petril := _mat(COLOR_ACERO_CLARO, 0.4, 0.5, Color(0.02, 0.1, 0.14), 0.6)
 	var remate := _mat(COLOR_ORO, 0.3, 0.85, COLOR_ORO, 0.5)
+	# Los tramos repetidos del petril se agrupan en sendas mallas instanciadas.
+	var tramos_petril: Array[Transform3D] = []
+	var tramos_remate: Array[Transform3D] = []
 	for i in 32:
 		var ang := TAU * float(i) / 32.0
 		if i % 8 == 0:
@@ -242,32 +290,41 @@ func _construir_terrazas() -> void:
 		if resto == 1 or resto == 7:
 			var tangente := Vector3(cos(ang), 0.0, -sin(ang))
 			centro += tangente * (0.55 if resto == 1 else -0.55)
-		_caja("Petril_%d" % i, Vector3(5.4, 0.9, 0.45),
-				Vector3(centro.x, SUELO_Y + 0.45, centro.z), petril, Vector3(0.0, ang, 0.0))
-		_caja("RematePetril_%d" % i, Vector3(5.4, 0.1, 0.55),
-				Vector3(centro.x, SUELO_Y + 0.95, centro.z), remate, Vector3(0.0, ang, 0.0))
+		var giro := Basis(Vector3.UP, ang)
+		tramos_petril.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + 0.45, centro.z)))
+		tramos_remate.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + 0.95, centro.z)))
+	_multimesh("Petril", _malla_caja(Vector3(5.4, 0.9, 0.45)), petril, tramos_petril)
+	_multimesh("RematesPetril", _malla_caja(Vector3(5.4, 0.1, 0.55)), remate, tramos_remate)
 
 
 func _construir_pilares() -> void:
 	var metal := _mat(COLOR_ACERO_CLARO, 0.35, 0.7)
 	var oro := _mat(COLOR_ORO, 0.3, 0.85, COLOR_ORO, 0.6)
 	var cian := _mat(Color(0.02, 0.1, 0.14), 0.3, 0.2, COLOR_CIAN, 2.8)
+	var farol := _mat(Color(0.4, 0.75, 0.9), 0.2, 0.3, COLOR_CIAN, 2.2)
+	# Las ocho piezas de cada tipo de pilar son idénticas: se agrupan en mallas
+	# instanciadas (una por tipo) sin alterar posiciones ni orientaciones.
+	var pilares: Array[Transform3D] = []
+	var capiteles: Array[Transform3D] = []
+	var filamentos: Array[Transform3D] = []
+	var faroles: Array[Transform3D] = []
+	var varillas: Array[Transform3D] = []
 	for i in 8:
 		var ang := deg_to_rad(22.5 + 45.0 * i)
 		var centro := Vector3(sin(ang), 0.0, cos(ang)) * 19.8
-		_caja("Pilar_%d" % i, Vector3(0.9, 5.2, 0.9),
-				Vector3(centro.x, SUELO_Y + 2.6, centro.z), metal)
-		_caja("Capitel_%d" % i, Vector3(1.4, 0.18, 1.4),
-				Vector3(centro.x, SUELO_Y + 5.29, centro.z), oro)
+		pilares.append(Transform3D(Basis(), Vector3(centro.x, SUELO_Y + 2.6, centro.z)))
+		capiteles.append(Transform3D(Basis(), Vector3(centro.x, SUELO_Y + 5.29, centro.z)))
 		var interior := Vector3(-centro.x, 0.0, -centro.z).normalized()
-		_caja("Filamento_%d" % i, Vector3(0.14, 4.0, 0.14),
-				Vector3(centro.x + interior.x * 0.5, SUELO_Y + 2.5, centro.z + interior.z * 0.5), cian)
-		var orbe := _cilindro("Farol_%d" % i, 0.26, 0.34, 0.5,
-				Vector3(centro.x, SUELO_Y + 5.85, centro.z),
-				_mat(Color(0.4, 0.75, 0.9), 0.2, 0.3, COLOR_CIAN, 2.2))
-		orbe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_caja("Varilla_%d" % i, Vector3(0.05, 1.4, 0.05),
-				Vector3(centro.x, SUELO_Y + 6.75, centro.z), metal)
+		filamentos.append(Transform3D(Basis(),
+				Vector3(centro.x + interior.x * 0.5, SUELO_Y + 2.5, centro.z + interior.z * 0.5)))
+		faroles.append(Transform3D(Basis(), Vector3(centro.x, SUELO_Y + 5.85, centro.z)))
+		varillas.append(Transform3D(Basis(), Vector3(centro.x, SUELO_Y + 6.75, centro.z)))
+	_multimesh("Pilares", _malla_caja(Vector3(0.9, 5.2, 0.9)), metal, pilares)
+	_multimesh("Capiteles", _malla_caja(Vector3(1.4, 0.18, 1.4)), oro, capiteles)
+	_multimesh("Filamentos", _malla_caja(Vector3(0.14, 4.0, 0.14)), cian, filamentos)
+	# Los faroles no proyectan sombra (igual que antes, uno a uno).
+	_multimesh("Faroles", _malla_cilindro(0.26, 0.34, 0.5), farol, faroles, false)
+	_multimesh("Varillas", _malla_caja(Vector3(0.05, 1.4, 0.05)), metal, varillas)
 
 
 func _construir_vitrinas() -> void:
@@ -356,18 +413,22 @@ func _construir_tambor() -> void:
 	var oro := _mat(COLOR_ORO, 0.3, 0.85, COLOR_ORO, 0.5)
 	var cian := _mat(Color(0.02, 0.1, 0.14), 0.3, 0.2, COLOR_CIAN, 2.2)
 	var ancho := TAU * RADIO_TAMBOR / 24.0 - 0.35
+	# Los tramos del tambor y los montantes se agrupan por tipo en mallas
+	# instanciadas; las colisiones siguen siendo cuerpos independientes.
+	var bajos: Array[Transform3D] = []
+	var luces: Array[Transform3D] = []
+	var altos: Array[Transform3D] = []
+	var remates: Array[Transform3D] = []
+	var montantes: Array[Transform3D] = []
 	for i in 24:
 		var ang := TAU * float(i) / 24.0
 		if i % 6 != 0:
 			var centro := Vector3(sin(ang) * RADIO_TAMBOR, 0.0, cos(ang) * RADIO_TAMBOR)
-			_caja("TamborBajo_%d" % i, Vector3(ancho, 3.1, 0.24),
-					Vector3(centro.x, SUELO_Y + 1.55, centro.z), metal, Vector3(0.0, ang, 0.0))
-			_caja("TamborLuz_%d" % i, Vector3(ancho, 0.08, 0.26),
-					Vector3(centro.x, SUELO_Y + 3.16, centro.z), cian, Vector3(0.0, ang, 0.0))
-			_caja("TamborAlto_%d" % i, Vector3(ancho, 2.1, 0.24),
-					Vector3(centro.x, SUELO_Y + 4.3, centro.z), metal_claro, Vector3(0.0, ang, 0.0))
-			_caja("TamborRemate_%d" % i, Vector3(ancho + 0.1, 0.12, 0.34),
-					Vector3(centro.x, SUELO_Y + ALTO_TAMBOR, centro.z), oro, Vector3(0.0, ang, 0.0))
+			var giro := Basis(Vector3.UP, ang)
+			bajos.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + 1.55, centro.z)))
+			luces.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + 3.16, centro.z)))
+			altos.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + 4.3, centro.z)))
+			remates.append(Transform3D(giro, Vector3(centro.x, SUELO_Y + ALTO_TAMBOR, centro.z)))
 			var forma := BoxShape3D.new()
 			forma.size = Vector3(ancho, ALTO_TAMBOR, 0.24)
 			_colision("ColisionTambor_%d" % i, forma,
@@ -375,9 +436,13 @@ func _construir_tambor() -> void:
 		# Montante en cada junta; en los huecos hace de jamba del acceso.
 		var junta := TAU * (float(i) - 0.5) / 24.0
 		var borde := Vector3(sin(junta) * RADIO_TAMBOR, 0.0, cos(junta) * RADIO_TAMBOR)
-		_caja("Montante_%d" % i, Vector3(0.16, ALTO_TAMBOR + 0.16, 0.34),
-				Vector3(borde.x, SUELO_Y + (ALTO_TAMBOR + 0.16) * 0.5, borde.z), oro,
-				Vector3(0.0, junta, 0.0))
+		montantes.append(Transform3D(Basis(Vector3.UP, junta),
+				Vector3(borde.x, SUELO_Y + (ALTO_TAMBOR + 0.16) * 0.5, borde.z)))
+	_multimesh("TamborBajo", _malla_caja(Vector3(ancho, 3.1, 0.24)), metal, bajos)
+	_multimesh("TamborLuz", _malla_caja(Vector3(ancho, 0.08, 0.26)), cian, luces)
+	_multimesh("TamborAlto", _malla_caja(Vector3(ancho, 2.1, 0.24)), metal_claro, altos)
+	_multimesh("TamborRemate", _malla_caja(Vector3(ancho + 0.1, 0.12, 0.34)), oro, remates)
+	_multimesh("Montantes", _malla_caja(Vector3(0.16, ALTO_TAMBOR + 0.16, 0.34)), oro, montantes)
 	_aro("CornisaTambor", RADIO_TAMBOR - 0.08, RADIO_TAMBOR + 0.12,
 			Vector3(0.0, SUELO_Y + ALTO_TAMBOR, 0.0), oro)
 	_aro("ZocaloTambor", RADIO_TAMBOR - 0.06, RADIO_TAMBOR + 0.1,

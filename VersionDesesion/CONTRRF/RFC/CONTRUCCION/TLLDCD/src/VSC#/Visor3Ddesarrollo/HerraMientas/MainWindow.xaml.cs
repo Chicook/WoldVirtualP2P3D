@@ -61,6 +61,7 @@ namespace Visor3D
         private string _hostSesionUrl = "";
         private List<string> _nodosRedLan = new();
         private Dictionary<string, int> _puertosRedLan = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _puertosApiRedLan = new(StringComparer.OrdinalIgnoreCase);
         private int _indiceNodoSeleccionado = 0;
         private bool _consultaRedEnCurso;
         private string _hostInicial = "";
@@ -200,6 +201,7 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
+            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -337,41 +339,18 @@ namespace Visor3D
             return null;
         }
 
-        public void AbrirInvitacion(string enlace)
+        private async Task VigilarBlockchainAsync()
         {
-            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
-            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
-            {
-                MessageBox.Show(
-                    "El enlace no contiene una invitación válida de Wold Virtual.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
                 return;
-            }
-
-            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
-            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
-                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            lock (_candadoBlockchain)
             {
-                MessageBox.Show(
-                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
-                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
             }
-
-            DetenerChatSesion();
-            _chatActivo = false;
-            _hostSesionUrl = hostSesion.TrimEnd('/');
-            _hostInicial = _hostSesionUrl;
-            _urlAmigoPendiente = _hostSesionUrl;
-            AdoptarTokenInvitacion(token);
-            TxtUrlAmigo.Text = _urlAmigoPendiente;
-            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
-            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
-
-            if (_godotHostMain != null)
-                ReiniciarMotor3D();
-            else
-                EntrarAlMetaverso();
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)

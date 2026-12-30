@@ -242,7 +242,11 @@ def verificar_sello(ruta: Path = SELLO_PATH, objetivos: Optional[Iterable[Path]]
         "objetivos_ausentes": sorted(set(guardado.get("objetivos_ausentes", []) or [])),
         "fecha_sello": guardado.get("fecha", ""),
         "total_sellados": len(ahora),
-        "mensaje": "arbol intacto" if not (anadidos or borrados or modificados) else "cambios detectados",
+        "mensaje": (
+            "arbol intacto"
+            if not (anadidos or borrados or modificados)
+            else "cambios detectados"
+        ),
     }
 
 

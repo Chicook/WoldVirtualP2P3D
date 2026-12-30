@@ -636,6 +636,42 @@
                                 </Style>
                             </Button.Resources>
                         </Button>
+                        <!-- Chat del metaverso: acceso movido al menú "☰ Secciones",
+                             pero el botón se conserva oculto porque el code-behind
+                             enlaza su Click y actualiza su contenido con el contador
+                             de mensajes no leídos. -->
+                        <Button x:Name="BtnChat"
+                                Content="💬 Chat"
+                                Visibility="Collapsed"
+                                Height="24" Padding="8,1"
+                                FontSize="10" FontWeight="SemiBold"
+                                Foreground="#7CE7C0" Background="#0F2A24"
+                                BorderBrush="#2DD4BF" BorderThickness="1"
+                                Cursor="Hand" Margin="6,0,0,0"
+                                ToolTip="Abrir el chat del metaverso (texto, voz y webcam)">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="3"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <!-- Diagnóstico: acceso movido al menú "☰ Secciones"; el botón
+                             se conserva oculto porque el code-behind enlaza su Click. -->
+                        <Button x:Name="BtnDiagnostico"
+                                Content="ⓘ"
+                                Visibility="Collapsed"
+                                Width="24" Height="24" Padding="0"
+                                FontSize="12" FontWeight="Bold"
+                                Foreground="#94A3B8" Background="Transparent"
+                                BorderBrush="#1D3A5C" BorderThickness="1"
+                                Cursor="Hand" Margin="8,0,0,0"
+                                ToolTip="Copiar diagnóstico (versión, estado y últimas líneas del log)">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="12"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
                     </StackPanel>
 
                     <!-- Centro libre: el enlace de invitación ya no ocupa la barra -->

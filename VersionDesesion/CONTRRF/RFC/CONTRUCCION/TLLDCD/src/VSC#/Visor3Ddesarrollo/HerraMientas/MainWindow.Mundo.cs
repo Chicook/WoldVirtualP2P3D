@@ -459,10 +459,10 @@ namespace Visor3D
                             rolLog = $"[Visor3D -> Godot] Rol: CLIENTE_REMOTO -> {targetHost}:{targetPort} (peer-url={peerUrl})";
                             if (!destino.Equals(_urlAmigoPendiente, StringComparison.OrdinalIgnoreCase))
                             {
-                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {_urlAmigoPendiente}";
+                                rolLog += $" | raíz de la sesión; el enlace apuntaba a {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(_urlAmigoPendiente)}";
                             }
-                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
-                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {userArgs}");
+                            Console.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
+                            System.Diagnostics.Debug.WriteLine($"[Visor3D -> Godot] Parámetros inyectados: {Visor3D.RedP2P.UrlSesion.RedactarInvitacion(userArgs)}");
 
                             if (!EsIpLiteral(targetHost))
                             {

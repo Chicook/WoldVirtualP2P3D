@@ -20,7 +20,7 @@ func _process(delta: float) -> void:
 		_beacon_timer += delta
 		if _beacon_timer >= 2.0:
 			_beacon_timer = 0.0
-			var msg := ("WOLDVIRTUAL_HOST_WS_%d" % _beacon_port).to_utf8_buffer()
+			var msg := ("WOLDVIRTUAL_HOST_WS_%d_API_%d" % [_beacon_port, Red.puerto_api_desde_ws(_beacon_port)]).to_utf8_buffer()
 			_beacon_udp.put_packet(msg)
 
 

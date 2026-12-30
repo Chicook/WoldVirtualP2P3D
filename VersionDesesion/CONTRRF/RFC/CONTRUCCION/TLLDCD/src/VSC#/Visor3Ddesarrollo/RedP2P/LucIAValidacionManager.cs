@@ -187,6 +187,7 @@ namespace Visor3D.RedP2P
                     Mensaje = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES: Escritura atómica: archivo temporal + renombrar, para que Godot
                 //     nunca lea un archivo a medio escribir.
@@ -226,6 +227,7 @@ namespace Visor3D.RedP2P
                     Mensaje   = mensaje,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
+                FirmarSenal(resultado);
 
                 // ES/EN: Escritura atómica / Atomic write (temp + move).
                 string temporal = _rutaTunelDaoUrl + ".tmp";

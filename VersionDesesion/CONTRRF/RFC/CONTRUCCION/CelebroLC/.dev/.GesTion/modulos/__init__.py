@@ -8,8 +8,6 @@ Submódulos:
 - lucia_mgr: Servidor de LucIA 3D y conexión neuronal (puerto 8765).
 - visor_mgr: Reconstrucción, compilación y lanzamiento del visor 3D (Visor3D.csproj).
 - temporales: Espacios temporales _tmp_* y extracción single-file contenida en .dev.
-- conflictos: Diagnóstico aislado de conflictos, build/tests y procedencia.
-- respaldos: Inventario/hashes y verificación de paquetes de respaldo seguros.
 """
 from __future__ import annotations
 
@@ -98,21 +96,12 @@ from .rutas import (
     REINICIO_CUENTA_CS,
     SESION_UNICA_GUARDA_CS,
     VSCODE_DIR,
-    DEV_GITHUB_DIR,
-    DEV_GITHUB_WORKFLOWS_DIR,
-    REPO_GITHUB_DIR,
-    REPO_GITHUB_WORKFLOWS_DIR,
-    ESCENA_CANONICA_VISOR,
-    ESCENA_CANONICA_RES,
-    ESCENA_CANONICA_UID,
     asegurar_ruta_en_repositorio,
     validar_frontera_carpetas,
 )
 from .dependencias import (
     comprobar_todas_dependencias,
     formatear_informe_dependencias,
-    obtener_version_python_dev,
-    verificar_centralizacion_dev,
 )
 from .seguridad_entorno import (
     ARCHIVO_AUDITORIA_ENTORNO,
@@ -125,11 +114,11 @@ from .seguridad_entorno import (
 from .visor_mgr import (
     comprobar_dotnet,
     estado_visor,
+    firmar_authenticode,
     lanzar_visor,
+    localizar_signtool,
     reconstruir_visor,
-    verificar_fijacion_escena,
 )
-from .respaldos import BackupError, crear_inventario, verificar_inventario
 from .temporales import (
     DIR_BUNDLE,
     PREFIJO_TEMPORAL,
@@ -238,6 +227,8 @@ __all__ = [
     "estado_visor",
     "reconstruir_visor",
     "lanzar_visor",
+    "firmar_authenticode",
+    "localizar_signtool",
     # Temporales
     "PREFIJO_TEMPORAL",
     "DIR_BUNDLE",
@@ -247,8 +238,4 @@ __all__ = [
     "entorno_bundle_visor",
     "lanzar_vista_previa",
     "formatear_informe_temporales",
-    # Respaldos
-    "BackupError",
-    "crear_inventario",
-    "verificar_inventario",
 ]

@@ -111,7 +111,7 @@ namespace Visor3D.Linux
                 _proceso = proceso;
 
                 VisorLog.Info(esCliente
-                    ? $"[mundo] Motor lanzado como CLIENTE → {host}:{puerto} (peer-url={peerUrl})."
+                    ? $"[mundo] Motor lanzado como CLIENTE → {host}:{puerto} (peer-url={Visor3D.RedP2P.UrlSesion.RedactarInvitacion(peerUrl)})."
                     : "[mundo] Motor lanzado como ANFITRIÓN local.");
                 Salida?.Invoke(esCliente
                     ? $"[visor] Cliente remoto → {host}:{puerto}"

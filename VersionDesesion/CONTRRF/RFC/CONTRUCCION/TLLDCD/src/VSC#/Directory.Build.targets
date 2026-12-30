@@ -39,8 +39,5 @@
           Outputs="$(IntermediateOutputPath)WoldInfoVersion.g.cs">
     <WoldEscribirInfoVersion Version="$(WoldVersion)" Motor="$(WoldMotor)"
                              Salida="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
-    <ItemGroup>
-      <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
-    </ItemGroup>
   </Target>
 </Project>

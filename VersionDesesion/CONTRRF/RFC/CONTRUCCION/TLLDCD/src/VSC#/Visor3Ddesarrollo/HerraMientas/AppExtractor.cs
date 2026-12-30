@@ -120,8 +120,11 @@ namespace Visor3D
 
         private static string VersionFile => Path.Combine(RuntimeDir, ".extracted");
 
+        // Único punto de verdad del nombre del ejecutable de Godot: el que se
+        // embebe en el .exe y el que se espera al extraerlo deben coincidir
+        // siempre, así que ambas rutas derivan de aquí.
         public static string NombreMotorWin =>
-            "Godot_v" + WoldInfoVersion.Motor + "-stable_win64.exe";
+            $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
 
         public static string GodotExePath =>
             Path.Combine(RuntimeDir, "Servidor3D", NombreMotorWin);

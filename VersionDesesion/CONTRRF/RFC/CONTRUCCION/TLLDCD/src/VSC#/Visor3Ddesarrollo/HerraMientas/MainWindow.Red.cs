@@ -27,6 +27,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Visor3D.Chat;
 using Visor3D.RedP2P;
+using Visor3D.RedP2P.Tuneles;
 using Visor3D.Seguridad;
 using Visor3D.Seguridad.Blindaje;
 using Visor3D.Services;
@@ -95,6 +96,7 @@ namespace Visor3D
                 var lan = await DescubrimientoP2P.BuscarEnLanAsync(incluirPropio: true);
                 _nodosRedLan = lan.Nodos;
                 _puertosRedLan = lan.Puertos;
+                _puertosApiRedLan = lan.PuertosApi;
                 _indiceNodoSeleccionado = 0;
                 errorLan = lan.Error;
 
@@ -137,9 +139,57 @@ namespace Visor3D
         }
 
         /// <summary>
-        /// Godot escribe user://session_host.txt cuando migra el anfitrión.
-        /// Se relee para actualizar el enlace de invitación sin reiniciar.
+        /// Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
+        /// Normaliza las URLs y compara la sesión actual con la propuesta.
         /// </summary>
+        /// <param name="contenidoArchivo">Contenido leído del archivo session_host.txt de Godot.</param>
+        /// <param name="hostSesionActual">URL del anfitrión actual de esta sesión.</param>
+        /// <param name="urlPublicaPropia">URL pública que este nodo intenta anunciar.</param>
+        /// <returns>(Cambio, SoyNuevoAnfitrion, NuevoHost)` donde:
+        /// - Cambio: true si la URL difiere de la actual.
+        /// - SoyNuevoAnfitrion: true si esta URL pertenece a este nodo (promoción a anfitrión).
+        /// - NuevoHost: la URL limpia y normalizada resultante.
+        /// </returns>
+        /// <remarks>
+        /// Spanish: Evalúa si el contenido del archivo de sesión Godot indica un cambio de anfitrión.
+        /// Normaliza las URLs y compara la sesión actual con la propuesta.
+        /// 
+        /// English: Evaluates whether the Godot session file content indicates a host change.
+        /// Normalizes URLs and compares the current session with the proposal.
+        /// </remarks>
+        internal static (bool Cambio, bool SoyNuevoAnfitrion, string NuevoHost) EvaluarMigracionHost(
+            string? contenidoArchivo, string? hostSesionActual, string? urlPublicaPropia)
+        {
+            string limpio = NormalizarUrlSesion(contenidoArchivo ?? "", out _, out _);
+            if (string.IsNullOrWhiteSpace(limpio)) return (false, false, "");
+
+            string actualLimpio = NormalizarUrlSesion(hostSesionActual ?? "", out _, out _);
+            if (limpio.Equals(actualLimpio, StringComparison.OrdinalIgnoreCase))
+                return (false, false, limpio);
+
+            string propiaLimpia = NormalizarUrlSesion(urlPublicaPropia ?? "", out _, out _);
+            bool soyNuevoAnfitrion = !string.IsNullOrEmpty(propiaLimpia) &&
+                                     limpio.Equals(propiaLimpia, StringComparison.OrdinalIgnoreCase);
+            return (true, soyNuevoAnfitrion, limpio);
+        }
+
+        /// <summary>
+        /// Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
+        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
+        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
+        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Verifica si Godot ha escrito un nuevo archivo session_host.txt y actualiza
+        /// el estado del anfitrión en tiempo real sin reiniciar la aplicación. Si el archivo
+        /// fue modificado antes del arranque actual, se ignora (es de una sesión anterior).
+        /// También valida la ruta contra reparseo puntos para evitar escape de rutas.
+        /// 
+        /// English: Checks if Godot has written a new session_host.txt file and updates
+        /// the host state in real time without restarting the application. If the file
+        /// was modified before the current startup, it is ignored (it's from a previous session).
+        /// Also validates the path against reparse points to avoid route escape.
+        /// </remarks>
         private void ComprobarHostMigrado()
         {
             try
@@ -155,22 +205,34 @@ namespace Visor3D
                 // clientes de un destino que ya no existe.
                 if (File.GetLastWriteTimeUtc(path) < _arranqueUtc) return;
 
-                string nuevo = File.ReadAllText(path).Trim();
-                if (string.IsNullOrWhiteSpace(nuevo)) return;
-                if (nuevo.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase)) return;
-                // Si el archivo apunta a nuestro propio portal, somos el anfitrión.
-                if (!string.IsNullOrEmpty(_urlPublica) &&
-                    nuevo.Equals(_urlPublica, StringComparison.OrdinalIgnoreCase)) return;
+                string contenido;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    contenido = LimitesEntrada.LeerTextoAcotado(fs, 16 * 1024);
 
-                _hostSesionUrl = nuevo;
-                // Sólo se actualiza el enlace de invitación. _urlAmigoPendiente no se
-                // toca: eso decide el rol con el que arranca Godot y un anfitrión no
-                // debe arrancar como cliente de su propio túnel.
+                var eval = EvaluarMigracionHost(contenido, _hostSesionUrl, _urlPublica);
+                if (!eval.Cambio) return;
+
+                _hostSesionUrl = eval.NuevoHost;
+                if (eval.SoyNuevoAnfitrion)
+                {
+                    // Fuimos promovidos a anfitrión: ya no somos invitados del host caído,
+                    // ni debemos incluir ?host=<anterior> en nuevas invitaciones.
+                    _urlAmigoPendiente = "";
+                }
+                else if (_p2pServicio != null && Uri.TryCreate(eval.NuevoHost, UriKind.Absolute, out _))
+                {
+                    _ = _p2pServicio.ConectarConParAsync(eval.NuevoHost);
+                }
+
                 if (!string.IsNullOrEmpty(_urlPublica))
                     _enlaceCompartible = EnlaceInvitacion(_urlPublica);
                 AjustarBarraResponsive();
-                TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{nuevo}\n\nTu portal: {_urlPublica}";
-                Log($"[Migracion] Nuevo anfitrión de sesión: {nuevo}");
+                TxtUrlP2P.ToolTip = eval.SoyNuevoAnfitrion
+                    ? $"Eres el nuevo anfitrión de la sesión:\n{_enlaceCompartible}\n\nTu portal: {_urlPublica}"
+                    : $"Anfitrión actual de la sesión:\n{eval.NuevoHost}\n\nTu portal: {_urlPublica}";
+                Log(eval.SoyNuevoAnfitrion
+                    ? $"[Migracion] Este nodo asumió el rol de anfitrión: {_urlPublica}"
+                    : $"[Migracion] Nuevo anfitrión de sesión: {eval.NuevoHost}");
             }
             catch { }
         }
@@ -214,17 +276,20 @@ namespace Visor3D
             return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
 
-        /// <summary>Token de sesión P2P: 32 caracteres hexadecimales.</summary>
-        public static bool EsTokenInvitacion(string? valor)
-        {
-            if (valor == null || valor.Length != 32) return false;
-            foreach (char c in valor)
-            {
-                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                if (!hex) return false;
-            }
-            return true;
-        }
+        /// <summary>
+        /// Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
+        /// Delegado en la política única de credenciales para que el visor no
+        /// tenga dos reglas distintas de formato de token.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Token de sesión P2P: 32 caracteres hexadecimales en minúsculas.
+        /// Delegado en la política única de credenciales.
+        /// 
+        /// English: P2P session token: 32 lowercase hexadecimal characters.
+        /// Delegated to the single credential policy.
+        /// </remarks>
+        public static bool EsTokenInvitacion(string? valor) =>
+            SesionSegura.EsTokenSesionValido(valor);
 
         /// <summary>
         /// Un invitado adopta la invitación del anfitrión raíz: así su propio
@@ -235,6 +300,12 @@ namespace Visor3D
             if (!EsTokenInvitacion(token)) return;
             _tokenInvitacion = token!;
             App.WebNodo.TokenInvitacion = token!;
+            try
+            {
+                if (_p2pServicio != null) _p2pServicio.TokenInvitacion = token!;
+                if (_chatServer != null) _chatServer.TokenSesion = token!;
+            }
+            catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
         }
 
         /// <summary>
@@ -246,15 +317,40 @@ namespace Visor3D
             : App.WebNodo.TokenInvitacion;
 
         /// <summary>Portal compartible con anfitrión raíz e invitación de la sesión.</summary>
-        private string EnlaceInvitacion(string baseUrl)
+        /// <remarks>
+        /// Spanish: Genera una URL de invitación que incluye el anfitrión raíz y el token
+        /// de la sesión si están disponibles. El formato resultante lleva la forma
+        /// https://host?host=anfitorio&invitacion=token.
+        /// 
+        /// English: Generates an invitation URL that includes the root host and session token
+        /// if available. The resulting format takes the form https://host?host=host&invitacion=token.
+        /// </remarks>
+        private string EnlaceInvitacion(string baseUrl) =>
+            ConstruirEnlaceInvitacion(baseUrl, _hostSesionUrl, TokenSesionP2P);
+
+        /// <summary>Construye la cadena de consulta de invitación para la URL pública.</summary>
+        /// <param name="baseUrl">URL base del túnel o portal.</param>
+        /// <param name="hostSesionUrl">URL del anfitrión raíz (opcional).</param>
+        /// <param name="token">Token de invitación P2P de 32 caracteres hexadecimales (opcional).</param>
+        /// <returns>URL completa con parámetros de anfitrión e invitación, o la URL base si no hay datos.</returns>
+        /// <remarks>
+        /// Spanish: Construye la cadena de consulta de invitación para la URL pública.
+        /// Agrega los parámetros ?host= y ?invitacion= si el anfitrión y/o token están presentes.
+        /// 
+        /// English: Constructs the invitation query string for the public URL.
+        /// Adds ?host= and ?invitacion= parameters if the host and/or token are present.
+        /// </remarks>
+        internal static string ConstruirEnlaceInvitacion(string baseUrl, string? hostSesionUrl, string? token)
         {
-            string token = TokenSesionP2P;
-            var sb = new StringBuilder(baseUrl);
-            char sep = baseUrl.Contains('?') ? '&' : '?';
-            if (!string.IsNullOrWhiteSpace(_hostSesionUrl) &&
-                !_hostSesionUrl.Equals(baseUrl, StringComparison.OrdinalIgnoreCase))
+            string baseLimpia = (baseUrl ?? "").Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseLimpia)) return "";
+            string hostLimpio = (hostSesionUrl ?? "").Trim().TrimEnd('/');
+            var sb = new StringBuilder(baseLimpia);
+            char sep = baseLimpia.Contains('?') ? '&' : '?';
+            if (!string.IsNullOrWhiteSpace(hostLimpio) &&
+                !hostLimpio.Equals(baseLimpia, StringComparison.OrdinalIgnoreCase))
             {
-                sb.Append(sep).Append("host=").Append(Uri.EscapeDataString(_hostSesionUrl));
+                sb.Append(sep).Append("host=").Append(Uri.EscapeDataString(hostLimpio));
                 sep = '&';
             }
             if (!string.IsNullOrWhiteSpace(token))
@@ -283,40 +379,11 @@ namespace Visor3D
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
-            host = "";
-            port = 8911; // WebSocket del motor Godot (TCP)
-            if (string.IsNullOrWhiteSpace(input)) return false;
-
-            string s = input.Trim().Trim('"', '\'');
-            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
-            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
-
-            int slashIdx = s.IndexOf('/');
-            if (slashIdx >= 0) s = s.Substring(0, slashIdx);
-
-            int colonIdx = s.LastIndexOf(':');
-            if (colonIdx >= 0 && colonIdx < s.Length - 1)
-            {
-                string portPart = s.Substring(colonIdx + 1);
-                if (int.TryParse(portPart, out int parsedPort))
-                {
-                    // Si el puerto recibido es el del WebNodo HTTP (3030-3040) o de la API P2P (7890),
-                    // el tráfico del motor Godot viaja por WebSocket (TCP 8911) del anfitrión.
-                    if ((parsedPort >= 3030 && parsedPort <= 3040) || parsedPort == 7890 || parsedPort == 80 || parsedPort == 443)
-                    {
-                        port = 8911;
-                    }
-                    else
-                    {
-                        port = parsedPort;
-                    }
-                }
-                s = s.Substring(0, colonIdx);
-            }
-
-            host = s.Trim();
-            return !string.IsNullOrEmpty(host);
+            if (string.IsNullOrWhiteSpace(destino)) return destino;
+            if (destino.Contains("://")) return destino;
+            if (!TryParseConnectionTarget(destino, out string host, out _)) return destino;
+            int puertoApi = _puertosApiRedLan.TryGetValue(host, out int pa) ? pa : ConfigRed.PuertoApiP2P;
+            return $"http://{host}:{puertoApi}";
         }
 
         /// <summary>
@@ -648,6 +715,7 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
                 {
                     bool ok = await _p2pServicio.ConectarConParAsync(_urlAmigoPendiente);
+                    _ = _p2pServicio.ConectarYEncadenarAsync(_urlAmigoPendiente);
                     Dispatcher.Invoke(() =>
                     {
                         if (ok)
@@ -971,9 +1039,16 @@ namespace Visor3D
                 if (!string.IsNullOrWhiteSpace(App.WebNodo.PublicTunnelUrl))
                 {
                     string publicUrl = App.WebNodo.PublicTunnelUrl;
-                    try { Clipboard.SetText(publicUrl); } catch { }
+                    // Se abre y se copia el enlace COMPARTIBLE (con la invitación de
+                    // sesión). El portal solo revela el enlace con invitación a quien
+                    // la presenta: abrir el túnel crudo dejaría al anfitrión sin
+                    // botón «Entrar» ni enlace de sesión en su propia página.
+                    string enlaceCompartible = string.IsNullOrWhiteSpace(_enlaceCompartible)
+                        ? publicUrl
+                        : _enlaceCompartible;
+                    try { Clipboard.SetText(enlaceCompartible); } catch { }
 
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(publicUrl)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(enlaceCompartible)
                     {
                         UseShellExecute = true
                     });
@@ -1145,6 +1220,8 @@ namespace Visor3D
                     VisorLog.Warn($"[Tunel/{candidato.Nombre}] {fallosProveedor[candidato.Nombre]}");
                     DetenerProcesoTunel(resSsh.Process);
                 }
+
+                _rotadorTunelWebNodo.LimpiarActivo();
 
                 Dispatcher.Invoke(() =>
                 {

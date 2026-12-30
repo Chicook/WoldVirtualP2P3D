@@ -31,7 +31,7 @@ namespace Visor3D.RedP2P
         {
             try
             {
-                Directory.CreateDirectory(Carpeta);
+                Directory.CreateDirectory(carpeta);
             }
             catch (Exception ex)
             {

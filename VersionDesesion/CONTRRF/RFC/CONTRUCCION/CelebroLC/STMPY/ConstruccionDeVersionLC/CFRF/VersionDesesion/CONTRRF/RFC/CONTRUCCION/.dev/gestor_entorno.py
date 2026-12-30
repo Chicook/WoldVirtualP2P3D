@@ -199,7 +199,10 @@ def mostrar_informe() -> None:
 
     print("\n" + "=" * 76)
     print("  COMANDOS DISPONIBLES:")
-    print("    python gestor_entorno.py sincronizar          (Aplica variables y config VSCode)")
+    print("    python gestor_entorno.py sincronizar          (Aplica variables, config VSCode y CI)")
+    print("    python gestor_entorno.py github [sinc|estado] (Sincroniza .dev/.github/workflows -> /.github/workflows)")
+    print("    python gestor_entorno.py escena-visor         (Valida fijación de res://WoldVirtual3DP2P.tscn)")
+    print("    python gestor_entorno.py desperdigados        (Busca configs/.yml dispersos fuera de .dev)")
     print("    python gestor_entorno.py reconstruir-visor    (Compila Visor3D con dotnet)")
     print("    python gestor_entorno.py dependencias         (Verifica .NET, DLLs nativas, Python y Godot)")
     print("    python gestor_entorno.py validar-frontera     (Comprueba que nada salga de E:\\WoldVirtualP2P3D)")
@@ -283,7 +286,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         traer_trae_config()
         actualizar_vscode_config()
         limpiar_cache_raiz()
-        print("[OK] Entorno sincronizado y variables aplicadas.")
+        print(
+            "[OK] GitHub Actions sincronizado desde .dev a la raíz: "
+            f"{len(res_gh['copiados'])} copiados, {len(res_gh['sin_cambios'])} sin cambios."
+        )
         mostrar_informe()
         return 0
 
@@ -410,45 +416,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     elif sub in ("github", "workflows"):
-        accion = argv[1].lower() if len(argv) > 1 else "estado"
-        if accion == "estado":
-            st = estado_github()
-            print(f"Directorio canónico: {st['directorio_canonico']}")
-            print(f"Workflows canónicos: {', '.join(st['workflows']) or '(ninguno)'}")
-            print(f"Raíz .github presente: {'Sí' if st['raiz_github_presente'] else 'No'}")
-            print(f"CI descubrible por GitHub: {'Sí' if st['ci_activa'] else 'No'}")
-            if st["desactualizados"]:
-                print(f"Desactualizados en raíz: {', '.join(st['desactualizados'])}")
-            print(st["aviso"])
-            return 0
-        if accion == "centralizar":
-            res_c = centralizar_workflows_github()
-            print(f"[OK] Workflows canónicos en .dev: {len(res_c['workflows'])}.")
-            print(res_c["aviso"])
-            return 0
-        if accion in ("sincronizar", "sinc"):
-            res_s = sincronizar_github_workflows()
-            for err in res_s["errores"]:
-                print(f"  [ERROR] {err}")
-            print(
-                f"[OK] Canónicos: {len(res_s['canonicos'])}, absorbidos de raíz: {len(res_s['absorbidos'])}, "
-                f"raíz retirada: {'Sí' if res_s['eliminados_de_raiz'] else 'No'}."
-            )
-            return 1 if res_s["errores"] else 0
-        if accion in ("desplegar", "exportar", "desplegar-ci"):
-            res_d = desplegar_github_workflows()
-            for err in res_d["errores"]:
-                print(f"  [ERROR] {err}")
-            if res_d["errores"]:
-                return 1
-            print(f"[OK] Desplegados en {res_d['destino']}: {', '.join(res_d['exportados']) or '(sin workflows)'}")
-            print("[INFO] D2: despliegue explícito y auditado; GitHub Actions los descubrirá en el próximo push.")
-            return 0
-        print("Uso: gestor_entorno.py github [estado|centralizar|sincronizar|desplegar|exportar|desplegar-ci]")
-        return 1
-
-    elif sub in ("traer-trae", "traer_trae"):
-        traer_trae_config()
+        accion = argv[1].lower() if len(argv) > 1 else "sinc"
+        print("=" * 76)
+        print("  GESTIÓN DE GITHUB ACTIONS DESDE .dev")
+        print("=" * 76)
+        if accion not in ("centralizar", "sinc", "sync", "sincronizar", "estado", "status"):
+            print("Uso: gestor_entorno.py github [sinc|estado]")
+            return 1
+        sincronizar = accion not in ("estado", "status")
+        res = centralizar_workflows_github(sincronizar=sincronizar)
+        print(f"Fuente canónica : {res['directorio_canonico']}")
+        print(f"Destino GitHub  : {res['directorio_destino']}")
+        print(f"Plantillas .dev : {', '.join(res['workflows']) if res['workflows'] else 'Ninguna'}")
+        print(f"Copiados        : {', '.join(res['copiados']) if res['copiados'] else 'Ninguno'}")
+        print(f"Sin cambios     : {', '.join(res['sin_cambios']) if res['sin_cambios'] else 'Ninguno'}")
+        print(f"Divergentes     : {', '.join(res['divergentes']) if res['divergentes'] else 'Ninguno'}")
+        print(f"Adicionales     : {', '.join(res['sobrantes']) if res['sobrantes'] else 'Ninguno (no se borró nada)'}")
+        print(f"Carpeta raíz existe: {'Sí' if res['raiz_github_presente'] else 'No'}")
+        print(f"CI activa          : {'Sí' if res['ci_activa'] else 'No'}")
+        print(f"[AVISO] {res['aviso']}")
         return 0
 
     elif sub == "vscode":
