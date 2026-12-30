@@ -61,6 +61,7 @@ namespace Visor3D
         private string _hostSesionUrl = "";
         private List<string> _nodosRedLan = new();
         private Dictionary<string, int> _puertosRedLan = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _puertosApiRedLan = new(StringComparer.OrdinalIgnoreCase);
         private int _indiceNodoSeleccionado = 0;
         private bool _consultaRedEnCurso;
         private string _hostInicial = "";
@@ -72,6 +73,8 @@ namespace Visor3D
         private bool _descargandoActualizacion;
         private CancellationTokenSource? _ctsDescarga;
         private System.Windows.Threading.DispatcherTimer? _timerMigracion;
+        private bool _reiniciandoConexion;
+        private bool _cerrandoVentana;
 
         // ── Validación de conexión con túneles SSH (LucIA como host) ─────
         private System.Windows.Threading.DispatcherTimer? _timerValidacionTunel;
@@ -92,6 +95,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
+        private System.Windows.Threading.DispatcherTimer? _timerBlockchain;
+        private bool _iniciandoBlockchain;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -158,6 +163,7 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
+                _timerBlockchain?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
             };
 
@@ -213,8 +219,12 @@ namespace Visor3D
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
+            string? instPreview = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID")?.Trim();
+            string previewRoot = string.IsNullOrEmpty(instPreview)
+                ? "preview_userdata"
+                : "preview_userdata_" + instPreview;
             _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
+                AppContext.BaseDirectory, previewRoot, "Godot", "app_userdata", "WoldVirtualP2P3D");
             Directory.CreateDirectory(_rutaDatosGodot);
 #else
             _rutaDatosGodot = _sesionSemilla.UserDataActiva;
@@ -245,18 +255,53 @@ namespace Visor3D
 
             // Vigilar el cerebro de LucIA: si se cae (o lo cierra el .bat),
             // el visor lo vuelve a levantar solo.
-            _timerLucia = new System.Windows.Threading.DispatcherTimer
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_LUCIA") != "1")
             {
-                Interval = TimeSpan.FromSeconds(6)
-            };
-            _timerLucia.Tick += async (s, e) =>
+                _timerLucia = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(6)
+                };
+                _timerLucia.Tick += async (s, e) =>
+                {
+                    if (_iniciandoLucia || _servidorLucia.EstaListo()) return;
+                    _iniciandoLucia = true;
+                    try { await IniciarServidorLuciaAsync(); }
+                    finally { _iniciandoLucia = false; }
+                };
+                _timerLucia.Start();
+            }
+
+            // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
+            // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
+            if (Environment.GetEnvironmentVariable("WVP_DISABLE_BLOCKCHAIN") != "1")
             {
-                if (_iniciandoLucia) return;
-                _iniciandoLucia = true;
-                try { await IniciarServidorLuciaAsync(); }
-                finally { _iniciandoLucia = false; }
-            };
-            _timerLucia.Start();
+                _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(10)
+                };
+                _timerBlockchain.Tick += async (s, e) =>
+                {
+                    if (_iniciandoBlockchain) return;
+                    _iniciandoBlockchain = true;
+                    try { await VigilarBlockchainAsync(); }
+                    finally { _iniciandoBlockchain = false; }
+                };
+                _timerBlockchain.Start();
+            }
+        }
+
+        private async Task VigilarBlockchainAsync()
+        {
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
+                return;
+            lock (_candadoBlockchain)
+            {
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
+            }
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -416,231 +461,66 @@ namespace Visor3D
             return "0.0.0";
         }
 
-        private async Task CheckUpdatesAsync()
+        private void FinalizarSesionSemillaYReplicas()
         {
-            Log("Iniciando CheckUpdatesAsync...");
-            Dispatcher.Invoke(MostrarActualizadorBuscando);
-
+            try { _timerReplicaMundo?.Stop(); } catch { }
             try
             {
-                Log($"Versión local: {CurrentVersion}");
-                var checker = new UpdateChecker();
-                _updateInfo = await checker.CheckForUpdateAsync(CurrentVersion);
-
-                var info = _updateInfo;
-                if (info != null)
-                {
-                    Log($"¡Actualización encontrada!: {info.TagName} ({info.Version})");
-                    Dispatcher.Invoke(() => MostrarActualizadorDisponible(info));
-                }
-                else
-                {
-                    Log("Sistema al día.");
-                    Dispatcher.Invoke(MostrarActualizadorAlDia);
-                }
+                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
+                if (sincronizar != null)
+                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
-                Log($"Error crítico: {ex.Message}");
-                Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
+                VisorLog.Warn("[Semilla] No se pudo sincronizar réplicas al cerrar: " + ex.Message);
             }
-        }
-
-        // ── Estados del botón de actualización ────────────────────────────
-        // El botón vive SIEMPRE dentro de la barra de sesión: es zona WPF pura,
-        // fuera del HwndHost de Godot, así que se ve y recibe clics siempre.
-
-        private static SolidColorBrush Pincel(byte r, byte g, byte b)
-        {
-            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
-            br.Freeze();
-            return br;
-        }
-
-        private void PararPulso()
-        {
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, null);
-            GlowActualizar.Opacity = 0;
-        }
-
-        private void IniciarPulso()
-        {
-            var pulso = new DoubleAnimation(0.15, 0.85, TimeSpan.FromSeconds(1.6))
-            {
-                AutoReverse = true,
-                RepeatBehavior = new RepeatBehavior(3)
-            };
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, pulso);
-        }
-
-        private void MostrarActualizadorBuscando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = false;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Wait;
-            BtnActualizar.Background = Pincel(0x0F, 0x27, 0x44);
-            BtnActualizar.BorderBrush = Pincel(0x1D, 0x3A, 0x5C);
-            BtnActualizar.Foreground = Pincel(0x7E, 0xCF, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Buscando…";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = "Buscando actualizaciones…";
-        }
-
-        private void MostrarActualizadorDisponible(ReleaseInfo info)
-        {
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = $"Actualizar v{info.Version}";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip =
-                $"Nueva versión {info.Version} disponible.\n" +
-                $"Tamaño: {info.AssetSize / 1048576.0:0} MB\n" +
-                "Haz clic para descargar e instalar.";
-            IniciarPulso();
-        }
-
-        private void MostrarActualizadorAlDia()
-        {
-            PararPulso();
-            _updateInfo = null;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0F, 0x1F, 0x1A);
-            BtnActualizar.BorderBrush = Pincel(0x22, 0xC5, 0x5E);
-            BtnActualizar.Foreground = Pincel(0x94, 0xA3, 0xB8);
-            IconoDescarga.Visibility = Visibility.Collapsed;
-            IconoAlDia.Visibility = Visibility.Visible;
-            TxtEtiquetaActualizar.Text = "Al día";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = $"Sistema al día (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
-        }
-
-        private void MostrarActualizadorDescargando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = true;              // clic = cancelar
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Descargando…";
-            TxtProgresoPorcentaje.Text = "0 %";
-            TxtProgresoPorcentaje.Visibility = Visibility.Visible;
-            FijarProgreso(0);
-            BarProgreso.Visibility = Visibility.Visible;
-            BtnActualizar.ToolTip = "Descargando la actualización…\nHaz clic para cancelar.";
-        }
-
-        private void FijarProgreso(double porcentaje)
-        {
-            double pct = Math.Clamp(porcentaje, 0, 100);
-            ColProgreso.Width = new GridLength(pct, GridUnitType.Star);
-            ColResto.Width = new GridLength(Math.Max(0.001, 100 - pct), GridUnitType.Star);
-        }
-
-        private void MostrarActualizadorError(string mensaje)
-        {
-            PararPulso();
-            _descargandoActualizacion = false;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x2A, 0x12, 0x15);
-            BtnActualizar.BorderBrush = Pincel(0xF8, 0x71, 0x71);
-            BtnActualizar.Foreground = Pincel(0xFC, 0xA5, 0xA5);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Reintentar";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = mensaje;
-            Log($"[Error updater] {mensaje}");
-        }
-
-        private async void OnActualizarClicked(object sender, RoutedEventArgs e)
-        {
-            // Durante la descarga, el clic cancela (el .part se conserva para reanudar).
-            if (_descargandoActualizacion)
-            {
-                _ctsDescarga?.Cancel();
-                return;
-            }
-
-            // Sin actualización pendiente, el clic sirve para volver a comprobar.
-            if (_updateInfo == null)
-            {
-                _ = CheckUpdatesAsync();
-                return;
-            }
-
-            var info = _updateInfo;
-
             try
             {
-                _descargandoActualizacion = true;
-                MostrarActualizadorDescargando();
-
-                // Progreso: barra de 2 px en el borde inferior de la barra + % en el pill.
-                var progreso = new Progress<DownloadProgress>(p =>
-                {
-                    FijarProgreso(p.Percentage);
-                    TxtProgresoPorcentaje.Text = $"{p.Percentage:0} %";
-                });
-
-                _ctsDescarga?.Dispose();
-                _ctsDescarga = new CancellationTokenSource();
-
-                var downloader = new UpdateDownloader();
-                bool success = await downloader.DownloadAsync(info, progreso, _ctsDescarga.Token);
-
-                if (_ctsDescarga.IsCancellationRequested)
-                {
-                    _descargandoActualizacion = false;
-                    MostrarActualizadorDisponible(info);
-                    return;
-                }
-
-                if (!success)
-                {
-                    MostrarActualizadorError(downloader.LastError ??
-                        "No se pudo descargar la actualización. Pulsa «Reintentar».");
-                    return;
-                }
-
-                FijarProgreso(100);
-                TxtProgresoPorcentaje.Text = "100 %";
-                TxtEtiquetaActualizar.Text = "Reiniciando…";
-                BtnActualizar.IsEnabled = false;
-                _descargandoActualizacion = false;
-
-                // Delegar el reemplazo del .exe en el script externo y cerrar limpiamente.
-                string exeActual = Environment.ProcessPath
-                                   ?? Process.GetCurrentProcess().MainModule?.FileName
-                                   ?? "";
-                bool lanzado = UpdateApplier.ApplyPendingUpdate(exeActual);
-                if (!lanzado)
-                {
-                    MostrarActualizadorError("La actualización se descargó pero no pudo aplicarse automáticamente.");
-                    return;
-                }
-
-                Application.Current.Shutdown();
+                if (_sesionSemilla.SesionActiva && !_sesionSemilla.FinalizarSesion())
+                    VisorLog.Warn("[Semilla] No se pudo regenerar la carpeta semilla: " +
+                                  (_sesionSemilla.UltimoError ?? "error desconocido"));
             }
             catch (Exception ex)
             {
-                MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
+                VisorLog.Warn("[Semilla] Error al finalizar la sesión: " + ex.Message);
             }
+        }
+
+        public void AbrirInvitacion(string enlace)
+        {
+            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
+            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            {
+                MessageBox.Show(
+                    "El enlace no contiene una invitación válida de Wold Virtual.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
+            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
+                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show(
+                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DetenerChatSesion();
+            _chatActivo = false;
+            _hostSesionUrl = hostSesion.TrimEnd('/');
+            _hostInicial = _hostSesionUrl;
+            _urlAmigoPendiente = _hostSesionUrl;
+            AdoptarTokenInvitacion(token);
+            TxtUrlAmigo.Text = _urlAmigoPendiente;
+            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
+            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
+
+            if (_godotHostMain != null)
+                ReiniciarMotor3D();
+            else
+                EntrarAlMetaverso();
         }
 
         public void MostrarPantallaBienvenida()
@@ -716,7 +596,7 @@ namespace Visor3D
             EntrarAlMetaverso();
         }
 
-        #region Actualización Oficial: Lucía 3D y Servidor Blockchain
+        // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
 
         /// <summary>
         /// Comparte una sola inicialización entre el arranque y la entrada al
@@ -727,7 +607,8 @@ namespace Visor3D
             lock (_candadoBlockchain)
             {
                 if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
-                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result
+                    && _servidorBlockchain.EstaEnLinea) return t;
                 _tareaBlockchain = IniciarServidorBlockchainAsync();
                 return _tareaBlockchain;
             }
@@ -829,7 +710,8 @@ namespace Visor3D
         {
             try
             {
-                if (!_servidorBlockchain.EstaEnLinea)
+                if (!_servidorBlockchain.EstaEnLinea
+                    || !(await _servidorBlockchain.ConsultarSaludAsync()))
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
                     await IniciarBlockchainUnaVezAsync();

@@ -55,7 +55,7 @@ def test_paridad_cli_python_csharp():
 # ------------------------------------------------------------------- escaneo
 def test_escaneo_detecta_httpclient_directo(tmp_path):
     (tmp_path / "Mal.cs").write_text("var cliente = new HttpClient();\n", encoding="utf-8")
-    hallazgos = escaneo.escanear_arbol([tmp_path])
+    hallazgos = escaneo.escanear_arbol([tmp_path]).hallazgos
     assert [h.id for h in hallazgos] == ["QA-HTTPCLIENTE-DIRECTO"]
     assert hallazgos[0].severidad == "ALTA"
     assert hallazgos[0].preventivo
@@ -65,7 +65,7 @@ def test_escaneo_no_delata_la_fabrica_de_httpclient(tmp_path):
     (tmp_path / "HttpClientFactory.cs").write_text(
         "var cliente = new HttpClient();\n", encoding="utf-8"
     )
-    assert escaneo.escanear_arbol([tmp_path]) == []
+    assert escaneo.escanear_arbol([tmp_path]).hallazgos == []
 
 
 def test_catch_vacio_solo_sin_comentario(tmp_path):
@@ -118,6 +118,143 @@ def test_tunel_no_delata_el_catalogo_unico(tmp_path):
     assert not any(
         h.id == "QA-TUNEL-MOTOR-UNICO" for h in escaneo.analizar_fichero(catalogo_unico)
     )
+
+
+# ------------------------------------------------- gate de marcadores (PR-B)
+def test_marcador_de_conflicto_delata_en_codigo(tmp_path):
+    marcador = tmp_path / "Conflicto.cs"
+    marcador.write_text(
+        "internal sealed class Conflicto\n"
+        "<<<<<<< HEAD\n"
+        "{\n"
+        "=======\n"
+        "}\n"
+        ">>>>>>> DevTraeIA\n",
+        encoding="utf-8",
+    )
+    hallazgos = escaneo.analizar_fichero(marcador)
+    assert [(h.id, h.severidad) for h in hallazgos] == [
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
+        ("QA-MARCADOR-CONFLICTO", "ALTA"),
+    ]
+    assert [h.linea for h in hallazgos] == [2, 4, 6]
+
+
+def test_marcador_de_conflicto_cubre_formatos_no_cs(tmp_path):
+    (tmp_path / "red.gd").write_text("<<<<<<< HEAD\nvar x = 1\n", encoding="utf-8")
+    (tmp_path / "ci.yml").write_text(">>>>>>> otra-rama\n", encoding="utf-8")
+    hallazgos = escaneo.escanear_arbol([tmp_path]).hallazgos
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO"}
+    assert {Path(h.origen).suffix for h in hallazgos} == {".gd", ".yml"}
+
+
+def test_separador_aislado_no_es_marcador(tmp_path):
+    # Los 48 falsos positivos medidos el 2026-12-18 eran cabeceras decorativas
+    # '====' de docstrings Python. El patron exige el marcador exacto de Git (7
+    # caracteres) con frontera, asi que una linea de 19 '=' NO se delata.
+    docstring = tmp_path / "modulo.py"
+    docstring.write_text(
+        '"""Modulo.\n\n===================\nSeccion\n===================\n"""\n',
+        encoding="utf-8",
+    )
+    assert escaneo.analizar_fichero(docstring) == []
+
+
+def test_marcador_en_python_se_clasifica_como_info(tmp_path):
+    # En .py un marcador real no rompe build: se clasifica (INFO), no bloquea.
+    py = tmp_path / "modulo.py"
+    py.write_text("<<<<<<< HEAD\nx = 1\n=======\n", encoding="utf-8")
+    hallazgos = escaneo.analizar_fichero(py)
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO-DOC"}
+    assert all(h.severidad == "INFO" for h in hallazgos)
+
+
+def test_marcador_en_documentacion_es_info_y_no_bloquea(tmp_path):
+    doc = tmp_path / "NOTAS.md"
+    doc.write_text("<<<<<<< HEAD\ntexto\n>>>>>>> otra\n", encoding="utf-8")
+    hallazgos = escaneo.analizar_fichero(doc)
+    assert {h.id for h in hallazgos} == {"QA-MARCADOR-CONFLICTO-DOC"}
+    assert all(h.severidad == "INFO" for h in hallazgos)
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is False
+    assert resultado["puntos"] == 0
+
+
+def test_puerta_bloquea_con_marcador_en_codigo(tmp_path):
+    (tmp_path / "Conflicto.gd").write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["bloquea"] is True
+    assert resultado["puntos"] >= 40
+
+
+# ------------------------------------------- cobertura del inventario (PR-B)
+def test_barrido_truncado_marca_incompleto(tmp_path):
+    (tmp_path / "a.gd").write_text("var a = 1\n", encoding="utf-8")
+    (tmp_path / "b.gd").write_text("var b = 1\n", encoding="utf-8")
+    resultado = escaneo.escanear_arbol([tmp_path], limite_ficheros=1)
+    assert resultado.incompleto is True
+    assert resultado.inventario == 1
+    assert resultado.motivos
+
+
+def test_barrido_completo_no_marca_incompleto(tmp_path):
+    (tmp_path / "a.gd").write_text("var a = 1\n", encoding="utf-8")
+    resultado = escaneo.escanear_arbol([tmp_path])
+    assert resultado.incompleto is False
+    assert resultado.motivos == []
+
+
+def test_puerta_reporta_cobertura_incompleta(tmp_path, monkeypatch):
+    # Un barrido truncado NUNCA se presenta como "sin conflictos" (plan §9.3).
+    (tmp_path / "Bien.cs").write_text("internal sealed class Bien { }\n", encoding="utf-8")
+    original = escaneo.escanear_arbol
+
+    def truncado(raices, catalogo=None, limite_ficheros=escaneo.LIMITE_FICHEROS, solo_reglas=None):
+        resultado = original(raices, catalogo, limite_ficheros, solo_reglas)
+        resultado.incompleto = True
+        resultado.motivos = ["inventario truncado (simulado)"]
+        return resultado
+
+    monkeypatch.setattr(escaneo, "escanear_arbol", truncado)
+    resultado = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert resultado["incompleto"] is True
+    assert resultado["motivos"]
+
+
+# ----------------------------------------------- alcance del gate (PR-B, --reglas)
+def test_escanear_con_solo_reglas_acota_el_barrido(tmp_path):
+    # Un marcador (ALTA) y un HttpClient directo (ALTA) conviven; el filtro deja
+    # pasar solo la regla seleccionada.
+    (tmp_path / "Conflicto.gd").write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    (tmp_path / "Red.cs").write_text("var c = new HttpClient();\n", encoding="utf-8")
+    todos = escaneo.escanear_arbol([tmp_path]).hallazgos
+    assert {h.id for h in todos} == {"QA-MARCADOR-CONFLICTO", "QA-HTTPCLIENTE-DIRECTO"}
+    marcadores = escaneo.escanear_arbol(
+        [tmp_path], solo_reglas=frozenset({"QA-MARCADOR-CONFLICTO"})
+    ).hallazgos
+    assert [h.id for h in marcadores] == ["QA-MARCADOR-CONFLICTO"]
+
+
+def test_puerta_con_solo_reglas_no_arrastra_otra_deuda(tmp_path):
+    # Deuda de convencion (HttpClient directo, ALTA) sin marcadores: el gate de
+    # marcadores NO debe bloquear por ella (es deuda abierta de otro frente).
+    (tmp_path / "Red.cs").write_text("var c = new HttpClient();\n", encoding="utf-8")
+    completa = MotorCalidad([tmp_path]).puerta([tmp_path])
+    assert completa["bloquea"] is True
+    marcadores = MotorCalidad([tmp_path]).puerta(
+        [tmp_path], solo_reglas={"QA-MARCADOR-CONFLICTO", "QA-MARCADOR-CONFLICTO-DOC"}
+    )
+    assert marcadores["bloquea"] is False
+    assert marcadores["puntos"] == 0
+    assert marcadores["reglas"] == ["QA-MARCADOR-CONFLICTO", "QA-MARCADOR-CONFLICTO-DOC"]
+
+
+def test_cli_puerta_regla_desconocida_es_error_de_uso(tmp_path, capsys):
+    # Un id desconocido NUNCA debe vaciar el gate en silencio (exito por ausencia).
+    codigo = consola.main(["puerta", "--rutas", str(tmp_path), "--reglas", "QA-NO-EXISTE"])
+    assert codigo == 2
+    assert "desconocida" in capsys.readouterr().err
 
 
 # ------------------------------------------------------------------- ingesta

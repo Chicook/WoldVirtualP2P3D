@@ -75,7 +75,7 @@ namespace Visor3D.Seguridad
                 var errorPendiente = proceso.StandardError.ReadToEndAsync();
                 if (!proceso.WaitForExit(EsperaMs))
                 {
-                    try { proceso.Kill(entireProcessTree: true); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    try { proceso.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort del hook que excedio tiempo */ }
                     VisorLog.Warn("[STM_DEF] El hook de arranque excedio el tiempo: se permite el arranque.");
                     return Veredicto.Permitir;
                 }
@@ -116,7 +116,7 @@ namespace Visor3D.Seguridad
             {
                 DirectoryInfo? dir;
                 try { dir = new DirectoryInfo(inicio); }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); continue; }
+                catch { continue; }
 
                 while (dir is not null)
                 {
@@ -125,7 +125,7 @@ namespace Visor3D.Seguridad
                         if (File.Exists(Path.Combine(dir.FullName, Path.Combine(Marca))))
                             return dir.FullName;
                     }
-                    catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                    catch { /* intencional: marca opcional; si falla se sigue subiendo */ }
                     dir = dir.Parent;
                 }
             }
@@ -166,13 +166,16 @@ namespace Visor3D.Seguridad
                     if (proceso is null) continue;
                     if (!proceso.WaitForExit(10_000))
                     {
-                        try { proceso.Kill(entireProcessTree: true); } catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                        try { proceso.Kill(entireProcessTree: true); } catch { /* intencional: kill best-effort; el interprete pudo salir */ }
                         continue;
                     }
                     if (proceso.ExitCode == 0)
                         return candidato;
                 }
-                catch (Exception ex) { VisorLog.FalloMudo(ex); }
+                catch
+                {
+                    // Intérprete inexistente: se prueba el siguiente.
+                }
             }
             return null;
         }

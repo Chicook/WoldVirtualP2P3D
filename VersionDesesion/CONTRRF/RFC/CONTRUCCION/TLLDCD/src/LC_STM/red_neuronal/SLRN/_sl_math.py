@@ -2,6 +2,7 @@
 
 Contiene MathematicalPrecision2026 y MathematicalPrecision compartido para SL1..SL10.
 """
+import math
 from typing import Tuple, List, Optional, Any
 import numpy as np
 

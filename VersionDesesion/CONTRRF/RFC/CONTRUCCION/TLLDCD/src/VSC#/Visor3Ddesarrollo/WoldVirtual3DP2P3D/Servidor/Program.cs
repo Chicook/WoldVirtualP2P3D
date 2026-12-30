@@ -1,3 +1,4 @@
+using WoldVirtual.Servidor;
 using WoldVirtual.Servidor.Modulos.Blockchain;
 using WoldVirtual.Servidor.Modulos.Dao;
 using WoldVirtual.Servidor.Modulos.Tuneles;
@@ -5,7 +6,7 @@ using WoldVirtual.Servidor.Modulos.Ipc;
 
 var builder = WebApplication.CreateBuilder(args);
 var port = int.TryParse(Environment.GetEnvironmentVariable("WVP_PORT"), out var configuredPort)
-    ? configuredPort : 8765;
+    ? configuredPort : 8766;
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 builder.Services.AddSingleton<BlockchainModule>();
@@ -19,7 +20,7 @@ app.UseWebSockets();
 app.MapGet("/", () => Results.Ok(new
 {
     producto = "WoldVirtualP2P3D",
-    version = "2.9.3-preview",
+    version = VersionInfo.ProductVersion,
     estado = "activo",
     modulos = new[] { "blockchain-local", "dao-presencia", "tunel-efimero" }
 }));
@@ -27,7 +28,7 @@ app.MapGet("/api/health", (BlockchainModule blockchain, DaoModule dao, TunnelMod
     Results.Ok(new
     {
         ok = true,
-        version = "2.9.3-preview",
+        version = VersionInfo.ProductVersion,
         blockchain = blockchain.Estado,
         dao = new { miembros = dao.TotalMiembrosEnLinea },
         tunel = tunnel.Estado

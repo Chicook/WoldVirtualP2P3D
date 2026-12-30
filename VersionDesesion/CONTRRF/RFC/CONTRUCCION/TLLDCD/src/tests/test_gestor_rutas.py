@@ -1,5 +1,10 @@
 """Pruebas unitarias aisladas para el enrutador canónico de .dev."""
+import sys
 from pathlib import Path
+
+_DEV_DIR = Path(__file__).resolve().parents[3] / ".dev"
+if str(_DEV_DIR) not in sys.path:
+    sys.path.insert(0, str(_DEV_DIR))
 
 from modulos.rutas import (
     DEV_DIR,

@@ -43,7 +43,7 @@ public sealed class BlockchainModule
             await PersistAsync(cancellationToken);
         }
 
-        await MinarAsync(JsonSerializer.Serialize(new { tipo = "servidor_inicio", version = "2.9.3-preview" }), cancellationToken);
+        await MinarAsync(JsonSerializer.Serialize(new { tipo = "servidor_inicio", version = VersionInfo.ProductVersion }), cancellationToken);
 
         Console.WriteLine($"[blockchain] Lista; {_blocks.Count} bloque(s), {Difficulty} ceros de prueba.");
     }
@@ -147,7 +147,7 @@ public sealed class BlockchainModule
         var configured = Environment.GetEnvironmentVariable("WVP_DATA_DIR");
         var root = !string.IsNullOrWhiteSpace(configured)
             ? configured
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", "2.9.3");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WoldVirtualP2P3D", VersionInfo.DataDirVersion);
         return Path.Combine(root, "blockchain", "blocks.json");
     }
 
