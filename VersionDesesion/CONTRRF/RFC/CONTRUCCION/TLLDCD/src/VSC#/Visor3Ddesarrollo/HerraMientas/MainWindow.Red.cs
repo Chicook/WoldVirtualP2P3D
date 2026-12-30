@@ -42,6 +42,7 @@ namespace Visor3D
     {
         private const int SaludTunelIntervaloSeg = 20;
         private const int SaludTunelFallosMax = 3;
+        private const int SaludTunelAvisoDnsSeg = 60;
         private readonly RotadorTuneles _rotadorTunelWebNodo = new();
         private CancellationTokenSource? _ctsVigilanciaTunelWebNodo;
         private int _intentosReconexionTunelWebNodo;
@@ -1171,7 +1172,7 @@ namespace Visor3D
                             });
                         if (res != null && !string.IsNullOrEmpty(res.Url))
                         {
-                            if (await UrlPublicaSirvePortalAsync(res.Url))
+                            if (await UrlPublicaSirvePortalAsync(res.Url, res.Process))
                             {
                                 ActivarTunelWebNodo(res, "Cloudflare", CatalogoProveedoresTunel.ClaveCloudflare);
                                 return;
@@ -1228,7 +1229,7 @@ namespace Visor3D
                         continue;
                     }
 
-                    if (await UrlPublicaSirvePortalAsync(resSsh.Url))
+                    if (await UrlPublicaSirvePortalAsync(resSsh.Url, resSsh.Process))
                     {
                         ActivarTunelWebNodo(resSsh, candidato.Nombre, candidato.Clave);
                         return;
@@ -1303,20 +1304,23 @@ namespace Visor3D
         /// <summary>
         /// Comprueba que la URL pública no sólo resuelva, sino que sirva el portal
         /// WebNodo (marcador "Wold Virtual"). Reintenta para dar margen a DNS/túnel.
+        /// Igual que P2PTunnelManager, en Cloudflare <c>dns-pendiente</c> no descarta el
+        /// túnel mientras el proceso siga vivo: relanzarlo sólo crearía otro subdominio
+        /// con el mismo retraso de propagación. Los fallos que no son de DNS mantienen
+        /// el margen de ~45 s y el resto de proveedores se conforma con 3 intentos.
         /// </summary>
-        private static async Task<bool> UrlPublicaSirvePortalAsync(string url)
+        private static async Task<bool> UrlPublicaSirvePortalAsync(string url, Process? proceso = null)
         {
             if (!UrlSegura.EsUrlHttpValida(url, out Uri? uri) || uri is null)
                 return false;
 
-            // Los subdominios recién creados de Cloudflare Quick Tunnel tardan en
-            // propagarse en el DNS local; se les da margen (~45 s) antes de
-            // descartar el proveedor. El resto se conforma con 3 intentos.
             bool esCloudflare = uri.Host.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase);
             DateTime limite = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+            DateTime ultimoAvisoDns = DateTime.MinValue;
             using var cliente = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
             for (int intento = 0; ; intento++)
             {
+                bool dnsPendiente = false;
                 try
                 {
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -1330,13 +1334,37 @@ namespace Visor3D
                             return true;
                     }
                 }
+                catch (HttpRequestException ex) when (ex.InnerException is SocketException sock &&
+                    (sock.SocketErrorCode == SocketError.HostNotFound ||
+                     sock.SocketErrorCode == SocketError.TryAgain))
+                {
+                    dnsPendiente = true;
+                }
                 catch
                 {
-                    // DNS o túnel aún no disponible: se reintenta.
+                    // Túnel aún no disponible: se reintenta.
                 }
-                bool quedan = esCloudflare ? DateTime.UtcNow < limite : intento < 2;
-                if (!quedan)
-                    break;
+
+                if (dnsPendiente && esCloudflare)
+                {
+                    if (proceso is { HasExited: true })
+                        return false;
+                    // La espera de DNS no consume el margen de fallos reales.
+                    limite = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+                    DateTime ahora = DateTime.UtcNow;
+                    if (ultimoAvisoDns == DateTime.MinValue ||
+                        (ahora - ultimoAvisoDns).TotalSeconds >= SaludTunelAvisoDnsSeg)
+                    {
+                        ultimoAvisoDns = ahora;
+                        VisorLog.Info($"[Tunel/Cloudflare] Esperando propagación DNS local para {url}; el túnel sigue vivo y no se descarta.");
+                    }
+                }
+                else
+                {
+                    bool quedan = esCloudflare ? DateTime.UtcNow < limite : intento < 2;
+                    if (!quedan)
+                        break;
+                }
                 await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
             return false;
@@ -1419,11 +1447,16 @@ namespace Visor3D
         /// Vigila que la URL pública del WebNodo siga respondiendo aunque el proceso
         /// (cloudflared/ssh) siga vivo. Un 429 entra en cuarentena; tres fallos
         /// seguidos de salud matan el proceso para disparar la reconexión con backoff.
+        /// En Cloudflare, <c>dns-pendiente</c> no cuenta como fallo mientras el proceso
+        /// viva (misma protección que <c>P2PTunnelManager</c>).
         /// </summary>
         private async Task VigilarSaludTunelWebNodoAsync(
             Process proceso, string url, string claveProveedor, CancellationToken token)
         {
             int fallos = 0;
+            DateTime ultimoAvisoDns = DateTime.MinValue;
+            bool esCloudflare = string.Equals(
+                claveProveedor, CatalogoProveedoresTunel.ClaveCloudflare, StringComparison.OrdinalIgnoreCase);
             try
             {
                 using var verificador = new VerificadorSalud(TimeSpan.FromSeconds(8));
@@ -1439,6 +1472,7 @@ namespace Visor3D
                     if (salud.Ok)
                     {
                         fallos = 0;
+                        ultimoAvisoDns = DateTime.MinValue;
                         _rotadorTunelWebNodo.RegistrarExito(claveProveedor);
                         continue;
                     }
@@ -1449,6 +1483,18 @@ namespace Visor3D
                         VisorLog.Warn($"[Tunel/{claveProveedor}] 429 en la URL pública; cuarentena y reconexión.");
                         MatarProcesoTunelParaReconectar(proceso);
                         return;
+                    }
+
+                    if (salud.Motivo == "dns-pendiente" && esCloudflare)
+                    {
+                        DateTime ahora = DateTime.UtcNow;
+                        if (ultimoAvisoDns == DateTime.MinValue ||
+                            (ahora - ultimoAvisoDns).TotalSeconds >= SaludTunelAvisoDnsSeg)
+                        {
+                            ultimoAvisoDns = ahora;
+                            VisorLog.Info($"[Tunel/{claveProveedor}] Esperando propagación DNS local para {url}; el túnel sigue publicado y no se reconecta.");
+                        }
+                        continue;
                     }
 
                     fallos++;
