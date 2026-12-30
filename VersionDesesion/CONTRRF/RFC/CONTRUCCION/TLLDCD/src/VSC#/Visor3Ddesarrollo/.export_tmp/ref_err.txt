@@ -1,0 +1,4 @@
+ERROR: Not enough response headers. Got: 3, expected >= 4.
+   at: _verify_server_response (modules/websocket/wsl_peer.cpp:427)
+ERROR: Invalid response headers.
+   at: _do_client_handshake (modules/websocket/wsl_peer.cpp:410)

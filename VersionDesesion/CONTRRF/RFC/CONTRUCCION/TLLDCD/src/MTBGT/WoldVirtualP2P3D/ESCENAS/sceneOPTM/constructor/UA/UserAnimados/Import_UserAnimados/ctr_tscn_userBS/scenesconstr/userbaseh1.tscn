@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://7sujp7tvmdw4"]
 
-[ext_resource type="PackedScene" uid="uid://wtu4b26xpfqi" path="res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend" id="1_awg2s"]
+[ext_resource type="PackedScene" uid="uid://c5ioxf1y746hf" path="res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/importblend/hm1.blend" id="1_awg2s"]
 [ext_resource type="Script" uid="uid://b73x2f68kkbq1" path="res://ESCENAS/sceneOPTM/constructor/UA/UserAnimados/Import_UserAnimados/ctr_tscn_userBS/gdscrip/userbaseh_1.gd" id="1_qex8p"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_xrivr"]

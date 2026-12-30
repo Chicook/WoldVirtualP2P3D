@@ -5,6 +5,7 @@
 // =============================================================================
 
 using System;
+using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
@@ -93,7 +94,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (Debugger.IsAttached)
                     return true;
             }
-            catch { /* intencional: deteccion best-effort; se asume sin depurador */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando depurador", ex);
+            }
             return false;
         }
 
@@ -109,7 +113,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -126,7 +133,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -143,7 +153,10 @@ namespace Visor3D.Seguridad.SesionUnica
                         return true;
                 }
             }
-            catch { /* intencional: lectura de registro opcional; se asume inactivo */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -165,7 +178,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     }
                 }
             }
-            catch { /* intencional: deteccion best-effort; se asume sin virtualizacion */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error comprobando VBS", ex);
+            }
             return false;
         }
 
@@ -177,7 +193,10 @@ namespace Visor3D.Seguridad.SesionUnica
                 if (key != null)
                     return (true, "2.0");
             }
-            catch { /* intencional: el fallo implica TPM no disponible */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error consultando TPM", ex);
+            }
             return (false, string.Empty);
         }
 
@@ -193,7 +212,10 @@ namespace Visor3D.Seguridad.SesionUnica
                     return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
                 }
             }
-            catch { /* intencional: hash opcional; se degrada a cadena vacia */ }
+            catch (Exception ex)
+            {
+                VisorLog.Error("DiagnosticoPlataforma: error computando hash ejecutable", ex);
+            }
             return string.Empty;
         }
     }

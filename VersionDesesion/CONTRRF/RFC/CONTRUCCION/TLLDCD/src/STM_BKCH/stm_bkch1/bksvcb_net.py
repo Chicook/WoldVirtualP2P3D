@@ -6,6 +6,8 @@ import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
+from STM_HRTS.seguridad import MAX_CUERPO_API, parsear_json_acotado
+
 if TYPE_CHECKING:
     from STM_BKCH.stm_bkch1.BKSVCB import CelebroBlockchain
 
@@ -66,10 +68,23 @@ class BlockchainHTTPHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         bks = get_blockchain_server()
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
-        try: params = json.loads(body)
-        except Exception: params = {}
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except (TypeError, ValueError):
+            self._enviar_json(400, {"error": "Content-Length inválido"})
+            return
+        if length < 0 or length > MAX_CUERPO_API:
+            self._enviar_json(413, {"error": "Cuerpo demasiado grande o inválido"})
+            return
+        try:
+            crudo = self.rfile.read(length) if length > 0 else b"{}"
+            params = parsear_json_acotado(crudo, max_bytes=MAX_CUERPO_API)
+        except ValueError:
+            self._enviar_json(400, {"error": "JSON inválido"})
+            return
+        if not isinstance(params, dict):
+            self._enviar_json(400, {"error": "Se esperaba un objeto JSON"})
+            return
         if self.path == "/transaction":
             idx = bks.agregar_transaccion(
                 tipo=params.get("tipo", "TRANSFERENCIA_COGNITIVA"), emisor=params.get("emisor", "EXTERNO"),

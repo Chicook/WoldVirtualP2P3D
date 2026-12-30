@@ -14,7 +14,9 @@
     python -m STM_HRTS.STM_DEF puerta                (paso bloqueante para CI)
     python -m STM_HRTS.STM_DEF arranque             (hook fail-closed de arranque)
     python -m STM_HRTS.STM_DEF servicio --ciclos 0   (vigilancia continua de salida)
+    python -m STM_HRTS.STM_DEF retirar-cargador      (vacia el cargador si reaparece)
     python -m STM_HRTS.STM_DEF firma --help          (firma Ed25519 de release)
+    python -m STM_HRTS.STM_DEF auditar-procedencia --evidencia <json> --json (gate de promoción)
 
 Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
@@ -31,18 +33,11 @@ if __package__ in (None, ""):
         if _padre.joinpath("STM_HRTS", "utils", "add_utils").is_dir():
             sys.path.insert(0, str(_padre))
             break
-    import STM_HRTS.STM_DEF.utils.clients  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.http_session  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.net  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.session  # noqa: E402
-    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, iocs, servicio  # noqa: E402
+    from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, historial, iocs, servicio  # noqa: E402
     from STM_HRTS.STM_DEF import SRC_DIR  # noqa: E402
     from STM_HRTS.STM_DEF.motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario  # noqa: E402
 else:
-    # `import utils.*` no ve STM_DEF/utils cuando el modulo entra con -m:
-    # sys.path[0] es src/, no este paquete. session.py sigue nombrado.
-    from .utils import clients, http_session, net, session  # noqa: F401
-    from . import arranque, blindaje, firma_release, iocs, servicio
+    from . import arranque, blindaje, firma_release, historial, iocs, servicio
     from . import SRC_DIR
     from .motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario
 
@@ -93,7 +88,12 @@ def _cmd_escanear(args: argparse.Namespace) -> int:
 
 
 def _cmd_historial(args: argparse.Namespace) -> int:
-    informe = MotorDefensa().escanear_historial(limite=args.limite)
+    try:
+        informe = MotorDefensa().escanear_historial(limite=args.limite)
+    except historial.ErrorGit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print("historial NO verificado", file=sys.stderr)
+        return 2
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -104,7 +104,9 @@ def _cmd_historial(args: argparse.Namespace) -> int:
 
 
 def _cmd_vigilar(args: argparse.Namespace) -> int:
-    informe = MotorDefensa().vigilar(resolver=args.resolver, ciclos=args.ciclos, intervalo=args.intervalo)
+    informe = MotorDefensa().vigilar(
+        resolver=args.resolver, ciclos=args.ciclos, intervalo=args.intervalo, procesos=args.procesos,
+    )
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -156,6 +158,17 @@ def _cmd_integridad(args: argparse.Namespace) -> int:
             for ruta in resultado.get(etiqueta, []):
                 print(f"  {etiqueta[:-1]}: {ruta}")
     return 0 if resultado.get("intacto") else 1
+
+
+def _cmd_auditar_procedencia(args: argparse.Namespace) -> int:
+    resultado = auditoria_procedencia.leer_y_auditar_evidencia(Path(args.evidencia))
+    if args.json:
+        _imprimir(resultado, True)
+    else:
+        print("Procedencia: ACEPTADA" if resultado["aceptado"] else "Procedencia: BLOQUEADA")
+        for codigo in resultado["bloqueos"]:
+            print(f"  - {codigo}")
+    return 0 if resultado["aceptado"] else 1
 
 
 def _cmd_cuarentena(args: argparse.Namespace) -> int:
@@ -234,7 +247,7 @@ def _cmd_arranque(args: argparse.Namespace) -> int:
 def _cmd_servicio(args: argparse.Namespace) -> int:
     aviso = None if args.json else (lambda alerta: print(alerta.como_texto()))
     vigilante = servicio.ServicioVigilancia(
-        intervalo=args.intervalo, resolver=args.resolver, callback=aviso,
+        intervalo=args.intervalo, resolver=args.resolver, callback=aviso, procesos=args.procesos,
     )
     try:
         vigilante.ejecutar(ciclos=args.ciclos)
@@ -247,6 +260,19 @@ def _cmd_servicio(args: argparse.Namespace) -> int:
     else:
         print(f"\n{vigilante.ciclos} ciclo(s) | {len(vigilante.alertas)} alertas de red")
     return 0 if not vigilante.alertas else 1
+
+
+def _cmd_retirar_cargador(args: argparse.Namespace) -> int:
+    vaciados = retirar_cargador()
+    if args.json:
+        _imprimir({"vaciados": vaciados}, True)
+    else:
+        if vaciados:
+            for item in vaciados:
+                print(f"[OK] Vaciado {item['ruta']} (sha256 {item['sha256'][:16]}...)")
+        else:
+            print("[OK] Sin copias del cargador conocido (nada que vaciar).")
+    return 0
 
 
 def _cmd_firma(args: argparse.Namespace) -> int:
@@ -290,7 +316,9 @@ def _cmd_estado(args: argparse.Namespace) -> int:
 
 
 def _cmd_informe(args: argparse.Namespace) -> int:
-    informe = MotorDefensa().informe(escanear=True, vigilar=True, resolver=args.resolver)
+    informe = MotorDefensa().informe(
+        escanear=True, vigilar=True, resolver=args.resolver, procesos=args.procesos,
+    )
     if args.json:
         _imprimir(informe_a_diccionario(informe), True)
     else:
@@ -327,6 +355,8 @@ def construir_parser() -> argparse.ArgumentParser:
 
     p_vig = sub.add_parser("vigilar", help="monitoriza conexiones salientes y procesos")
     p_vig.add_argument("--resolver", action="store_true")
+    p_vig.add_argument("--procesos", action="store_true",
+                       help="barrido de lineas de comando (off por defecto: heuristica AV)")
     p_vig.add_argument("--ciclos", type=int, default=1)
     p_vig.add_argument("--intervalo", type=float, default=60.0)
     p_vig.add_argument("--json", action="store_true")
@@ -344,6 +374,14 @@ def construir_parser() -> argparse.ArgumentParser:
     p_int = sub.add_parser("integridad", help="verifica el sello de integridad")
     p_int.add_argument("--json", action="store_true")
     p_int.set_defaults(func=_cmd_integridad)
+
+    p_aud = sub.add_parser(
+        "auditar-procedencia",
+        help="valida evidencias de autoría, seguridad, hashes, CI, tags y alcance de PR",
+    )
+    p_aud.add_argument("--evidencia", required=True, help="manifiesto JSON de evidencias")
+    p_aud.add_argument("--json", action="store_true")
+    p_aud.set_defaults(func=_cmd_auditar_procedencia)
 
     p_cua = sub.add_parser("cuarentena", help="copia muestras a la cuarentena firmada (nunca borra)")
     p_cua.add_argument("--ruta", action="append", default=[], help="fichero a poner en cuarentena (repetible)")
@@ -367,6 +405,8 @@ def construir_parser() -> argparse.ArgumentParser:
     p_srv.add_argument("--ciclos", type=int, default=1, help="pasadas a ejecutar (<=0 = continuo hasta Ctrl+C)")
     p_srv.add_argument("--intervalo", type=float, default=60.0)
     p_srv.add_argument("--resolver", action="store_true")
+    p_srv.add_argument("--procesos", action="store_true",
+                       help="barrido de lineas de comando (off por defecto: heuristica AV)")
     p_srv.add_argument("--json", action="store_true")
     p_srv.set_defaults(func=_cmd_servicio)
 
@@ -384,8 +424,17 @@ def construir_parser() -> argparse.ArgumentParser:
 
     p_inf = sub.add_parser("informe", help="pasada completa: detecta, vigila e integridad")
     p_inf.add_argument("--resolver", action="store_true")
+    p_inf.add_argument("--procesos", action="store_true",
+                       help="barrido de lineas de comando (off por defecto: heuristica AV)")
     p_inf.add_argument("--json", action="store_true")
     p_inf.set_defaults(func=_cmd_informe)
+
+    p_ret = sub.add_parser(
+        "retirar-cargador",
+        help="vacia el cargador EtherHiding si reaparece (nunca se ejecuta al importar)",
+    )
+    p_ret.add_argument("--json", action="store_true")
+    p_ret.set_defaults(func=_cmd_retirar_cargador)
     return parser
 
 

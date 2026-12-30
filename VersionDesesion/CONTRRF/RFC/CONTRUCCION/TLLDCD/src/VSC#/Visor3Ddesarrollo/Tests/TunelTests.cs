@@ -17,6 +17,7 @@ namespace Visor3D.Tests
     /// Ningún test toca el perfil real del usuario: los ficheros de PID van a un directorio
     /// temporal propio vía <c>WVP_TUNNEL_PID_DIR</c>.
     /// </summary>
+    [Collection("Tuneles")]
     public sealed class TunelTests : IDisposable
     {
         private readonly string _dirPids;
@@ -150,6 +151,76 @@ namespace Visor3D.Tests
             Assert.NotEmpty(candidatos);
             Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare, candidatos[0].Clave);
             Assert.True(candidatos[0].EsCloudflare);
+        }
+
+        // ── F3-3a: motor único, puertos ConfigRed y bandera de canario ─────────────────
+
+        [Fact]
+        public void Supervisor_puertos_siguen_el_desplazamiento_de_instancia()
+        {
+            string? previo = Environment.GetEnvironmentVariable("WVP_INSTANCE_ID");
+            Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", "2");
+            try
+            {
+                using var supervisor = new P2PTunnelSupervisor();
+                int d = 2 * ConfigRed.PasoInstancia;
+                Assert.Equal(ConfigRed.PuertoApiP2P + d, supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotP2P)!.PuertoLocal);
+                Assert.Equal(ConfigRed.PuertoWebNodo + d, supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotWebNodo)!.PuertoLocal);
+                Assert.Equal(ConfigRed.PuertoDaoPuente + d, supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotDao)!.PuertoLocal);
+                Assert.Equal(ConfigRed.PuertoMotorWs + d, supervisor.ObtenerSlot(P2PTunnelSupervisor.SlotMundo)!.PuertoLocal);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_INSTANCE_ID", previo);
+            }
+        }
+
+        [Fact]
+        public void Bandera_WVP_TUNNEL_ROTATION_0_desactiva_la_rotacion()
+        {
+            string? previo = Environment.GetEnvironmentVariable("WVP_TUNNEL_ROTATION");
+            try
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_ROTATION", null);
+                Assert.True(ConfigRed.RotacionTunelesActiva);
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_ROTATION", "0");
+                Assert.False(ConfigRed.RotacionTunelesActiva);
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_ROTATION", "1");
+                Assert.True(ConfigRed.RotacionTunelesActiva);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("WVP_TUNNEL_ROTATION", previo);
+            }
+        }
+
+        [Fact]
+        public void QA_TUNEL_MOTOR_UNICO_el_supervisor_no_lanza_procesos_propios()
+        {
+            string raiz = RaizVisor();
+            string supervisor = File.ReadAllText(Path.Combine(raiz, "RedP2P", "P2PTunnelSupervisor.cs"));
+            Assert.DoesNotContain("ProcessStartInfo", supervisor);
+            Assert.DoesNotContain("new Process", supervisor);
+            Assert.DoesNotContain(".Kill(", supervisor);
+
+            // Las plantillas de argumentos SSH viven solo en el catálogo único.
+            foreach (string archivo in Directory.GetFiles(Path.Combine(raiz, "RedP2P"), "*.cs", SearchOption.AllDirectories))
+            {
+                if (Path.GetFileName(archivo) == "CatalogoProveedoresTunel.cs") continue;
+                string texto = File.ReadAllText(archivo);
+                Assert.DoesNotContain("-R 1:localhost:", texto);
+                Assert.DoesNotContain("-R0:localhost:", texto);
+            }
+        }
+
+        private static string RaizVisor()
+        {
+            string? dir = AppContext.BaseDirectory;
+            while (dir != null &&
+                   !(Directory.Exists(Path.Combine(dir, "RedP2P")) && Directory.Exists(Path.Combine(dir, "HerraMientas"))))
+                dir = Path.GetDirectoryName(dir);
+            Assert.NotNull(dir);
+            return dir!;
         }
     }
 }

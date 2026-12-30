@@ -1,7 +1,7 @@
 """Pruebas del subsistema RTS de reubicación (DRTSTM).
 
-El subsistema vive en .dev/SubSistemaRTS/ReubicacionDRTSTM.py y es autónomo
-(solo librería estándar), así que se carga por ruta y se ejecuta contra
+El subsistema vive en .dev/.SisTema/SubSistemaRTS/ReubicacionDRTSTM.py y es
+autónomo (solo librería estándar), así que se carga por ruta y se ejecuta contra
 sandbox temporales: nunca toca el repositorio real.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ import pytest
 RUTA_SUBSISTEMA = (
     Path(__file__).resolve().parents[4]
     / ".dev"
+    / ".SisTema"
     / "SubSistemaRTS"
     / "ReubicacionDRTSTM.py"
 )

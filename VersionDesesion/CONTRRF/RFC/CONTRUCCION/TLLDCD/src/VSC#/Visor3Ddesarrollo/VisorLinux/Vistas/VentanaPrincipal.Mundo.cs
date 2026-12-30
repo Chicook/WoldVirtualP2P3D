@@ -201,7 +201,7 @@ namespace Visor3D.Linux.Vistas
             }
             catch (Exception ex)
             {
-                Estado($"No se pudo abrir el mundo como anfitrión: {ex.Message}", error: true);
+                Estado($"Error al lanzar como anfitrión: {ex.Message}", error: true);
             }
         }
 
@@ -234,7 +234,7 @@ namespace Visor3D.Linux.Vistas
             }
             catch (Exception ex)
             {
-                Estado($"No se pudo entrar como invitado: {ex.Message}", error: true);
+                Estado($"Error al lanzar como invitado: {ex.Message}", error: true);
             }
         }
 

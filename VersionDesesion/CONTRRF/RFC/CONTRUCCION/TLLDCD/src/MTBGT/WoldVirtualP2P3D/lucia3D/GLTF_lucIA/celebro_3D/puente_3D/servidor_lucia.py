@@ -39,6 +39,13 @@ for _ancestro in Path(__file__).resolve().parents:
         sys.pycache_prefix = str(_ancestro / ".dev" / "pycache")
         break
 
+for _ancestro in Path(__file__).resolve().parents:
+    if (_ancestro / "STM_HRTS").is_dir():
+        sys.path.insert(0, str(_ancestro))
+        break
+
+from STM_HRTS.seguridad import MAX_CUERPO_API, MAX_TEXTO, parsear_json_acotado
+
 from nucleo.orquestador_lucia import NucleoLucia
 from voz_lucia import precargar_voz, sintetizar_voz
 
@@ -207,21 +214,42 @@ class ServidorLucIA:
             self._enviar(conexion, {"tipo": "hola", "protocolo": 1, "modelo": self.modelo})
             lector = conexion.makefile("r", encoding="utf-8", errors="replace")
             try:
-                for linea in lector:
+                while True:
+                    linea = lector.readline(MAX_CUERPO_API + 1)
+                    if not linea:
+                        break
+                    if len(linea) > MAX_CUERPO_API:
+                        self._enviar(conexion, {"tipo": "error", "mensaje": "Mensaje demasiado grande"})
+                        # Drena el resto de la línea sobrante sin acumularla.
+                        if not linea.endswith("\n"):
+                            while True:
+                                resto = lector.readline(MAX_CUERPO_API + 1)
+                                if not resto or resto.endswith("\n"):
+                                    break
+                        continue
                     linea = linea.strip()
                     if not linea:
                         continue
                     try:
-                        mensaje = json.loads(linea)
-                    except json.JSONDecodeError:
+                        mensaje = parsear_json_acotado(linea, max_bytes=MAX_CUERPO_API)
+                    except ValueError:
                         self._enviar(conexion, {"tipo": "error", "mensaje": "JSON inválido"})
+                        continue
+                    if not isinstance(mensaje, dict):
+                        self._enviar(conexion, {"tipo": "error", "mensaje": "Mensaje inválido"})
                         continue
                     tipo = str(mensaje.get("tipo", ""))
                     if tipo == "ping":
                         self._enviar(conexion, {"tipo": "pong"})
                     elif tipo == "consulta":
-                        texto = str(mensaje.get("texto", "")).strip()
-                        if texto:
+                        crudo = mensaje.get("texto", "")
+                        if not isinstance(crudo, str):
+                            self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta inválida"})
+                            continue
+                        texto = crudo.strip()
+                        if len(texto) > MAX_TEXTO:
+                            self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta demasiado larga"})
+                        elif texto:
                             self._responder(conexion, texto)
                         else:
                             self._enviar(conexion, {"tipo": "error", "mensaje": "Consulta vacía"})

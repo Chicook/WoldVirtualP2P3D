@@ -312,8 +312,19 @@ namespace Visor3D
                 (UserProfilePath, "nombre"),
                 (CredentialsPath, "username") })
             {
-                string uuid = CredencialesLocales.ObtenerUuid(path, campoUsuario, user);
-                if (!string.IsNullOrWhiteSpace(uuid)) return uuid;
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+                    var root = doc.RootElement;
+                    string guardado = root.TryGetProperty(campoUsuario, out var u) ? u.GetString() ?? "" : "";
+                    if (!guardado.Equals(user, StringComparison.OrdinalIgnoreCase)) continue;
+                    // uuid puede estar como "uuid", "id", "userId"
+                    foreach (string campo in new[] { "uuid", "id", "userId" })
+                        if (root.TryGetProperty(campo, out var v) && !string.IsNullOrEmpty(v.GetString()))
+                            return v.GetString()!;
+                }
+                catch { }
             }
             return string.Empty;
         }
@@ -324,12 +335,26 @@ namespace Visor3D
         /// </summary>
         private bool ValidarFicheroCredenciales(string path, string campoUsuario, string user, string pass)
         {
-            // La comprobación vive en CredencialesLocales para que el login y las
-            // pruebas de cuenta uses la misma regla (PBKDF2 y migración del legado).
-            if (!CredencialesLocales.Validar(path, campoUsuario, user, pass, out bool migrar)) return false;
+            if (!File.Exists(path)) return false;
 
-            if (migrar) MigrarHashPassword(path, pass);
-            return true;
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+                var root = doc.RootElement;
+
+                string guardado = root.TryGetProperty(campoUsuario, out var u) ? u.GetString() ?? "" : "";
+                string hash = root.TryGetProperty("passwordHash", out var h) ? h.GetString() ?? "" : "";
+
+                if (!guardado.Equals(user, StringComparison.OrdinalIgnoreCase)) return false;
+                if (!PasswordHasher.Verify(pass, hash, out bool migrar)) return false;
+
+                if (migrar) MigrarHashPassword(path, pass);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>Re-hashea una cuenta antigua (SHA-256 sin sal) a PBKDF2 sin pedir nada.</summary>

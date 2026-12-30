@@ -3,31 +3,26 @@
 //  Proyecto : Wold Virtual P2P 3D  (WPF + Godot)
 //  Namespace: Visor3D.RedP2P
 //
-//  Propósito (F1 · T2-01 a T2-06):
-//    Supervisor unificado de TODOS los túneles del ecosistema:
-//      - "p2p"     : API P2P local (puerto 7890)
-//      - "webnodo" : Portal metaverso (puerto 8082 / 8083)
-//      - "dao"     : Conexión DAO 3D (puerto 7892)
-//      - "mundo"   : WebSocket del motor Godot (puerto 8911). Sin este túnel
-//                    ningún usuario remoto entra al mundo 3D (plan F0.2).
+//  Propósito (F1 · T2-01 a T2-06; F3 · E4/D-A motor único):
+//    Fachada de supervisión de TODOS los túneles del ecosistema:
+//      - "p2p"     : API P2P local (ConfigRed.PuertoApiP2PInstancia)
+//      - "webnodo" : Portal metaverso (ConfigRed.PuertoWebNodoInstancia)
+//      - "dao"     : Puente IPC de la DAO (ConfigRed.PuertoDaoPuenteInstancia)
+//      - "mundo"   : WebSocket del motor Godot (ConfigRed.PuertoMotorInstancia)
 //
-//    Características:
-//      - Centraliza PIDs en TunnelProcessRegistry (T2-02).
-//      - Observabilidad unificada en %LOCALAPPDATA%\WoldVirtualP2P3D\logs\tunnel.log (T2-04).
-//      - Detección segura de cloudflared en %LOCALAPPDATA%\WoldVirtualP2P3D\bin\ (T2-01).
-//      - Watchdog con reconexión automática y backoff exponencial para WebNodo y p2p (T2-03).
-//      - Detección y reporte de «Modo degradado (SSH gratuito)» vs «Cloudflare» para UI (T2-06).
+//    El dueño de los procesos es P2PTunnelManager (uno por slot): arranque,
+//    health-check con clasificación 429, cuarentena/rotación, backoff con
+//    jitter y barrido de huérfanos. Este supervisor ya NO lanza procesos ni
+//    duplica plantillas: solo agrega estado, eventos y observabilidad por slot.
 // ============================================================
 #nullable enable
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -106,7 +101,9 @@ namespace Visor3D.RedP2P
     }
 
     /// <summary>
-    /// Supervisor unificado y watchdog central de túneles efímeros (T2-01 a T2-06).
+    /// Supervisor unificado de túneles efímeros (T2-01 a T2-06). Fachada sobre
+    /// <see cref="P2PTunnelManager"/>: un único motor de procesos por slot, sin
+    /// plantillas ni lanzadores duplicados (QA-TUNEL-MOTOR-UNICO).
     /// </summary>
     public sealed class P2PTunnelSupervisor : IDisposable
     {
@@ -124,16 +121,11 @@ namespace Visor3D.RedP2P
         /// <summary>Puente IPC de la DAO.</summary>
         public const string SlotDao = "dao";
 
-        /// <summary>WebSocket del motor Godot (8911): el túnel que abre el mundo 3D.</summary>
+        /// <summary>WebSocket del motor Godot: el túnel que abre el mundo 3D.</summary>
         public const string SlotMundo = "mundo";
-
-        private const int BackoffInicialSeg = 5;
-        private const int BackoffMaxSeg = 30;
-        private const int TimeoutUrlMs = 25_000;
 
         private readonly object _sync = new();
         private readonly Dictionary<string, SlotInterno> _slots = new(StringComparer.OrdinalIgnoreCase);
-        private CancellationTokenSource? _cts;
         private bool _disposed;
         private bool _iniciado;
 
@@ -146,15 +138,10 @@ namespace Visor3D.RedP2P
             public string Slot { get; }
             public int PuertoLocal { get; set; }
             public bool DeseadoActivo { get; set; }
-            public bool Activo { get; set; }
-            public string? UrlPublica { get; set; }
-            public string Proveedor { get; set; } = "Desconectado";
-            public bool EsModoDegradado { get; set; }
+            public P2PTunnelManager? Gestor { get; set; }
+            public bool EstabaActivo { get; set; }
             public int Reconexiones { get; set; }
-            public string? UltimoFallo { get; set; }
             public DateTimeOffset UltimaActividad { get; set; } = DateTimeOffset.UtcNow;
-            public Process? Proceso { get; set; }
-            public Task? Bucle { get; set; }
 
             public SlotInterno(string slot, int puertoLocal)
             {
@@ -166,22 +153,24 @@ namespace Visor3D.RedP2P
             {
                 Slot = Slot,
                 PuertoLocal = PuertoLocal,
-                Activo = Activo,
-                UrlPublica = UrlPublica,
-                Proveedor = Proveedor,
-                EsModoDegradado = EsModoDegradado,
+                Activo = Gestor?.Activo ?? false,
+                UrlPublica = Gestor?.UrlPublica,
+                Proveedor = DeseadoActivo
+                    ? (Gestor?.ProveedorActual ?? "Desconectado")
+                    : "Detenido",
+                EsModoDegradado = Gestor?.EsModoDegradado ?? false,
                 Reconexiones = Reconexiones,
-                UltimoFallo = UltimoFallo,
+                UltimoFallo = Gestor?.UltimoFallo,
                 UltimaActividad = UltimaActividad
             };
         }
 
         public P2PTunnelSupervisor()
         {
-            RegistrarSlot(SlotP2P, ConfigRed.PuertoApiP2P);
-            RegistrarSlot(SlotWebNodo, 8082);
-            RegistrarSlot(SlotDao, 7892);
-            RegistrarSlot(SlotMundo, ConfigRed.PuertoMotorWs);
+            RegistrarSlot(SlotP2P, ConfigRed.PuertoApiP2PInstancia);
+            RegistrarSlot(SlotWebNodo, ConfigRed.PuertoWebNodoInstancia);
+            RegistrarSlot(SlotDao, ConfigRed.PuertoDaoPuenteInstancia);
+            RegistrarSlot(SlotMundo, ConfigRed.PuertoMotorInstancia);
             TunnelLogger.Escribir("supervisor", "Supervisor unificado instanciado correctamente.");
         }
 
@@ -189,14 +178,19 @@ namespace Visor3D.RedP2P
         {
             lock (_sync)
             {
-                if (!_slots.ContainsKey(slot))
+                if (!_slots.TryGetValue(slot, out var interno))
                 {
                     _slots[slot] = new SlotInterno(slot, puertoLocal);
                     TunnelProcessRegistry.BarrerHuerfano(slot);
                 }
                 else
                 {
-                    _slots[slot].PuertoLocal = puertoLocal;
+                    interno.PuertoLocal = puertoLocal;
+                    if (interno.Gestor != null && interno.Gestor.PuertoLocal != puertoLocal)
+                    {
+                        interno.Gestor.Dispose();
+                        interno.Gestor = null;
+                    }
                 }
             }
         }
@@ -207,314 +201,115 @@ namespace Visor3D.RedP2P
             {
                 if (_disposed || _iniciado) return Task.CompletedTask;
                 _iniciado = true;
-                _cts = new CancellationTokenSource();
-            }
 
-            TunnelLogger.Escribir("supervisor", "Iniciando bucles de supervisión de slots...");
-            lock (_sync)
-            {
-                var token = _cts.Token;
-                foreach (var kvp in _slots)
+                TunnelLogger.Escribir("supervisor", "Iniciando supervisión de slots...");
+                foreach (var slot in _slots.Values)
                 {
-                    var slot = kvp.Value;
-                    if (slot.DeseadoActivo && slot.Bucle == null)
-                    {
-                        slot.Bucle = Task.Run(() => BucleSlotAsync(slot, token), token);
-                    }
+                    if (slot.DeseadoActivo)
+                        ArrancarGestor(slot);
                 }
             }
-
             return Task.CompletedTask;
         }
 
         public Task ActivarSlotAsync(string nombreSlot, int? puertoLocal = null)
         {
-            SlotInterno slot;
-            CancellationToken token;
-
             lock (_sync)
             {
-                if (!_slots.TryGetValue(nombreSlot, out slot!))
+                if (_disposed) return Task.CompletedTask;
+
+                if (!_slots.TryGetValue(nombreSlot, out var slot))
                 {
-                    slot = new SlotInterno(nombreSlot, puertoLocal ?? 7890);
+                    slot = new SlotInterno(nombreSlot, puertoLocal ?? ConfigRed.PuertoApiP2PInstancia);
                     _slots[nombreSlot] = slot;
+                    TunnelProcessRegistry.BarrerHuerfano(nombreSlot);
                 }
 
                 if (puertoLocal.HasValue)
+                {
                     slot.PuertoLocal = puertoLocal.Value;
+                    if (slot.Gestor != null && slot.Gestor.PuertoLocal != puertoLocal.Value)
+                    {
+                        slot.Gestor.Dispose();
+                        slot.Gestor = null;
+                    }
+                }
 
                 slot.DeseadoActivo = true;
+                ArrancarGestor(slot);
+                TunnelLogger.Escribir(nombreSlot, $"Activación de slot solicitada en puerto {slot.PuertoLocal}.");
+            }
+            return Task.CompletedTask;
+        }
 
-                if (_cts == null || _cts.IsCancellationRequested)
-                    _cts = new CancellationTokenSource();
+        /// <summary>Crea (si falta) el gestor del slot y suscribe la observabilidad. Bajo _sync.</summary>
+        private void ArrancarGestor(SlotInterno slot)
+        {
+            if (slot.Gestor == null)
+            {
+                var gestor = new P2PTunnelManager(slot.PuertoLocal, slot.Slot, "/");
 
-                token = _cts.Token;
-
-                if (slot.Bucle == null || slot.Bucle.IsCompleted)
+                gestor.UrlObtenida += url =>
                 {
-                    slot.Bucle = Task.Run(() => BucleSlotAsync(slot, token), token);
-                }
+                    lock (_sync)
+                    {
+                        slot.EstabaActivo = true;
+                        slot.UltimaActividad = DateTimeOffset.UtcNow;
+                    }
+                    string modo = gestor.EsModoDegradado ? "Modo degradado (SSH gratuito)" : "Cloudflare Túnel";
+                    TunnelLogger.Escribir(slot.Slot, $"Túnel ACTIVO ({gestor.ProveedorActual}): {url} [{modo}]");
+                    UrlObtenida?.Invoke(slot.Slot, url);
+                    ModoDegradadoCambiado?.Invoke(slot.Slot, gestor.EsModoDegradado);
+                };
+
+                gestor.TunnelMuerto += _ =>
+                {
+                    bool eraActivo;
+                    lock (_sync)
+                    {
+                        eraActivo = slot.EstabaActivo;
+                        slot.EstabaActivo = false;
+                        slot.UltimaActividad = DateTimeOffset.UtcNow;
+                    }
+                    if (eraActivo)
+                    {
+                        TunnelLogger.Escribir(slot.Slot, "Túnel cayó. Notificando TunnelCaido.", "WARN");
+                        TunnelCaido?.Invoke(slot.Slot);
+                    }
+                };
+
+                gestor.Reintentando += (intento, espera) =>
+                {
+                    lock (_sync)
+                    {
+                        slot.Reconexiones++;
+                        slot.UltimaActividad = DateTimeOffset.UtcNow;
+                    }
+                    TunnelLogger.Escribir(slot.Slot, $"Reintento #{intento} programado en {espera}s...");
+                };
+
+                slot.Gestor = gestor;
             }
 
-            TunnelLogger.Escribir(nombreSlot, $"Activación de slot solicitada en puerto {slot.PuertoLocal}.");
-            return Task.CompletedTask;
+            _ = slot.Gestor.IniciarAsync();
         }
 
         public void DetenerSlot(string nombreSlot)
         {
-            SlotInterno? slot;
             lock (_sync)
             {
-                if (!_slots.TryGetValue(nombreSlot, out slot)) return;
+                if (!_slots.TryGetValue(nombreSlot, out var slot)) return;
                 slot.DeseadoActivo = false;
-                slot.Activo = false;
-                slot.UrlPublica = null;
-                slot.Proveedor = "Detenido";
+                slot.EstabaActivo = false;
+                slot.Gestor?.Detener();
             }
 
             TunnelLogger.Escribir(nombreSlot, "Deteniendo proceso de slot...");
-            MatarProcesoSlot(slot);
             TunnelProcessRegistry.Olvidar(nombreSlot);
         }
 
-        private async Task BucleSlotAsync(SlotInterno slot, CancellationToken token)
-        {
-            TunnelProcessRegistry.BarrerHuerfano(slot.Slot);
-            TunnelLogger.Escribir(slot.Slot, $"Bucle supervisor activo para {slot.Slot}:{slot.PuertoLocal}.");
-
-            int intento = 0;
-            int sshIdx = 0;
-
-            while (!token.IsCancellationRequested)
-            {
-                lock (_sync)
-                {
-                    if (!slot.DeseadoActivo) break;
-                }
-
-                bool publicado = false;
-
-                // Candidatos unificados desde CatalogoProveedoresTunel (QA-TUNEL-MOTOR-UNICO)
-                var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
-                var cfCand = candidatos.FirstOrDefault(c => c.EsCloudflare);
-                if (!string.IsNullOrWhiteSpace(cfCand.Ejecutable))
-                {
-                    publicado = await IntentarProveedorAsync(slot, cfCand, token).ConfigureAwait(false);
-                }
-
-                // Si Cloudflare no estuvo disponible o falló, recurrir a SSH (modo degradado)
-                if (!publicado && !token.IsCancellationRequested)
-                {
-                    var sshCands = candidatos.Where(c => !c.EsCloudflare).ToList();
-                    if (sshCands.Count > 0)
-                    {
-                        var candSsh = sshCands[sshIdx % sshCands.Count];
-                        sshIdx++;
-                        publicado = await IntentarProveedorAsync(slot, candSsh, token).ConfigureAwait(false);
-                    }
-                }
-
-                if (token.IsCancellationRequested) break;
-
-                // Si salió del intento, el túnel cayó
-                bool eraPrevActivo;
-                lock (_sync)
-                {
-                    eraPrevActivo = slot.Activo;
-                    slot.Activo = false;
-                    slot.UrlPublica = null;
-                    slot.UltimaActividad = DateTimeOffset.UtcNow;
-                }
-
-                if (eraPrevActivo)
-                {
-                    TunnelLogger.Escribir(slot.Slot, "Túnel cayó. Notificando TunnelCaido.", "WARN");
-                    TunnelCaido?.Invoke(slot.Slot);
-                }
-
-                lock (_sync)
-                {
-                    if (!slot.DeseadoActivo) break;
-                }
-
-                // Backoff exponencial para reconexión (T2-03)
-                intento = publicado ? 1 : intento + 1;
-                int espera = (int)Math.Min(BackoffMaxSeg, BackoffInicialSeg * Math.Pow(2, Math.Min(intento - 1, 4)));
-
-                lock (_sync)
-                {
-                    slot.Reconexiones++;
-                    slot.UltimaActividad = DateTimeOffset.UtcNow;
-                }
-
-                TunnelLogger.Escribir(slot.Slot, $"Reintento #{intento} programado en {espera}s...");
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(espera), token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { break; }
-            }
-
-            TunnelLogger.Escribir(slot.Slot, "Bucle supervisor finalizado.");
-        }
-
-        private async Task<bool> IntentarProveedorAsync(SlotInterno slot, ProveedorTunel cand, CancellationToken token)
-        {
-            if (string.IsNullOrWhiteSpace(cand.Ejecutable)) return false;
-            string args = string.Format(cand.PlantillaArgs, slot.PuertoLocal);
-            bool esDegradado = !cand.EsCloudflare;
-            TunnelLogger.Escribir(
-                slot.Slot,
-                esDegradado ? $"Intentando túnel SSH ({cand.Nombre}) [Modo degradado]..." : $"Intentando túnel {cand.Nombre}...",
-                esDegradado ? "WARN" : "INFO");
-
-            return await EjecutarProcesoTunelAsync(
-                slot,
-                cand.Ejecutable,
-                args,
-                cand.PatronUrl,
-                proveedor: cand.Nombre,
-                esDegradado: esDegradado,
-                timeoutMs: cand.TimeoutMs,
-                token
-            ).ConfigureAwait(false);
-        }
-
-        private async Task<bool> EjecutarProcesoTunelAsync(
-            SlotInterno slot,
-            string exe,
-            string args,
-            string patron,
-            string proveedor,
-            bool esDegradado,
-            int timeoutMs,
-            CancellationToken token)
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = exe,
-                Arguments = args,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-
-            var regex = new Regex(patron, RegexOptions.Compiled | RegexOptions.IgnoreCase);
-            var tcsUrl = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Process? proc = null;
-
-            try
-            {
-                proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-                void Escanear(string? linea)
-                {
-                    if (string.IsNullOrWhiteSpace(linea) || tcsUrl.Task.IsCompleted) return;
-                    var m = regex.Match(linea);
-                    if (m.Success)
-                    {
-                        tcsUrl.TrySetResult(m.Value.Trim().TrimEnd('/'));
-                    }
-                }
-
-                proc.OutputDataReceived += (_, e) => Escanear(e.Data);
-                proc.ErrorDataReceived += (_, e) => Escanear(e.Data);
-
-                if (!proc.Start())
-                {
-                    TunnelLogger.Escribir(slot.Slot, $"Fallo al iniciar ejecutable '{exe}'", "ERROR");
-                    return false;
-                }
-
-                lock (_sync) slot.Proceso = proc;
-                TunnelProcessRegistry.Persistir(slot.Slot, proc.Id);
-
-                proc.BeginOutputReadLine();
-                proc.BeginErrorReadLine();
-
-                var esperaExit = proc.WaitForExitAsync(CancellationToken.None);
-                _ = esperaExit.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-
-                var esperaTimeout = Task.Delay(timeoutMs, token);
-                var ganador = await Task.WhenAny(tcsUrl.Task, esperaExit, esperaTimeout).ConfigureAwait(false);
-
-                if (ganador == tcsUrl.Task && tcsUrl.Task.Status == TaskStatus.RanToCompletion)
-                {
-                    string url = tcsUrl.Task.Result;
-                    lock (_sync)
-                    {
-                        slot.Activo = true;
-                        slot.UrlPublica = url;
-                        slot.Proveedor = proveedor;
-                        slot.EsModoDegradado = esDegradado;
-                        slot.UltimoFallo = null;
-                        slot.UltimaActividad = DateTimeOffset.UtcNow;
-                    }
-
-                    string modoMsg = esDegradado ? "Modo degradado (SSH gratuito)" : "Cloudflare Túnel";
-                    TunnelLogger.Escribir(slot.Slot, $"Túnel ACTIVO ({proveedor}): {url} [{modoMsg}]");
-                    UrlObtenida?.Invoke(slot.Slot, url);
-                    ModoDegradadoCambiado?.Invoke(slot.Slot, esDegradado);
-
-                    await esperaExit.ConfigureAwait(false);
-                    return true;
-                }
-
-                return false;
-            }
-            catch (Exception ex)
-            {
-                TunnelLogger.Escribir(slot.Slot, $"Excepción en túnel {proveedor}: {ex.Message}", "ERROR");
-                lock (_sync) slot.UltimoFallo = ex.Message;
-                return false;
-            }
-            finally
-            {
-                tcsUrl.TrySetCanceled();
-                MatarProcesoSlot(slot);
-                TunnelProcessRegistry.Olvidar(slot.Slot);
-            }
-        }
-
-        private static void MatarProcesoSlot(SlotInterno slot)
-        {
-            Process? p;
-            lock (slot)
-            {
-                p = slot.Proceso;
-                slot.Proceso = null;
-            }
-
-            if (p != null)
-            {
-                try
-                {
-                    if (!p.HasExited) p.Kill(entireProcessTree: true);
-                }
-                catch { /* intencional: creación best-effort del directorio de logs */ }
-                try { p.Dispose(); } catch { }
-            }
-        }
-
-        public static string? ObtenerRutaCloudflared()
-        {
-            string? envCf = Environment.GetEnvironmentVariable("CLOUDFLARED_EXE");
-            if (!string.IsNullOrWhiteSpace(envCf) && File.Exists(envCf))
-                return envCf;
-
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string rutaLocalApp = Path.Combine(localApp, "WoldVirtualP2P3D", "bin", "cloudflared.exe");
-            if (File.Exists(rutaLocalApp))
-                return rutaLocalApp;
-
-            string baseApp = AppContext.BaseDirectory;
-            string rutaBase = Path.Combine(baseApp, "cloudflared.exe");
-            if (File.Exists(rutaBase))
-                return rutaBase;
-
-            return null;
-        }
+        /// <summary>Ruta de cloudflared según el catálogo único (sin listas duplicadas).</summary>
+        public static string? ObtenerRutaCloudflared() => CatalogoProveedoresTunel.ResolverCloudflared();
 
         public static string ObtenerRutaSsh()
         {
@@ -536,7 +331,7 @@ namespace Visor3D.RedP2P
         {
             lock (_sync)
             {
-                return _slots.Values.Any(s => s.Activo && s.EsModoDegradado);
+                return _slots.Values.Any(s => s.Gestor is { Activo: true, EsModoDegradado: true });
             }
         }
 
@@ -544,9 +339,9 @@ namespace Visor3D.RedP2P
         {
             lock (_sync)
             {
-                var activos = _slots.Values.Where(s => s.Activo).ToList();
+                var activos = _slots.Values.Where(s => s.Gestor is { Activo: true }).ToList();
                 if (activos.Count == 0) return "Túneles desconectados";
-                if (activos.Any(s => s.EsModoDegradado)) return "Modo degradado (SSH gratuito)";
+                if (activos.Any(s => s.Gestor!.EsModoDegradado)) return "Modo degradado (SSH gratuito)";
                 return "Cloudflare Túnel";
             }
         }
@@ -590,32 +385,17 @@ namespace Visor3D.RedP2P
 
         public void Detener()
         {
-            CancellationTokenSource? cts;
             lock (_sync)
             {
                 _iniciado = false;
-                cts = _cts;
-                _cts = null;
                 foreach (var s in _slots.Values)
                 {
                     s.DeseadoActivo = false;
-                    s.Activo = false;
-                    s.UrlPublica = null;
-                }
-            }
-
-            try { cts?.Cancel(); } catch { /* intencional: cancelación best-effort */ }
-
-            lock (_sync)
-            {
-                foreach (var s in _slots.Values)
-                {
-                    MatarProcesoSlot(s);
+                    s.EstabaActivo = false;
+                    s.Gestor?.Detener();
                     TunnelProcessRegistry.Olvidar(s.Slot);
                 }
             }
-
-            try { cts?.Dispose(); } catch { /* intencional: dispose defensivo */ }
             TunnelLogger.Escribir("supervisor", "Supervisor de túneles detenido por completo.");
         }
 
@@ -625,6 +405,11 @@ namespace Visor3D.RedP2P
             {
                 if (_disposed) return;
                 _disposed = true;
+                foreach (var s in _slots.Values)
+                {
+                    s.Gestor?.Dispose();
+                    s.Gestor = null;
+                }
             }
             Detener();
         }

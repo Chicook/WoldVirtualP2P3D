@@ -50,11 +50,23 @@ $py = if ($devDir) { Join-Path $devDir ".python\pythonw.exe" } else { "" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir ".python\python.exe" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\pythonw.exe" }
 if (-not (Test-Path $py) -and $devDir) { $py = Join-Path $devDir "venv\Scripts\python.exe" }
-if (-not (Test-Path $py) -and $env:WVP_PYTHON -and (Test-Path $env:WVP_PYTHON)) { $py = $env:WVP_PYTHON }
-if (-not (Test-Path $py) -and $src) { $py = Join-Path $src "LC_STM\python\pythonw.exe" }
-if (-not (Test-Path $py) -and $src) { $py = Join-Path $src "LC_STM\python\python.exe" }
+if (-not (Test-Path $py)) { throw "No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv." }
 
-if ($Python) { $py = $Python }
+if ($Python) {
+    $pySolicitado = [System.IO.Path]::GetFullPath($Python)
+    $runtimesPermitidos = @(
+        [System.IO.Path]::GetFullPath((Join-Path $devDir ".python\python.exe")),
+        [System.IO.Path]::GetFullPath((Join-Path $devDir "venv\Scripts\python.exe"))
+    )
+    if ($pySolicitado -notin $runtimesPermitidos) {
+        throw "-Python solo admite .dev\.python\python.exe o .dev\venv\Scripts\python.exe."
+    }
+    $versionSolicitada = (& $pySolicitado --version 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $versionSolicitada -ne "Python 3.15.2") {
+        throw "-Python requiere la version 3.15.2; detectada: $versionSolicitada"
+    }
+    $py = $pySolicitado
+}
 $srv = if ($Servidor) { $Servidor } elseif ($src) { Join-Path $src "MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py" } else { "" }
 if ($devDir) { $env:PYTHONPYCACHEPREFIX = Join-Path $devDir "pycache" }
 $logDir = Join-Path $env:LOCALAPPDATA "WoldVirtualP2P3D\logs"

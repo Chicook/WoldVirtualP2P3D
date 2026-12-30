@@ -9,34 +9,14 @@ const PUERTO_BEACON := 8912
 const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
+const PUERTO_CHAT := 8920
 
-# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
-static var _objetivo_validado: Dictionary = {}
-
-static func guardar_validacion(objetivo: Dictionary) -> void:
-	_objetivo_validado = objetivo.duplicate(true)
-
-static func sesion_validada() -> bool:
-	return not _objetivo_validado.is_empty()
-
-static func limpiar_validacion() -> void:
-	_objetivo_validado.clear()
-
-
-## Índice de instancia local (WVP_INSTANCE_ID >= 1) para pruebas multi-instancia en un PC.
-static func indice_instancia() -> int:
-	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
-	if raw.is_valid_int():
-		var val := int(raw)
-		if val > 0 and val <= 50:
-			return val
-	return 0
-
-
-## Puerto WebSocket local del motor (desplazado +20 por instancia en modo multi-instancia).
-static func puerto_ws_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_WS + idx * 20 if idx > 0 else PUERTO_WS
+# Forma del anuncio UDP de descubrimiento. La baliza real mide ~24 bytes
+# ("WOLDVIRTUAL_HOST_WS_8911"): BALIZA_MAX_BYTES descarta datagramas mayores
+# (ruido o intento de amplificacion) y BALIZA_MARCA fija el prefijo exacto que
+# deben respetar tambien el C# (DescubrimientoP2P) y el emisor (ChunkManager).
+const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
+const BALIZA_MAX_BYTES := 128
 
 
 ## Devuelve {host, port, force_host, is_client, invitacion, source}.
@@ -57,7 +37,15 @@ static func resolver_objetivo() -> Dictionary:
 	# 1. Argumentos de linea de comandos (motor y usuario).
 	var all_args: Array = OS.get_cmdline_args()
 	all_args.append_array(OS.get_cmdline_user_args())
-	print("[Red/WS] Args evaluados para resolver rol/host: ", all_args)
+	# El token de invitación nunca se imprime en claro (F2): redactar antes del log.
+	var args_log := []
+	for a in all_args:
+		var s := str(a)
+		var idx_inv := s.to_lower().find("invitacion=")
+		if idx_inv >= 0:
+			s = s.substr(0, idx_inv + 11) + "***"
+		args_log.append(s)
+	print("[Red/WS] Args evaluados para resolver rol/host: ", args_log)
 
 	var cli_ip := ""
 	var cli_port := 0
@@ -207,20 +195,34 @@ static func resolver_objetivo() -> Dictionary:
 ## En los túneles se añade ?invitacion=... porque el WebNodo del anfitrión
 ## rechaza el handshake sin la credencial de la sesión.
 static func resolver_url_ws(host: String, port: int, invitacion: String = "") -> String:
-	var h := host.strip_edges()
+	var h := host.strip_edges().replace("\"", "").replace("'", "")
 	var final_port := port if (port > 0 and port <= 65535) else PUERTO_WS
+	var token_efectivo := invitacion.strip_edges()
+	var bajo := h.to_lower()
 	var url := ""
-	if h.begins_with("ws://") or h.begins_with("wss://"):
+	if bajo.begins_with("ws://") or bajo.begins_with("wss://"):
 		url = h
+	elif bajo.begins_with("http://") or bajo.begins_with("https://") or bajo.begins_with("woldvirtual://"):
+		if token_efectivo.is_empty():
+			token_efectivo = token_de_url(h)
+		var parsed := parsear_url_host_puerto(h)
+		var host_limpio := str(parsed.get("host", "")).strip_edges()
+		var puerto_limpio := int(parsed.get("port", final_port))
+		if parece_dominio_publico(host_limpio):
+			url = "wss://%s" % host_limpio
+		else:
+			url = "ws://%s:%d" % [host_limpio, puerto_limpio]
 	elif parece_dominio_publico(h):
 		url = "wss://%s" % h
 	else:
 		url = "ws://%s:%d" % [h, final_port]
 
-	if invitacion.is_empty() or not token_de_url(url).is_empty():
+	if token_efectivo.is_empty() or not token_de_url(url).is_empty():
 		return url
-	var sep := "&" if url.contains("?") else ("?" if url.ends_with("/") else "/?")
-	return "%s%sinvitacion=%s" % [url, sep, invitacion.uri_encode()]
+	var pos_esquema := url.find("://")
+	var tiene_ruta := pos_esquema >= 0 and url.find("/", pos_esquema + 3) >= 0
+	var sep := "&" if url.contains("?") else ("?" if tiene_ruta else "/?")
+	return "%s%sinvitacion=%s" % [url, sep, token_efectivo.uri_encode()]
 
 
 ## Extrae ?invitacion=<token> de un enlace de sesión (vacío si no hay).
@@ -261,7 +263,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 		var partes := clean.split(":")
 		host = partes[0].strip_edges()
 		var p := int(partes[1].strip_edges())
-		# 3030..3040 (WebNodo), 7890 (API P2P), 80/443 (HTTP) -> WebSocket del motor.
+		# Puertos de portal/API/HTTP se reescriben al WebSocket del motor.
 		if (p >= PUERTO_PORTAL_MIN and p <= PUERTO_PORTAL_MAX) or p == PUERTO_API_P2P or p == 80 or p == 443:
 			port = PUERTO_WS
 		elif p > 0 and p <= 65535:
@@ -271,7 +273,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 
 static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 	var listener := PacketPeerUDP.new()
-	var bind_err := listener.bind(8912)
+	var bind_err := listener.bind(PUERTO_BEACON)
 	if bind_err != OK:
 		return {}
 
@@ -282,14 +284,26 @@ static func buscar_host_en_lan(timeout_ms: int = 350) -> Dictionary:
 			var pkt := listener.get_packet()
 			var msg := pkt.get_string_from_utf8()
 			var sender_ip := listener.get_packet_ip()
-			if msg.begins_with("WOLDVIRTUAL_HOST") and not sender_ip.is_empty():
+			# El anuncio UDP es una sugerencia de descubrimiento, nunca una prueba
+			# de identidad (R-04). Se descarta todo lo que no encaje en la forma
+			# acordada: tamaño fuera de cota, prefijo distinto o ausencia del
+			# separador _WS_. La identidad real se confirma en el handshake WS.
+			var baliza_valida: bool = pkt.size() <= BALIZA_MAX_BYTES \
+				and msg.begins_with(BALIZA_MARCA) \
+				and not sender_ip.is_empty() \
+				and msg.find("_WS_") >= 0
+			if baliza_valida:
 				var mis_ips := IP.get_local_addresses()
 				if not mis_ips.has(sender_ip) and sender_ip != "127.0.0.1":
 					listener.close()
 					var beacon_port := PUERTO_WS
 					var idx_ws := msg.find("_WS_")
 					if idx_ws >= 0:
-						var p_sub := int(msg.substr(idx_ws + 4).strip_edges())
+						var resto := msg.substr(idx_ws + 4)
+						var corte := resto.find("_")
+						if corte >= 0:
+							resto = resto.substr(0, corte)
+						var p_sub := int(resto.strip_edges())
 						if p_sub > 0 and p_sub <= 65535:
 							beacon_port = p_sub
 					print("[Red/WS] Par anfitrion detectado en LAN: ", sender_ip, ":", beacon_port)

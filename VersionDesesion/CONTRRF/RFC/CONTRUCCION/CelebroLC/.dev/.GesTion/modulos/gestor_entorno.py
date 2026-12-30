@@ -91,7 +91,6 @@ from modulos import (  # noqa: E402
     reconstruir_visor,
     reiniciar_blockchain,
     reiniciar_lucia,
-    sincronizar_github_workflows,
     traer_github_config,
     traer_pytest_ini,
     traer_trae_config,
@@ -232,11 +231,7 @@ def comando_todo() -> int:
     print("\n>>> 1/5 Sincronizando entorno y variables...")
     configurar_variables_entorno()
     traer_pytest_ini()
-    res_gh = sincronizar_github_workflows()
-    if res_gh["errores"]:
-        for err in res_gh["errores"]:
-            print(f"  [AVISO CI] {err}")
-    traer_trae_config()
+    traer_github_config()
     actualizar_vscode_config()
     limpiar_cache_raiz()
 
@@ -279,8 +274,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if sub == "sincronizar":
         configurar_variables_entorno()
         traer_pytest_ini()
-        res_gh = sincronizar_github_workflows()
-        traer_trae_config()
+        traer_github_config()
         actualizar_vscode_config()
         limpiar_cache_raiz()
         print("[OK] Entorno sincronizado y variables aplicadas.")
@@ -290,7 +284,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif sub in ("reconstruir-visor", "reconstruir_visor", "reconstruir", "build"):
         limpiar = "--limpiar" in argv or "-l" in argv
         publicar = "--publicar" in argv or "-p" in argv
-        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar)
+        firmar = "--firmar" in argv
+        ok, msg = reconstruir_visor(limpiar=limpiar, publicar_single_file=publicar, firmar=firmar)
         print(msg)
         return 0 if ok else 1
 
