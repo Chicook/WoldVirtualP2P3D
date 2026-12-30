@@ -1,0 +1,90 @@
+# `WoldVirtualP2P3Dv2.9.12.6/` — paquete local de release (SIN PUBLICAR)
+
+Carpeta de staging creada el **30-12-2026** en la rama `DevQoderIA` con todo lo necesario para
+incorporar a **WoldVirtualP2P3D v2.9.12.6** lo desarrollado hoy (F7 servidor C# unificado, F8 cadena
+efímera de túneles, solo Cloudflare Quick Tunnel, sesión sin historial/cloudflared efímero, PSNRL
+efímero).
+
+> **NO subido a GitHub.** El responsable lo prueba primero; la subida (release `v2.9.12.6` + assets)
+> queda pendiente de su autorización expresa.
+
+Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CAMBIO_v2.9.12.6.md).
+
+## Contenido
+
+| Fichero | Tamaño | SHA-256 | En Git |
+|---|---|---|---|
+| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 468 704 B | `65cc9959db9454c492abc5a735c0e7ef4645cd99d8ba39fe34ca831676fa5d13` | ignorado (`*.exe`) |
+| `WoldVirtualServidorUnificado_v2.9.12.6.exe` | 96 717 478 B | `cafadb7d53da2bc7557bd1c331f6e0cae7a45db1a7662af03600ebb5a59242bd` | ignorado (`*.exe`) |
+| `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 B | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` | ignorado (`*.zip`) |
+| `release.json` | 621 B | `84f6688880bfea47358cdab07e6334ca4e02b61ff7d14d752cc448d26de6eec3` | ignorado (`**/release.json`) |
+| `SHA256SUMS` | 295 B | — | ignorado (`**/SHA256SUMS`) |
+| `NOTAS_DE_CAMBIO_v2.9.12.6.md` | — | — | versionado |
+| `README.md` (este) | — | — | versionado |
+
+- El `.zip` portable del servidor contiene `WoldVirtualP2P3D.ServidorUnificado.exe`,
+  `puente/puente_python.py` y `LEEME_SERVIDOR.txt`.
+- El servidor suelto `WoldVirtualServidorUnificado_v2.9.12.6.exe` está pensado para ejecutarse desde
+  esta carpeta dentro del árbol: resuelve solo `src` subiendo por los ancestros (`VERSION.json` +
+  `STM_BKCH/stm_bkch1/servidor_oficial.py`) y el Python del entorno (`.dev/venv`). Escucha en
+  `http://0.0.0.0:8765` (`WVP_PORT`), que es la URL por defecto que usa el visor para la cadena
+  (`WVP_SERVIDOR_URL` la cambia).
+
+## Cómo probar en local
+
+1. Arranca el servidor: `WoldVirtualServidorUnificado_v2.9.12.6.exe` (doble clic). Comprueba
+   `http://127.0.0.1:8765/api/health` → `ok:true`, `version:"2.9.12.6"` y
+   `http://127.0.0.1:8765/api/cadena/estado`.
+2. Arranca el visor: `WoldVirtualP2P3Dv2.9.12.6.exe`.
+3. Prueba la cadena con dos equipos/instancias: usuario 2 abre la invitación del túnel de usuario 1
+   (`https://…trycloudflare.com/?invitacion=…`); al cerrar sesión no debe quedar rastro en
+   `%USERPROFILE%\.cloudflared`, `%LOCALAPPDATA%\WoldVirtualP2P3D\user\p2p_session.json` ni
+   `%APPDATA%\Godot\app_userdata\WoldVirtualP2P3D\p2p_session.json`, y la siguiente sesión usa un
+   `nodo_id` nuevo.
+
+## Construcción y verificación ya realizada
+
+- `dotnet publish` Release `win-x64` self-contained single-file (`PublishSingleFile=true`,
+  `PublishTrimmed=false`, `EnableCompressionInSingleFile=false`,
+  `IncludeNativeLibrariesForSelfExtract=true`), versión por MSBuild `2.9.12.6` (sin tocar
+  `src/VERSION.json`, que sigue `2.9.12`), `OmitirPaqueteVolatil=true`,
+  `MundoPckPath=Actualizaciones/WoldVirtual3DP2P_pckof.pck`,
+  `LuciaRuntimePath=<lucia_runtime.zip 703d112f…>`. Resultado: 0 errores, 18 advertencias
+  preexistentes.
+- Metadatos PE del visor: `FileVersion 2.9.12.6`, `ProductVersion 2.9.12.6`,
+  `ProductName/OriginalFilename DAOLCDMWoldVirtualP2P3Dv2.9.12.6(.dll)`, `CompanyName WoldVirtualP2P3D`.
+- Recursos embebidos comprobados por hash dentro del exe: `Visor3D.wvp3d.pck` `6ad8f0e6…`
+  (517 086 644 B, = PCK oficial `pckof`), `Visor3D.lucia_runtime.zip` `703d112f…` (59 844 384 B,
+  2160 entradas), `Visor3D.godot_exe.zip` `ef472613…`, `Visor3D.constructor_godot.zip` `dff13c89…`,
+  logo y BIP39; sin `Visor3D.actualizacion_volatil.zip` (no hay blob de 432 MB).
+- Autopruebas del exe publicado: `--update-selftest` 4/4 OK; `--seguridad-selftest` 26 OK + 2 fallos y
+  `--webnodo-selftest` 9 OK + 1 fallo, **idénticos al exe de referencia público `2.9.12.3`**
+  (preexistentes/ambientales, no regresiones).
+- Servidor unificado publicado (single-file): prueba de humo aislada OK (`/` 200 `version 2.9.12.6`
+  con 12 módulos, `/api/health ok:true`, `/api/cadena/estado` y `/api/cadena/verificar` válidos).
+
+## Insumos usados
+
+| Insumo | Origen | SHA-256 |
+|---|---|---|
+| PCK oficial | `Actualizaciones/WoldVirtual3DP2P_pckof.pck` (referencia del dueño; idéntico a `VSC#/WoldVirtual3DP2P_pckof.pck`) | `6ad8f0e6a5c3d83564f491cb9c50465d5e7f9d483c1c0a0045ba81584ddd4a8c` |
+| `lucia_runtime.zip` | Extraído íntegro del exe de referencia local `2.9.12.3` (copia en `CONTRUCCION/CelebroLC/STMPY/.../Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`); es el runtime `703d112f…` de 2.9.12.4/2.9.12.5, con `src/STM_BKCH/stm_bkch1/servidor_oficial.py`. El runtime del exe de referencia `Actualizaciones/WoldVirtualP2P3Dv2.9.7.exe` es anterior (2107 entradas, sin `servidor_oficial.py`) y no se usó para embeber | `703d112fe370e03b74969b86d5cfde1d00d21678792ef4cc15b948ed465f78e9` |
+| `godot_exe.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/godot_exe.zip` | `ef472613f249c1123f17655417aeade55a628c59994be0c4befd508bb9ca6137` |
+| `constructor_godot.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/constructor_godot.zip` | `dff13c8968dc6b22b2b07a06f2979e14ee3ec66cf9a7fc3e3463e7e87d495f40` |
+
+## Pendiente (cuando el responsable apruebe tras probar)
+
+Publicar la release `v2.9.12.6` con los assets de esta carpeta (`WoldVirtualP2P3Dv2.9.12.6.exe`,
+`WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip`, `release.json`, `SHA256SUMS`), cuerpo bilingüe
+ES+EN, y verificar el digest del asset en GitHub. **No ejecutado.**
+
+## English summary
+
+Local-only staging folder for **WoldVirtualP2P3D v2.9.12.6** (release **not uploaded** until owner
+testing and approval). Contains the self-contained single-file visor exe (828 468 704 B, SHA-256
+`65cc9959…`, PE 2.9.12.6) built from `DevQoderIA` with today's unified C# server (F7), ephemeral
+tunnel chain (F8), Cloudflare-only tunnels, ephemeral `cloudflared` session profiles with purge on
+session close, and ephemeral PSNRL weights; the official `pckof` PCK (`6ad8f0e6…`) and the
+`lucia_runtime.zip` `703d112f…` are embedded and hash-verified. Also ships the published unified
+server (loose exe + portable zip) with a green isolated smoke test. Selftests match the 2.9.12.3
+baseline (pre-existing environmental failures only).
