@@ -66,6 +66,7 @@ def _comando_psnrl(args, pesos) -> dict:
             "psnrl": str(d),
             "informes": str(info),
             "sesion_activa": pesos.sesion_activa(d),
+            "sesion_id": str(marca.get("sesion_id", "")) if isinstance(marca, dict) else "",
             "sesion": marca,
             "archivos": archivos,
             "ultimo_envio_ram": pesos.ultimo_envio_ram(),
