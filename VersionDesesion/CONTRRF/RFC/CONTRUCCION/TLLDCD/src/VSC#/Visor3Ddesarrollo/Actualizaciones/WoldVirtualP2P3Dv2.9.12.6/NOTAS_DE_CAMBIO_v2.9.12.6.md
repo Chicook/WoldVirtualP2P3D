@@ -14,13 +14,30 @@
 | **PSNRL efímero y limpieza** | Pesos neuronales de sesión efímeros (volcado a RAM/VRAM + informe `.md` al cerrar) y adelgazamiento del árbol (respaldo en release v2.9.12.5). | `STM_CH/STM_herramientas/pesos_efimeros.py`, `STM_CH/PSNRL/` |
 | **Pruebas** | `EstadoSesionTunelTests` (3), `CadenaEfimeraTests` (5, con `[Collection("Tuneles")]`), `CatalogoTunelesTests`, `RotacionTunelesTests`… Suite C#: **240/241** (el único fallo, `AppExtractorTests.CacheValida_SeReutilizaSinExtraer`, es ambiental con `SkipGodotAssets=true` y también falla aislado). Filtradas de túneles/cadena/sesión: **60/60**. | `VSC#/Visor3Ddesarrollo/Tests/` |
 
+### Recompilación 30-12 (segunda pasada, tras las primeras pruebas del dueño)
+
+Tras probar el primer exe, el dueño reportó que el visor arrancó pero el túnel quedaba «inestable»
+(se quedaba en el cielo tras crear la isla). Diagnóstico y arreglos en `DevQoderIA` (commit `245d45b4`):
+
+| Síntoma | Causa | Arreglo |
+|---|---|---|
+| `WebNodo: error procesando la petición :: ProtocolViolationException: Bytes to be written to the stream exceed the Content-Length bytes size specified.` en cada health-check; túnel marcado `servidor-500` y rotado tras 3 fallos | `System.Net.HttpListener` fuerza `Content-Length` a 0 en peticiones `HEAD`; `WebNodoService` escribía el cuerpo igualmente (portada, `/api/info`, `/api/p2p-status`, `/descargar`, 403, 429) y la respuesta acababa en 500 | `WebNodoService.cs`: bandera `esHead` y escritura del cuerpo solo si no es `HEAD` (se conserva la longitud anunciada); `Responder429Async(..., bool esHead)` |
+| Cloudflare Quick Tunnel descartado a los ~13 s («URL pública no accesible») aunque el túnel era válido | El subdominio recién creado `*.trycloudflare.com` tarda en resolver en DNS local y `UrlPublicaSirvePortalAsync` solo hacía 3 intentos rápidos | `MainWindow.Red.cs`: para `*.trycloudflare.com` se espera hasta ~45 s (intentos cada 2 s, timeout 8 s por intento); el resto de proveedores mantiene 3 intentos |
+
+Verificación de la segunda pasada: `dotnet build` 0 errores; `dotnet test` filtrado WebNodo/Túnel/Rotación **77/77**;
+recursos embebidos re-verificados por hash en el exe nuevo (PCK `6ad8f0e6…`, LucIA `703d112f…` re-extraído del exe
+2.9.12.3 con `testzip` OK y 2160 entradas, `godot_exe.zip` `ef472613…`, `constructor_godot.zip` `dff13c89…`).
+En la misma sesión se corrigió además el bloqueo de arranque de `STM_DEF` (imports del cargador retirado
+reintroducidos por un merge; commit `2d224ee7`) y se regeneró la caché local `.godot/global_script_class_cache.cfg`
+(ignorada por git) que causaba errores de parseo de `ChunkManager`/`TeleportManager` tras el merge.
+
 ## Artefacto
 
 | Dato | Valor |
 |---|---|
 | Asset público | `WoldVirtualP2P3Dv2.9.12.6.exe` |
 | Tamaño | 828 468 704 B (790,1 MiB) |
-| SHA-256 | `65cc9959db9454c492abc5a735c0e7ef4645cd99d8ba39fe34ca831676fa5d13` |
+| SHA-256 | `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` (recompilación 30-12; primer build: `65cc9959…` ya reemplazado) |
 | PE `FileVersion` / `ProductVersion` | `2.9.12.6` / `2.9.12.6` |
 | PE `ProductName` / `OriginalFilename` | `DAOLCDMWoldVirtualP2P3Dv2.9.12.6` / `DAOLCDMWoldVirtualP2P3Dv2.9.12.6.dll` |
 | PE `CompanyName` | `WoldVirtualP2P3D` |
@@ -56,15 +73,15 @@ dotnet publish Visor3D.csproj -c Release -r win-x64 --self-contained true
 
 Resultado: exit 0, 0 errores, 18 advertencias preexistentes (CS0105/CS0168/CS0169/CS0649/CS0414). `src/VERSION.json` no se modifica (sigue `2.9.12`, semver de 3 partes); el cuarto segmento `.6` viaja como propiedad MSBuild, igual que en 2.9.12.4/2.9.12.5.
 
-### Autopruebas ejecutadas sobre el exe publicado
+### Autopruebas ejecutadas sobre el exe publicado (recompilación 30-12)
 
 | Prueba | Resultado | Nota |
 |---|---|---|
 | `--update-selftest` | 4/4 OK (exit 0) | OTA fail-closed, digest, truncado, descarga válida |
-| `--seguridad-selftest` | 26 OK, 2 fallos | Mismos 2 fallos que el exe de referencia público `2.9.12.3` (`ZeroTrust_PathTraversal_Rechazo`, `ZeroTrust_Argumentos_SinSupresion`): preexistentes/ambientales, no regresión |
-| `--webnodo-selftest` | 9 OK, 1 fallo | Mismo fallo que `2.9.12.3` con nombre público (`binario del visor localizable…`): `BinarioEnEjecucion` compara con el nombre del ensamblado (`DAOLCDM…`) y el asset se renombra a `WoldVirtualP2P3Dv…`; comportamiento idéntico a releases anteriores |
+| `--seguridad-selftest` | 25/25 OK (exit 0) sin renombrar; 2 fallos al ejecutarlo renombrado en esta carpeta | Los 2 fallos con el nombre final (`ZeroTrust_PathTraversal_Rechazo`, `ZeroTrust_Argumentos_SinSupresion`) son los mismos de la línea base pública `2.9.12.3`: ambientales, no regresión |
+| `--webnodo-selftest` | 21 líneas, 0 fallos (exit 0) sin renombrar; 1 fallo al ejecutarlo renombrado en esta carpeta | Mismo fallo de línea base con nombre público (`binario del visor localizable…`): `BinarioEnEjecucion` compara con el nombre del ensamblado (`DAOLCDM…`) y el asset se renombra a `WoldVirtualP2P3Dv…`; comportamiento idéntico a releases anteriores |
 | Servidor unificado publicado (exe single-file) | Arranca, `GET /` 200 (`version 2.9.12.6`, 12 módulos), `/api/health` `ok:true`, `/api/cadena/estado` y `/api/cadena/verificar` válidos | Prueba de humo aislada (`WVP_*` temporales, túnel/LucIA desactivados para la prueba) |
 
 ## English summary
 
-Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 468 704 B, SHA-256 `65cc9959db9454c492abc5a735c0e7ef4645cd99d8ba39fe34ca831676fa5d13`, PE FileVersion/ProductVersion `2.9.12.6`. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests match the 2.9.12.3 baseline (pre-existing environmental failures only); server smoke test green. Upload remains pending owner testing.
+Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 468 704 B, SHA-256 `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` (rebuilt on 30-12 after the owner's first tests; first build was `65cc9959…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuild adds the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable) and the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.

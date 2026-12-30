@@ -14,11 +14,11 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 
 | Fichero | Tamaño | SHA-256 | En Git |
 |---|---|---|---|
-| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 468 704 B | `65cc9959db9454c492abc5a735c0e7ef4645cd99d8ba39fe34ca831676fa5d13` | ignorado (`*.exe`) |
+| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 468 704 B | `8421013afc61092ed0ac4d5914088f0ec0120d38e3e3e43eaaf25b36120a028f` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6.exe` | 96 717 478 B | `cafadb7d53da2bc7557bd1c331f6e0cae7a45db1a7662af03600ebb5a59242bd` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 B | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` | ignorado (`*.zip`) |
-| `release.json` | 621 B | `84f6688880bfea47358cdab07e6334ca4e02b61ff7d14d752cc448d26de6eec3` | ignorado (`**/release.json`) |
-| `SHA256SUMS` | 295 B | — | ignorado (`**/SHA256SUMS`) |
+| `release.json` | 621 B | `523e9d41b97f723018857d163fab7cf23a497b17b856809881351242ac2a8958` | ignorado (`**/release.json`) |
+| `SHA256SUMS` | 292 B | — | ignorado (`**/SHA256SUMS`) |
 | `NOTAS_DE_CAMBIO_v2.9.12.6.md` | — | — | versionado |
 | `README.md` (este) | — | — | versionado |
 
@@ -57,9 +57,17 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
   (517 086 644 B, = PCK oficial `pckof`), `Visor3D.lucia_runtime.zip` `703d112f…` (59 844 384 B,
   2160 entradas), `Visor3D.godot_exe.zip` `ef472613…`, `Visor3D.constructor_godot.zip` `dff13c89…`,
   logo y BIP39; sin `Visor3D.actualizacion_volatil.zip` (no hay blob de 432 MB).
-- Autopruebas del exe publicado: `--update-selftest` 4/4 OK; `--seguridad-selftest` 26 OK + 2 fallos y
-  `--webnodo-selftest` 9 OK + 1 fallo, **idénticos al exe de referencia público `2.9.12.3`**
-  (preexistentes/ambientales, no regresiones).
+- Autopruebas del exe publicado (ejecutado como `DAOLCDMWoldVirtualP2P3Dv2.9.12.6.exe`):
+  `--update-selftest` 4/4 OK (exit 0); `--seguridad-selftest` 25/25 OK (exit 0);
+  `--webnodo-selftest` 21 líneas, 0 fallos (exit 0). Al ejecutarlo renombrado a
+  `WoldVirtualP2P3Dv2.9.12.6.exe` dentro de esta carpeta vuelven los 3 fallos ambientales de la
+  línea base `2.9.12.3` (`ZeroTrust_PathTraversal_Rechazo`, `ZeroTrust_Argumentos_SinSupresion`,
+  `binario del visor localizable…`), preexistentes y no regresiones.
+- **Recompilación (30-12, tras las primeras pruebas del dueño):** el exe se reconstruyó con dos
+  arreglos de runtime — el portal WebNodo ya no lanza 500 a los health-check `HEAD` de los túneles
+  (antes respondían con `ProtocolViolationException` y el vigilante marcaba `servidor-500` y rotaba
+  el túnel) y `UrlPublicaSirvePortalAsync` da ~45 s de margen de propagación DNS a los subdominios
+  nuevos `*.trycloudflare.com` antes de descartar el proveedor.
 - Servidor unificado publicado (single-file): prueba de humo aislada OK (`/` 200 `version 2.9.12.6`
   con 12 módulos, `/api/health ok:true`, `/api/cadena/estado` y `/api/cadena/verificar` válidos).
 
@@ -82,9 +90,12 @@ ES+EN, y verificar el digest del asset en GitHub. **No ejecutado.**
 
 Local-only staging folder for **WoldVirtualP2P3D v2.9.12.6** (release **not uploaded** until owner
 testing and approval). Contains the self-contained single-file visor exe (828 468 704 B, SHA-256
-`65cc9959…`, PE 2.9.12.6) built from `DevQoderIA` with today's unified C# server (F7), ephemeral
+`8421013a…`, PE 2.9.12.6; rebuilt after the owner's first tests with the WebNodo `HEAD`
+health-check fix and the Cloudflare Quick Tunnel DNS grace window) built from `DevQoderIA` with
+today's unified C# server (F7), ephemeral
 tunnel chain (F8), Cloudflare-only tunnels, ephemeral `cloudflared` session profiles with purge on
 session close, and ephemeral PSNRL weights; the official `pckof` PCK (`6ad8f0e6…`) and the
 `lucia_runtime.zip` `703d112f…` are embedded and hash-verified. Also ships the published unified
-server (loose exe + portable zip) with a green isolated smoke test. Selftests match the 2.9.12.3
-baseline (pre-existing environmental failures only).
+server (loose exe + portable zip) with a green isolated smoke test. Selftests run unrenamed are
+green (25/25 security, 0 webnodo failures); run renamed in this folder they reproduce only the 3
+pre-existing 2.9.12.3 environmental failures.
