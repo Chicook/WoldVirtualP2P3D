@@ -199,19 +199,24 @@ namespace Visor3D.RedP2P
             JsonSerializer.Serialize(this, new JsonSerializerOptions
             {
                 WriteIndented = indentado,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             });
 
         /// <summary>
         /// Lee una señal emitida por otro nodo. Devuelve <c>null</c> si el JSON no
-        /// es una señal (no lanza: llega de la red).
+        /// es una señal (no lanza: llega de la red). Acepta camelCase (contrato
+        /// actual) y PascalCase (nodos antiguos) sin distinción de mayúsculas.
         /// </summary>
         public static SenalInvitacion? Leer(string? json)
         {
             if (string.IsNullOrWhiteSpace(json)) return null;
             try
             {
-                var senal = JsonSerializer.Deserialize<SenalInvitacion>(json);
+                var senal = JsonSerializer.Deserialize<SenalInvitacion>(json, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
                 if (senal is null || string.IsNullOrWhiteSpace(senal.NodoId)) return null;
                 senal.Peers ??= new List<string>();
                 return senal;

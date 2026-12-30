@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Visor3D.Chat;
 using Visor3D.Linux;
+using Visor3D.RedP2P;
 using Visor3D.Services;
 
 namespace Visor3D.Linux.Vistas
@@ -191,9 +192,10 @@ namespace Visor3D.Linux.Vistas
                 return $"{esquema}://{uri.Authority}/chat{consulta}";
             }
 
-            // IP de la red local: el relay del anfitrión escucha en 8920.
-            if (LanzadorMundo.TryParsearDestino(destino, out string host, out _))
-                return $"ws://{host}:8920/chat";
+            // IP de la red local: el relay del anfitrión se desplaza con su instancia
+            // igual que el mundo (8920 + offset del puerto de la baliza _WS_).
+            if (LanzadorMundo.TryParsearDestino(destino, out string host, out int puertoMundo))
+                return $"ws://{host}:{Visor3D.RedP2P.ConfigRed.PuertoChatDesdePuertoMundo(puertoMundo)}/chat";
 
             return $"ws://127.0.0.1:{puertoLocal}/chat";
         }

@@ -26,8 +26,8 @@ set "EXE=%~dp0bin\Debug\net8.0-windows\win-x64\LCDMWoldVirtualP2P3Dv2.8.4.exe"
 set "PYW="
 if exist "%DEV_DIR%\.python\pythonw.exe" set "PYW=%DEV_DIR%\.python\pythonw.exe"
 if not defined PYW if exist "%DEV_DIR%\venv\Scripts\pythonw.exe" set "PYW=%DEV_DIR%\venv\Scripts\pythonw.exe"
-if not defined PYW if exist "%SRC%\LC_STM\python\pythonw.exe" set "PYW=%SRC%\LC_STM\python\pythonw.exe"
-if not defined PYW if exist "%WVP_LEGACY_SRC%\LC_STM\python\pythonw.exe" set "PYW=%WVP_LEGACY_SRC%\LC_STM\python\pythonw.exe"
+if not defined PYW if exist "%DEV_DIR%\.python\python.exe" set "PYW=%DEV_DIR%\.python\python.exe"
+if not defined PYW if exist "%DEV_DIR%\venv\Scripts\python.exe" set "PYW=%DEV_DIR%\venv\Scripts\python.exe"
 
 set "SRV="
 if exist "%SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py" (

@@ -9,6 +9,7 @@ const PUERTO_BEACON := 8912
 const PUERTO_API_P2P := 7890
 const PUERTO_PORTAL_MIN := 3030
 const PUERTO_PORTAL_MAX := 3040
+const PUERTO_CHAT := 8920
 
 # Forma del anuncio UDP de descubrimiento. La baliza real mide ~24 bytes
 # ("WOLDVIRTUAL_HOST_WS_8911"): BALIZA_MAX_BYTES descarta datagramas mayores
@@ -295,7 +296,7 @@ static func parsear_url_host_puerto(url_str: String) -> Dictionary:
 		var partes := clean.split(":")
 		host = partes[0].strip_edges()
 		var p := int(partes[1].strip_edges())
-		# 3030..3040 (WebNodo), 7890 (API P2P), 80/443 (HTTP) -> WebSocket del motor.
+		# Puertos de portal/API/HTTP se reescriben al WebSocket del motor.
 		if (p >= PUERTO_PORTAL_MIN and p <= PUERTO_PORTAL_MAX) or p == PUERTO_API_P2P or p == 80 or p == 443:
 			port = PUERTO_WS
 		elif p > 0 and p <= 65535:

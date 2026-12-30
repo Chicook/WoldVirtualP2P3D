@@ -675,7 +675,7 @@ namespace Visor3D.Services
                 {
                     try
                     {
-                        int intPort = port + Visor3D.RedP2P.ConfigRed.DesplazamientoProxyInterno;
+                        int intPort = port + ConfigRed.DesplazamientoProxyInterno;
                         var candidateHttp = new HttpListener();
                         candidateHttp.Prefixes.Add($"http://localhost:{intPort}/");
                         candidateHttp.Prefixes.Add($"http://127.0.0.1:{intPort}/");

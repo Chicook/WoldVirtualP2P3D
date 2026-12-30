@@ -294,6 +294,8 @@ namespace Visor3D.Seguridad.SesionUnica
         /// <summary>
         /// Verifica que el MAC del mensaje es válido con el secreto de sesión dado.
         /// También comprueba que el nonce no haya sido usado previamente (anti-replay).
+        /// El consumo del nonce es atómico (<c>TryAdd</c>): dos peticiones concurrentes
+        /// con el mismo nonce no pueden pasar ambas (review PR #203 #3).
         /// </summary>
         public static bool VerificarMacMensaje(MensajeIpc msg, byte[] secretoSesion)
         {
@@ -301,10 +303,15 @@ namespace Visor3D.Seguridad.SesionUnica
 
             try
             {
-                if (!MacMensajeValido(msg, secretoSesion)) return false;
+                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
+                var macRecibido = Convert.FromBase64String(msg.Mac);
 
-                // Anti-replay: solo se consume el nonce cuando la firma ya es válida.
-                if (!ConsumirNonce(msg.Nonce))
+                if (!CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido))
+                    return false;
+
+                // MAC válido: consumir el nonce de forma atómica. Si ya estaba
+                // registrado (replay secuencial o concurrente), TryAdd devuelve false.
+                if (!_noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
                     return false;

@@ -25,8 +25,13 @@ jobs:
     uses: ./.github/workflows/stm_qa.yml
 
   python-suite:
-    name: Python del taller
+    name: Python tests (H1 + contratos de seguridad + suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEV_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/pip-cache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,29 +46,38 @@ jobs:
       - name: Suite Python
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/STM_test1/test_h1_contencion.py -v \
-            --rootdir . \
-            --timeout=30 \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test1/test_h1_contencion.py -v \
             --tb=short \
             -p no:cacheprovider \
             -c STM_HRTS/utils/add_utils/pytest.ini
 
-      - name: Suite STM_DEF (estricta)
+      - name: Contratos seguros y fixtures sintéticos
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/STM_test3/test_stm_def.py -q \
-            --rootdir . \
+          "$DEV_DIR/venv/bin/python" -m pytest \
+            tests/STM_test3/test_stm_def_funcional.py \
+            tests/STM_test3/test_stm_def_quarantine.py \
+            tests/STM_test3/test_auditoria_procedencia.py \
+            ../../.dev/tests/test_detector_conflictos.py \
+            ../../.dev/tests/test_respaldos.py \
+            tests/STM_test3/test_session_compatibility.py \
+            tests/STM_test3/test_opencode_entrypoint.py \
+            tests/STM_test3/test_python_runtime_pinning.py -q \
+            --tb=short \
+            -c "$DEV_DIR/pytest.ini"
+
+      - name: Suite STM_QA (estricta)
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
+        run: |
+          "$DEV_DIR/venv/bin/python" -m pytest tests/STM_test2/test_stm_qa.py -q \
             --timeout=60 \
             --tb=short \
-            -p no:cacheprovider \
-            -c STM_HRTS/utils/add_utils/pytest.ini
+            -c "$DEV_DIR/pytest.ini"
 
-      - name: Suite Python completa (no bloqueante)
+      - name: Suite Python completa
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
         run: |
-          python -m pytest tests/ -q \
-            --rootdir . \
-            --timeout=60 \
+          "$DEV_DIR/venv/bin/python" -m pytest tests/ -q \
             --tb=short \
             --ignore=tests/STM_test1/test_h1_contencion.py \
             -p no:cacheprovider \
@@ -89,7 +103,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Compilar Visor3D
+
+      - name: Construir y probar subsistema de diagnóstico .NET
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/DiagnosticoRepositorio
+        run: dotnet run --configuration Release -- --selftest
+
+      - name: Compilar Visor3D (UI, sin motor ni mundo)
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet build Visor3D.csproj -c Debug
       - name: Selftests con runtime temporal
@@ -107,3 +126,22 @@ jobs:
       - name: Chat y Protocolo SelfTest
         working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
         run: dotnet run --project Visor3D.csproj --no-build -- --chat-selftest
+
+      - name: STM_QA (mitad C#) — build y puerta
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/STM_HRTS/STM_QA/csharp
+        run: |
+          dotnet build StmQa.csproj -c Release
+          dotnet run --project StmQa.csproj --no-build -c Release -- estado
+          dotnet run --project StmQa.csproj --no-build -c Release -- puerta
+
+      - name: Arranque SelfTest
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet run --project Visor3D.csproj --no-build -- --startup-selftest
+
+      - name: WebNodo SelfTest
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/HerraMientas
+        run: dotnet run --project Visor3D.csproj --no-build -- --webnodo-selftest
+
+      - name: Pruebas unitarias xUnit
+        working-directory: VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo
+        run: dotnet test Tests/Visor3DTests.csproj -c Debug -p:SkipGodotAssets=true

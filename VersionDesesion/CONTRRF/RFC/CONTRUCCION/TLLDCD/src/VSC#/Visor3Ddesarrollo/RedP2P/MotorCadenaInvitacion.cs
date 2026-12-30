@@ -200,9 +200,10 @@ namespace Visor3D.RedP2P
         /// <summary>Lee la señal publicada por un nodo. Devuelve null si no responde o no es JSON.</summary>
         private async Task<string?> PedirSenalAsync(string destino, CancellationToken ct)
         {
+            string baseHttp = NormalizarDestinoHttp(destino);
             foreach (string ruta in new[] { "/api/senal", "/senal" })
             {
-                string url = $"{destino.TrimEnd('/')}{ruta}";
+                string url = $"{baseHttp}{ruta}";
                 try
                 {
                     using var mensaje = CrearMensaje(HttpMethod.Get, url);
@@ -227,9 +228,10 @@ namespace Visor3D.RedP2P
 
             // El portal sirve /api/senal y el nodo P2P local /senal: se prueban los dos
             // para que la cadena funcione tanto por túnel como por la red local.
+            string baseHttp = NormalizarDestinoHttp(destino);
             foreach (string ruta in new[] { "/api/senal", "/senal" })
             {
-                string url = $"{destino.TrimEnd('/')}{ruta}";
+                string url = $"{baseHttp}{ruta}";
                 try
                 {
                     using var mensaje = CrearMensaje(HttpMethod.Post, url, cuerpo);
