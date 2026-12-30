@@ -32,7 +32,6 @@
     <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
     <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
-    <Description>Visor 3D WoldVirtualP2P3D (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO y blockchain local)</Description>
     <Company>WoldVirtualP2P3D</Company>
     <Copyright>Copyright © 2026 WoldVirtualP2P3D. Proyecto libre.</Copyright>
     <NeutralLanguage>es-ES</NeutralLanguage>
@@ -41,16 +40,7 @@
     <AssemblyVersion>$(WoldVersion).0</AssemblyVersion>
     <FileVersion>$(WoldVersion).0</FileVersion>
 
-    <!--
-      Firma de ensamblado fuerte (integridad, NO confianza de Windows):
-      solo se activa si existe WoldVisor.snk junto a este csproj. La clave
-      NUNCA se sube al repositorio. La confianza de SmartScreen/Defender se
-      trabaja aparte (Authenticode + envio a Microsoft); ver
-      .dev/docs/IDENTIDAD_VISOR_WINDOWS.md.
-    -->
-    <SignAssembly Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">true</SignAssembly>
-    <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">$(MSBuildThisFileDirectory)WoldVisor.snk</AssemblyOriginatorKeyFile>
-    <DelaySign>false</DelaySign>
+    <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (DAO 3D con runtime de LucIA integrado; conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico; túnel efímero y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <!--
       Mundo por defecto: el PCK oficial de la rama es VSC#/WoldVirtual3DP2P_pckof.pck

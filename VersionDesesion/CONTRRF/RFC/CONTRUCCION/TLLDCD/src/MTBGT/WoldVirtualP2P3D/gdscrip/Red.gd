@@ -19,36 +19,17 @@ const MAX_INSTANCIAS_LOCALES := 50
 const BALIZA_MARCA := "WOLDVIRTUAL_HOST"
 const BALIZA_MAX_BYTES := 128
 
+# Solo memoria del proceso; incluye la invitación privada, nunca se publica.
+static var _objetivo_validado: Dictionary = {}
 
-## Índice de la instancia local (WVP_INSTANCE_ID, 1..50) o 0 en modo normal.
-static func indice_instancia() -> int:
-	var raw := OS.get_environment("WVP_INSTANCE_ID").strip_edges()
-	if raw.is_valid_int():
-		var idx := int(raw)
-		if idx > 0 and idx <= MAX_INSTANCIAS_LOCALES:
-			return idx
-	return 0
+static func guardar_validacion(objetivo: Dictionary) -> void:
+	_objetivo_validado = objetivo.duplicate(true)
 
+static func sesion_validada() -> bool:
+	return not _objetivo_validado.is_empty()
 
-## Puerto WebSocket del mundo para esta instancia local.
-static func puerto_ws_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_WS + idx * PASO_INSTANCIA if idx > 0 else PUERTO_WS
-
-
-## Puerto HTTP de la API P2P local (señal/control), desplazado igual que el mundo.
-static func puerto_api_local() -> int:
-	var idx := indice_instancia()
-	return PUERTO_API_P2P + idx * PASO_INSTANCIA if idx > 0 else PUERTO_API_P2P
-
-
-## Puerto de la API P2P de un anfitrión a partir del puerto de su mundo (baliza LAN).
-## El mundo es WebSocket; la señal y la DAO se piden por HTTP a este otro puerto.
-static func puerto_api_desde_ws(puerto_ws: int) -> int:
-	var desplazamiento := puerto_ws - PUERTO_WS
-	if desplazamiento >= 0 and desplazamiento <= MAX_INSTANCIAS_LOCALES * PASO_INSTANCIA and desplazamiento % PASO_INSTANCIA == 0:
-		return PUERTO_API_P2P + desplazamiento
-	return PUERTO_API_P2P
+static func limpiar_validacion() -> void:
+	_objetivo_validado.clear()
 
 # Solo memoria del proceso; incluye la invitación privada, nunca se publica.
 static var _objetivo_validado: Dictionary = {}

@@ -37,10 +37,11 @@ namespace Visor3D.Tests
             => Assert.True(Sondear(url), url);
 
         [Fact]
-        public void Un_enlace_vacio_o_ilegible_no_lanza()
+        public async Task Un_enlace_vacio_o_ilegible_no_lanza()
         {
-            Assert.False(DescubrimientoP2P.SondearAsync("   ").GetAwaiter().GetResult());
-            Assert.False(DescubrimientoP2P.SondearAsync("http://169.254.169.254/").GetAwaiter().GetResult());
+            // SondearAsync no debe propagar excepciones por entradas del usuario.
+            Assert.False(await DescubrimientoP2P.SondearAsync("   "));
+            Assert.False(await DescubrimientoP2P.SondearAsync("http://169.254.169.254/"));
         }
     }
 }

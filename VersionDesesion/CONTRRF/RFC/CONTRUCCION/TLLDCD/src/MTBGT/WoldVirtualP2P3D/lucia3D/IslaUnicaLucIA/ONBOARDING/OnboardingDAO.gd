@@ -472,8 +472,14 @@ func _encuadrar(pos: Vector3, meta: Vector3, fov := 46.0) -> void:
 
 func _tomar_camara(pos: Vector3, meta: Vector3, dur: float, fov := -1.0) -> void:
 	_seguir = false
-	if _cam_ctrl != null:
-		_cam_ctrl.tomar_camara(pos, meta, dur, fov)
+	if _tween_camara != null and _tween_camara.is_valid():
+		_tween_camara.kill()
+	_tween_camara = create_tween()
+	_tween_camara.set_parallel(true)
+	_tween_camara.tween_property(_cam_pos, "global_position", pos, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween_camara.tween_property(_cam_meta, "global_position", meta, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if fov > 0.0:
+		_tween_camara.tween_property(_camara, "fov", fov, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _orientar(hacia: Vector3) -> void:

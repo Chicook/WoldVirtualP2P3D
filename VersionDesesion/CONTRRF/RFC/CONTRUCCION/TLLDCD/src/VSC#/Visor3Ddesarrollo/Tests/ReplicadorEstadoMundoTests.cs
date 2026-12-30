@@ -1,6 +1,7 @@
 using System.IO;
 using Visor3D.RedP2P;
 using Visor3D.Services;
+using Visor3D.Tests.Comun;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -14,7 +15,8 @@ namespace Visor3D.Tests
         [Fact]
         public void Captura_incluye_construccion_e_islas_pero_no_identidad()
         {
-            string raiz = Path.Combine(Path.GetTempPath(), "wvp_replica_" + Guid.NewGuid().ToString("N"));
+            using var temporal = new DirectorioTemporal("wvp_replica");
+            string raiz = temporal.Ruta;
             Directory.CreateDirectory(Path.Combine(raiz, "construccion"));
             Directory.CreateDirectory(Path.Combine(raiz, "inventario"));
             File.WriteAllText(Path.Combine(raiz, "construccion", "prims_0_uuid.json"), "{}");
@@ -35,8 +37,8 @@ namespace Visor3D.Tests
         [Fact]
         public void Aplicar_en_replica_rechaza_traversal_y_verifica_hash()
         {
-            string raiz = Path.Combine(Path.GetTempPath(), "wvp_replica_destino_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(raiz);
+            using var temporal = new DirectorioTemporal("wvp_replica_destino");
+            string raiz = temporal.Ruta;
             string json = """
             {
               "Formato": 1,
@@ -62,8 +64,10 @@ namespace Visor3D.Tests
         [Fact]
         public void Respaldo_en_semilla_rellena_islas_ajenas_sin_pisar_lo_local_reciente()
         {
-            string origen = Path.Combine(Path.GetTempPath(), "wvp_resp_origen_" + Guid.NewGuid().ToString("N"));
-            string semilla = Path.Combine(Path.GetTempPath(), "wvp_resp_semilla_" + Guid.NewGuid().ToString("N"));
+            using var origenTemporal = new DirectorioTemporal("wvp_resp_origen");
+            using var semillaTemporal = new DirectorioTemporal("wvp_resp_semilla");
+            string origen = origenTemporal.Ruta;
+            string semilla = semillaTemporal.Ruta;
             Directory.CreateDirectory(Path.Combine(origen, "construccion"));
             Directory.CreateDirectory(Path.Combine(semilla, "construccion"));
             File.WriteAllText(Path.Combine(origen, "construccion", "prims_1_remoto.json"), "{\"remoto\":true}");

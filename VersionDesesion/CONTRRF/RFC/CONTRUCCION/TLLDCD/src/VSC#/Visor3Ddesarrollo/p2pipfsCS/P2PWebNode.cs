@@ -83,6 +83,12 @@ namespace Visor3D.Services.P2PIPFS
         private int                      _internalPort;
         private TcpListener?             _proxyListener;   // Proxy TCP local para reescribir Host header
 
+        // Gateway HTTP sin redirecciones para el proxy IPFS (streaming de archivos grandes).
+        private static readonly HttpClient _httpGateway = Visor3D.Services.HttpClientFactory.CrearSinRedireccion(TimeSpan.FromMinutes(5));
+        private const long MaxCloudflaredBytes = 200L * 1024 * 1024;
+        private const long MinCloudflaredBytes = 512L * 1024;
+        private int _proxyAtendiendo;   // Clientes atendidos a la vez por el proxy TCP
+
         public event Action<string>? OnStatusChanged;
 
         // ÔöÇÔöÇ Constructor ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -200,7 +206,13 @@ namespace Visor3D.Services.P2PIPFS
             _ = Task.Run(() => RunIpfsBackgroundAsync(_cts?.Token ?? default));
         }
 
-        private void OnTunelUrlObtenida(string url)
+        // ÔöÇÔöÇ T├║nel P├║blico ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+        /// <summary>
+        /// Prioridad (la define el catalogo unico: CatalogoProveedoresTunel.ObtenerCandidatos):
+        ///   1. Cloudflare Quick Tunnel (cloudflared) - HTTPS sin pagina de advertencia.
+        ///   2. Proveedores SSH reversos (localhost.run y serveo.net) - HTTPS con advertencia.
+        /// </summary>
+        private async Task<string?> TryEstablishTunnelAsync(CancellationToken token)
         {
             bool habiaTunel;
             lock (_senalSync)
@@ -209,13 +221,37 @@ namespace Visor3D.Services.P2PIPFS
                 _urlTunel = url;
                 _senalActual = null;
             }
-            ZipPublicUrl = $"{url}/visor.zip";
-            GatewayUrl = url;
-            IsOnIpfs = false;
-            Visor3D.RedP2P.TunnelLogger.Escribir("webnodo", $"Túnel WebNodo activo: {url}");
-            LogStatus($"🌐 Túnel activo — {url}");
-            Interlocked.Exchange(ref _esperaUrlTunel, null)?.TrySetResult(url);
-            if (habiaTunel) OnTunnelReconnected?.Invoke(url);
+
+
+            // ÔöÇÔöÇ Opciones 2-4: SSH reverso (Serveo, localhost.run) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+            // Los candidatos SSH (ejecutable, argumentos, patrón y timeout) los aporta el
+            // catálogo único: una sola fuente de verdad frente a las copias divergentes (H-08).
+            var candidates = CatalogoProveedoresTunel.ObtenerCandidatos()
+                .Where(c => !c.EsCloudflare && c.Ejecutable is not null)
+                .Select(c => new
+                {
+                    Exe  = c.Ejecutable!,
+                    Name = c.Nombre,
+                    Args = string.Format(c.PlantillaArgs, Port),
+                    Pat  = c.PatronUrl,
+                    Tmo  = c.TimeoutMs
+                });
+
+            foreach (var c in candidates)
+            {
+                if (token.IsCancellationRequested) return null;
+                LogStatus($"   ÔåÆ {c.Name}...");
+
+                string? url = await TryRunProcessTunnelAsync(c.Exe, c.Args, c.Pat, c.Tmo, token);
+                if (!string.IsNullOrEmpty(url))
+                {
+                    LogStatus($"­ƒîì T├║nel activo ÔÇö {c.Name}: {url}");
+                    return url;
+                }
+            }
+
+            LogStatus("ÔÜá´©Å T├║nel no disponible.");
+            return null;
         }
 
         private void OnTunelCaido(string motivo)
@@ -230,12 +266,15 @@ namespace Visor3D.Services.P2PIPFS
             OnTunnelDied?.Invoke();
         }
 
-        private async Task<string?> EsperarUrlTunelAsync(TimeSpan timeout, CancellationToken token)
-        {
-            string? actual = UrlTunelPublica;
-            if (!string.IsNullOrEmpty(actual)) return actual;
-            var espera = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Interlocked.Exchange(ref _esperaUrlTunel, espera);
+            // 2. No encontrado -> descargar automáticamente
+            if (RutasSeguras.TienePuntoReparseo(appBase))
+            {
+                LogStatus("Directorio de binarios con punto de reparseo; descarga rechazada.");
+                return null;
+            }
+
+            string temporal = localCf + ".download-" + Guid.NewGuid().ToString("N");
+            LogStatus("Descargando cloudflared (tunel sin advertencia)...");
             try
             {
                 using var limite = CancellationTokenSource.CreateLinkedTokenSource(token);

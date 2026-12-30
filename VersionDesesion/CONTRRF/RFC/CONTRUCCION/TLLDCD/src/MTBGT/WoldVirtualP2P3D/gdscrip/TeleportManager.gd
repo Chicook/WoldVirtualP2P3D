@@ -243,9 +243,9 @@ func _posicion_dao() -> Vector3:
 ## Una isla está offline si su dueño estable ya no es un peer vivo. Las claves
 ## ficticias negativas representan reservas de islas cuyo creador se desconectó.
 func _owner_is_offline(idx: int) -> bool:
-	if _chunk_manager == null:
+	if _chunk_manager == null or _chunk_manager.get("island_owners") == null:
 		return false
-	var owners: Dictionary = _chunk_manager.obtener_propietarios_isla()
+	var owners: Dictionary = _chunk_manager.get("island_owners")
 	if not owners.has(idx):
 		return false
 	var dato: Array = owners[idx]

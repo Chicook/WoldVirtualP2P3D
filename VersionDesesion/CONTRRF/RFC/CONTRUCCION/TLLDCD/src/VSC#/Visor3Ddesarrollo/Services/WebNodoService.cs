@@ -12,7 +12,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.RedP2P;
 using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
@@ -469,8 +468,7 @@ namespace Visor3D.Services
         }
 
         // La página y los estáticos NO se limitan: solo /api/* y /descargar.
-        // El proxy de control no sigue redirecciones para evitar saltos a destinos no previstos.
-        private static readonly HttpClient _httpControlP2P = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
+        private static readonly HttpClient _httpControlP2P = new() { Timeout = TimeSpan.FromSeconds(8) };
         private static readonly RateLimiter _limiteApi = new();
         private static readonly RateLimiter _limiteDescarga = new();
         private static readonly RateLimiter _limiteApreturaLocal = new();
@@ -1106,57 +1104,24 @@ namespace Visor3D.Services
                     return;
                 }
 
-                // Apretón de manos local firmado: canal de confianza local para que un
-                // visor de la misma máquina obtenga la invitación sin copiar URLs.
-                // No depende del token público ni de la invitación: exige el secreto
-                // local (HMAC) y la firma ECDSA del cliente; un cliente remoto falla.
-                if (path.Equals("/api/p2p-handshake", StringComparison.OrdinalIgnoreCase))
+                // Plano de control P2P (/p2p/*): los invitados solo conocen la URL
+                // pública del portal, así que el control del nodo local se reenvía
+                // aquí al API interna del puerto 7890. La invitación de sesión actúa
+                // como credencial; sin ella no se expone ni el descubrimiento.
+                if (path.Equals("/p2p", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/p2p/", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+                    string? invitacionControl = req.QueryString["invitacion"];
+                    if (string.IsNullOrWhiteSpace(invitacionControl))
+                        invitacionControl = req.Headers["X-WVP-Invitacion"];
+                    if (!string.Equals(invitacionControl, TokenInvitacion, StringComparison.Ordinal))
                     {
-                        res.StatusCode = 405;
-                        res.StatusDescription = "Method Not Allowed";
-                        res.Close();
-                        return;
-                    }
-                    string ipApretura = ObtenerIpCliente(req);
-                    if (!_limiteApreturaLocal.Permitir(ipApretura, 20, TimeSpan.FromMinutes(1)))
-                    {
-                        VisorLog.Warn($"429 en {path} para {ipApretura}");
-                        await Responder429Async(res, 30, esHead);
-                        return;
-                    }
-                    byte[] cuerpoApretura;
-                    try
-                    {
-                        cuerpoApretura = await LimitesEntrada.LeerBytesAsync(
-                            req.InputStream, LimitesEntrada.MaxCuerpoPresencia, CancellationToken.None);
-                    }
-                    catch (EntradaInvalidaException)
-                    {
-                        res.StatusCode = 413;
-                        res.StatusDescription = "Payload Too Large";
-                        res.Close();
-                        return;
-                    }
-                    string? respuestaApretura = CanalLocal.ProcesarSolicitud(
-                        Encoding.UTF8.GetString(cuerpoApretura),
-                        _secretoCanalLocal, NodoId, _tunelId, TokenInvitacion, Identidad);
-                    if (string.IsNullOrWhiteSpace(respuestaApretura))
-                    {
-                        AuditoriaBlindaje.Amenaza("WebNodo", "apretura_local_rechazada", ipApretura);
                         res.StatusCode = 403;
-                        res.StatusDescription = "Apretón local no válido";
-                        byte[] denegado = Encoding.UTF8.GetBytes("{\"error\":\"denegado\"}");
-                        res.ContentType = "application/json; charset=utf-8";
-                        res.ContentLength64 = denegado.Length;
-                        await res.OutputStream.WriteAsync(denegado, 0, denegado.Length);
+                        res.StatusDescription = "Invitación no válida";
+                        res.Close();
                         return;
                     }
-                    byte[] bytesApretura = Encoding.UTF8.GetBytes(respuestaApretura);
-                    res.ContentType = "application/json; charset=utf-8";
-                    res.ContentLength64 = bytesApretura.Length;
-                    await res.OutputStream.WriteAsync(bytesApretura, 0, bytesApretura.Length);
+                    await ProxyControlP2PAsync(ctx, path);
                     return;
                 }
 
@@ -1425,6 +1390,69 @@ namespace Visor3D.Services
         };
 
         /// <summary>
+        /// Construye el estado de presencia P2P que consume <c>/api/p2p-status</c>.
+        /// La URL del túnel es información pública (el HUD la necesita para pintar
+        /// el botón «WebNodo»); el enlace de invitación a la sesión es secreto y
+        /// <b>solo</b> se emite cuando el llamador presenta la propia invitación de
+        /// sesión válida. El token de API es público (viaja en el HTML que sirve el
+        /// portal), de modo que presentarlo NO puede revelar el secreto de sesión.
+        /// Fail-closed: sin túnel o sin invitación de sesión válida, queda vacía.
+        /// </summary>
+        /// <param name="tokenRecibido">Credencial de API presentada por el llamador.
+        /// Se acepta por contrato, pero <b>no</b> habilita la invitación: el token de
+        /// API es público y no puede gobernar el proxy WebSocket ni el plano P2P.</param>
+        /// <param name="apiToken">Token de API del portal (público). Se conserva para
+        /// que la prueba de separación de secretos demuestre que presentarlo no filtra
+        /// la invitación.</param>
+        internal static (bool Online, string TunnelUrl, string InvitacionUrl, string Timestamp) ConstruirEstadoP2P(
+            string? tunnel, string? hostRaiz, string? invitacionRecibida, string? tokenRecibido,
+            string? tokenInvitacion, string? apiToken)
+        {
+            bool online = !string.IsNullOrWhiteSpace(tunnel);
+            string tunnelUrl = tunnel?.Trim() ?? "";
+
+            // La frontera de secreto es la propia invitación de sesión. Ni el token
+            // de API (público) ni la mera presencia en línea habilitan el enlace.
+            bool invitacionValida = CriptoSegura.EsTokenHex(invitacionRecibida) &&
+                                    CriptoSegura.IgualesTiempoConstante(invitacionRecibida, tokenInvitacion ?? "");
+            string invitacion = "";
+            if (online && invitacionValida)
+                invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, invitacionRecibida!);
+
+            return (online, tunnelUrl, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Construye el enlace público de invitación a la sesión a partir del túnel
+        /// y, opcionalmente, del host raíz de la DAO. Solo se emite con un token
+        /// canónico; cualquier otro extremo (URL o token) inválido devuelve cadena
+        /// vacía (fail-closed).
+        /// </summary>
+        private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
+        {
+            if (string.IsNullOrWhiteSpace(tunnel) || !CriptoSegura.EsTokenHex(token)) return "";
+            if (!UrlSegura.EsUrlHttpValida(tunnel, out Uri? tunnelUri) || tunnelUri == null) return "";
+            var enlace = new StringBuilder(tunnel.TrimEnd('/', '?', '&'));
+            char separador = '?';
+            if (UrlSegura.EsUrlHttpValida(hostRaiz, out Uri? hostUri) && hostUri != null &&
+                !string.Equals(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                    tunnel.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                enlace.Append(separador).Append("host=")
+                    .Append(Uri.EscapeDataString(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/')));
+                separador = '&';
+            }
+            enlace.Append(separador).Append("invitacion=").Append(Uri.EscapeDataString(token));
+            return enlace.ToString();
+        }
+
+        // Subrutas del plano de control P2P que el reverse proxy acepta reenviar.
+        private static readonly HashSet<string> SubrutasControlPermitidas = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "/", "/ping", "/info", "/peer", "/presencia", "/salida", "/estado"
+        };
+
+        /// <summary>
         /// Reverse proxy HTTP mínimo hacia el plano de control P2P interno. Solo
         /// transporta JSON; los upgrades WebSocket se gestionan en la rama anterior.
         /// </summary>
@@ -1506,6 +1534,55 @@ namespace Visor3D.Services
             metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ||
             metodo.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ||
             metodo.Equals("DELETE", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Reverse proxy HTTP mínimo hacia el plano de control P2P interno. Solo
+        /// transporta JSON; los upgrades WebSocket se gestionan en la rama anterior.
+        /// </summary>
+        private static async Task ProxyControlP2PAsync(HttpListenerContext ctx, string path)
+        {
+            var req = ctx.Request;
+            var res = ctx.Response;
+            string subruta = path.Length <= 4 ? "/" : path.Substring(4);
+            if (!subruta.StartsWith("/", StringComparison.Ordinal)) subruta = "/" + subruta;
+            string consulta = req.Url?.Query ?? "";
+            int puertoControl = 7890;
+            if (int.TryParse(Environment.GetEnvironmentVariable("WVP_P2P_CONTROL_PORT"), out int configurado) && configurado > 0)
+                puertoControl = configurado;
+            string destino = $"http://127.0.0.1:{puertoControl}{subruta}{consulta}";
+
+            try
+            {
+                using var mensaje = new HttpRequestMessage(new HttpMethod(req.HttpMethod), destino);
+                if (!MetodoHttpSinCuerpo(req.HttpMethod))
+                {
+                    byte[] cuerpo;
+                    using (var ms = new MemoryStream())
+                    {
+                        await req.InputStream.CopyToAsync(ms);
+                        cuerpo = ms.ToArray();
+                    }
+                    mensaje.Content = new ByteArrayContent(cuerpo);
+                    if (!string.IsNullOrWhiteSpace(req.ContentType))
+                        mensaje.Content.Headers.TryAddWithoutValidation("Content-Type", req.ContentType);
+                }
+
+                using var remota = await _httpControlP2P.SendAsync(mensaje, HttpCompletionOption.ResponseContentRead);
+                byte[] bytes = await remota.Content.ReadAsByteArrayAsync();
+                res.StatusCode = (int)remota.StatusCode;
+                res.ContentType = remota.Content.Headers.ContentType?.ToString() ?? "application/json; charset=utf-8";
+                res.ContentLength64 = bytes.Length;
+                await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+            }
+            catch (Exception ex)
+            {
+                res.StatusCode = 503;
+                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible", detalle = ex.Message }));
+                res.ContentType = "application/json; charset=utf-8";
+                res.ContentLength64 = bytes.Length;
+                await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+            }
+        }
 
         /// <summary>
         /// IP real del cliente. Detrás del túnel la conexión llega de loopback, así que

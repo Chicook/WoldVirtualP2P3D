@@ -38,9 +38,17 @@ _RE_TRY = re.compile(r"\btry\b")
 _RE_REENTRADA = re.compile(r"(Interlocked|_enCurso|_ejecutando|reentrada|reentrant)", re.IGNORECASE)
 
 #: Subcadenas de ruta que excluyen un fichero del escaneo.
-#: ``Actualizaciones`` guarda copias congeladas de releases antiguas: no se
-#: escanean porque no son codigo vivo del visor.
-_RUTAS_EXCLUIDAS: Tuple[str, ...] = ("/tests/", "/bin/", "/obj/", "/actualizaciones/", "STM_QA/csharp")
+#: ``Actualizaciones`` guarda copias congeladas de releases antiguas y
+#: ``WoldVirtual3DP2P3D/Desarrollo`` la vista previa congelada del visor: ninguna
+#: se escanea porque no son codigo vivo del visor ni entran en el binario.
+_RUTAS_EXCLUIDAS: Tuple[str, ...] = (
+    "/tests/",
+    "/bin/",
+    "/obj/",
+    "/actualizaciones/",
+    "STM_QA/csharp",
+    "woldvirtual3dp2p3d/desarrollo/",
+)
 
 
 def _aplanar(texto: str) -> str:
