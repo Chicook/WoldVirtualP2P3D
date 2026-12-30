@@ -51,11 +51,6 @@ catch (JsonException ex)
     Console.Error.WriteLine($"volcado JSON invalido: {ex.Message}");
     return 2;
 }
-catch (ArgumentException ex)
-{
-    Console.Error.WriteLine($"error: {ex.Message}");
-    return 2;
-}
 
 // ------------------------------------------------------------------ ordenes
 static int CmdCatalogo(Opciones op)
@@ -102,8 +97,7 @@ static int CmdCatalogo(Opciones op)
 static int CmdEscanear(Opciones op)
 {
     var motor = new MotorCalidad(op.Rutas);
-    var reglas = ResolverReglas(op, motor.Catalogo);
-    var informe = motor.Escanear(op.Rutas, reglas);
+    var informe = motor.Escanear(op.Rutas);
     if (op.Json)
     {
         ImprimirJson(MotorCalidad.InformeADiccionario(informe));
@@ -148,8 +142,7 @@ static int CmdIngesta(Opciones op)
 static int CmdPuerta(Opciones op)
 {
     var motor = new MotorCalidad(op.Rutas);
-    var reglas = ResolverReglas(op, motor.Catalogo);
-    var resultado = motor.Puerta(op.Rutas, op.Dumps, op.SeveridadMinima, reglas);
+    var resultado = motor.Puerta(op.Rutas, op.Dumps, op.SeveridadMinima);
     if (op.Json)
     {
         ImprimirJson(resultado);
@@ -160,33 +153,19 @@ static int CmdPuerta(Opciones op)
     var diagResumen = (Dictionary<string, object?>)detalle["diagnosticos"]!;
     Console.WriteLine($"Escaneo      : {escaneoResumen["total"]} hallazgos");
     Console.WriteLine($"Diagnosticos : {diagResumen["total"]} entradas");
-    if (resultado["reglas"] is List<string> alcance)
-    {
-        Console.WriteLine($"Alcance      : {string.Join(", ", alcance)}");
-    }
     Console.WriteLine($"Puntuacion   : {resultado["puntos"]} | veredicto {resultado["veredicto"]}");
-    var incompleto = (bool)resultado["incompleto"]!;
     var bloquea = (bool)resultado["bloquea"]!;
-    if (incompleto)
-    {
-        // Un barrido truncado nunca se presenta como "sin conflictos" (plan §9.3).
-        Console.WriteLine("Cobertura    : INCOMPLETA (inventario por encima del limite)");
-    }
     if (bloquea)
     {
         Console.WriteLine("\nPUERTA: BLOQUEADA");
-    }
-    else if (incompleto)
-    {
-        Console.WriteLine("\nPUERTA: ABIERTA (cobertura incompleta, revise los motivos)");
+        foreach (var motivo in (List<string>)resultado["motivos"]!)
+        {
+            Console.WriteLine($"  - {motivo}");
+        }
     }
     else
     {
         Console.WriteLine("\nPUERTA: ABIERTA (sin regresiones)");
-    }
-    foreach (var motivo in (List<string>)resultado["motivos"]!)
-    {
-        Console.WriteLine($"  - {motivo}");
     }
     return bloquea ? 1 : 0;
 }
@@ -194,8 +173,7 @@ static int CmdPuerta(Opciones op)
 static int CmdInforme(Opciones op)
 {
     var motor = new MotorCalidad(op.Rutas);
-    var reglas = ResolverReglas(op, motor.Catalogo);
-    var informe = motor.Informe(op.Rutas, op.Dumps, reglas);
+    var informe = motor.Informe(op.Rutas, op.Dumps);
     if (op.Json)
     {
         ImprimirJson(MotorCalidad.InformeADiccionario(informe));
@@ -236,29 +214,6 @@ static int CmdEstado(Opciones op)
 }
 
 // -------------------------------------------------------------------- util
-/// <summary>
-/// Resuelve --reglas contra el catalogo. Un id desconocido lanza
-/// <see cref="ArgumentException"/>: un typo no debe vaciar el gate de CI
-/// (exito por ausencia) en vez de bloquearlo.
-/// </summary>
-static HashSet<string>? ResolverReglas(Opciones op, Catalogo catalogo)
-{
-    if (op.Reglas is null || op.Reglas.Count == 0)
-    {
-        return null;
-    }
-    var conocidas = new HashSet<string>(catalogo.Reglas.Select(r => r.Id), StringComparer.Ordinal);
-    var desconocidas = op.Reglas.Where(r => !conocidas.Contains(r))
-        .OrderBy(r => r, StringComparer.Ordinal).ToList();
-    if (desconocidas.Count > 0)
-    {
-        throw new ArgumentException(
-            $"regla(s) desconocida(s): {string.Join(", ", desconocidas)}; " +
-            $"disponibles: {string.Join(", ", conocidas.OrderBy(r => r, StringComparer.Ordinal))}");
-    }
-    return new HashSet<string>(op.Reglas, StringComparer.Ordinal);
-}
-
 static int Uso(string mensaje)
 {
     Console.Error.WriteLine($"error: {mensaje}");
@@ -276,8 +231,7 @@ static void Ayuda()
         "  stm-qa puerta [--dump <f>..]     paso bloqueante de CI\n" +
         "  stm-qa informe [--dump <f>..]    pasada completa\n" +
         "  stm-qa estado                    panorama del subsistema\n\n" +
-        "Opciones: --json | --rutas <ruta>.. | --dump <fichero>.. | --severidad-minima MEDIA|ALTA\n" +
-        "          --reglas <id,id>  (alcance del gate; p. ej. QA-MARCADOR-CONFLICTO)");
+        "Opciones: --json | --rutas <ruta>.. | --dump <fichero>.. | --severidad-minima MEDIA|ALTA");
 }
 
 static void ImprimirJson(object? datos)
@@ -305,7 +259,6 @@ internal sealed class Opciones
     public bool Json { get; private set; }
     public List<string>? Rutas { get; private set; }
     public List<string> Dumps { get; } = new();
-    public List<string>? Reglas { get; private set; }
     public string SeveridadMinima { get; private set; } = Nivel.Media;
     public List<string> Posicionales { get; } = new();
 
@@ -329,14 +282,6 @@ internal sealed class Opciones
                     if (i + 1 < args.Count)
                     {
                         Dumps.Add(args[++i]);
-                    }
-                    break;
-                case "--reglas":
-                    if (i + 1 < args.Count && !args[i + 1].StartsWith("--"))
-                    {
-                        Reglas = args[++i]
-                            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                            .ToList();
                     }
                     break;
                 case "--severidad-minima":

@@ -14,5 +14,10 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Modulos\**\*.cs" />
+    <!-- TunelLog (registro del túnel a fichero) es BCL-only y se comparte con el
+         visor por inclusión de fuente, igual que hace VisorLinux.csproj con
+         Services/VisorLog.cs: así el proyecto Servidor registra con el mismo
+         formato/ruta sin referenciar los ensamblados del visor. -->
+    <Compile Include="..\..\RedP2P\TunelLog.cs" Link="Comun\RedP2P\TunelLog.cs" />
   </ItemGroup>
 </Project>

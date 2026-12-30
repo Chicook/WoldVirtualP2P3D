@@ -21,6 +21,10 @@ namespace Visor3D.RedP2P
     /// <param name="PatronUrl">Expresión regular que extrae la URL pública de la salida del proceso.</param>
     /// <param name="TimeoutMs">Milisegundos máximos esperando la URL pública.</param>
     /// <param name="EsCloudflare">True si es Cloudflare Quick Tunnel (HTTPS sin página de advertencia).</param>
+    /// <param name="VidaMaxima">Duración máxima de la sesión antes de renovar (p. ej. Pinggy 60 min); null = sin límite.</param>
+    /// <param name="RenovarAntes">Margen de renovación anticipada respecto a <paramref name="VidaMaxima"/>.</param>
+    /// <param name="UmbralFallos">Fallos seguidos antes de entrar en cuarentena.</param>
+    /// <param name="Cuarentena">Duración de la cuarentena; null = 10 min.</param>
     public readonly record struct ProveedorTunel(
         string Clave,
         string Nombre,
@@ -28,12 +32,24 @@ namespace Visor3D.RedP2P
         string PlantillaArgs,
         string PatronUrl,
         int TimeoutMs,
-        bool EsCloudflare);
+        bool EsCloudflare,
+        TimeSpan? VidaMaxima = null,
+        TimeSpan? RenovarAntes = null,
+        int UmbralFallos = 3,
+        TimeSpan? Cuarentena = null)
+    {
+        /// <summary>Duración de cuarentena efectiva (10 min por defecto).</summary>
+        public TimeSpan CuarentenaEfectiva => Cuarentena ?? TimeSpan.FromMinutes(10);
+
+        /// <summary>Margen de renovación efectivo (5 min por defecto).</summary>
+        public TimeSpan RenovarAntesEfectivo => RenovarAntes ?? TimeSpan.FromMinutes(5);
+    }
 
     /// <summary>
     /// Catálogo único de proveedores de túnel efímero del proyecto WoldVirtualP2P3D.
     ///
-    /// Orden de preferencia: Cloudflare Quick Tunnel → localhost.run → serveo.net.
+    /// Orden de preferencia: Cloudflare Quick Tunnel → srv.us → Pinggy → localhost.run →
+    /// serveo.net → zrok (si su agente está instalado).
     /// Cloudflare va primero porque no impone límite de túneles por IP; los proveedores SSH
     /// (localhost.run limita a 1 túnel por IP) actúan como respaldo. La variable de entorno
     /// <see cref="VariablePreferencia"/> (<c>WVP_TUNNEL_PROVIDER=cloudflare|ssh</c>) fuerza el orden.
@@ -54,13 +70,24 @@ namespace Visor3D.RedP2P
 
         // Claves estables de proveedor (usadas también por el turno por proveedor).
         public const string ClaveCloudflare = "cloudflare";
+        public const string ClaveSrvUs = "srv.us";
+        public const string ClavePinggy = "pinggy";
         public const string ClaveLocalhostRun = "localhost.run";
         public const string ClaveServeo = "serveo.net";
+        public const string ClaveServeo443 = "serveo.net:443";
 
         // ── Plantillas de argumentos (un único lugar para todos los motores) ───────────────
         /// <summary>Argumentos de Cloudflare Quick Tunnel, con <c>{0}</c> para el puerto local.</summary>
         public const string ArgsCloudflare =
-            "tunnel --no-autoupdate --url http://127.0.0.1:{0}";
+            "tunnel --no-autoupdate --http-host-header 127.0.0.1:{0} --url http://127.0.0.1:{0}";
+
+        /// <summary>
+        /// Variante de Cloudflare que fija la cabecera <c>Host</c> al puerto local. La necesitan
+        /// los portales locales (p. ej. el servidor Godot del WebNodo) que validan el Host; el
+        /// puerto aparece dos veces, así que el marcador <c>{0}</c> se repite.
+        /// </summary>
+        public const string ArgsCloudflareConHost =
+            "tunnel --no-autoupdate --url http://127.0.0.1:{0} --http-host-header 127.0.0.1:{0}";
 
         // OpenSSH: StrictHostKeyChecking=accept-new fija (TOFU) la clave de host al primer uso y
         // rechaza un cambio posterior. Antes era "=no" con UserKnownHostsFile=NUL, que ni
@@ -72,9 +99,12 @@ namespace Visor3D.RedP2P
 
         /// <summary>Expresión regular que extrae la URL de Cloudflare Quick Tunnel.</summary>
         public const string PatronCloudflare = @"https://[\w\-]+\.trycloudflare\.com";
+        private const string PatronSrvUs = @"https?://(?:[\w\-]+\.)+srv\.us";
+        private const string PatronPinggy = @"https?://[\w\-]+(?:\.[\w\-]+)?\.(?:pinggy\.link|pinggy-free\.link)";
         private const string PatronLocalhostRun = @"https?://[\w\-]+\.lhr\.life";
         // serveo.net excluye el host del panel web (console.serveo.net).
         private const string PatronServeo = @"https?://(?!console\b)[\w\-]+\.serveo\.net|https?://[\w\-]+\.serveousercontent\.com";
+        private const string PatronZrok = @"https?://[\w\-]+\.shares\.zrok\.io";
 
         // Turno por proveedor: serializa los intentos de conexión del MISMO proveedor para no
         // chocar con el límite 1-túnel/IP de localhost.run ni provocar "thundering herd".
@@ -86,7 +116,12 @@ namespace Visor3D.RedP2P
         /// resuelto. Cloudflare solo aparece si su cliente está localizable, salvo que la
         /// preferencia lo fuerce explícitamente (en ese caso se incluye para dar un error claro).
         /// </summary>
-        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos()
+        /// <param name="cloudflareConHost">
+        /// Si es <c>true</c>, Cloudflare usa la plantilla <see cref="ArgsCloudflareConHost"/> que fija
+        /// la cabecera <c>Host</c> al puerto local (lo necesita el portal del WebNodo que valida el
+        /// Host). Los portales que reescriben el Host por su cuenta dejan el valor por defecto.
+        /// </param>
+        public static IReadOnlyList<ProveedorTunel> ObtenerCandidatos(bool cloudflareConHost = false)
         {
             string preferencia = (Environment.GetEnvironmentVariable(VariablePreferencia) ?? "").Trim();
             bool forzarSsh = preferencia.Equals("ssh", StringComparison.OrdinalIgnoreCase);
@@ -101,21 +136,70 @@ namespace Visor3D.RedP2P
                 {
                     lista.Add(new ProveedorTunel(
                         ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
-                        ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true));
+                        cloudflareConHost ? ArgsCloudflareConHost : ArgsCloudflare,
+                        PatronCloudflare, TimeoutCloudflareMs, true));
                 }
             }
 
             string ssh = ResolverSsh();
+            // IPv4 explícito: el reenvío con "localhost" puede resolver a ::1 mientras el
+            // servicio local escucha sólo en 127.0.0.1, y el proveedor devuelve 502.
+            lista.Add(new ProveedorTunel(
+                ClaveSrvUs, "srv.us", ssh,
+                $"{OpcionesSsh} -R 1:127.0.0.1:{{0}} srv.us",
+                PatronSrvUs, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClavePinggy, "Pinggy", ssh,
+                $"-p 443 {OpcionesSsh} -R0:127.0.0.1:{{0}} free.pinggy.io",
+                PatronPinggy, TimeoutSshMs, false,
+                VidaMaxima: TimeSpan.FromMinutes(60),
+                RenovarAntes: TimeSpan.FromMinutes(5)));
             lista.Add(new ProveedorTunel(
                 ClaveLocalhostRun, "localhost.run", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} nokey@localhost.run",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} nokey@localhost.run",
                 PatronLocalhostRun, TimeoutSshMs, false));
             lista.Add(new ProveedorTunel(
                 ClaveServeo, "serveo.net", ssh,
-                $"{OpcionesSsh} -R 80:localhost:{{0}} serveo.net",
+                $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} serveo.net",
+                PatronServeo, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClaveServeo443, "serveo.net (443)", ssh,
+                $"{OpcionesSsh} -p 443 -R 80:localhost:{{0}} serveo.net",
                 PatronServeo, TimeoutSshMs, false));
 
+            // zrok solo entra si su agente está instalado: lanzar un binario ausente en cada
+            // vuelta gastaría un turno sin posibilidad de éxito.
+            string? zrok = ResolverZrok();
+            if (zrok is not null)
+            {
+                lista.Add(new ProveedorTunel(
+                    ClaveZrok, "zrok", zrok,
+                    "share public 127.0.0.1:{0} --headless",
+                    PatronZrok, 30_000, false));
+            }
+
             return lista;
+        }
+
+        /// <summary>
+        /// Catálogo restringido al flujo de cadena efímera de túneles: solo Cloudflare
+        /// Quick Tunnel, sin proveedores SSH de respaldo. El proveedor aparece siempre
+        /// (aunque <c>cloudflared.exe</c> aún no esté instalado) porque el motor lo
+        /// descarga al primer intento. Al ser el único proveedor, no se le aplica
+        /// cuarentena por fallos seguidos (solo un 429 explícito lo enfría brevemente)
+        /// para que un fallo transitorio no deje la cadena sin túneles.
+        /// </summary>
+        public static IReadOnlyList<ProveedorTunel> ObtenerSoloCloudflare()
+        {
+            string? cf = ResolverCloudflared();
+            return new[]
+            {
+                new ProveedorTunel(
+                    ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
+                    ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true,
+                    UmbralFallos: int.MaxValue,
+                    Cuarentena: TimeSpan.FromSeconds(20))
+            };
         }
 
         /// <summary>
@@ -134,6 +218,7 @@ namespace Visor3D.RedP2P
                 configurado ?? "",
                 "cloudflared",
                 Path.Combine(appBase, "cloudflared.exe"),
+                Path.Combine(localApp, "WoldVirtualP2P3D", "bin", "cloudflared.exe"),
                 Path.Combine(localApp, "WoldVirtualP2P3D", "cloudflared.exe"),
                 Path.Combine(Path.GetTempPath(), "cloudflared.exe"),
                 Path.Combine(localApp, "Programs", "cloudflared", "cloudflared.exe"),
@@ -154,6 +239,20 @@ namespace Visor3D.RedP2P
                 }
                 catch { /* intencional: candidato no valido; se prueba el siguiente */ }
             }
+
+            // Buscar en .dev\CS\runtime\cloudflared\cloudflared.exe subiendo desde AppBase
+            try
+            {
+                string? dir = appBase;
+                for (int i = 0; i < 10 && dir != null; i++)
+                {
+                    string devCf = Path.Combine(dir, ".dev", "CS", "runtime", "cloudflared", "cloudflared.exe");
+                    if (File.Exists(devCf)) return devCf;
+                    dir = Directory.GetParent(dir)?.FullName;
+                }
+            }
+            catch { /* intencional: búsqueda opcional en árbol de desarrollo */ }
+
             return null;
         }
 
@@ -164,6 +263,29 @@ namespace Visor3D.RedP2P
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                 "System32", "OpenSSH", "ssh.exe");
             return File.Exists(ssh) ? ssh : "ssh";
+        }
+
+        /// <summary>
+        /// Busca el agente zrok en el PATH sin ejecutar nada (detección barata por vuelta del
+        /// bucle de túnel). Devuelve null si no está instalado.
+        /// </summary>
+        public static string? ResolverZrok()
+        {
+            try
+            {
+                string? configurado = Environment.GetEnvironmentVariable("ZROK_EXE");
+                if (!string.IsNullOrWhiteSpace(configurado) && File.Exists(configurado)) return configurado;
+
+                string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (string dir in path.Split(Path.PathSeparator))
+                {
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    string candidato = Path.Combine(dir.Trim(), "zrok.exe");
+                    if (File.Exists(candidato)) return candidato;
+                }
+            }
+            catch { /* intencional: detección best-effort; sin zrok se omite el proveedor */ }
+            return null;
         }
 
         /// <summary>

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets\logo_inicio.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
 
@@ -31,27 +32,27 @@
     <Product>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Product>
     <RootNamespace>Visor3D</RootNamespace>
     <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
-    <Description>Visor 3D WoldVirtualP2P3D (DAO 3D con runtime de LucIA integrado; túnel efímero y URL visible al arrancar; conexión DAO y blockchain local)</Description>
     <Company>WoldVirtualP2P3D</Company>
     <Copyright>Copyright © 2026 WoldVirtualP2P3D. Proyecto libre.</Copyright>
     <NeutralLanguage>es-ES</NeutralLanguage>
 
     <Version>$(WoldVersion)</Version>
-    <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
-    <FileVersion>$(WoldVersionFull)</FileVersion>
+    <AssemblyVersion>$(WoldVersion).0</AssemblyVersion>
+    <FileVersion>$(WoldVersion).0</FileVersion>
 
-    <Title>DAOLCDMWoldVirtualP2P3Dv$(WoldVersion)</Title>
     <Description>Visor 3D — DAOLCDMWoldVirtualP2P3Dv$(WoldVersion) (DAO 3D con runtime de LucIA integrado; conexión P2P interna en la DAO, menú Secciones con chat y diagnóstico; túnel efímero y blockchain local)</Description>
     <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <!--
-      Mundo por defecto: el PCK canonico de la rama, VSC#/wvp3d.pck, que es el
-      que declara src/VERSION.json (digest y peso). Se puede sobrescribir en la
-      linea de comandos con -p:MundoPckPath=<ruta>.
+      Mundo por defecto: el PCK oficial de la rama es VSC#/WoldVirtual3DP2P_pckof.pck
+      (decision del dueno 30-12; mismo contenido que declara src/VERSION.json: digest
+      y peso). Se acepta VSC#/wvp3d.pck como alternativa si existe. Se puede
+      sobrescribir en la linea de comandos con -p:MundoPckPath=<ruta>.
 
       El .pck NO se versiona en Git (517 MB; GitHub rechaza blobs de mas de
       100 MB), asi que su vinculacion con la rama es por esta ruta y por el
       digest de VERSION.json, no por el historial.
     -->
+    <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck')">$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck</MundoPckPath>
     <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\wvp3d.pck')">$(MSBuildThisFileDirectory)..\..\wvp3d.pck</MundoPckPath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
@@ -85,17 +86,6 @@
     <Compile Include="..\STM_actualizar\**\*.cs" Link="STM_actualizar\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Remove="..\**\bin\**\*.cs" />
     <Compile Remove="..\**\obj\**\*.cs" />
-    <!-- Clase WoldInfoVersion (Version + Motor) que genera Directory.Build.targets
-         a partir de src/VERSION.json. Vive en obj/ y por eso queda fuera de los
-         globs por defecto: se compila explícitamente para que AppExtractor.cs
-         pueda derivar el nombre del motor Godot de un único punto de verdad.
-
-         El Include va DESPUES de los Remove a proposito: MSBuild canonicaliza
-         rutas y el patron «..\**\obj\**\*.cs» alcanza «obj\...\WoldInfoVersion.g.cs»
-         y lo borraria de la lista de compilacion (sintoma: CS0103 en
-         AppExtractor.cs). Al incluir despues del Remove, el fichero generado
-         sobrevive. -->
-    <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
   </ItemGroup>
 
   <!-- El servicio blockchain Python debe viajar junto al visor publicado para
@@ -230,6 +220,8 @@
     <EmbeddedResource Include="$(LuciaRuntimePath)"
                       Condition="'$(SkipGodotAssets)' != 'true' and Exists('$(LuciaRuntimePath)')"
                       LogicalName="Visor3D.lucia_runtime.zip" />
+    <EmbeddedResource Include="Assets\logo_inicio.png"
+                      LogicalName="Visor3D.Assets.logo_inicio.png" />
   </ItemGroup>
 
   <!--

@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using Visor3D.Services;
-using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.CargaVolatil
 {
@@ -26,26 +25,7 @@ namespace Visor3D.CargaVolatil
     /// <see cref="Liberar"/> se invoca al cerrar la aplicación (App.Exit) y como
     /// red de seguridad en ProcessExit, liberando los buffers en RAM y purgando
     /// el directorio temporal.
-    ///
-    /// Postura de seguridad:
-    ///   · Las entradas de configuracion (cuenta, sesion, version, manifest) se
-    ///     leen SOLO en RAM: nunca se escriben en disco.
-    ///   · El numero de entradas y el tamano descomprimido total tienen tope.
-    ///   · Cada destino se confina al directorio temporal con
-    ///     <see cref="RutasSeguras.CombinarBajoRaiz"/> (anti zip-slip) y se
-    ///     rechazan los enlaces simbolicos.
-    ///   · Las rutas de camuflaje del cargador remoto nunca se materializan: se
-    ///     deja un fichero vacio para que un import residual no ejecute nada.
     /// </summary>
-    /// <remarks>
-    /// Spanish: Carga volatil del paquete de actualizacion embebido. La
-    /// configuracion vive solo en RAM, el mundo se materializa en un temporal
-    /// acotado y las entradas se confian con proteccion anti zip-slip.
-    /// 
-    /// English: Volatile load of the embedded update package. Configuration lives
-    /// in RAM only, the world is materialized in a bounded temporary folder and
-    /// entries are confined with zip-slip protection.
-    /// </remarks>
     public static class VolatilePackage
     {
         // Nombre lógico estable del recurso (el .csproj fija el LogicalName aunque
@@ -111,27 +91,19 @@ namespace Visor3D.CargaVolatil
                 string raizFull = Path.GetFullPath(dir);
 
                 string? pck = null;
-                try
-                {
-                    using var zip = new ZipArchive(memoria, ZipArchiveMode.Read);
-                    int contadas = 0;
-                    long total = 0;
 
+                using (var zip = new ZipArchive(memoria, ZipArchiveMode.Read))
+                {
                     foreach (var entry in zip.Entries)
                     {
-                        contadas++;
-                        if (contadas > LimitesEntrada.MaxEntradasZip)
-                            throw new InvalidDataException("Paquete volátil supera el máximo de entradas.");
                         if (string.IsNullOrEmpty(entry.Name)) continue; // carpeta
-                        if (!RutasSeguras.EsEntradaZipSegura(entry))
-                            throw new InvalidDataException("Paquete volátil contiene un enlace simbólico.");
 
-                        string destino;
-                        try { destino = RutasSeguras.CombinarBajoRaiz(raizFull, entry.FullName); }
-                        catch (InvalidDataException) { continue; } // zip-slip: se ignora la entrada
+                        string limpio = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                        string destino = Path.GetFullPath(Path.Combine(raizFull, limpio));
+                        if (!destino.StartsWith(raizFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                            continue; // zip-slip
 
-                        string normalizado = Normalizar(Path.GetRelativePath(raizFull, destino));
-                        switch (normalizado)
+                        switch (Normalizar(limpio))
                         {
                             case "config/cuenta.json":
                                 _cuentaJson = LeerTexto(entry);
@@ -149,31 +121,25 @@ namespace Visor3D.CargaVolatil
                                 // Mundo y modelos: materialización mínima en disco.
                                 // El cargador remoto (Defender: Trojan:Python/PolinRider)
                                 // viajaba camuflado en estas rutas. No se copia su
-                                // contenido: queda un fichero vacío para que un import
+                                // contenido: queda un fichero vacio para que un import
                                 // residual no ejecute nada.
-                                total += CopiarEntradaMaterializada(entry, destino, raizFull,
-                                    LimitesEntrada.MaxBytesZip - total, skipCopy: EsCargadorRemoto(normalizado));
-                                if (string.Equals(normalizado, "mundo/wvp3d.pck", StringComparison.OrdinalIgnoreCase))
+                                string? padre = Path.GetDirectoryName(destino);
+                                if (!string.IsNullOrEmpty(padre)) Directory.CreateDirectory(padre);
+                                using (var fs = File.Create(destino))
+                                {
+                                    if (!EsCargadorRemoto(limpio))
+                                        entry.Open().CopyTo(fs);
+                                }
+                                if (string.Equals(Normalizar(limpio), "mundo/wvp3d.pck", StringComparison.OrdinalIgnoreCase))
                                     pck = destino;
                                 break;
                         }
                     }
+                }
 
-                    _tempDir = raizFull;
-                    _pckPath = pck;
-                    Disponible = true;
-                }
-                catch (Exception exFallo)
-                {
-                    VisorLog.Warn($"[VolatilePackage] Paquete rechazado: {exFallo.Message}");
-                    _cuentaJson = null;
-                    _sesionYaml = null;
-                    _versionJson = null;
-                    _manifestJson = null;
-                    try { if (Directory.Exists(raizFull)) RutasSeguras.EliminarDirectorioSeguro(raizFull); }
-                    catch (Exception exLimpieza) { VisorLog.FalloMudo(exLimpieza); }
-                    return false;
-                }
+                _tempDir = raizFull;
+                _pckPath = pck;
+                Disponible = true;
 
                 // Punto de enganche para procesos hijos (Godot, Python/Lucía):
                 // encuentran el materializado sin depender de rutas del repo.
@@ -181,37 +147,6 @@ namespace Visor3D.CargaVolatil
                 Environment.SetEnvironmentVariable("WOLD_VOLATIL_PCK", pck ?? "");
                 return true;
             }
-        }
-
-        private static long CopiarEntradaMaterializada(
-            ZipArchiveEntry entry, string destino, string raizFull, long restanteTotal, bool skipCopy)
-        {
-            if (!RutasSeguras.EsRutaContenida(raizFull, destino, out _))
-                throw new InvalidDataException("Destino del paquete volátil fuera del directorio temporal.");
-            if (entry.Length > restanteTotal)
-                throw new InvalidDataException("Paquete volátil supera el tamaño máximo descomprimido.");
-            string? padre = Path.GetDirectoryName(destino);
-            if (!string.IsNullOrEmpty(padre)) Directory.CreateDirectory(padre);
-
-            if (skipCopy)
-            {
-                using (File.Create(destino)) { }
-                return 0;
-            }
-
-            long escrito = 0;
-            using var origen = entry.Open();
-            using var fs = new FileStream(destino, FileMode.Create, FileAccess.Write, FileShare.None);
-            byte[] buffer = new byte[81920];
-            int leidos;
-            while ((leidos = origen.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                escrito += leidos;
-                if (escrito > restanteTotal)
-                    throw new InvalidDataException("Paquete volátil supera el tamaño máximo descomprimido.");
-                fs.Write(buffer, 0, leidos);
-            }
-            return escrito;
         }
 
         /// <summary>
@@ -234,15 +169,13 @@ namespace Visor3D.CargaVolatil
                     {
                         try
                         {
-                            RutasSeguras.EliminarDirectorioSeguro(_tempDir);
+                            Directory.Delete(_tempDir, recursive: true);
                             break;
                         }
                         catch (Exception exFallo)
                         {
                             // Contexto síncrono de cierre (App.Exit/ProcessExit):
                             // aquí no se puede esperar con await sin desatender la salida.
-                            System.Diagnostics.Debug.WriteLine(
-                                $"[VolatilePackage] temporal aún en uso: {exFallo.Message}");
                             System.Threading.Thread.Sleep(120);
                         }
                     }
@@ -254,10 +187,8 @@ namespace Visor3D.CargaVolatil
 
         private static string? LeerTexto(ZipArchiveEntry entry)
         {
-            if (entry.Length > 1024 * 1024)
-                throw new InvalidDataException($"Entrada de configuración demasiado grande: {entry.FullName}");
-            using var lector = entry.Open();
-            return LimitesEntrada.LeerTextoAcotado(lector, 1024 * 1024);
+            using var lector = new StreamReader(entry.Open());
+            return lector.ReadToEnd();
         }
 
         private static string Normalizar(string ruta) =>

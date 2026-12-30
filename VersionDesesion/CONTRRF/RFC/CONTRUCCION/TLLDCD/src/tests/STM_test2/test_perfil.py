@@ -5,10 +5,22 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 SRC_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SRC_DIR))
 
 from SBSTM.SistemasLC.STM_SBTM_2.perfil import PerfilUsuario, get_perfil
+
+
+@pytest.fixture(autouse=True)
+def _psnrl_en_temporal(tmp_path, monkeypatch):
+    """El estado va a tmp: en el sandbox el arbol solo es de lectura."""
+    import STM_CH.STM_herramientas.rutas as rutas_ch
+
+    destino = tmp_path / "PSNRL"
+    destino.mkdir()
+    monkeypatch.setattr(rutas_ch, "PSNRL_DIR", destino)
 
 
 def _perfil_limpio() -> PerfilUsuario:

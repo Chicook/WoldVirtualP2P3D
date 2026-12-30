@@ -85,9 +85,6 @@ class DecisionTreeOptimizer(NeuronaMemoriaBase):
         self.pasos += 1
         return salida
 
-    def predict(self, entrada: np.ndarray) -> np.ndarray:
-        return self.forward(entrada)
-
     def compute_loss(self, prediccion: np.ndarray, objetivo: np.ndarray) -> float:
         return float(np.mean((prediccion - objetivo) ** 2))
 
@@ -227,7 +224,7 @@ class DecisionTreeOptimizer(NeuronaMemoriaBase):
         try:
             pred = self._pred_one_batch(X, node)
             return float(np.mean(pred == y))
-        except: return 0.0
+        except Exception: return 0.0
 
     def _pred_one_batch(self, X: np.ndarray, node: Dict) -> np.ndarray:
         return np.array([self._pred_one(x, node) for x in X])

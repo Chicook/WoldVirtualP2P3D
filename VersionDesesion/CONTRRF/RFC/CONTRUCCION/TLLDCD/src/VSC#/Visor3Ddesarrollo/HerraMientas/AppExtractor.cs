@@ -120,11 +120,8 @@ namespace Visor3D
 
         private static string VersionFile => Path.Combine(RuntimeDir, ".extracted");
 
-        // Único punto de verdad del nombre del ejecutable de Godot: el que se
-        // embebe en el .exe y el que se espera al extraerlo deben coincidir
-        // siempre, así que ambas rutas derivan de aquí.
         public static string NombreMotorWin =>
-            $"Godot_v{WoldInfoVersion.Motor}-stable_win64.exe";
+            "Godot_v" + WoldInfoVersion.Motor + "-stable_win64.exe";
 
         public static string GodotExePath =>
             Path.Combine(RuntimeDir, "Servidor3D", NombreMotorWin);
@@ -410,13 +407,13 @@ namespace Visor3D
             return esenciales.Count == 0;
         }
 
-        private static string CalcularSha256(Stream stream)
+        internal static string CalcularSha256(Stream stream)
         {
             using var sha = System.Security.Cryptography.SHA256.Create();
             return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
         }
 
-        private static string? CalcularSha256(string path)
+        internal static string? CalcularSha256(string path)
         {
             try
             {
@@ -427,7 +424,7 @@ namespace Visor3D
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return null; }
         }
 
-        private static string ResolverRutaEntrada(string destDir, string entryName) =>
+        internal static string ResolverRutaEntrada(string destDir, string entryName) =>
             RutasSeguras.ResolverEntradaZip(destDir, entryName);
 
         private static bool ExtractResource(Assembly asm, string resourceName, string destDir)

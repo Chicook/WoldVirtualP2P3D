@@ -10,6 +10,9 @@
             "args": [
                 "--arranque"
             ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}/../STM_RFC/STM_RFPRMN"
         },
@@ -22,6 +25,9 @@
             "args": [
                 "sincronizar"
             ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}"
         },
@@ -37,6 +43,9 @@
                 "-o",
                 "cache_dir=${workspaceFolder}/.pytest_cache"
             ],
+            "env": {
+                "PYTHONPYCACHEPREFIX": "${workspaceFolder}/pycache"
+            },
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}"
         }

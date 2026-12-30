@@ -47,15 +47,41 @@ _ESTADO: dict = {
 _PCK_RUTA = "mundo/wvp3d.pck"
 _CONFIG_JSON = ("config/cuenta.json", "config/version.json", "manifest.json")
 _CONFIG_YAML = ("config/sesion.yaml",)
+#: Tope de bytes materializados en disco (el .pck real ronda los 0,5 GiB).
+LIMITE_EXTRAIDO = 4 * 1024 ** 3
+#: Tope independiente para configuraciones que permanecen en RAM.
+LIMITE_CONFIGURACION = 8 * 1024 ** 2
 
 
 def _normalizar(ruta: str) -> str:
     return ruta.replace("\\", "/").lstrip("/")
 
 
-def _leer_entrada(archivo: zipfile.ZipFile, nombre: str) -> bytes:
+def _leer_entrada(archivo: zipfile.ZipFile, nombre: str, limite: int) -> bytes:
+    contenido = bytearray()
     with archivo.open(nombre) as f:
-        return f.read()
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            contenido.extend(bloque)
+            if len(contenido) > limite:
+                raise ValueError("la configuracion excede el limite de lectura")
+    return bytes(contenido)
+
+
+def _extraer_entrada(
+    archivo: zipfile.ZipFile, nombre: str, destino: str, presupuesto: int
+) -> int:
+    """Copia la entrada a disco en bloques; aborta si supera ``presupuesto``.
+
+    Evita que un zip bomba agote la RAM antes de comprobar el limite.
+    """
+    escrito = 0
+    with archivo.open(nombre) as origen, open(destino, "wb") as salida:
+        for bloque in iter(lambda: origen.read(1 << 20), b""):
+            escrito += len(bloque)
+            if escrito > presupuesto:
+                raise ValueError("el paquete excede el limite de extraccion")
+            salida.write(bloque)
+    return escrito
 
 
 def _parsear_yaml(texto: str) -> dict:
@@ -80,33 +106,48 @@ def montar_paquete(datos: bytes) -> bool:
     tmpdir = tempfile.mkdtemp(prefix="wvp_vol_")
     _ESTADO["tmpdir"] = tmpdir
 
-    with zipfile.ZipFile(bio) as archivo:
-        for nombre in archivo.namelist():
-            limpio = _normalizar(nombre)
-            if not limpio or limpio.endswith("/"):
-                continue
+    try:
+        with zipfile.ZipFile(bio) as archivo:
+            extraido = 0
+            configurado = 0
+            for nombre in archivo.namelist():
+                limpio = _normalizar(nombre)
+                if not limpio or limpio.endswith("/"):
+                    continue
 
-            destino = os.path.normpath(os.path.join(tmpdir, limpio))
-            if not destino.startswith(os.path.abspath(tmpdir) + os.sep):
-                continue  # zip-slip
+                info = archivo.getinfo(nombre)
+                destino = os.path.normpath(os.path.join(tmpdir, limpio))
+                if not destino.startswith(os.path.abspath(tmpdir) + os.sep):
+                    continue  # zip-slip
 
-            if limpio in _CONFIG_JSON:
-                texto = _leer_entrada(archivo, nombre).decode("utf-8")
-                if limpio == "config/cuenta.json":
-                    _ESTADO["cuenta"] = json.loads(texto)
-                elif limpio == "config/version.json":
-                    _ESTADO["version"] = json.loads(texto)
-                elif limpio == "manifest.json":
-                    _ESTADO["manifest"] = json.loads(texto)
-            elif limpio in _CONFIG_YAML:
-                texto = _leer_entrada(archivo, nombre).decode("utf-8")
-                _ESTADO["sesion"] = _parsear_yaml(texto)
-            else:
-                os.makedirs(os.path.dirname(destino), exist_ok=True)
-                with open(destino, "wb") as f:
-                    f.write(_leer_entrada(archivo, nombre))
-                if limpio == _PCK_RUTA:
-                    _ESTADO["pck"] = destino
+                if limpio in _CONFIG_JSON or limpio in _CONFIG_YAML:
+                    restante = LIMITE_CONFIGURACION - configurado
+                    if info.file_size > restante:
+                        raise ValueError("la configuracion excede el limite de lectura")
+                    contenido = _leer_entrada(archivo, nombre, restante)
+                    configurado += len(contenido)
+                    if limpio in _CONFIG_YAML:
+                        _ESTADO["sesion"] = _parsear_yaml(contenido.decode("utf-8"))
+                    else:
+                        valor = json.loads(contenido.decode("utf-8"))
+                        if limpio == "config/cuenta.json":
+                            _ESTADO["cuenta"] = valor
+                        elif limpio == "config/version.json":
+                            _ESTADO["version"] = valor
+                        else:
+                            _ESTADO["manifest"] = valor
+                else:
+                    restante = LIMITE_EXTRAIDO - extraido
+                    if info.file_size > restante:
+                        raise ValueError("el paquete excede el limite de extraccion")
+                    os.makedirs(os.path.dirname(destino), exist_ok=True)
+                    extraido += _extraer_entrada(archivo, nombre, destino, restante)
+                    if limpio == _PCK_RUTA:
+                        _ESTADO["pck"] = destino
+    except Exception:
+        # Sin esto un zip corrupto deja el temporal huerfano en el disco del usuario.
+        liberar()
+        raise
 
     return _ESTADO["pck"] is not None
 

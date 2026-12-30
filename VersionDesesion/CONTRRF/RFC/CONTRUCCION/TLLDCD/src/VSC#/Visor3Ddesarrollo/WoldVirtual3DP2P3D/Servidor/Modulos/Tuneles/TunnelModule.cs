@@ -14,6 +14,9 @@ public sealed class TunnelModule : IAsyncDisposable
     private string _provider = "ninguno";
     private string? _error;
 
+    /// <summary>Slot del registro de PID: hay un único túnel por instancia de servidor.</summary>
+    private const string Slot = "servidor";
+
     public object Estado
     {
         get { lock (_gate) return new { activo = _publicUrl is not null && _process is { HasExited: false }, url = _publicUrl ?? "", proveedor = _provider, error = _error ?? "" }; }
@@ -27,19 +30,22 @@ public sealed class TunnelModule : IAsyncDisposable
             return Task.CompletedTask;
         }
         if (_loop is not null) return Task.CompletedTask;
+        // Mata cualquier cliente de túnel que quedara vivo de una ejecución anterior: si el
+        // servidor murió sin pasar por DetenerAsync, el proceso hijo seguiría publicado.
+        RegistroPidTunel.BarrerHuerfano(Slot);
         _stop = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping);
         _loop = Task.Run(() => RunLoopAsync(localPort, _stop.Token));
-        Console.WriteLine("[tunel] Módulo iniciado; buscando cloudflared o OpenSSH.");
+        TunelLog.Info("Módulo de túnel iniciado; buscando cloudflared u OpenSSH.");
         return Task.CompletedTask;
     }
 
     public async Task DetenerAsync()
     {
         if (_stop is null) return;
-        try { _stop.Cancel(); } catch { /* intencional: cancelación best-effort del token */ }
+        try { _stop.Cancel(); } catch (Exception ex) { Console.WriteLine($"[tunel] catch DetenerAsync: {ex.GetType().Name}: {ex.Message}"); }
         Process? process;
         lock (_gate) { process = _process; _process = null; _publicUrl = null; }
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel; parada best-effort */ }
+        RegistroPidTunel.MatarYOlvidar(Slot, process);
         if (_loop is not null) { try { await _loop.WaitAsync(TimeSpan.FromSeconds(3)); } catch { /* intencional: espera acotada del bucle; tiempo agotado tolerable */ } }
         _stop.Dispose(); _stop = null; _loop = null;
     }
@@ -74,6 +80,7 @@ public sealed class TunnelModule : IAsyncDisposable
                 process.ErrorDataReceived += (_, e) => Scan(e.Data, urlSource);
                 if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar el cliente de túnel.");
                 process.BeginOutputReadLine(); process.BeginErrorReadLine();
+                RegistroPidTunel.Persistir(Slot, process.Id);
                 lock (_gate) { _process = process; _provider = launch.Value.Name; _error = null; _publicUrl = null; }
 
                 var timeout = Task.Delay(TimeSpan.FromSeconds(35), ct);
@@ -82,12 +89,11 @@ public sealed class TunnelModule : IAsyncDisposable
                 {
                     var url = await urlSource.Task;
                     lock (_gate) _publicUrl = url;
-                    Console.WriteLine($"[tunel] Host público disponible: {url}");
+                    TunelLog.Info($"Host público disponible: {url}");
                     await process.WaitForExitAsync(ct);
                 }
                 else if (!ct.IsCancellationRequested) SetError("El proveedor no publicó una URL; se reintentará.");
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* intencional: mata el proceso de túnel tras reintento; best-effort */ }
-                process.Dispose();
+                RegistroPidTunel.MatarYOlvidar(Slot, process);
                 lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; _publicUrl = null; }
                 await PauseAsync(delay, ct);
                 delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 1.5));
@@ -122,11 +128,111 @@ public sealed class TunnelModule : IAsyncDisposable
     {
         var ssh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "OpenSSH", "ssh.exe");
         if (!File.Exists(ssh)) ssh = "ssh";
-        return ("OpenSSH localhost.run", ssh, port => ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ServerAliveInterval=30", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes", "-R", $"80:localhost:{port}", "nokey@localhost.run"]);
+        // accept-new fija (TOFU) la clave del host al primer uso y rechaza un cambio posterior;
+        // antes era "=no" con UserKnownHostsFile=NUL, que ni verificaba ni recordaba la clave
+        // (riesgo de MITM). Se añade keep-alive TCP/SSH para no dejar la URL muerta en silencio.
+        return ("OpenSSH localhost.run", ssh, port =>
+        [
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "ServerAliveInterval=30",
+            "-o", "ServerAliveCountMax=3",
+            "-o", "TCPKeepAlive=yes",
+            "-o", "ConnectTimeout=15",
+            "-o", "ExitOnForwardFailure=yes",
+            "-R", $"80:localhost:{port}",
+            "nokey@localhost.run"
+        ]);
     }
 
-    private void SetError(string value) { lock (_gate) { _error = value; _publicUrl = null; } }
+    private void SetError(string value)
+    {
+        lock (_gate) { _error = value; _publicUrl = null; }
+        TunelLog.Error(value);
+    }
     private static async Task PauseAsync(TimeSpan delay, CancellationToken ct) { try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { /* intencional: pausa cancelada; es el camino normal de salida */ } }
+
+    /// <summary>
+    /// Registro de PID en disco para el cliente de túnel, autocontenido (solo BCL) para no
+    /// acoplar el proyecto Servidor a los proyectos del visor. Persiste el PID y su hora de
+    /// arranque; el barrido solo mata procesos cuyo nombre corresponde a un túnel
+    /// (ssh/cloudflared) Y cuya hora de arranque coincide, de modo que un PID reciclado por
+    /// un proceso ajeno nunca se mata.
+    /// </summary>
+    private static class RegistroPidTunel
+    {
+        private static string Carpeta =>
+            Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR") is { Length: > 0 } propia
+                ? propia
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WoldVirtualP2P3D");
+
+        private static string Archivo(string slot)
+        {
+            try { Directory.CreateDirectory(Carpeta); } catch { /* intencional: creacion de carpeta best-effort */ }
+            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+        }
+
+        public static void Persistir(string slot, int pid)
+        {
+            try
+            {
+                long ticks = 0;
+                try { ticks = Process.GetProcessById(pid).StartTime.ToUniversalTime().Ticks; } catch { /* intencional: hora de arranque opcional; queda en 0 */ }
+                File.WriteAllText(Archivo(slot), $"{pid}|{ticks}");
+            }
+            catch { /* intencional: escritura del PID best-effort */ }
+        }
+
+        public static void Olvidar(string slot)
+        {
+            try
+            {
+                string ruta = Archivo(slot);
+                if (File.Exists(ruta)) File.Delete(ruta);
+            }
+            catch { /* intencional: borrado del PID best-effort */ }
+        }
+
+        public static void BarrerHuerfano(string slot)
+        {
+            try
+            {
+                string ruta = Archivo(slot);
+                if (!File.Exists(ruta)) return;
+
+                string txt = File.ReadAllText(ruta).Trim();
+                Olvidar(slot);
+
+                var partes = txt.Split('|');
+                if (partes.Length < 1 || !int.TryParse(partes[0], out int pid)) return;
+
+                Process viejo;
+                try { viejo = Process.GetProcessById(pid); }
+                catch { return; }   // el proceso ya no existe
+
+                string nombre = viejo.ProcessName.ToLowerInvariant();
+                if (!nombre.Contains("ssh") && !nombre.Contains("cloudflared")) return;
+
+                if (partes.Length >= 2 && long.TryParse(partes[1], out long ticks) && ticks > 0)
+                {
+                    long real = viejo.StartTime.ToUniversalTime().Ticks;
+                    if (Math.Abs(real - ticks) > TimeSpan.FromSeconds(5).Ticks) return; // PID reciclado
+                }
+
+                viejo.Kill(entireProcessTree: true);
+            }
+            catch { /* intencional: barrido de huerfano best-effort */ }
+        }
+
+        public static void MatarYOlvidar(string slot, Process? proc)
+        {
+            try { if (proc is { HasExited: false }) proc.Kill(entireProcessTree: true); }
+            catch { /* intencional: kill best-effort; el proceso puede haber muerto */ }
+            try { proc?.Dispose(); } catch { /* intencional: dispose defensivo del proceso */ }
+            Olvidar(slot);
+        }
+    }
 }
 
 public static class TunnelEndpoints

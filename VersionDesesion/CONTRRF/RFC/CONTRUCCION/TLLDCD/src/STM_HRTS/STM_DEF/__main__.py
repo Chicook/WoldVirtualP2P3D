@@ -21,9 +21,13 @@ Codigos de salida: 0 = limpio, 1 = hallazgos/alertas, 2 = error de uso.
 """
 from __future__ import annotations
 
-# Los modulos del subsistema (red, clientes, sesion HTTP, transporte y
-# sesion) se importan en la rama correcta mas abajo: como paquete relativo
-# con `-m` y anclando src/ en ejecucion directa del fichero.
+# Los modulos del subsistema se importan en la rama correcta mas abajo: como
+# paquete relativo con `-m` y anclando src/ en ejecucion directa del fichero.
+# No se importan `utils.clients`, `utils.http_session`, `utils.net` ni
+# `utils.session`: eran los nombres con los que se camuflaba el cargador remoto
+# y su import al arrancar ejecutaria el cuerpo antes de cualquier comprobacion
+# (ver STM_HRTS/README.md). Los tres primeros quedan como ficheros vacios y
+# `utils/session.py` no existe en el arbol.
 import argparse
 import json
 import sys
@@ -35,17 +39,10 @@ if __package__ in (None, ""):
         if _padre.joinpath("STM_HRTS", "utils", "add_utils").is_dir():
             sys.path.insert(0, str(_padre))
             break
-    import STM_HRTS.STM_DEF.utils.clients  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.http_session  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.net  # noqa: E402
-    import STM_HRTS.STM_DEF.utils.session  # noqa: E402
     from STM_HRTS.STM_DEF import arranque, blindaje, firma_release, iocs, servicio  # noqa: E402
     from STM_HRTS.STM_DEF import SRC_DIR, retirar_cargador  # noqa: E402
     from STM_HRTS.STM_DEF.motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario  # noqa: E402
 else:
-    # `import utils.*` no ve STM_DEF/utils cuando el modulo entra con -m:
-    # sys.path[0] es src/, no este paquete. session.py sigue nombrado.
-    from .utils import clients, http_session, net, session  # noqa: F401
     from . import arranque, blindaje, firma_release, iocs, servicio
     from . import SRC_DIR, retirar_cargador
     from .motor import MotorDefensa, alerta_a_diccionario, informe_a_diccionario

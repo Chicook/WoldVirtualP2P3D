@@ -5,7 +5,11 @@ Puede ejecutarse dos veces seguidas sin modificar ledger, PSNRL, runtime
 ni cachés reales del taller.
 
 Criterios de cierre H1 verificados aquí:
-  1. Un cierre normal preserva ledger y PSNRL (sus hashes no cambian).
+  1. Un cierre normal preserva el ledger (su hash no cambia). El PSNRL es la
+     única excepción deliberada: regla del dueño 2026-12-30, los pesos son
+     efímeros y se vuelcan a RAM/VRAM con informe .md antes de borrarse al
+     cerrar sesión (ver test_psnrl_efimeros.py); el shim IPFS y limpiar()
+     siguen sin borrar PSNRL por su cuenta.
   2. Una release sintética sin digest produce fallo visible, no prepara aplicación.
   3. El catálogo de herramientas no lista el script de packs.
   4. borrar_datos_sesion_confirmado(confirmado=False) rechaza el borrado.
@@ -26,13 +30,19 @@ if str(SRC_DIR) not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# H1 Criterio 1: cierre normal preserva ledger y PSNRL
+# H1 Criterio 1: cierre normal preserva el ledger (PSNRL efímero aparte, regla 2026-12-30)
 # ---------------------------------------------------------------------------
 
-def test_h1_cierre_no_borra_ledger(tmp_path):
+def test_h1_cierre_no_borra_ledger(tmp_path, monkeypatch):
     """cerrar_sesion_y_subir_ipfs() NO debe borrar el ledger del disco (H1)."""
     from STM_BKCH.stm_bkch1.BKSVCB import CelebroBlockchain
     from STM_BKCH.stm_bkch1 import compat_local
+    import STM_CH.STM_herramientas.rutas as rutas_ch
+
+    # El cierre persiste pesos en PSNRL: en el sandbox el arbol es de solo lectura.
+    psnrl = tmp_path / "PSNRL"
+    psnrl.mkdir()
+    monkeypatch.setattr(rutas_ch, "PSNRL_DIR", psnrl)
 
     # Parchear LEDGER_PATH a un fichero temporal para no tocar el real
     ledger_tmp = tmp_path / "blockchain_ledger.json"

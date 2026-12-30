@@ -54,6 +54,11 @@ namespace Visor3D
         private readonly SemaphoreSlim _semaforoTunelWebNodo = new(1, 1);
         private string _ultimoErrorTunelPublico = "";
         private const string TunelWebNodoSlot = "webnodo";   // slot del PID persistido para el túnel del portal
+        // Salud del túnel público (TT-15): sonda cada 20 s y 3 fallos consecutivos declaran la URL muerta.
+        private static readonly TimeSpan IntervaloSaludTunel = TimeSpan.FromSeconds(20);
+        private const int UmbralFallosSaludTunel = 3;
+        private string _proveedorTunelActivo = "";   // proveedor del túnel público vigente (para la UI, TT-18)
+        private bool _tunelModoDegradado;            // true si el túnel usa un respaldo SSH gratuito (modo degradado, TT-18)
         private string _urlAmigoPendiente = "";
         private string _ipsLanFallback = "";
         private string _urlPublica = "";
@@ -61,6 +66,7 @@ namespace Visor3D
         private string _hostSesionUrl = "";
         private List<string> _nodosRedLan = new();
         private Dictionary<string, int> _puertosRedLan = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _puertosApiRedLan = new(StringComparer.OrdinalIgnoreCase);
         private int _indiceNodoSeleccionado = 0;
         private bool _consultaRedEnCurso;
         private string _hostInicial = "";
@@ -94,6 +100,8 @@ namespace Visor3D
         private GodotHwndHost? _constructorHost;
         private System.Windows.Threading.DispatcherTimer? _timerLucia;
         private bool _iniciandoLucia;
+        private System.Windows.Threading.DispatcherTimer? _timerBlockchain;
+        private bool _iniciandoBlockchain;
 
         // Equipo sin nada de lo necesario: se abre el ciclo de registro completo
         // sin pasar por la pantalla de bienvenida (sólo una vez por ejecución).
@@ -149,10 +157,14 @@ namespace Visor3D
             this.SizeChanged += (s, e) => AjustarBarraResponsive();
             this.Closing += (s, e) =>
             {
+                // La limpieza no es idempotente: si Closing se dispara más de una vez
+                // (p. ej. cierre reentrante), sólo debe ejecutarse una vez.
+                if (_cerrandoVentana) return;
+                _cerrandoVentana = true;
                 DetenerChatSesion();
                 _servidorBlockchain.Detener();
                 _servidorLucia.Detener();
-                try { _constructorHost?.StopGodot(); } catch { /* intencional: parada del constructor; best-effort */ }
+                try { _constructorHost?.StopGodot(); } catch { }
                 _godotHostMain?.StopGodot();
                 try { FinalizarSesionSemillaYReplicas(); } catch { }
                 _p2pServicio?.Dispose();
@@ -160,7 +172,9 @@ namespace Visor3D
                 _timerValidacionTunel?.Stop();
                 _ctsIpcDao?.Cancel();
                 _timerLucia?.Stop();
-                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { /* intencional: terminar proceso auxiliar; best-effort */ }
+                _timerBlockchain?.Stop();
+                try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
+                try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -169,7 +183,7 @@ namespace Visor3D
             BtnOficinaAvatar.Click += (s, e) => AbrirOficinaConAvatar();
             BtnInvitarLucia.Click += (s, e) => InvitarLuciaIsla();
             BtnConstruir.Click += (s, e) => AbrirConstructorGodot();
-            BtnUsarConstruccion.Click += (s, e) => _ = UsarConstruccionEnIsla();
+            BtnUsarConstruccion.Click += (s, e) => UsarConstruccionEnIsla();
             BtnCerrarConstructor.Click += (s, e) => CerrarConstructorGodot();
             BtnImportarCuenta.Click += (s, e) => ImportarCuentaDialogo();
             BtnVolverLucia.Click += (s, e) => VolverALuciaRecepcion();
@@ -196,7 +210,6 @@ namespace Visor3D
             BtnWebNodo.Click += OnWebNodoClicked;
 
             // Chat del metaverso (texto, voz y webcam)
-            BtnChat.Click += (s, e) => AlternarPanelChat();
             BtnChatCerrar.Click += (s, e) => CerrarPanelChat();
             BtnChatEnviar.Click += (s, e) => EnviarMensajeChat();
             BtnChatMic.Click += (s, e) => AlternarMicrofonoChat();
@@ -209,9 +222,6 @@ namespace Visor3D
 
             // Si Godot se cae, se puede reincrustar sin cerrar el visor
             BtnReiniciar3D.Click += (s, e) => ReiniciarMotor3D();
-
-            // Copiar diagnóstico al portapapeles
-            BtnDiagnostico.Click += OnDiagnosticoClicked;
 
             // Determinar ruta de datos de Godot (user://) PRIMERO para que esté lista
 #if GODOT_SOURCE_PREVIEW
@@ -259,21 +269,75 @@ namespace Visor3D
                 finally { _iniciandoLucia = false; }
             };
             _timerLucia.Start();
+
+            // Vigilar el servidor blockchain oficial: si el proceso Python se cae,
+            // el visor lo vuelve a levantar solo sin esperar a entrar al mundo.
+            _timerBlockchain = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(10)
+            };
+            _timerBlockchain.Tick += async (s, e) =>
+            {
+                if (_iniciandoBlockchain) return;
+                _iniciandoBlockchain = true;
+                try { await VigilarBlockchainAsync(); }
+                finally { _iniciandoBlockchain = false; }
+            };
+            _timerBlockchain.Start();
+        }
+
+        private async Task VigilarBlockchainAsync()
+        {
+            if (_servidorBlockchain.EstaEnLinea && await _servidorBlockchain.ConsultarSaludAsync())
+                return;
+            lock (_candadoBlockchain)
+            {
+                // Si el arranque inicial sigue en curso, no lanzar otro.
+                if (_tareaBlockchain is { IsCompleted: false }) return;
+                _tareaBlockchain = null;
+            }
+            VisorLog.Info("[Blockchain] Vigilante: el servidor oficial no responde; relanzando.");
+            await IniciarBlockchainUnaVezAsync();
+        }
+
+        public void AbrirInvitacion(string enlace)
+        {
+            string destino = NormalizarUrlSesion(enlace, out string? raiz, out string? token);
+            if (!EsTokenInvitacion(token) || string.IsNullOrWhiteSpace(destino))
+            {
+                MessageBox.Show(
+                    "El enlace no contiene una invitación válida de Wold Virtual.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string hostSesion = !string.IsNullOrWhiteSpace(raiz) ? raiz : destino;
+            if (!Uri.TryCreate(hostSesion, UriKind.Absolute, out var uriHost) ||
+                (uriHost.Scheme != Uri.UriSchemeHttp && uriHost.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show(
+                    "La invitación no contiene una dirección web válida para el anfitrión Lucía.",
+                    "Invitación no válida", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DetenerChatSesion();
+            _chatActivo = false;
+            _hostSesionUrl = hostSesion.TrimEnd('/');
+            _hostInicial = _hostSesionUrl;
+            _urlAmigoPendiente = _hostSesionUrl;
+            AdoptarTokenInvitacion(token);
+            TxtUrlAmigo.Text = _urlAmigoPendiente;
+            TxtEstadoP2P.Text = "🔗 Invitación recibida. Conectando con Lucía anfitriona…";
+            TxtSesionUsuario.Text = "Sesión invitada de Lucía";
+
+            if (_godotHostMain != null)
+                ReiniciarMotor3D();
+            else
+                _ = EntrarAlMetaverso();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                await CargarVentanaPrincipalAsync();
-            }
-            catch (Exception ex)
-            {
-                Log($"[OnLoaded] Error al inicializar la ventana: {ex.Message}");
-            }
-        }
-
-        private async Task CargarVentanaPrincipalAsync()
         {
             // Lo primero: quitar la pantalla antigua antes de cualquier await.
             PanelBienvenida.Visibility = Visibility.Collapsed;
@@ -329,11 +393,11 @@ namespace Visor3D
             _ = Dispatcher.BeginInvoke(new Action(() =>
             {
 #if GODOT_SOURCE_PREVIEW
-                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) _ = EntrarAlMetaverso();
-                else if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
+                if (string.IsNullOrWhiteSpace(_urlAmigoPendiente)) EntrarAlMetaverso();
+                else if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #else
-                if (perfilDaoListo && !recepcionSolicitada) _ = EntrarAlMetaverso();
+                if (perfilDaoListo && !recepcionSolicitada) EntrarAlMetaverso();
                 else AbrirOficinaLucia();
 #endif
             }));
@@ -403,7 +467,7 @@ namespace Visor3D
                 File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
                 Console.WriteLine($"[Updater] {message}");
             }
-            catch { /* intencional: fallo al escribir log; no crítico */ }
+            catch { }
         }
 
         /// <summary>
@@ -426,211 +490,8 @@ namespace Visor3D
                 var v = asm.GetName().Version;
                 if (v != null) return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { /* intencional: lectura de versión; cae a 0.0.0 */ }
+            catch { }
             return "0.0.0";
-        }
-
-        private void FinalizarSesionSemillaYReplicas()
-        {
-            try { _timerReplicaMundo?.Stop(); } catch { }
-            try
-            {
-                var sincronizar = _p2pServicio?.SincronizarAhoraAsync();
-                if (sincronizar != null)
-                    Task.WhenAny(sincronizar, Task.Delay(1200)).GetAwaiter().GetResult();
-            }
-            catch (Exception ex)
-            {
-                Log($"Error crítico: {ex.Message}");
-                Dispatcher.Invoke(() => MostrarActualizadorError("No se pudo comprobar si hay actualizaciones."));
-            }
-        }
-
-#if !GODOT_SOURCE_PREVIEW
-            if (_sesionSemilla.SesionActiva)
-            {
-                AutoReverse = true,
-                RepeatBehavior = new RepeatBehavior(3)
-            };
-            GlowActualizar.BeginAnimation(DropShadowEffect.OpacityProperty, pulso);
-        }
-
-        private void MostrarActualizadorBuscando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = false;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Wait;
-            BtnActualizar.Background = Pincel(0x0F, 0x27, 0x44);
-            BtnActualizar.BorderBrush = Pincel(0x1D, 0x3A, 0x5C);
-            BtnActualizar.Foreground = Pincel(0x7E, 0xCF, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Buscando…";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = "Buscando actualizaciones…";
-        }
-
-        private void MostrarActualizadorDisponible(ReleaseInfo info)
-        {
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = $"Actualizar v{info.Version}";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip =
-                $"Nueva versión {info.Version} disponible.\n" +
-                $"Tamaño: {info.AssetSize / 1048576.0:0} MB\n" +
-                "Haz clic para descargar e instalar.";
-            IniciarPulso();
-        }
-
-        private void MostrarActualizadorAlDia()
-        {
-            PararPulso();
-            _updateInfo = null;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0F, 0x1F, 0x1A);
-            BtnActualizar.BorderBrush = Pincel(0x22, 0xC5, 0x5E);
-            BtnActualizar.Foreground = Pincel(0x94, 0xA3, 0xB8);
-            IconoDescarga.Visibility = Visibility.Collapsed;
-            IconoAlDia.Visibility = Visibility.Visible;
-            TxtEtiquetaActualizar.Text = "Al día";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = $"Sistema al día (v{CurrentVersion}).\nHaz clic para volver a comprobar.";
-        }
-
-        private void MostrarActualizadorDescargando()
-        {
-            PararPulso();
-            BtnActualizar.IsEnabled = true;              // clic = cancelar
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x0B, 0x2A, 0x46);
-            BtnActualizar.BorderBrush = Pincel(0x38, 0xBD, 0xF8);
-            BtnActualizar.Foreground = Pincel(0xE2, 0xF6, 0xFF);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Descargando…";
-            TxtProgresoPorcentaje.Text = "0 %";
-            TxtProgresoPorcentaje.Visibility = Visibility.Visible;
-            FijarProgreso(0);
-            BarProgreso.Visibility = Visibility.Visible;
-            BtnActualizar.ToolTip = "Descargando la actualización…\nHaz clic para cancelar.";
-        }
-
-        private void FijarProgreso(double porcentaje)
-        {
-            double pct = Math.Clamp(porcentaje, 0, 100);
-            ColProgreso.Width = new GridLength(pct, GridUnitType.Star);
-            ColResto.Width = new GridLength(Math.Max(0.001, 100 - pct), GridUnitType.Star);
-        }
-
-        private void MostrarActualizadorError(string mensaje)
-        {
-            PararPulso();
-            _descargandoActualizacion = false;
-            BtnActualizar.IsEnabled = true;
-            BtnActualizar.Cursor = System.Windows.Input.Cursors.Hand;
-            BtnActualizar.Background = Pincel(0x2A, 0x12, 0x15);
-            BtnActualizar.BorderBrush = Pincel(0xF8, 0x71, 0x71);
-            BtnActualizar.Foreground = Pincel(0xFC, 0xA5, 0xA5);
-            IconoDescarga.Visibility = Visibility.Visible;
-            IconoAlDia.Visibility = Visibility.Collapsed;
-            TxtEtiquetaActualizar.Text = "Reintentar";
-            TxtProgresoPorcentaje.Visibility = Visibility.Collapsed;
-            BarProgreso.Visibility = Visibility.Collapsed;
-            BtnActualizar.ToolTip = mensaje;
-            Log($"[Error updater] {mensaje}");
-        }
-
-        private async void OnActualizarClicked(object sender, RoutedEventArgs e)
-        {
-            // Durante la descarga, el clic cancela (el .part se conserva para reanudar).
-            if (_descargandoActualizacion)
-            {
-                _ctsDescarga?.Cancel();
-                return;
-            }
-
-            // Sin actualización pendiente, el clic sirve para volver a comprobar.
-            if (_updateInfo == null)
-            {
-                _ = CheckUpdatesAsync();
-                return;
-            }
-
-            var info = _updateInfo;
-
-            try
-            {
-                _descargandoActualizacion = true;
-                MostrarActualizadorDescargando();
-
-                // Progreso: barra de 2 px en el borde inferior de la barra + % en el pill.
-                var progreso = new Progress<DownloadProgress>(p =>
-                {
-                    FijarProgreso(p.Percentage);
-                    TxtProgresoPorcentaje.Text = $"{p.Percentage:0} %";
-                });
-
-                _ctsDescarga?.Dispose();
-                _ctsDescarga = new CancellationTokenSource();
-
-                var downloader = new UpdateDownloader();
-                bool success = await downloader.DownloadAsync(info, progreso, _ctsDescarga.Token);
-
-                if (_ctsDescarga.IsCancellationRequested)
-                {
-                    _descargandoActualizacion = false;
-                    MostrarActualizadorDisponible(info);
-                    return;
-                }
-
-                if (!success)
-                {
-                    MostrarActualizadorError(downloader.LastError ??
-                        "No se pudo descargar la actualización. Pulsa «Reintentar».");
-                    return;
-                }
-
-                FijarProgreso(100);
-                TxtProgresoPorcentaje.Text = "100 %";
-                TxtEtiquetaActualizar.Text = "Reiniciando…";
-                BtnActualizar.IsEnabled = false;
-                _descargandoActualizacion = false;
-
-                // Delegar el reemplazo del .exe en el script externo y cerrar limpiamente.
-                string exeActual = Environment.ProcessPath
-                                   ?? Process.GetCurrentProcess().MainModule?.FileName
-                                   ?? "";
-                bool lanzado = UpdateApplier.ApplyPendingUpdate(exeActual);
-                if (!lanzado)
-                {
-                    MostrarActualizadorError("La actualización se descargó pero no pudo aplicarse automáticamente.");
-                    return;
-                }
-
-                Application.Current.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                MostrarActualizadorError($"Error durante la actualización: {ex.Message}");
-            }
-#endif
-#if GODOT_SOURCE_PREVIEW
-            _rutaDatosGodot = Path.Combine(
-                AppContext.BaseDirectory, "preview_userdata", "Godot", "app_userdata", "WoldVirtualP2P3D");
-#else
-            _rutaDatosGodot = _sesionSemilla.UserDataActiva;
-#endif
-            _huellaReplicaPublicada = "";
         }
 
         public void MostrarPantallaBienvenida()
@@ -645,6 +506,7 @@ namespace Visor3D
             _p2pServicio?.Dispose();
             _p2pServicio = null;
             DetenerTunelWebNodo();
+            try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             BannerP2P.Visibility = Visibility.Collapsed;
             TxtUrlP2P.Text = "";
             _urlPublica = "";
@@ -703,7 +565,7 @@ namespace Visor3D
 
         private void OnCrearCuentaClicked(object sender, RoutedEventArgs e)
         {
-            _ = EntrarAlMetaverso();
+            EntrarAlMetaverso();
         }
 
         // --- Actualizacion Oficial: Lucia 3D y Servidor Blockchain
@@ -717,7 +579,8 @@ namespace Visor3D
             lock (_candadoBlockchain)
             {
                 if (_tareaBlockchain is { IsCompleted: false }) return _tareaBlockchain;
-                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result) return t;
+                if (_tareaBlockchain is { Status: TaskStatus.RanToCompletion } t && t.Result
+                    && _servidorBlockchain.EstaEnLinea) return t;
                 _tareaBlockchain = IniciarServidorBlockchainAsync();
                 return _tareaBlockchain;
             }
@@ -737,11 +600,6 @@ namespace Visor3D
                     ok = await _servidorBlockchain.ConsultarSaludAsync();
                 if (ok)
                 {
-                    // Subrutina de persistencia: la blockchain local debe quedar
-                    // encendida. Si el script se cae por un error propio, el
-                    // supervisor lo vuelve a levantar; ademas el proceso se
-                    // lanzo desacoplado del visor y sobrevive a su cierre.
-                    _servidorBlockchain.IniciarSupervisor();
                     TxtEstadoServidorBlockchain.Text = $"⚡ Servidor Blockchain Oficial: Puerto 8545 ACTIVO ({_servidorBlockchain.TotalBloques} bloques)";
                     IndicadorServidorLed.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     TxtEstadoBlockchainTop.Text = $"⚡ Blockchain: 8545 ({_servidorBlockchain.TotalBloques} blk)";
@@ -820,11 +678,12 @@ namespace Visor3D
             }
         }
 
-        private async Task EntrarAlMetaverso()
+        private async void EntrarAlMetaverso()
         {
             try
             {
-                if (!_servidorBlockchain.EstaEnLinea)
+                if (!_servidorBlockchain.EstaEnLinea
+                    || !(await _servidorBlockchain.ConsultarSaludAsync()))
                 {
                     TxtEstadoP2P.Text = "⚡ Encendiendo servidor blockchain oficial...";
                     await IniciarBlockchainUnaVezAsync();
@@ -861,7 +720,7 @@ namespace Visor3D
                 _ = EstablecerTunelEfimeroAsync();
                 string uuid = ObtenerUuidDelPerfil(usuario);
                 _origenReplicaMundo = !string.IsNullOrWhiteSpace(uuid) ? uuid : usuario;
-                IniciarP2P(usuario);
+                _ = IniciarP2P(usuario);
                 IniciarChatSesion(usuario, uuid);
             }
             catch (Exception ex)
@@ -893,7 +752,7 @@ namespace Visor3D
             }
             else
             {
-                _ = EntrarAlMetaverso();
+                EntrarAlMetaverso();
             }
         }
 
@@ -1351,8 +1210,6 @@ namespace Visor3D
                     "Error al importar", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
-
-        #endregion
 
         private void OnAccederClicked(object sender, RoutedEventArgs e)
         {
@@ -2461,6 +2318,8 @@ namespace Visor3D
                         BordeEstadoP2P.Background = new System.Windows.Media.SolidColorBrush(
                             System.Windows.Media.Color.FromRgb(6, 78, 59));
                     });
+                    // El anfitrión abre su túnel: emite la señal que inicia la cadena P2P.
+                    _p2pServicio.EmitirSenalLocal();
                 };
 
                 // Reconexión automática del túnel: informar en la barra de estado.
@@ -2503,6 +2362,15 @@ namespace Visor3D
                     });
                 };
 
+                // Cadena P2P: cada eslabón firmado se refleja en la barra de estado.
+                _p2pServicio.SenalCadenaNueva += senal =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        TxtEstadoP2P.Text = $"🔗 Cadena P2P · eslabón #{senal.Secuencia} · {senal.Usuario}";
+                    });
+                };
+
                 await _p2pServicio.IniciarAsync();
                 IniciarReplicaMundo();
 
@@ -2510,7 +2378,12 @@ namespace Visor3D
                 // llega desde una invitación reutiliza el túnel activo de Lucía y no crea
                 // un segundo endpoint para la misma sesión.
                 if (string.IsNullOrWhiteSpace(_urlAmigoPendiente))
+                {
                     _ = EstablecerTunelEfimeroAsync();
+                    // Si ya hay URL de control (portal), el anfitrión emite su señal de
+                    // inmediato; si la URL llega con el túnel, la emite UrlTunnelLista.
+                    _p2pServicio.EmitirSenalLocal();
+                }
 
                 // Si había URL de invitación, preparar el enlace al anfitrión raíz.
                 if (!string.IsNullOrWhiteSpace(_urlAmigoPendiente))
@@ -4494,7 +4367,7 @@ namespace Visor3D
                 _enlaceCompartible = EnlaceInvitacion(pubUrl);
                 Dispatcher.Invoke(() =>
                 {
-                    TxtEstadoP2P.Text = "🌍 Túnel público activo";
+                    TxtEstadoP2P.Text = TextoEstadoTunelActivo();
                     GuardarP2PSessionConfig();
                     MostrarEnlacePublico(pubUrl);
                     BtnWebNodo.Content = "🌐 WebNodo (Online)";
@@ -4533,72 +4406,50 @@ namespace Visor3D
                 int webPort = portalLocal.Puerto;
                 string proveedorDeseado = Environment.GetEnvironmentVariable("WVP_TUNNEL_PROVIDER") ?? "";
 
-                // Opción 1: cloudflared (si no se forzó "ssh")
-                string? cfExe = proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : await BuscarODescargarCloudflaredAsync(token);
-                if (cfExe != null && !token.IsCancellationRequested)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando cloudflared en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        cfExe,
-                        $"tunnel --url http://127.0.0.1:{webPort} --http-host-header 127.0.0.1:{webPort} --no-autoupdate",
-                        @"https://[\w\-]+\.trycloudflare\.com",
-                        12000,
-                        token,
-                        detalle => fallosProveedor["Cloudflare"] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
-                    {
-                        if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
-                        {
-                            if (ActivarTunelVerificado(res.Process, res.Url, "🌍 Túnel público activo", "WebNodo público activo", token))
-                                return;
-                        }
-                        else
-                        {
-                            MatarProcesoSilencioso(res.Process);
-                            if (token.IsCancellationRequested) return;
-                            fallosProveedor["Cloudflare"] = "El túnel publicó URL pero no respondió el portal WebNodo.";
-                        }
-                    }
-                }
-                else if (cfExe == null && !proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallosProveedor["Cloudflare"] = "No se pudo localizar o ejecutar cloudflared.exe.";
-                }
+                // Asegura cloudflared (lo descarga si falta) para que el catálogo pueda resolverlo;
+                // así el catálogo es la única fuente de argumentos, patrón y timeout (hallazgo H-08).
+                if (!proveedorDeseado.Equals("ssh", StringComparison.OrdinalIgnoreCase))
+                    await BuscarODescargarCloudflaredAsync(token);
 
-                if (token.IsCancellationRequested) return;
-
-                // Opción 2: SSH reverso (serveo.net / localhost.run)
-                string sshExe = @"C:\Windows\System32\OpenSSH\ssh.exe";
-                if (!File.Exists(sshExe)) sshExe = "ssh";
-
-                var candidates = new[]
-                {
-                    new { Name = "localhost.run", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} nokey@localhost.run", Pat = @"https://[\w\-]+\.lhr\.life" },
-                    new { Name = "serveo.net", Args = $"-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:{webPort} serveo.net", Pat = @"https://[\w\-]+\.serveo\.net" }
-                };
-
-                foreach (var c in candidates)
+                // Candidatos (Cloudflare primero, luego SSH) desde el catálogo único. El portal
+                // local valida la cabecera Host, por eso Cloudflare usa la variante con
+                // --http-host-header.
+                foreach (var c in CatalogoProveedoresTunel.ObtenerCandidatos(cloudflareConHost: true))
                 {
                     if (token.IsCancellationRequested) return;
-                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Name} en puerto {webPort}...");
-                    var res = await TryRunProcessTunnelAsync(
-                        sshExe, c.Args, c.Pat, 23000, token,
-                        detalle => fallosProveedor[c.Name] = detalle);
-                    if (res != null && !string.IsNullOrEmpty(res.Url))
+                    if (c.Ejecutable is null)
                     {
-                        if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
-                        {
-                            if (ActivarTunelVerificado(res.Process, res.Url, $"🌍 Túnel público ({c.Name})", $"WebNodo público ({c.Name})", token))
-                                return;
-                        }
-                        else
-                        {
-                            MatarProcesoSilencioso(res.Process);
-                            if (token.IsCancellationRequested) return;
-                            fallosProveedor[c.Name] = "El túnel publicó URL pero no respondió el portal WebNodo.";
-                        }
+                        fallosProveedor[c.Nombre] = "No se pudo localizar el cliente del túnel.";
+                        continue;
+                    }
+
+                    System.Diagnostics.Debug.WriteLine($"[Tunel] Probando {c.Nombre} en puerto {webPort}...");
+                    var res = await TryRunProcessTunnelAsync(
+                        c.Ejecutable,
+                        string.Format(c.PlantillaArgs, webPort),
+                        c.PatronUrl,
+                        c.TimeoutMs,
+                        token,
+                        detalle => fallosProveedor[c.Nombre] = detalle);
+
+                    if (res == null || string.IsNullOrEmpty(res.Url)) continue;
+
+                    if (await ValidarTunelRecienCreadoAsync(res.Url, webPort, res.Process, token))
+                    {
+                        _proveedorTunelActivo = c.Nombre;
+                        _tunelModoDegradado = !c.EsCloudflare;
+                        if (ActivarTunelVerificado(
+                                res.Process, res.Url,
+                                TextoEstadoTunelActivo(),
+                                $"WebNodo público ({c.Nombre})", token))
+                            return;
+                    }
+                    else
+                    {
+                        MatarProcesoSilencioso(res.Process);
+                        TunnelProcessRegistry.Olvidar(TunelWebNodoSlot);
+                        if (token.IsCancellationRequested) return;
+                        fallosProveedor[c.Nombre] = "El túnel publicó URL pero no respondió el portal WebNodo.";
                     }
                 }
 
@@ -4716,7 +4567,6 @@ namespace Visor3D
             }
 
             _tunnelProcess = proc;
-            TunnelProcessRegistry.Persistir(TunelWebNodoSlot, proc.Id);
             Dispatcher.Invoke(() =>
             {
                 TxtEstadoP2P.Text = textoEstado;
@@ -4732,31 +4582,108 @@ namespace Visor3D
                 try { Clipboard.SetText(pubUrl); } catch { }
             });
             EscribirResultadoValidacion(true, $"Túnel WebNodo activo: {pubUrl}");
-            VigilarCaidaTunelWebNodo(proc, token);
+            VigilarTunelWebNodo(proc, pubUrl, token);
             return true;
         }
 
-        private void VigilarCaidaTunelWebNodo(Process proc, CancellationToken token)
+        /// <summary>
+        /// Vigila el túnel público por sus dos modos de muerte: el proceso del cliente que se
+        /// cae (TT-13) y la URL pública que deja de responder aunque el proceso siga vivo
+        /// (TT-15, p. ej. Cloudflare muere en silencio). Cuando cualquiera de las dos ocurre,
+        /// limpia la URL anunciada y reconecta con una espera aleatoria (±20 %) para no
+        /// reconectar en sincronía con otras instancias (evita "thundering herd").
+        /// </summary>
+        private void VigilarTunelWebNodo(Process proc, string pubUrl, CancellationToken token)
         {
             _ = Task.Run(async () =>
             {
+                using var ctsVigilancia = CancellationTokenSource.CreateLinkedTokenSource(token);
                 try
                 {
-                    await proc.WaitForExitAsync(token).ConfigureAwait(false);
+                    Task muerteProceso = proc.WaitForExitAsync(ctsVigilancia.Token);
+                    Task muerteUrl = VigilanteSaludTunel.VigilarAsync(
+                        ct => RespondeTunelPublicoAsync(pubUrl, ct),
+                        IntervaloSaludTunel, UmbralFallosSaludTunel, ctsVigilancia.Token);
+
+                    await Task.WhenAny(muerteProceso, muerteUrl).ConfigureAwait(false);
+                    ctsVigilancia.Cancel();   // detiene la mitad que no disparó
+
                     if (token.IsCancellationRequested || !ReferenceEquals(_tunnelProcess, proc))
                         return;
+
+                    // Observa ambas mitades para no dejar excepciones sin observar tras cancelar.
+                    await Task.WhenAll(ObservarAsync(muerteProceso), ObservarAsync(muerteUrl))
+                              .ConfigureAwait(false);
+
+                    string causa = muerteProceso.IsCompleted
+                        ? "el proceso del túnel terminó"
+                        : "la URL pública dejó de responder";
+                    TunelLog.Error($"Túnel público caído ({causa}); reconectando.");
 
                     _tunnelProcess = null;
                     App.WebNodo.PublicTunnelUrl = null;
                     Dispatcher.Invoke(() =>
                         TxtEstadoP2P.Text = "🔄 Túnel público interrumpido; reconectando…");
-                    await Task.Delay(3000, token).ConfigureAwait(false);
+
+                    await Task.Delay(
+                        CatalogoProveedoresTunel.ConJitter(TimeSpan.FromSeconds(3)), token)
+                        .ConfigureAwait(false);
                     if (!token.IsCancellationRequested)
                         await EstablecerTunelEfimeroAsync().ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
-                catch { }
+                catch (Exception ex)
+                {
+                    TunelLog.Error($"Vigilante del túnel: {ex.Message}");
+                }
             });
+        }
+
+        /// <summary>
+        /// Sonda HTTP de una sola petición para el health-check del túnel (TT-15). Usa HEAD y,
+        /// si el destino no lo admite (405/501), reintenta con GET. Cualquier fallo se traduce
+        /// en "no responde" (el vigilante decide con el umbral de fallos consecutivos).
+        /// </summary>
+        private async Task<bool> RespondeTunelPublicoAsync(string pubUrl, CancellationToken token)
+        {
+            string sonda = $"{pubUrl.TrimEnd('/')}/api/p2p-status";
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(2200);
+                using (var head = new HttpRequestMessage(HttpMethod.Head, sonda))
+                using (var resp = await HttpSondaTunel.SendAsync(head, cts.Token).ConfigureAwait(false))
+                {
+                    if (resp.IsSuccessStatusCode) return true;
+                    if ((int)resp.StatusCode is not (405 or 501)) return false;
+                }
+                using var respGet = await HttpSondaTunel.GetAsync(sonda, cts.Token).ConfigureAwait(false);
+                return respGet.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Texto de estado del túnel público que distingue Cloudflare de un respaldo SSH gratuito
+        /// (modo degradado, TT-18). Se muestra en la barra de estado del visor.
+        /// </summary>
+        private string TextoEstadoTunelActivo()
+        {
+            if (string.IsNullOrWhiteSpace(_proveedorTunelActivo))
+                return "🌍 Túnel público activo";
+            return _tunelModoDegradado
+                ? $"⚠️ Modo degradado · SSH gratuito ({_proveedorTunelActivo})"
+                : $"🌍 Túnel público ({_proveedorTunelActivo})";
+        }
+
+        /// <summary>Espera una tarea descartando su excepción (observa para no dejarla huérfana).</summary>
+        private static async Task ObservarAsync(Task tarea)
+        {
+            try { await tarea.ConfigureAwait(false); }
+            catch { /* intencional: se observa la tarea solo para descartar su excepción */ }
         }
 
         private static void MatarProcesoSilencioso(Process? proc)
@@ -4786,8 +4713,10 @@ namespace Visor3D
             string exe, string args, string urlPattern, int timeoutMs, CancellationToken token,
             Action<string>? onDiagnostic = null)
         {
+            // El PID lo persiste el propio runner (slot "webnodo") en cuanto arranca el
+            // cliente: así el proceso no queda huérfano si el visor muere durante la validación.
             return await Visor3D.Services.P2PIPFS.EphemeralTunnelRunner.StartAsync(
-                exe, args, urlPattern, timeoutMs, token, onDiagnostic);
+                exe, args, urlPattern, timeoutMs, token, TunelWebNodoSlot, onDiagnostic);
         }
 
         private async Task<string?> BuscarODescargarCloudflaredAsync(CancellationToken token)
