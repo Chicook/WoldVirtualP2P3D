@@ -304,6 +304,8 @@ namespace Visor3D.RedP2P
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            if (cand.EsCloudflare)
+                EstadoSesionTunel.AplicarPerfilEfimero(psi);
 
             Process? proc = null;
             IDisposable? turno = null;

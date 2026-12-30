@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using Visor3D.Seguridad.Blindaje;
+using Visor3D.Services;
 
 namespace Visor3D.RedP2P
 {
@@ -115,10 +116,43 @@ namespace Visor3D.RedP2P
             }
         }
 
-        private static readonly Lazy<IdentidadNodo> _compartida =
-            new(() => CargarOCrear(null), LazyThreadSafetyMode.ExecutionAndPublication);
+        private static readonly object _syncCompartida = new();
+        private static IdentidadNodo? _compartida;
 
-        public static IdentidadNodo Compartida => _compartida.Value;
+        public static IdentidadNodo Compartida
+        {
+            get
+            {
+                lock (_syncCompartida)
+                {
+                    return _compartida ??= CargarOCrear(null);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Olvida la identidad compartida en memoria y borra la persistida para que la próxima
+        /// sesión genere una identidad nueva (sin historial de la anterior). Devuelve la ruta
+        /// borrada si existía, o <c>null</c>.
+        /// </summary>
+        public static string? OlvidarCompartida()
+        {
+            lock (_syncCompartida)
+            {
+                _compartida = null;
+            }
+            string ruta = RutaPorDefecto;
+            try
+            {
+                if (File.Exists(ruta))
+                {
+                    File.Delete(ruta);
+                    return ruta;
+                }
+            }
+            catch (Exception ex) { VisorLog.FalloMudo(ex); }
+            return null;
+        }
 
         public static IdentidadNodo CargarOCrear(string? ruta = null)
         {

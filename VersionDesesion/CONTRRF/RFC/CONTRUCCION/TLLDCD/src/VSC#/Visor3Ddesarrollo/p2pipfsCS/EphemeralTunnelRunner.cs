@@ -28,7 +28,7 @@ namespace Visor3D.Services.P2PIPFS
 
             try
             {
-                process = Process.Start(new ProcessStartInfo
+                var psi = new ProcessStartInfo
                 {
                     FileName = exe,
                     Arguments = args,
@@ -36,7 +36,10 @@ namespace Visor3D.Services.P2PIPFS
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     CreateNoWindow = true
-                });
+                };
+                if (Path.GetFileNameWithoutExtension(exe).Contains("cloudflared", StringComparison.OrdinalIgnoreCase))
+                    Visor3D.RedP2P.Tuneles.EstadoSesionTunel.AplicarPerfilEfimero(psi);
+                process = Process.Start(psi);
                 if (process == null) return null;
 
                 using var scanCts = CancellationTokenSource.CreateLinkedTokenSource(token);
