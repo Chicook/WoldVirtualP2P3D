@@ -487,3 +487,23 @@ Petición del dueño: que el flujo de la cadena efímera use Cloudflare directam
 | `dotnet test Tests/Visor3DTests.csproj -p:SkipGodotAssets=true --filter "CadenaEfimeraTests|CatalogoTunelesTests|TunelTests|RotacionTunelesTests"` (`DOTNET_ROLL_FORWARD=Major`) | **57/57 superadas**, incluidos `Solo_cloudflare_devuelve_unicamente_quick_tunnel_sin_cuarentena_por_fallos`, `Gestor_de_cadena_queda_restringido_a_cloudflare_y_el_normal_conserva_el_catalogo` y las aserciones de `RedP2PServicio`/`P2PWebNode` |
 | `dotnet build -c Release --no-incremental` en `VSC#/servidor` + `verificar_servidor.py` | **0 errores, 0 advertencias**; **157 OK, 0 FALLO** de 157 |
 | Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src`; sin bump de versión, sin etiquetas, sin release, sin comentarios GitHub |
+
+### 13.6 Sesión sin historial — cloudflared efímero y purga al cerrar sesión (30-12-2026)
+
+Petición del dueño: «cada vez que se cierre sesión, que no haya historial de sesión anterior para que no reconozca el mismo PC en Cloudflare». Cada sesión arranca cloudflared con un perfil aislado propio y, al cerrar sesión, se borra todo lo persistido por la sesión; la siguiente sesión estrena identidad de nodo (nuevo `nodo_id`/clave ECDSA P-256).
+
+| Pieza | Cambio |
+|---|---|
+| `RedP2P/Tuneles/EstadoSesionTunel.cs` (nuevo) | `CarpetaCloudflareSesion()` (carpeta temporal única por proceso `%TEMP%/WoldVirtualP2P3D/cf-sesion-<guid>`, override `WVP_CLOUDFLARE_SESION_DIR`); `AplicarPerfilEfimero(ProcessStartInfo)` redirige solo al proceso hijo `HOME`/`USERPROFILE` a esa carpeta y `APPDATA`/`LOCALAPPDATA` a su interior (`AppData/Roaming`, `AppData/Local`), de modo que cloudflared no lee ni escribe `%USERPROFILE%\.cloudflared` ni comparte estado entre sesiones; `LimpiarHistorialSesion()` idempotente y best-effort borra: carpeta efímera de cloudflared, `%USERPROFILE%\.cloudflared`, `%LOCALAPPDATA%\cloudflared`, todos los `tunnel-*.pid`, la identidad del nodo, `canal_local.json` y `p2p_session.json` (perfil local y Godot). Conserva `cloudflared.exe` (binario, no es identidad). Respeta overrides `WVP_PROFILE_ROOT`/`WVP_GODOT_USERDATA_ROOT`/`WVP_CLOUDFLARE_HOME`/`WVP_CANAL_LOCAL_RUTA`/`WVP_IDENTIDAD_RUTA`/`WVP_TUNNEL_PID_DIR` |
+| `RedP2P/SenalTunel.cs` | `IdentidadNodo.Compartida` pasa de `Lazy<T>` a caché con bloqueo para poder olvidarla; nuevo `IdentidadNodo.OlvidarCompartida()` limpia la caché en memoria y borra el `identidad_nodo.json` persistido (devuelve la ruta borrada o `null`) |
+| `RedP2P/TunnelProcessRegistry.cs` | Nuevo `OlvidarTodos()`: borra todos los `tunnel-*.pid` de la carpeta de PIDs y devuelve las rutas eliminadas |
+| Lanzadores de cloudflared | `P2PTunnelManager.EjecutarIntentoAsync` y `GestorProcesosTunel.IniciarAsync` aplican `AplicarPerfilEfimero` cuando el proveedor es Cloudflare; `p2pipfsCS/EphemeralTunnelRunner.StartAsync` lo aplica cuando el ejecutable es cloudflared (túnel heredado del visor) |
+| Cierre de sesión | `RedP2PServicio.Dispose()`, `P2PWebNode.Stop()` y `MainWindow` (`Closing` y `MostrarPantallaBienvenida`) llaman a `EstadoSesionTunel.LimpiarHistorialSesion()`; `ReiniciarConexionAsync` (reinicio a mitad de sesión) no purga identidad para no romper la cadena vigente |
+| Pruebas | `Tests/EstadoSesionTunelTests.cs` (nuevo, `[Collection("Tuneles")]`): perfil aislado del usuario, purga completa + rotación de `NodoId` + idempotencia, conservación de `cloudflared.exe` y del resto del perfil; `EntornoAisladoSesion` aísla todas las rutas por variables de entorno y `CadenaEfimeraTests` lo usa para que el `Dispose` del servicio nunca toque el perfil real |
+
+| Verificación declarada | Resultado medido |
+|---|---|
+| `dotnet test Tests/Visor3DTests.csproj -p:SkipGodotAssets=true --filter "EstadoSesionTunelTests|CadenaEfimeraTests|CatalogoTunelesTests|RotacionTunelesTests|TunelTests|SenalTunelTests"` (`DOTNET_ROLL_FORWARD=Major`) | **60/60 superadas** |
+| Suite completa `dotnet test Tests/Visor3DTests.csproj -p:SkipGodotAssets=true` | **240/241**; único fallo `AppExtractorTests.CacheValida_SeReutilizaSinExtraer`, preexistente y ambiental (también falla aislado: con `SkipGodotAssets=true` no se copian los assets de Godot que necesita `AppExtractor.EnsureExtracted`); sin relación con este cambio |
+| `dotnet build -c Release --no-incremental` en `VSC#/servidor` + `verificar_servidor.py` | **0 errores, 0 advertencias**; **157 OK, 0 FALLO** de 157 (`SenalTunel.cs` se enlaza como fuente en el servidor y compila con `OlvidarCompartida`) |
+| Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src`; sin bump de versión, sin etiquetas, sin release, sin comentarios GitHub |
