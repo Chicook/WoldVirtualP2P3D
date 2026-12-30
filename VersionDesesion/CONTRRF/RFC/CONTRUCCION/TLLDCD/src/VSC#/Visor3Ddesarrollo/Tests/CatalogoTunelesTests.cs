@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Linq;
 using Visor3D.RedP2P;
+using Visor3D.RedP2P.Tuneles;
 using Xunit;
 
 namespace Visor3D.Tests
@@ -49,6 +50,39 @@ namespace Visor3D.Tests
                 Assert.DoesNotContain("localhost:{0}", candidato.PlantillaArgs);
                 Assert.Contains("127.0.0.1:{0}", candidato.PlantillaArgs);
             }
+        }
+
+        [Fact]
+        public void Solo_cloudflare_devuelve_unicamente_quick_tunnel_sin_cuarentena_por_fallos()
+        {
+            var solo = CatalogoProveedoresTunel.ObtenerSoloCloudflare();
+            var unico = Assert.Single(solo);
+            Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare, unico.Clave);
+            Assert.True(unico.EsCloudflare);
+            Assert.Contains("trycloudflare", unico.PatronUrl);
+            Assert.Contains("tunnel --no-autoupdate", unico.PlantillaArgs);
+            Assert.Equal(int.MaxValue, unico.UmbralFallos);
+            Assert.True(unico.CuarentenaEfectiva <= TimeSpan.FromSeconds(30));
+            Assert.DoesNotContain(solo, p => p.PlantillaArgs.Contains("StrictHostKeyChecking", StringComparison.Ordinal));
+
+            var rotador = new RotadorTuneles(solo);
+            ProveedorTunel? siguiente = rotador.Siguiente();
+            Assert.NotNull(siguiente);
+            Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare, siguiente!.Value.Clave);
+            for (int i = 0; i < 50; i++) Assert.False(rotador.RegistrarFallo(unico.Clave, "transitorio"));
+            Assert.False(rotador.EnCuarentena(unico.Clave));
+        }
+
+        [Fact]
+        public void Gestor_de_cadena_queda_restringido_a_cloudflare_y_el_normal_conserva_el_catalogo()
+        {
+            using var cadena = new P2PTunnelManager(puertoLocal: 0, soloCloudflare: true);
+            Assert.True(cadena.SoloCloudflare);
+            Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare, Assert.Single(cadena.RotadorPruebas.Proveedores).Clave);
+
+            using var normal = new P2PTunnelManager(puertoLocal: 0);
+            Assert.False(normal.SoloCloudflare);
+            Assert.True(normal.RotadorPruebas.Proveedores.Count >= 2);
         }
     }
 }

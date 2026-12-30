@@ -222,6 +222,9 @@ namespace Visor3D.Tests
                 using var servicio = new RedP2PServicio("usuario2", puertoPropio, iniciarTunelPropio: false,
                     servidorCadena: urlPadre, identidad: idHijo);
                 servicio.EstablecerUrlControlPropia("https://hijo.example.com");
+                Assert.True(servicio.Tunel.SoloCloudflare);
+                Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare,
+                    Assert.Single(servicio.Tunel.RotadorPruebas.Proveedores).Clave);
 
                 bool unido = await servicio.ConectarAlTunelPadreAsync(urlPadre);
                 Assert.True(unido, servicio.UltimoErrorCadena);
@@ -267,6 +270,9 @@ namespace Visor3D.Tests
                 Assert.Null(nodo.ObtenerSenalActual());
                 Assert.Null(nodo.UrlTunelPublica);
                 Assert.False(nodo.IsTunnelActive);
+                Assert.True(nodo.TunelPruebas.SoloCloudflare);
+                Assert.Equal(CatalogoProveedoresTunel.ClaveCloudflare,
+                    Assert.Single(nodo.TunelPruebas.RotadorPruebas.Proveedores).Clave);
             }
             finally
             {

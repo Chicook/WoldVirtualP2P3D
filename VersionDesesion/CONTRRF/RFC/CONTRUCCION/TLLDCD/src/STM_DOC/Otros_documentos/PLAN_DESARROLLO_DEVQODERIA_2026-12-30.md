@@ -469,3 +469,21 @@ Flujo objetivo del dueño: usuario 1 inicia sesión en el visor, crea su túnel 
 | `dotnet test Tests/Visor3DTests.csproj -p:SkipGodotAssets=true --filter …CadenaEfimeraTests` (`DOTNET_ROLL_FORWARD=Major`) | **5/5 superadas** (`Tests/CadenaEfimeraTests.cs`: génesis+3 usuarios encadenados, rechazos, anti-replay/firma falsa/reinicio, `RedP2PServicio` contra stub loopback que sirve `/api/p2p-status` y recibe `/api/cadena/eslabon`, `P2PWebNode` sin túnel con `TunelId` válido y `senal` nula) |
 | Regresión P2P/túneles/replica/RedLan/catálogo/WebNodo/LucIA/descubrimiento | **129/129 superadas**. Se corrigió de paso la deriva preexistente R-06: `WoldVirtual3DP2P3D/webnodo/{fallback.py,public/index.html}` sincronizados byte a byte desde la fuente canónica `webnodo/` (drift desde el commit `620e4fd3` del 21-12) |
 | Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src`; sin bump de versión, sin etiquetas, sin release, sin comentarios GitHub |
+
+### 13.5 Ajuste F8 — cadena efímera directa por Cloudflare Quick Tunnel (30-12-2026)
+
+Petición del dueño: que el flujo de la cadena efímera use Cloudflare directamente. Reconfigurado sin tocar el catálogo de respaldo de los demás motores:
+
+| Pieza | Cambio |
+|---|---|
+| `RedP2P/CatalogoProveedoresTunel.cs` | Nuevo `ObtenerSoloCloudflare()`: devuelve únicamente el proveedor `cloudflare` (Quick Tunnel, `--no-autoupdate`, patrón `*.trycloudflare.com`), siempre presente aunque `cloudflared.exe` falte porque `P2PTunnelManager.AsegurarCloudflaredAsync` lo descarga al primer intento; `UmbralFallos=int.MaxValue` y cuarentena de 20 s para que un fallo transitorio no deje la cadena sin túnel (solo un 429 explícito enfría brevemente) |
+| `RedP2P/P2PTunnelManager.cs` | Constructor acepta `soloCloudflare: bool = false` (crea el `RotadorTuneles` con `ObtenerSoloCloudflare()`); propiedad `SoloCloudflare`; el camino sin rotación (`WVP_TUNNEL_ROTATION=0`) ahora usa `_rotador.Proveedores` en vez de releer el catálogo completo |
+| `RedP2P/RedP2PServicio.cs` | El túnel de control del nodo P2P (señal/eslabón de la cadena) se crea con `soloCloudflare: true` |
+| `p2pipfsCS/P2PWebNode.cs` | El túnel del portal WebNodo se crea con `soloCloudflare: true`; `TunelPruebas` interno para pruebas |
+| Demás motores (`LucIAValidacionManager`, `P2PTunnelSupervisor`, `MainWindow`) | Sin cambios: siguen con el catálogo de respaldo (Cloudflare primero y SSH si hace falta) |
+
+| Verificación declarada | Resultado medido |
+|---|---|
+| `dotnet test Tests/Visor3DTests.csproj -p:SkipGodotAssets=true --filter "CadenaEfimeraTests|CatalogoTunelesTests|TunelTests|RotacionTunelesTests"` (`DOTNET_ROLL_FORWARD=Major`) | **57/57 superadas**, incluidos `Solo_cloudflare_devuelve_unicamente_quick_tunnel_sin_cuarentena_por_fallos`, `Gestor_de_cadena_queda_restringido_a_cloudflare_y_el_normal_conserva_el_catalogo` y las aserciones de `RedP2PServicio`/`P2PWebNode` |
+| `dotnet build -c Release --no-incremental` en `VSC#/servidor` + `verificar_servidor.py` | **0 errores, 0 advertencias**; **157 OK, 0 FALLO** de 157 |
+| Alcance | Solo rama `DevQoderIA`, solo `TLLDCD/src`; sin bump de versión, sin etiquetas, sin release, sin comentarios GitHub |

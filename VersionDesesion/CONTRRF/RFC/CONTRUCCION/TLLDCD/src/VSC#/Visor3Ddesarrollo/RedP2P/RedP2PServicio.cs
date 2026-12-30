@@ -105,7 +105,8 @@ namespace Visor3D.RedP2P
             string configurado = servidorCadena ?? Environment.GetEnvironmentVariable("WVP_SERVIDOR_URL") ?? "";
             _servidorCadena = (string.IsNullOrWhiteSpace(configurado) ? ServidorCadenaPorDefecto : configurado).Trim().TrimEnd('/');
             Nodo = new P2PNodo(puertoLocal, nombreUsuario);
-            Tunel = new P2PTunnelManager(puertoLocal);
+            // Cadena efímera: el túnel de control va directo por Cloudflare Quick Tunnel.
+            Tunel = new P2PTunnelManager(puertoLocal, soloCloudflare: true);
 
             Tunel.UrlObtenida += url =>
             {

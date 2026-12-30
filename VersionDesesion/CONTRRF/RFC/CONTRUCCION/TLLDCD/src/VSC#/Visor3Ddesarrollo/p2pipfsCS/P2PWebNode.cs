@@ -55,6 +55,8 @@ namespace Visor3D.Services.P2PIPFS
         /// <summary>Identificador efímero del túnel usado para firmar la señal WVP-TUNEL-V1.</summary>
         public string TunelId => _tunelId;
 
+        internal P2PTunnelManager TunelPruebas => _tunel;
+
         /// <summary>URL pública del túnel WebNodo, o null si no hay túnel activo.</summary>
         public string? UrlTunelPublica { get { lock (_senalSync) return _urlTunel; } }
 
@@ -106,7 +108,7 @@ namespace Visor3D.Services.P2PIPFS
             // TimeOut global generoso para archivos grandes
             _http.Timeout = TimeSpan.FromMinutes(20);
 
-            _tunel = new P2PTunnelManager(Port, "webnodo", "/status");
+            _tunel = new P2PTunnelManager(Port, "webnodo", "/status", soloCloudflare: true);
             _tunel.UrlObtenida += OnTunelUrlObtenida;
             _tunel.TunnelMuerto += OnTunelCaido;
             _tunel.Reintentando += (intento, espera) => LogStatus($"Reintentando túnel ({intento}) en {espera} s...");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -109,16 +110,24 @@ namespace Visor3D.RedP2P
         }
 
         public P2PTunnelManager(int puertoLocal = -1, string? slot = null, string rutaSalud = "/",
-            RotadorTuneles? rotador = null, Func<VerificadorSalud>? fabricaSalud = null)
+            RotadorTuneles? rotador = null, Func<VerificadorSalud>? fabricaSalud = null, bool soloCloudflare = false)
         {
             if (puertoLocal < 0) puertoLocal = ConfigRed.PuertoApiP2P;
             PuertoLocal = puertoLocal;
+            SoloCloudflare = soloCloudflare;
             // Un slot por instancia/servicio: varios túneles no deben pisarse el PID persistido.
             _slot = string.IsNullOrWhiteSpace(slot) ? $"p2p-{puertoLocal}" : slot.Trim();
             _rutaSalud = string.IsNullOrWhiteSpace(rutaSalud) ? "/" : (rutaSalud.StartsWith('/') ? rutaSalud : "/" + rutaSalud);
-            _rotador = rotador ?? new RotadorTuneles();
+            _rotador = rotador ?? (soloCloudflare
+                ? new RotadorTuneles(CatalogoProveedoresTunel.ObtenerSoloCloudflare())
+                : new RotadorTuneles());
             _fabricaSalud = fabricaSalud;
         }
+
+        /// <summary>True si el gestor está restringido a Cloudflare Quick Tunnel (flujo de cadena efímera).</summary>
+        public bool SoloCloudflare { get; }
+
+        internal RotadorTuneles RotadorPruebas => _rotador;
 
         /// <summary>
         /// Arranca (de forma no bloqueante) el bucle de vigilancia del túnel. Es idempotente:
@@ -189,8 +198,11 @@ namespace Visor3D.RedP2P
                 }
                 else
                 {
-                    // Canario revertido (WVP_TUNNEL_ROTATION=0): ciclado clásico sin cuarentenas.
-                    var candidatos = CatalogoProveedoresTunel.ObtenerCandidatos();
+                    // Canario revertido (WVP_TUNNEL_ROTATION=0): ciclado clásico sin cuarentenas,
+                    // respetando el catálogo efectivo del gestor (p. ej. solo Cloudflare en la cadena).
+                    IReadOnlyList<ProveedorTunel> candidatos = _rotador.Proveedores.Count > 0
+                        ? _rotador.Proveedores
+                        : CatalogoProveedoresTunel.ObtenerCandidatos();
                     cand = candidatos[idxLegacy % candidatos.Count];
                     idxLegacy++;
                 }
