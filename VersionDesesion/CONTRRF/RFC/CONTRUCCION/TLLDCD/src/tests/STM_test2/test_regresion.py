@@ -65,6 +65,11 @@ def test_sin_sintaxis_rota_en_todo_el_src():
     for p in SRC_DIR.rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        # 2026-12-14 (F12): Actualizaciones/ guarda snapshots congelados de
+        # releases (gitignored, p. ej. DAOLCDM...v2.9.7.exe/fuentes_devdao);
+        # su BOM heredado es deuda F8, no código vivo del árbol.
+        if "Actualizaciones" in p.parts:
+            continue
         try:
             # utf-8-sig descarta un BOM inicial: Python lo acepta como fuente valida
             # (lo hace compile()), asi que no es un error de sintaxis real.

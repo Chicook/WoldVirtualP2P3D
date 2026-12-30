@@ -109,6 +109,7 @@ namespace Visor3D
                 var lan = await DescubrimientoP2P.BuscarEnLanAsync(incluirPropio: true);
                 _nodosRedLan = lan.Nodos;
                 _puertosRedLan = lan.Puertos;
+                _puertosApiRedLan = lan.PuertosApi;
                 _indiceNodoSeleccionado = 0;
                 errorLan = lan.Error;
 
@@ -413,40 +414,11 @@ namespace Visor3D
 
         public static bool TryParseConnectionTarget(string input, out string host, out int port)
         {
-            host = "";
-            port = 8911; // WebSocket del motor Godot (TCP)
-            if (string.IsNullOrWhiteSpace(input)) return false;
-
-            string s = input.Trim().Trim('"', '\'');
-            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
-            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
-            else if (s.StartsWith("woldvirtual://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(14);
-
-            int slashIdx = s.IndexOf('/');
-            if (slashIdx >= 0) s = s.Substring(0, slashIdx);
-
-            int colonIdx = s.LastIndexOf(':');
-            if (colonIdx >= 0 && colonIdx < s.Length - 1)
-            {
-                string portPart = s.Substring(colonIdx + 1);
-                if (int.TryParse(portPart, out int parsedPort))
-                {
-                    // Si el puerto recibido es el del WebNodo HTTP (3030-3040) o de la API P2P (7890),
-                    // el tráfico del motor Godot viaja por WebSocket (TCP 8911) del anfitrión.
-                    if ((parsedPort >= 3030 && parsedPort <= 3040) || parsedPort == 7890 || parsedPort == 80 || parsedPort == 443)
-                    {
-                        port = 8911;
-                    }
-                    else
-                    {
-                        port = parsedPort;
-                    }
-                }
-                s = s.Substring(0, colonIdx);
-            }
-
-            host = s.Trim();
-            return !string.IsNullOrEmpty(host);
+            if (string.IsNullOrWhiteSpace(destino)) return destino;
+            if (destino.Contains("://")) return destino;
+            if (!TryParseConnectionTarget(destino, out string host, out _)) return destino;
+            int puertoApi = _puertosApiRedLan.TryGetValue(host, out int pa) ? pa : ConfigRed.PuertoApiP2P;
+            return $"http://{host}:{puertoApi}";
         }
 
         /// <summary>

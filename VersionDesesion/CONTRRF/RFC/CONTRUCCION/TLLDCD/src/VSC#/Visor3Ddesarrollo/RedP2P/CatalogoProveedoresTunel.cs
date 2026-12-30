@@ -167,6 +167,16 @@ namespace Visor3D.RedP2P
                 VidaMaxima: TimeSpan.FromMinutes(60),
                 RenovarAntes: TimeSpan.FromMinutes(5)));
             lista.Add(new ProveedorTunel(
+                ClaveSrvUs, "srv.us", ssh,
+                $"{OpcionesSsh} -R 1:localhost:{{0}} srv.us",
+                PatronSrvUs, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClavePinggy, "Pinggy", ssh,
+                $"-p 443 {OpcionesSsh} -R0:localhost:{{0}} free.pinggy.io",
+                PatronPinggy, TimeoutSshMs, false,
+                VidaMaxima: TimeSpan.FromMinutes(60),
+                RenovarAntes: TimeSpan.FromMinutes(5)));
+            lista.Add(new ProveedorTunel(
                 ClaveLocalhostRun, "localhost.run", ssh,
                 $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} nokey@localhost.run",
                 PatronLocalhostRun, TimeoutSshMs, false));
