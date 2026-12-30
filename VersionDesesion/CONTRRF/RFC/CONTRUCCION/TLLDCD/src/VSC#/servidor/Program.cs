@@ -20,7 +20,11 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 builder.Services.AddSingleton<BlockchainModule>();
 builder.Services.AddSingleton<DaoModule>();
 builder.Services.AddSingleton<TunnelModule>();
-builder.Services.AddSingleton<SesionModule>();
+builder.Services.AddSingleton<SesionModule>(_ =>
+{
+    var archivo = Environment.GetEnvironmentVariable("WVP_SESIONES_FILE");
+    return string.IsNullOrWhiteSpace(archivo) ? new SesionModule() : new SesionModule(archivo);
+});
 builder.Services.AddSingleton<LuciaModule>();
 builder.Services.AddSingleton<BlockchainOficialModule>();
 builder.Services.AddSingleton<PsnrlModule>();
