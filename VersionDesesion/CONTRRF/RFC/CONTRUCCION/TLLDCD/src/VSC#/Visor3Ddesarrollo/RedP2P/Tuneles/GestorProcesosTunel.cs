@@ -121,6 +121,8 @@ namespace Visor3D.RedP2P.Tuneles
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            if (proveedor.EsCloudflare)
+                EstadoSesionTunel.AplicarPerfilEfimero(psi);
 
             var regex = new Regex(
                 proveedor.PatronUrl,

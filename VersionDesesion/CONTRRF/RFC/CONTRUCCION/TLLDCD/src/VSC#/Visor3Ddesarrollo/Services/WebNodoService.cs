@@ -13,6 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Visor3D.RedP2P;
+using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {
@@ -106,18 +107,6 @@ namespace Visor3D.Services
                 PublicarCanalLocal();
             }
         }
-
-        /// <summary>Señal de invitación propia en JSON, servida en GET /api/senal.</summary>
-        public string? SenalJson { get; set; }
-
-        /// <summary>Proveedor dinámico de la señal; se evalúa en cada GET /api/senal y /api/p2p-status.</summary>
-        public Func<string?>? ProveedorSenalJson { get; set; }
-
-        /// <summary>Despachador en memoria de rutas DAO remotas autenticadas por invitación.</summary>
-        public Func<string, string, JsonElement, object?>? ProcesadorDao { get; set; }
-
-        /// <summary>Disparado cuando otro nodo publica su señal en este portal.</summary>
-        public event Action<string?>? SenalRecibida;
 
         /// <summary>True si el túnel del portal corre en modo degradado (SSH gratuito) vs Cloudflare (T2-06).</summary>
         public bool IsDegradedMode { get; set; }
@@ -480,7 +469,8 @@ namespace Visor3D.Services
         }
 
         // La página y los estáticos NO se limitan: solo /api/* y /descargar.
-        private static readonly HttpClient _httpControlP2P = new() { Timeout = TimeSpan.FromSeconds(8) };
+        // El proxy de control no sigue redirecciones para evitar saltos a destinos no previstos.
+        private static readonly HttpClient _httpControlP2P = HttpClientesVisor.ObtenerSinRedireccion(TimeSpan.FromSeconds(8));
         private static readonly RateLimiter _limiteApi = new();
         private static readonly RateLimiter _limiteDescarga = new();
         private static readonly RateLimiter _limiteApreturaLocal = new();
@@ -695,7 +685,7 @@ namespace Visor3D.Services
                 {
                     try
                     {
-                        int intPort = port + ConfigRed.DesplazamientoProxyInterno;
+                        int intPort = port + 100;
                         var candidateHttp = new HttpListener();
                         candidateHttp.Prefixes.Add($"http://localhost:{intPort}/");
                         candidateHttp.Prefixes.Add($"http://127.0.0.1:{intPort}/");
@@ -897,26 +887,15 @@ namespace Visor3D.Services
                 }
                 catch (Exception ex)
                 {
-                    // El cliente cierra la conexion a mitad del puente con normalidad;
-                    // sin traza no se distingue eso de un fallo real del proxy.
-                    VisorLog.Warn($"Puente WebSocket interrumpido: {ex.GetType().Name}: {ex.Message}");
+                    VisorLog.Error("WebNodo: error en ProxyLoop", ex);
                 }
             }
         }
 
-        /// <summary>
-        /// Compara dos tokens en tiempo constante. Un Equals ordinal permite
-        /// reconstruir el token byte a byte midiendo los tiempos de respuesta.
-        /// </summary>
-        private static bool TokenValido(string? recibido, string? esperado)
-        {
-            if (recibido is null || esperado is null) return false;
-            return CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(recibido),
-                Encoding.UTF8.GetBytes(esperado));
-        }
+        private static int FindBytes(byte[] src, byte[] pattern) =>
+            FindBytes(src, src.Length, pattern);
 
-        private static int FindBytes(byte[] src, byte[] pattern)
+        private static int FindBytes(byte[] src, int length, byte[] pattern)
         {
             if (length > src.Length) length = src.Length;
             for (int i = 0; i <= length - pattern.Length; i++)
@@ -1039,6 +1018,10 @@ namespace Visor3D.Services
                 var req = ctx.Request;
                 var res = ctx.Response;
                 var path = req.Url?.AbsolutePath ?? "/";
+                // HttpListener rechaza con ProtocolViolationException cualquier byte escrito
+                // en un HEAD (Content-Length forzado a 0): los health-check de los túneles
+                // usan HEAD, así que se conserva la longitud anunciada pero sin cuerpo.
+                bool esHead = string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase);
                 CabecerasSeguras.AplicarApi(res);
                 // Marca de identificación del nodo en toda respuesta HTTP del portal.
                 res.AddHeader("X-WVP-Servicio", SenalTunel.Servicio);
@@ -1064,7 +1047,7 @@ namespace Visor3D.Services
                     // SesionSegura es fail-closed: si TokenInvitacion estuviera vacío
                     // o mal formado, la comparación se deniega en lugar de aceptar.
                     string? invitacion = req.QueryString["invitacion"];
-                    if (!TokenValido(invitacion, TokenInvitacion))
+                    if (!SesionSegura.CredencialCoincide(TokenInvitacion, invitacion))
                     {
                         AuditoriaBlindaje.Amenaza("WebNodo", "ws_invitacion_invalida", $"{req.RemoteEndPoint} {path}");
                         VisorLog.Warn($"WS rechazado por invitación no válida desde {req.RemoteEndPoint} ({path})");
@@ -1140,7 +1123,7 @@ namespace Visor3D.Services
                     if (!_limiteApreturaLocal.Permitir(ipApretura, 20, TimeSpan.FromMinutes(1)))
                     {
                         VisorLog.Warn($"429 en {path} para {ipApretura}");
-                        await Responder429Async(res, 30);
+                        await Responder429Async(res, 30, esHead);
                         return;
                     }
                     byte[] cuerpoApretura;
@@ -1177,47 +1160,22 @@ namespace Visor3D.Services
                     return;
                 }
 
-                // /api/p2p-status y /api/senal son señales públicas de presencia.
-                // La URL de invitación solo se devuelve a quien presenta token válido.
-                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase)
-                    || (path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase) && req.HttpMethod == "GET");
-                bool esSenalPost = path.Equals("/api/senal", StringComparison.OrdinalIgnoreCase)
-                    && req.HttpMethod == "POST";
-                bool esRutaDao = path.Equals("/api/session/connect", StringComparison.OrdinalIgnoreCase)
-                    || path.Equals("/api/dao/register", StringComparison.OrdinalIgnoreCase)
-                    || path.Equals("/api/dao/heartbeat", StringComparison.OrdinalIgnoreCase)
-                    || path.Equals("/api/dao/members", StringComparison.OrdinalIgnoreCase);
-                if (esRutaDao || esSenalPost)
-                {
-                    // Rutas de la cadena/DAO: las llama otro visor, no la página del portal.
-                    // Se autentican por la invitación de la sesión (query o cabecera) o por
-                    // el token local de la API; ambos con comparación en tiempo constante.
-                    string? invReq = req.QueryString["invitacion"];
-                    if (string.IsNullOrWhiteSpace(invReq))
-                        invReq = req.Headers["X-WVP-Invitacion"];
-                    bool autorizadoInv = TokenValido(invReq, TokenInvitacion);
-                    bool autorizadoToken = TokenValido(req.QueryString["token"], _apiToken);
-                    if (ProcesadorDao == null || (!autorizadoInv && !autorizadoToken))
-                    {
-                        AuditoriaBlindaje.Amenaza("WebNodo", "dao_no_autorizado", $"{req.RemoteEndPoint} {path}");
-                        res.StatusCode = 403;
-                        var prohibidoDao = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
-                        res.ContentType = "application/json";
-                        res.ContentLength64 = prohibidoDao.Length;
-                        await res.OutputStream.WriteAsync(prohibidoDao, 0, prohibidoDao.Length);
-                        return;
-                    }
-                }
-                else if (!consultaPresencia &&
+                // /api/* exige el token de esta sesión (evita llamadas cruzadas desde webs ajenas).
+                // Excepción: /api/p2p-status es la señal de presencia que otro visor consulta
+                // antes de entrar. Solo devuelve si el nodo está en línea y su propio túnel,
+                // que su página ya publica; no expone la API de descarga ni la invitación
+                // salvo que el llamador acredite el token de sesión o una invitación válida.
+                bool consultaPresencia = path.Equals("/api/p2p-status", StringComparison.OrdinalIgnoreCase);
+                if (!consultaPresencia &&
                     path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-                    !TokenValido(req.QueryString["token"], _apiToken))
+                    !SesionSegura.CredencialCoincide(_apiToken, req.QueryString["token"]))
                 {
                     AuditoriaBlindaje.Amenaza("WebNodo", "api_token_invalido", $"{req.RemoteEndPoint} {path}");
                     res.StatusCode = 403;
                     var prohibido = Encoding.UTF8.GetBytes("{\"error\":\"forbidden\"}");
                     res.ContentType = "application/json";
                     res.ContentLength64 = prohibido.Length;
-                    await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(prohibido, 0, prohibido.Length);
                     return;
                 }
 
@@ -1228,7 +1186,7 @@ namespace Visor3D.Services
                     !_limiteApi.Permitir(ipCliente, 120, TimeSpan.FromMinutes(1)))
                 {
                     VisorLog.Warn($"429 en {path} para {ipCliente}");
-                    await Responder429Async(res, 30);
+                    await Responder429Async(res, 30, esHead);
                     return;
                 }
 
@@ -1239,7 +1197,7 @@ namespace Visor3D.Services
                         !_descargaUnica.Wait(0))
                     {
                         VisorLog.Warn($"429 en descarga para {ipCliente}");
-                        await Responder429Async(res, 60);
+                        await Responder429Async(res, 60, esHead);
                         return;
                     }
                     reservaDescarga = true;
@@ -1268,7 +1226,7 @@ namespace Visor3D.Services
                     }
                     var bytes = Encoding.UTF8.GetBytes(html);
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else if (path == "/metaverso.jpg")
                 {
@@ -1277,7 +1235,7 @@ namespace Visor3D.Services
                     {
                         res.ContentType = "image/jpeg";
                         res.ContentLength64 = bytes.Length;
-                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                        if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                     }
                     else
                     {
@@ -1301,7 +1259,7 @@ namespace Visor3D.Services
                         res.AddHeader("Content-Disposition", $"attachment; filename=\"{nombreDescarga}\"");
                         using var fs = File.OpenRead(origen);
                         res.ContentLength64 = fs.Length;
-                        await fs.CopyToAsync(res.OutputStream);
+                        if (!esHead) await fs.CopyToAsync(res.OutputStream);
                     }
                     else
                     {
@@ -1333,114 +1291,32 @@ namespace Visor3D.Services
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-                }
-                else if (path == "/api/senal" && req.HttpMethod == "POST")
-                {
-                    using var lectorSenal = new StreamReader(req.InputStream, Encoding.UTF8);
-                    string cuerpoSenal = await lectorSenal.ReadToEndAsync();
-                    if (string.IsNullOrWhiteSpace(cuerpoSenal))
-                    {
-                        string cuerpoSenal = await LimitesEntrada.LeerTextoAsync(
-                            req.InputStream, LimitesEntrada.MaxCuerpoApi, CancellationToken.None).ConfigureAwait(false);
-                        using var docSenal = LimitesEntrada.ParsearJson(cuerpoSenal, LimitesEntrada.MaxCuerpoApi);
-                        if (!LimitesEntrada.EsObjetoJson(docSenal.RootElement))
-                        {
-                            var error = Encoding.UTF8.GetBytes("{\"error\":\"senal invalida\"}");
-                            res.StatusCode = 400;
-                            res.ContentType = "application/json; charset=utf-8";
-                            res.ContentLength64 = error.Length;
-                            await res.OutputStream.WriteAsync(error, 0, error.Length);
-                        }
-                        else
-                        {
-                            SenalRecibida?.Invoke(cuerpoSenal);
-                            var ok = Encoding.UTF8.GetBytes("{\"status\":\"ok\"}");
-                            res.ContentType = "application/json; charset=utf-8";
-                            res.ContentLength64 = ok.Length;
-                            await res.OutputStream.WriteAsync(ok, 0, ok.Length);
-                        }
-                    }
-                    catch (EntradaInvalidaException exLimite)
-                    {
-                        AuditoriaBlindaje.Amenaza("WebNodo", "senal_cuerpo_invalido", exLimite.Message);
-                        res.StatusCode = 413;
-                    }
-                }
-                else if (path == "/api/senal")
-                {
-                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "{}";
-                    if (Encoding.UTF8.GetByteCount(senalViva) > LimitesEntrada.MaxCuerpoApi)
-                        senalViva = "{}";
-                    var bytesSenal = Encoding.UTF8.GetBytes(senalViva);
-                    res.ContentType = "application/json; charset=utf-8";
-                    res.ContentLength64 = bytesSenal.Length;
-                    await res.OutputStream.WriteAsync(bytesSenal, 0, bytesSenal.Length);
-                }
-                else if (esRutaDao && ProcesadorDao != null)
-                {
-                    string cuerpoStr = "";
-                    if (req.HasEntityBody)
-                    {
-                        using var lectorDao = new StreamReader(req.InputStream, Encoding.UTF8);
-                        cuerpoStr = await lectorDao.ReadToEndAsync();
-                    }
-                    var bodyRemoto = InyectarMarcaRemota(cuerpoStr);
-                    object? respuestaDao = ProcesadorDao(req.HttpMethod.ToUpperInvariant(), path, bodyRemoto);
-                    if (respuestaDao == null)
-                    {
-                        res.StatusCode = 404;
-                        var err = Encoding.UTF8.GetBytes("{\"error\":\"not_found\"}");
-                        res.ContentType = "application/json; charset=utf-8";
-                        res.ContentLength64 = err.Length;
-                        await res.OutputStream.WriteAsync(err, 0, err.Length);
-                    }
-                    else
-                    {
-                        var bytes = JsonSerializer.SerializeToUtf8Bytes(respuestaDao);
-                        res.ContentType = "application/json; charset=utf-8";
-                        res.ContentLength64 = bytes.Length;
-                        await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-                    }
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else if (path == "/api/p2p-status")
                 {
                     var tunnel = string.IsNullOrWhiteSpace(_publicTunnelUrl) ? "" : _publicTunnelUrl;
                     string? hostRaiz = req.QueryString["host"];
                     string? invitacionRecibida = req.QueryString["invitacion"];
-                    bool puedeInvitar = TokenValido(invitacionRecibida, TokenInvitacion);
-                    string senalViva = ProveedorSenalJson?.Invoke() ?? SenalJson ?? "";
-                    object? senal = null;
-                    if (!string.IsNullOrWhiteSpace(senalViva))
-                    {
-                        try
-                        {
-                            using var docSenal = JsonDocument.Parse(senalViva);
-                            senal = docSenal.RootElement.Clone();
-                        }
-                        catch (JsonException)
-                        {
-                            senal = null;
-                        }
-                    }
-                    string urlMundoLimpia = string.IsNullOrWhiteSpace(UrlMundo)
-                        ? (string.IsNullOrWhiteSpace(tunnel) ? "" : tunnel.Replace("https://", "wss://").Replace("http://", "ws://"))
-                        : UrlMundo!;
+                    string? tokenRecibido = req.QueryString["token"];
+                    var estado = ConstruirEstadoP2P(tunnel, hostRaiz, invitacionRecibida, tokenRecibido, TokenInvitacion, _apiToken);
+                    var senal = ObtenerSenalActual();
+                    object? senalPublica = senal?.AObjetoPublico();
                     var payload = new
                     {
-                        online = !string.IsNullOrWhiteSpace(tunnel),
-                        tunnel_url = tunnel,
-                        url_mundo = urlMundoLimpia,
-                        senal,
-                        invitacion_url = puedeInvitar
-                            ? ConstruirEnlaceInvitacion(tunnel, hostRaiz, TokenInvitacion)
-                            : "",
-                        timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
+                        online = estado.Online,
+                        tunnel_url = estado.TunnelUrl,
+                        invitacion_url = estado.InvitacionUrl,
+                        timestamp = estado.Timestamp,
+                        servicio = SenalTunel.Servicio,
+                        protocolo = SenalTunel.Protocolo,
+                        nodo_id = NodoId,
+                        senal = senalPublica
                     };
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
                     res.ContentType = "application/json; charset=utf-8";
                     res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    if (!esHead) await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 else
                 {
@@ -1450,9 +1326,9 @@ namespace Visor3D.Services
             }
             catch (Exception ex)
             {
-                VisorLog.Error("Fallo sirviendo la peticion HTTP", ex);
+                VisorLog.Error("WebNodo: error procesando la petición", ex);
                 try { ctx.Response.StatusCode = 500; }
-                catch (Exception ex2) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", ex2); }
+                catch (Exception exStatusCode) { VisorLog.Error("WebNodo: error estableciendo StatusCode 500", exStatusCode); }
             }
             finally
             {
@@ -1466,33 +1342,72 @@ namespace Visor3D.Services
             }
         }
 
-        private static JsonElement InyectarMarcaRemota(string cuerpoJson)
+        private static bool EsTokenInvitacion(string? token) => CriptoSegura.EsTokenHex(token);
+
+        /// <summary>
+        /// Construye el estado P2P que publica <c>/api/p2p-status</c>.
+        ///
+        /// Jerarquía de credenciales (fail-closed):
+        ///   · <c>online</c>       → señal de presencia; no requiere credencial.
+        ///   · <c>tunnel_url</c>  → lo revela la credencial PÚBLICA de la API
+        ///                          (embebida en el propio HTML del portal) o la
+        ///                          invitación de sesión.
+        ///   · <c>invitacion_url</c> → lo revela EXCLUSIVAMENTE la invitación de
+        ///                          sesión. El token público de la API no sirve aquí:
+        ///                          está en la página que sirve cualquiera, y el
+        ///                          token de invitación gobierna el proxy WebSocket,
+        ///                          el plano de control /p2p y la API del nodo P2P.
+        /// </summary>
+        /// <remarks>
+        /// Spanish: Construye el estado P2P que publica <c>/api/p2p-status</c>.
+        /// La credencial pública de la API (embebida en el HTML del portal) NO puede
+        /// revelar el token de invitación de sesión: solo la invitación válida lo hace.
+        /// 
+        /// English: Builds the P2P state published by <c>/api/p2p-status</c>.
+        /// The public API credential (embedded in the portal HTML) CANNOT reveal the
+        /// session invitation token: only a valid invitation does.
+        /// </remarks>
+        internal static (bool Online, string TunnelUrl, string InvitacionUrl, string Timestamp) ConstruirEstadoP2P(
+            string? tunnel, string? hostRaiz, string? invitacionRecibida, string? tokenRecibido,
+            string? tokenInvitacion, string? apiToken)
         {
-            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-            if (!string.IsNullOrWhiteSpace(cuerpoJson))
+            bool online = !string.IsNullOrWhiteSpace(tunnel);
+            string tunnelUrl = tunnel?.Trim() ?? "";
+
+            // Credencial publica: sirve para la superficie /api/*, no para material
+            // secreto. Se valida para dejar rastro de intentos con credenciales
+            // invalidas, aunque no condicione la respuesta.
+            bool credencialApi = SesionSegura.CredencialCoincide(apiToken, tokenRecibido);
+            if (!credencialApi && !string.IsNullOrWhiteSpace(tokenRecibido))
+                AuditoriaBlindaje.Amenaza("WebNodo", "api_token_invalido_consulta_estado", "p2p-status");
+
+            // Credencial secreta: la invitacion de sesion de esta sesion.
+            bool invitacionValida = SesionSegura.CredencialCoincide(tokenInvitacion, invitacionRecibida);
+
+            // El tunel NO es un secreto: es la direccion publica del portal, ya
+            // visible en la pagina que sirve el propio portal y en el enlace que
+            // se comparte. Ocultarlo dejaba sin URL al HUD del mundo, que la
+            // consulta sin credencial para pintar el boton "WebNodo".
+            // Lo que SI es secreto es el token de invitacion: eso solo se
+            // entrega a quien presenta una invitacion valida.
+            string tunnelVisible = tunnelUrl;
+
+            string invitacion = "";
+            if (online && invitacionValida)
             {
-                try
-                {
-                    using var doc = JsonDocument.Parse(cuerpoJson);
-                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                    {
-                        foreach (var prop in doc.RootElement.EnumerateObject())
-                            dict[prop.Name] = prop.Value.Clone();
-                    }
-                }
-                catch (JsonException) { /* intencional: cuerpo JSON inválido se sustituye por objeto con marca remota */ }
+                string token = tokenInvitacion!;
+                invitacion = ConstruirEnlaceInvitacion(tunnelUrl, hostRaiz, token);
             }
-            dict["remoto"] = true;
-            return JsonSerializer.SerializeToElement(dict);
+            return (online, tunnelVisible, invitacion, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
         }
 
         private static string ConstruirEnlaceInvitacion(string tunnel, string? hostRaiz, string token)
         {
-            if (string.IsNullOrWhiteSpace(tunnel)) return "";
+            if (string.IsNullOrWhiteSpace(tunnel) || !CriptoSegura.EsTokenHex(token)) return "";
+            if (!UrlSegura.EsUrlHttpValida(tunnel, out Uri? tunnelUri) || tunnelUri == null) return "";
             var enlace = new StringBuilder(tunnel.TrimEnd('/', '?', '&'));
             char separador = '?';
-            if (Uri.TryCreate(hostRaiz, UriKind.Absolute, out var hostUri) &&
-                (hostUri.Scheme == Uri.UriSchemeHttp || hostUri.Scheme == Uri.UriSchemeHttps) &&
+            if (UrlSegura.EsUrlHttpValida(hostRaiz, out Uri? hostUri) && hostUri != null &&
                 !string.Equals(hostUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
                     tunnel.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
             {
@@ -1504,49 +1419,83 @@ namespace Visor3D.Services
             return enlace.ToString();
         }
 
+        private static readonly HashSet<string> SubrutasControlPermitidas = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "/", "/ping", "/info", "/peer", "/presencia", "/salida", "/estado"
+        };
+
         /// <summary>
         /// Reverse proxy HTTP mínimo hacia el plano de control P2P interno. Solo
         /// transporta JSON; los upgrades WebSocket se gestionan en la rama anterior.
         /// </summary>
-        private static async Task ProxyControlP2PAsync(HttpListenerContext ctx, string path)
+        private async Task ProxyControlP2PAsync(HttpListenerContext ctx, string path, string invitacionRecibida, string tokenSesion)
         {
             var req = ctx.Request;
             var res = ctx.Response;
             string subruta = path.Length <= 4 ? "/" : path.Substring(4);
             if (!subruta.StartsWith("/", StringComparison.Ordinal)) subruta = "/" + subruta;
+            if (subruta.Length > 1) subruta = subruta.TrimEnd('/');
+
+            string metodo = req.HttpMethod ?? "";
+            if (!metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) &&
+                !metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
+            {
+                res.StatusCode = 405;
+                res.StatusDescription = "Method Not Allowed";
+                return;
+            }
+            if (!SubrutasControlPermitidas.Contains(subruta) ||
+                !UrlSegura.EsRutaWebPermitida(subruta) ||
+                (req.Url?.Query?.Length ?? 0) > LimitesEntrada.MaxUrl)
+            {
+                AuditoriaBlindaje.Amenaza("WebNodo", "p2p_subruta_invalida", subruta);
+                res.StatusCode = 400;
+                res.StatusDescription = "Bad Request";
+                return;
+            }
+
             string consulta = req.Url?.Query ?? "";
             int puertoControl = 7890;
-            if (int.TryParse(Environment.GetEnvironmentVariable("WVP_P2P_CONTROL_PORT"), out int configurado) && configurado > 0)
+            if (int.TryParse(Environment.GetEnvironmentVariable("WVP_P2P_CONTROL_PORT"), out int configurado) &&
+                configurado > 0 && configurado <= 65535)
                 puertoControl = configurado;
             string destino = $"http://127.0.0.1:{puertoControl}{subruta}{consulta}";
 
             try
             {
-                using var mensaje = new HttpRequestMessage(new HttpMethod(req.HttpMethod), destino);
-                if (!MetodoHttpSinCuerpo(req.HttpMethod))
+                using var mensaje = new HttpRequestMessage(new HttpMethod(metodo), destino);
+                // La invitación llega validada desde el portal; se reenvía siempre al nodo local
+                // para que su API P2P pueda exigir su propia credencial de sesión.
+                mensaje.Headers.TryAddWithoutValidation(UrlSegura.CabeceraInvitacion,
+                    string.IsNullOrWhiteSpace(tokenSesion) ? invitacionRecibida : tokenSesion);
+                if (!MetodoHttpSinCuerpo(metodo))
                 {
-                    byte[] cuerpo;
-                    using (var ms = new MemoryStream())
-                    {
-                        await req.InputStream.CopyToAsync(ms);
-                        cuerpo = ms.ToArray();
-                    }
+                    byte[] cuerpo = await LimitesEntrada.LeerBytesAsync(
+                        req.InputStream, LimitesEntrada.MaxCuerpoControlP2P, CancellationToken.None);
                     mensaje.Content = new ByteArrayContent(cuerpo);
                     if (!string.IsNullOrWhiteSpace(req.ContentType))
                         mensaje.Content.Headers.TryAddWithoutValidation("Content-Type", req.ContentType);
                 }
 
                 using var remota = await _httpControlP2P.SendAsync(mensaje, HttpCompletionOption.ResponseContentRead);
-                byte[] bytes = await remota.Content.ReadAsByteArrayAsync();
+                byte[] bytes = await LimitesEntrada.LeerRespuestaBytesAsync(
+                    remota.Content, LimitesEntrada.MaxRespuestaProxy);
                 res.StatusCode = (int)remota.StatusCode;
                 res.ContentType = remota.Content.Headers.ContentType?.ToString() ?? "application/json; charset=utf-8";
                 res.ContentLength64 = bytes.Length;
                 await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
             }
+            catch (EntradaInvalidaException ex)
+            {
+                AuditoriaBlindaje.Amenaza("WebNodo", "p2p_cuerpo_excesivo", ex.Message);
+                res.StatusCode = 413;
+                res.StatusDescription = "Payload Too Large";
+            }
             catch (Exception ex)
             {
+                VisorLog.Error("WebNodo: plano de control P2P no disponible", ex);
                 res.StatusCode = 503;
-                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible", detalle = ex.Message }));
+                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "control_p2p_no_disponible" }));
                 res.ContentType = "application/json; charset=utf-8";
                 res.ContentLength64 = bytes.Length;
                 await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
@@ -1584,7 +1533,7 @@ namespace Visor3D.Services
             }
         }
 
-        private static async Task Responder429Async(HttpListenerResponse res, int segundos)
+        private static async Task Responder429Async(HttpListenerResponse res, int segundos, bool esHead)
         {
             try
             {
@@ -1593,7 +1542,7 @@ namespace Visor3D.Services
                 var cuerpo = Encoding.UTF8.GetBytes("{\"error\":\"rate_limited\"}");
                 res.ContentType = "application/json";
                 res.ContentLength64 = cuerpo.Length;
-                await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
+                if (!esHead) await res.OutputStream.WriteAsync(cuerpo, 0, cuerpo.Length);
             }
             catch (Exception ex)
             {

@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SesionUnica
 {

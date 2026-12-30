@@ -7,7 +7,7 @@ using WoldVirtual.Servidor.Modulos.Ipc;
 
 var builder = WebApplication.CreateBuilder(args);
 var port = int.TryParse(Environment.GetEnvironmentVariable("WVP_PORT"), out var configuredPort)
-    ? configuredPort : 8766;
+    ? configuredPort : 8765;
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 builder.Services.AddSingleton<BlockchainModule>();

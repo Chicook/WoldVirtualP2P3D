@@ -502,7 +502,7 @@ func _iniciar_como_servidor(reutilizar: bool = false):
 	_broadcast_roster()
 	# En modo local no hay anfitrión que anunciar en p2p_session.json.
 	if not modo_local:
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 
 func _on_connected_fail():
 	_fallo_migracion = true
@@ -982,7 +982,7 @@ func _promover_a_servidor() -> void:
 	_roster = {new_id: {"order": 0, "url": _mi_url, "ip": _mi_ip, "nick": _mi_nick}}
 	_next_order = 1
 	_broadcast_roster()
-	_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+	_escribir_host_sesion(_mi_url)
 	print("[Migracion] Ahora soy el anfitrion. next_island_index=", next_island_index)
 	_migrando = false
 
@@ -1269,7 +1269,7 @@ func _actualizar_mi_url() -> void:
 		if _roster.has(mid):
 			_roster[mid]["url"] = _mi_url
 			_broadcast_roster()
-		_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)
+		_escribir_host_sesion(_mi_url)
 	elif _mi_id > 0:
 		rpc_id(1, "_reportar_direccion", _mi_url, _mi_ip)
 
@@ -1383,5 +1383,10 @@ func _iniciar_lan_beacon() -> void:
 
 func _emitir_beacon_lan() -> void:
 	if _beacon_udp and multiplayer.is_server():
-		var msg := ("WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]).to_utf8_buffer()
-		_beacon_udp.put_packet(msg)
+		var texto := "WOLDVIRTUAL_HOST_WS_%d_API_%d" % [PUERTO_WS, Red.puerto_api_desde_ws(PUERTO_WS)]
+		var huella := Red.nodo_id_local_corto()
+		if not huella.is_empty():
+			texto += "_N_" + huella
+		var msg := texto.to_utf8_buffer()
+		if msg.size() <= Red.BALIZA_MAX_BYTES:
+			_beacon_udp.put_packet(msg)

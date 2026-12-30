@@ -290,8 +290,6 @@ namespace Visor3D.Seguridad.SesionUnica
         /// <summary>
         /// Verifica que el MAC del mensaje es válido con el secreto de sesión dado.
         /// También comprueba que el nonce no haya sido usado previamente (anti-replay).
-        /// El consumo del nonce es atómico (<c>TryAdd</c>): dos peticiones concurrentes
-        /// con el mismo nonce no pueden pasar ambas (review PR #203 #3).
         /// </summary>
         public static bool VerificarMacMensaje(MensajeIpc msg, byte[] secretoSesion)
         {
@@ -299,13 +297,16 @@ namespace Visor3D.Seguridad.SesionUnica
 
             try
             {
-                var macEsperado = ComputarMacMensaje(msg, secretoSesion);
-                var macRecibido = Convert.FromBase64String(msg.Mac);
+                if (!MacMensajeValido(msg, secretoSesion)) return false;
 
-                bool valido = CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido) &&
-                              _noncesUsados.TryAdd(msg.Nonce, DateTime.UtcNow);
+                // Anti-replay: solo se consume el nonce cuando la firma ya es válida.
+                if (!ConsumirNonce(msg.Nonce))
+                {
+                    Debug.WriteLine("[IpcCanalSeguro] Nonce repetido detectado — posible replay.");
+                    return false;
+                }
 
-                return valido;
+                return true;
             }
             catch(Exception ex){
                 Debug.WriteLine($"[IpcCanalSeguro] VerificarMacMensaje error: {ex.Message}");
@@ -465,13 +466,7 @@ namespace Visor3D.Seguridad.SesionUnica
                 var respuesta = JsonSerializer.Deserialize<RespuestaIpc>(respJson);
                 if (respuesta is null) return null;
 
-                if (!string.Equals(respuesta.Nonce, challenge.Nonce, StringComparison.Ordinal))
-                {
-                    Debug.WriteLine("[IpcCanalSeguro] La respuesta no corresponde al challenge.");
-                    return null;
-                }
-
-                // Verificar MAC de la respuesta.
+                // Verificar MAC de la respuesta y que corresponde a este challenge.
                 if (!VerificarMacRespuesta(respuesta, secretoSesion))
                 {
                     Debug.WriteLine("[IpcCanalSeguro] MAC de respuesta inválido.");
@@ -553,6 +548,13 @@ namespace Visor3D.Seguridad.SesionUnica
                     if (!CriptoSegura.IgualesTiempoConstante(msg.Nonce ?? "", nonce))
                     {
                         await EnviarRespuestaError(pipe, "Nonce no coincide con challenge.", secreto, nonce, ct)
+                              .ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (!ConsumirNonce(msg.Nonce))
+                    {
+                        await EnviarRespuestaError(pipe, "MAC inválido o nonce repetido.", secreto, nonce, ct)
                               .ConfigureAwait(false);
                         return;
                     }
@@ -661,13 +663,9 @@ namespace Visor3D.Seguridad.SesionUnica
             if (resp is null || secreto is null || secreto.Length == 0) return false;
             try
             {
-                var macRecibido = Convert.FromBase64String(resp.Mac ?? string.Empty);
-                using var hmac = new HMACSHA256(secreto);
-                var macEsperado = hmac.ComputeHash(
-                    Encoding.UTF8.GetBytes(resp.Nonce + resp.Ok.ToString() + resp.Payload));
-
-                // Tiempo constante: un Equals ordinal filtra el MAC byte a byte.
-                return CryptographicOperations.FixedTimeEquals(macEsperado, macRecibido);
+                if (string.IsNullOrWhiteSpace(resp.Mac) || resp.Mac.Length > 256) return false;
+                string datos = (resp.Nonce ?? "") + resp.Ok.ToString() + (resp.Payload ?? "");
+                return CriptoSegura.VerificarHmacBase64(secreto, datos, resp.Mac);
             }
             catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); return false; }
         }

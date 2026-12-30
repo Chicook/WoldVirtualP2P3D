@@ -10,8 +10,8 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Seguridad.Blindaje;
 using Microsoft.Win32;
+using Visor3D.Services;
 
 namespace Visor3D.Seguridad.SMTPLC
 {
@@ -282,11 +282,10 @@ namespace Visor3D.Seguridad.SMTPLC
             {
                 try
                 {
-                    var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+                    var response = await http.GetAsync(url, ct);
                     if (response.IsSuccessStatusCode)
                     {
-                        json = await HttpClientesVisor.LeerTextoAcotado(
-                            http, response, LimitesEntrada.MaxCuerpoPresencia, ct);
+                        json = await response.Content.ReadAsStringAsync(ct);
                         break;
                     }
                 }

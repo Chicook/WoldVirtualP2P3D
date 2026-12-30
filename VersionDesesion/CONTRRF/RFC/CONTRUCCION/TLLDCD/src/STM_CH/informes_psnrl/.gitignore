@@ -1,0 +1,4 @@
+# Informes efimeros de PSNRL: salida de runtime que se regenera en cada
+# cierre de sesion. Solo se versiona esta regla.
+*
+!.gitignore

@@ -115,7 +115,9 @@ def test_tabla_godot_y_csharp_coinciden_numero_a_numero():
         assert valor_cs == PUERTOS[clave], f"{nombre_cs} dejó de valer {PUERTOS[clave]}"
 
 
-@pytest.mark.xfail(strict=True, reason="U4 (ConfigRed) sin aterrizar en esta base (deuda 2026-12-02)")
+# Triaje xfail 2026-12-30 (F6.3): ChunkManager.gd ya consume Red.PUERTO_WS y
+# Red.PUERTO_BEACON (Red.gd los declara); la prueba pasa de verdad y se quita
+# el xfail. Los otros cinco tests U4 siguen xfail: ConfigRed.cs no existe aún.
 def test_chunkmanager_y_sonda_no_repiten_el_literal_del_motor():
     """Los consumidores Godot leen el puerto de Red, no su propia copia."""
     cm = _leer(SRC_DIR / "MTBGT" / "WoldVirtualP2P3D" / "gdscrip" / "ChunkManager.gd")
@@ -191,5 +193,5 @@ def test_los_dos_visores_delegan_el_parser_de_destino():
     # Y el parser compartido entiende los cinco esquemas, incluidos ws:// y wss://.
     cs = _leer(CONFIG_CS)
     cuerpo = cs.split("public static bool ProbarDestino", 1)[1]
-    for esquema in ("https", "http", "woldvirtual", "wss", "ws"):
-        assert f'"{esquema}"' in cuerpo, f"ProbarDestino dejó de aceptar {esquema}"
+    for esquema in ("https://", "http://", "woldvirtual://", "wss://", "ws://"):
+        assert f'"{esquema}"' in cuerpo, f"ProbarDestino dejó de recortar {esquema}"

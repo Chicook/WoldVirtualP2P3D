@@ -53,8 +53,7 @@ _DQ3_SIN_DECISION = pytest.mark.xfail(
 
 def test_version_json_existe_y_es_semver():
     datos = version_unica.leer()
-    # Las releases publicadas usan cuatro partes (p. ej. v2.9.12.3); se acepta x.y.z y x.y.z.w.
-    assert re.match(r"^\d+\.\d+\.\d+(?:\.\d+)?$", str(datos["version"])), datos["version"]
+    assert re.match(r"^\d+\.\d+\.\d+$", str(datos["version"])), datos["version"]
     assert datos["motor"], "el campo «motor» no puede estar vacio"
 
 
@@ -145,24 +144,10 @@ def test_fijar_no_rebaja_ni_repite_el_numero(tmp_path, monkeypatch):
 
 
 def test_fijar_exige_x_y_z(tmp_path, monkeypatch):
-    """Se aceptan x.y.z y x.y.z.w (las tags reales llevan cuatro partes); se rechaza el resto."""
     _arbol_aislado(tmp_path, monkeypatch)
-    for invento in ("2.8", "v2.8.0", "2.8.0-beta", ""):
+    for invento in ("2.8", "v2.8.0", "2.8.0-beta", "2.8.0.1", ""):
         with pytest.raises(ValueError, match="x.y.z"):
             version_unica.fijar(invento)
-
-
-def test_clave_normaliza_tres_partes_a_cuatro():
-    """`2.9.12` y `2.9.12.0` representan el mismo punto de orden de release."""
-    assert version_unica._clave("2.9.12") == (2, 9, 12, 0)
-    assert version_unica._clave("2.9.12.0") == (2, 9, 12, 0)
-
-
-def test_clave_ordena_la_cuarta_parte_como_incremento_posterior():
-    """Las tags reales usan cuatro partes; `.3` debe quedar por encima de la base de tres."""
-    assert version_unica._clave("2.9.12.3") > version_unica._clave("2.9.12")
-    assert version_unica._clave("2.9.12.3") > version_unica._clave("2.9.12.2")
-    assert version_unica._clave("2.9.13") > version_unica._clave("2.9.12.3")
 
 
 def test_fijar_valida_el_motor(tmp_path, monkeypatch):

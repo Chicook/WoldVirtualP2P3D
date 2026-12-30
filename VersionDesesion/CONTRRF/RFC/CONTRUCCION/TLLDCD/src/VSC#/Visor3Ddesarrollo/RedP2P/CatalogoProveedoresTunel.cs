@@ -157,6 +157,16 @@ namespace Visor3D.RedP2P
             // IPv4 explícito: el reenvío con "localhost" puede resolver a ::1 mientras el
             // servicio local escucha sólo en 127.0.0.1, y el proveedor devuelve 502.
             lista.Add(new ProveedorTunel(
+                ClaveSrvUs, "srv.us", ssh,
+                $"{OpcionesSsh} -R 1:127.0.0.1:{{0}} srv.us",
+                PatronSrvUs, TimeoutSshMs, false));
+            lista.Add(new ProveedorTunel(
+                ClavePinggy, "Pinggy", ssh,
+                $"-p 443 {OpcionesSsh} -R0:127.0.0.1:{{0}} free.pinggy.io",
+                PatronPinggy, TimeoutSshMs, false,
+                VidaMaxima: TimeSpan.FromMinutes(60),
+                RenovarAntes: TimeSpan.FromMinutes(5)));
+            lista.Add(new ProveedorTunel(
                 ClaveLocalhostRun, "localhost.run", ssh,
                 $"{OpcionesSsh} -R 80:127.0.0.1:{{0}} nokey@localhost.run",
                 PatronLocalhostRun, TimeoutSshMs, false));
@@ -177,6 +187,27 @@ namespace Visor3D.RedP2P
             }
 
             return lista;
+        }
+
+        /// <summary>
+        /// Catálogo restringido al flujo de cadena efímera de túneles: solo Cloudflare
+        /// Quick Tunnel, sin proveedores SSH de respaldo. El proveedor aparece siempre
+        /// (aunque <c>cloudflared.exe</c> aún no esté instalado) porque el motor lo
+        /// descarga al primer intento. Al ser el único proveedor, no se le aplica
+        /// cuarentena por fallos seguidos (solo un 429 explícito lo enfría brevemente)
+        /// para que un fallo transitorio no deje la cadena sin túneles.
+        /// </summary>
+        public static IReadOnlyList<ProveedorTunel> ObtenerSoloCloudflare()
+        {
+            string? cf = ResolverCloudflared();
+            return new[]
+            {
+                new ProveedorTunel(
+                    ClaveCloudflare, "Cloudflare Quick Tunnel", cf ?? "cloudflared",
+                    ArgsCloudflare, PatronCloudflare, TimeoutCloudflareMs, true,
+                    UmbralFallos: int.MaxValue,
+                    Cuarentena: TimeSpan.FromSeconds(20))
+            };
         }
 
         /// <summary>

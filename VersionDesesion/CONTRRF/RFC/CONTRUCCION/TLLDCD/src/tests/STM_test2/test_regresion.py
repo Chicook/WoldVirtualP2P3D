@@ -70,9 +70,7 @@ def test_sin_sintaxis_rota_en_todo_el_src():
         if any(part.lower().endswith(".exe") or part == "Actualizaciones" for part in p.parts):
             continue
         try:
-            # utf-8-sig descarta un BOM inicial: Python lo acepta como fuente valida
-            # (lo hace compile()), asi que no es un error de sintaxis real.
-            ast.parse(p.read_text(encoding="utf-8-sig", errors="replace"))
+            ast.parse(p.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError as exc:
             rotos.append(f"{p.relative_to(SRC_DIR)} L{exc.lineno}: {exc.msg}")
     assert not rotos, "Archivos con error de sintaxis:\n  " + "\n  ".join(rotos)

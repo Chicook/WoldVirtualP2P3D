@@ -88,6 +88,7 @@ namespace Visor3D
 
             App.WebNodo.ChatEnabled = _chatServer?.IsRunning == true;
             App.WebNodo.ChatLocalPort = _chatServer?.Port ?? 0;
+            GuardarWebNodoRelay();
 
             _chatVoice = new ChatVoice();
             _chatVoice.MicFrame += OnMicrofonoChat;
@@ -141,6 +142,7 @@ namespace Visor3D
 
             App.WebNodo.ChatEnabled = false;
             App.WebNodo.ChatLocalPort = 0;
+            GuardarWebNodoRelay();
 
             _nombresChat.Clear();
             _tilesChat.Clear();
@@ -614,8 +616,12 @@ namespace Visor3D
 
         private void ActualizarBotonChat()
         {
-            if (BtnSecciones_Chat.Content is TextBlock etiquetaChat)
-                etiquetaChat.Text = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
+            string etiqueta = _chatNoLeidos > 0 ? $"💬 Chat ({_chatNoLeidos})" : "💬 Chat";
+            if (BtnSecciones_Chat.Content is TextBlock texto)
+                texto.Text = etiqueta;
+            BtnSecciones_Chat.ToolTip = _chatNoLeidos > 0
+                ? $"Abrir el chat del metaverso ({_chatNoLeidos} mensajes sin leer)"
+                : "Abrir el chat del metaverso (texto, voz y webcam)";
         }
 
         // ═══════════════════════════════════════════════════════════

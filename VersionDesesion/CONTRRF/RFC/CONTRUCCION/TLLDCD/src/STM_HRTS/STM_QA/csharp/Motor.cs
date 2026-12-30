@@ -28,23 +28,14 @@ public sealed class MotorCalidad
         new[] { Path.Combine(catalogo.RaizSrc, "VSC#") };
 
     // ------------------------------------------------------------ capacidades
-    /// <summary>
-    /// Aplica las reglas de convencion sobre el arbol indicado.
-    /// <paramref name="soloReglas"/> acota el barrido a un subconjunto de ids
-    /// del catalogo; lo usa el gate de marcadores de CI para bloquear solo por
-    /// conflictos reales sin arrastrar la deuda abierta de otras reglas.
-    /// </summary>
-    public InformeCalidad Escanear(IEnumerable<string>? raices = null, IReadOnlySet<string>? soloReglas = null)
+    /// <summary>Aplica las reglas de convencion sobre el arbol indicado.</summary>
+    public InformeCalidad Escanear(IEnumerable<string>? raices = null)
     {
         var objetivo = (raices ?? Raices).ToList();
-        var resultado = Escaneo.EscanearArbol(objetivo, Catalogo, Escaneo.LimiteFicheros, soloReglas);
+        var hallazgos = Escaneo.EscanearArbol(objetivo, Catalogo);
         var informe = new InformeCalidad();
-        informe.Hallazgos.AddRange(resultado.Hallazgos);
-        informe.Incompleto = resultado.Incompleto;
-        informe.Motivos.AddRange(resultado.Motivos);
-        informe.Resumen["escaneo"] = Escaneo.Resumen(resultado.Hallazgos);
-        informe.Resumen["cobertura"] = resultado.ComoDiccionario();
-        informe.Resumen["reglas"] = soloReglas is null ? null : soloReglas.OrderBy(r => r, StringComparer.Ordinal).ToList();
+        informe.Hallazgos.AddRange(hallazgos);
+        informe.Resumen["escaneo"] = Escaneo.Resumen(hallazgos);
         return informe;
     }
 
@@ -63,12 +54,9 @@ public sealed class MotorCalidad
     }
 
     /// <summary>Pasada completa: escaneo de convenciones + ingesta de diagnosticos.</summary>
-    public InformeCalidad Informe(
-        IEnumerable<string>? raices = null,
-        IEnumerable<string>? fuentes = null,
-        IReadOnlySet<string>? soloReglas = null)
+    public InformeCalidad Informe(IEnumerable<string>? raices = null, IEnumerable<string>? fuentes = null)
     {
-        var informe = Escanear(raices, soloReglas);
+        var informe = Escanear(raices);
         if (fuentes is not null)
         {
             var listaFuentes = fuentes.ToList();
@@ -88,21 +76,17 @@ public sealed class MotorCalidad
     /// <summary>
     /// Paso bloqueante para CI. Bloquea si el veredicto agregado alcanza
     /// <paramref name="severidadMinima"/> (por defecto MEDIA).
-    /// <paramref name="soloReglas"/> acota el bloqueo a un subconjunto de ids
-    /// del catalogo: es el gate de marcadores de CI, que no debe arrastrar la
-    /// deuda todavia abierta de otras reglas.
     /// </summary>
     public Dictionary<string, object?> Puerta(
         IEnumerable<string>? raices = null,
         IEnumerable<string>? fuentes = null,
-        string severidadMinima = Nivel.Media,
-        IReadOnlySet<string>? soloReglas = null)
+        string severidadMinima = Nivel.Media)
     {
-        var informe = Informe(raices, fuentes, soloReglas);
+        var informe = Informe(raices, fuentes);
         var umbral = string.Equals(severidadMinima, Nivel.Alta, StringComparison.Ordinal) ? UmbralAlta : UmbralMedia;
         var puntos = informe.Puntos();
         var bloquea = puntos >= umbral;
-        var motivos = new List<string>(informe.Motivos);
+        var motivos = new List<string>();
         if (bloquea)
         {
             motivos.Add($"puntuacion {puntos} >= {umbral} ({severidadMinima})");
@@ -114,8 +98,6 @@ public sealed class MotorCalidad
             ["veredicto"] = gravedad,
             ["puntos"] = puntos,
             ["severidad_minima"] = severidadMinima,
-            ["reglas"] = soloReglas is null ? null : soloReglas.OrderBy(r => r, StringComparer.Ordinal).ToList(),
-            ["incompleto"] = informe.Incompleto,
             ["hallazgos"] = informe.Hallazgos.Count,
             ["diagnosticos"] = informe.Diagnosticos.Count,
             ["motivos"] = motivos,
@@ -173,6 +155,5 @@ public sealed class MotorCalidad
         ["resumen"] = informe.Resumen,
         ["puntos"] = informe.Puntos(),
         ["veredicto"] = informe.Veredicto(),
-        ["incompleto"] = informe.Incompleto,
     };
 }

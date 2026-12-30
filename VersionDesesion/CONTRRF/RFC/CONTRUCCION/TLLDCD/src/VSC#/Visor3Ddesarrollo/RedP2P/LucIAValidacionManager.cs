@@ -1,9 +1,10 @@
-using System;                      // Tipos base / Base types (Action, Console, IDisposable)
-using System.IO;                   // Archivos y rutas / Files and paths
-using System.Text.Json;            // Serialización JSON / JSON serialization
-using System.Threading;            // CancellationTokenSource
-using System.Threading.Tasks;      // Task, Task.Run, Task.Delay
-using Visor3D.Services;            // VisorLog
+using System;
+using Visor3D.Services;
+using Visor3D.Seguridad.Blindaje;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Visor3D.RedP2P
 {
@@ -330,14 +331,6 @@ namespace Visor3D.RedP2P
 
             lock (_sync)
             {
-                // NOTA/NOTE (ES): Dispose() pone _disposeado = true ANTES de llamar a
-                //   Detener(), así que este return se ejecuta y los túneles NO se detienen
-                //   al hacer Dispose(). Posible bug; ver explicación aparte.
-                // NOTE (EN): Dispose() sets _disposeado = true BEFORE calling Detener(),
-                //   so this return fires and the tunnels are NOT stopped on Dispose().
-                //   Possible bug.
-                if (_disposeado) return;
-
                 Console.WriteLine("[LucIAValidacion] Deteniendo túneles HOST (isla + DAO)…");
 
                 // ES: Copiar referencias a locales y anular los campos, así el resto
@@ -412,6 +405,42 @@ namespace Visor3D.RedP2P
             public string Url       { get; set; } = "";    // ES: URL pública / EN: public URL
             public string Mensaje   { get; set; } = "";    // ES: texto para la UI / EN: UI text
             public long   Timestamp { get; set; }          // ES: segundos UNIX (UTC) / EN: UNIX seconds (UTC)
+            public string Servicio  { get; set; } = "";    // ES: identidad WoldVirtual / EN: WoldVirtual identity
+            public int    Protocolo { get; set; }
+            public string NodoId    { get; set; } = "";
+            public string TunelId   { get; set; } = "";
+            public object? Senal    { get; set; }          // ES: señal firmada WVP-TUNEL-V1 / EN: signed WVP-TUNEL-V1 signal
+        }
+
+        /// <summary>
+        /// ES: Añade la identidad del servicio y la señal firmada del túnel al JSON.
+        ///     Si la URL no es válida o no hay identidad, solo se identifica el servicio.
+        /// EN: Adds the service identity and the tunnel's signed signal to the JSON.
+        /// </summary>
+        private static void FirmarSenal(TunelLuciaUrl dto)
+        {
+            dto.Servicio = SenalTunel.Servicio;
+            dto.Protocolo = SenalTunel.Protocolo;
+            try
+            {
+                var identidad = IdentidadNodo.Compartida;
+                dto.NodoId = identidad.NodoId;
+                if (!string.IsNullOrWhiteSpace(dto.Url) &&
+                    SenalTunel.EsUrlTunelValida(dto.Url, out _))
+                {
+                    var senal = SenalTunelPublicada.Crear(
+                        dto.Url, CriptoSegura.NuevoTokenHex(), identidad);
+                    if (senal != null)
+                    {
+                        dto.TunelId = senal.TunelId;
+                        dto.Senal = senal.AObjetoPublico();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VisorLog.FalloMudo(ex);
+            }
         }
 
         /// <summary>

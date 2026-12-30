@@ -1,5 +1,4 @@
 using System;
-using Visor3D.Services;
 using System.Diagnostics;
 using System.IO;
 using Visor3D.Services;
@@ -23,12 +22,23 @@ namespace Visor3D.RedP2P
     /// </summary>
     internal static class TunnelProcessRegistry
     {
-        private static readonly string Carpeta = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WoldVirtualP2P3D");
+        /// <summary>
+        /// Directorio de los ficheros de PID. Se resuelve en cada llamada para que la variable de
+        /// entorno <c>WVP_TUNNEL_PID_DIR</c> (usada por las pruebas, para no tocar el perfil real
+        /// del usuario) surta efecto aunque se fije después de cargar el tipo.
+        /// </summary>
+        private static string Carpeta()
+        {
+            string? overrideDir = Environment.GetEnvironmentVariable("WVP_TUNNEL_PID_DIR");
+            if (!string.IsNullOrWhiteSpace(overrideDir)) return overrideDir;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WoldVirtualP2P3D");
+        }
 
         private static string Archivo(string slot)
         {
+            string carpeta = Carpeta();
             try
             {
                 Directory.CreateDirectory(carpeta);
@@ -37,7 +47,7 @@ namespace Visor3D.RedP2P
             {
                 VisorLog.Error("TunnelProcessRegistry: error creando carpeta", ex);
             }
-            return Path.Combine(Carpeta, $"tunnel-{slot}.pid");
+            return Path.Combine(carpeta, $"tunnel-{slot}.pid");
         }
 
         /// <summary>Registra el PID y su hora de arranque para poder validarlo más adelante.</summary>
@@ -74,6 +84,34 @@ namespace Visor3D.RedP2P
             {
                 VisorLog.Error("TunnelProcessRegistry: error olvidando PID", ex);
             }
+        }
+
+        /// <summary>Borra todos los PID de túneles persistidos (cierre de sesión).</summary>
+        public static System.Collections.Generic.IReadOnlyList<string> OlvidarTodos()
+        {
+            var borrados = new System.Collections.Generic.List<string>();
+            try
+            {
+                string carpeta = Carpeta();
+                if (!Directory.Exists(carpeta)) return borrados;
+                foreach (string ruta in Directory.GetFiles(carpeta, "tunnel-*.pid"))
+                {
+                    try
+                    {
+                        File.Delete(ruta);
+                        borrados.Add(ruta);
+                    }
+                    catch (Exception ex)
+                    {
+                        VisorLog.Error("TunnelProcessRegistry: error olvidando PID", ex);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                VisorLog.Error("TunnelProcessRegistry: error enumerando PID", ex);
+            }
+            return borrados;
         }
 
         /// <summary>

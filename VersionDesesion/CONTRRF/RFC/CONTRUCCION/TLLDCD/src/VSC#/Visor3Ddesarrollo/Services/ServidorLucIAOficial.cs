@@ -8,7 +8,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Visor3D.Seguridad.Blindaje;
 
 namespace Visor3D.Services
 {

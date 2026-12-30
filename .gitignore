@@ -2,16 +2,6 @@
 # .gitignore — WoldVirtualP2P3D
 # Política: solo código fuente, assets de diseño pequeños y documentación.
 # Nada que supere 50 MB, nada ejecutable, nada de datos de usuario/sesión.
-
-# Reglas propias de DevDeepSeekHarnessIA (separadas del bloque canónico para
-# que el merge de texto con la rama base no tenga conflictos).
-# Raíz limpia: herramientas y dependencias viven en CONTRUCCION/.dev
-/.dev/
-/_build/
-/_hook_test/
-# Artefactos de construcción y proyecto Godot generado por el flujo de construcción
-VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/build/
-VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/*/ISLA3D/
 # ═══════════════════════════════════════════════════════════════════════════
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -227,10 +217,6 @@ VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_2
 # Copia autónoma de la 2.8.6 (indicador Blockchain corregido): mismo criterio.
 /VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/LCDMWoldVirtualP2P3Dv2.8.6/
 
-# Vista previa local de cadena P2P sobre v2.9.7 (binarios, bat y manifest locales).
-/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/VISTA_PREVIA_P2P_CADENA_v2.9.7_base/
-/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src/VSC#/Visor3Ddesarrollo/Actualizaciones/PRUEBA_APRETON_AUTOMATICO_2_NODOS/
-
 # ──────────────────────────────────────────────────────────────────────────
 # 15. DATOS GENERADOS Y RECURSOS 3D LOCALES DUPLICADOS
 # ──────────────────────────────────────────────────────────────────────────
@@ -324,6 +310,7 @@ VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/_tmp_*/
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/tmp/
 # Artefactos de trabajo que viven solo en .dev (no versionar)
 VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/CS/
+VersionDesesion/CONTRRF/RFC/CONTRUCCION/.dev/disc/
 VersionDesesion/SistemaPrincipal/PRY/Archivo/VersionesDeRefuerzo/actualizacion_*/
 **/__pycache__/
 *.py[cod]

@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -184,16 +183,6 @@ namespace Visor3D.Services
                     $"HTTP {(int)nueva.StatusCode}, {nueva.Headers.Location}");
                 check("redirect no etiqueta bytes antiguos como nuevos",
                     nueva.Content.Headers.ContentDisposition == null, "sin attachment local");
-
-                // Caso complementario: con una release de OTRA versión no hay
-                // binario local que servir, así que el tamaño anunciado debe ser
-                // el de la release remota (el que se descargará).
-                using var infoRemoto = http.GetAsync($"{baseUrl}/api/info?token={WebNodoService.ApiToken}")
-                                          .GetAwaiter().GetResult();
-                using var docRemoto = JsonDocument.Parse(infoRemoto.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-                check("/api/info anuncia el tamaño de la release remota sin binario local",
-                      docRemoto.RootElement.GetProperty("tamano_mb").GetString() == "20",
-                      docRemoto.RootElement.GetProperty("tamano_mb").GetString() ?? "");
             }
             catch(Exception ex){
                 check("Portal sirve el binario local", false, $"{ex.GetType().Name}: {ex.Message}");

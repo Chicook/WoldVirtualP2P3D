@@ -121,9 +121,7 @@ namespace Visor3D.Linux
             try
             {
                 using var http = HttpClientesVisor.Obtener(TimeSpan.FromSeconds(4));
-                string json = await HttpClientesVisor.ObtenerTextoAcotado(
-                    http, $"http://localhost:{puerto}/api/p2p-status",
-                    Visor3D.Seguridad.Blindaje.LimitesEntrada.MaxCuerpoPresencia);
+                string json = await http.GetStringAsync($"http://localhost:{puerto}/api/p2p-status");
                 return json.Contains("\"online\"", StringComparison.Ordinal);
             }
             catch (Exception ex)

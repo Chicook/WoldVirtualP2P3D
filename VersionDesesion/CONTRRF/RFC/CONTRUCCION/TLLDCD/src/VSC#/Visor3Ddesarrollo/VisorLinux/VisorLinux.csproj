@@ -32,9 +32,8 @@
     <Compile Include="../Services/VisorLog.cs" Link="Comun/Services/VisorLog.cs" />
     <!-- Fábrica única de HttpClient (R-03): la usan DescubrimientoP2P, RedP2P y STM_actualizar. -->
     <Compile Include="../Services/HttpClientesVisor.cs" Link="Comun/Services/HttpClientesVisor.cs" />
-    <Compile Include="../Services/HttpClientFactory.cs" Link="Comun/Services/HttpClientFactory.cs" />
-    <Compile Include="../RedP2P/**/*.cs" Link="Comun/RedP2P/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
+    <Compile Include="../RedP2P/*.cs" Link="Comun/RedP2P/%(Filename)%(Extension)" />
+    <Compile Include="../RedP2P/Tuneles/*.cs" Link="Comun/RedP2P/Tuneles/%(Filename)%(Extension)" />
     <Compile Include="../Chat/ChatProtocol.cs" Link="Comun/Chat/ChatProtocol.cs" />
     <Compile Include="../Chat/ChatRelayServer.cs" Link="Comun/Chat/ChatRelayServer.cs" />
     <Compile Include="../Chat/ChatClient.cs" Link="Comun/Chat/ChatClient.cs" />
@@ -46,8 +45,13 @@
     <Compile Include="../Seguridad/EstadoGlobal.cs" Link="Comun/Seguridad/EstadoGlobal.cs" />
     <Compile Include="../Seguridad/Bip39.cs" Link="Comun/Seguridad/Bip39.cs" />
     <Compile Include="../Seguridad/PasswordHasher.cs" Link="Comun/Seguridad/PasswordHasher.cs" />
-    <!-- Blindaje compartido: P2PNodo usa LimitesEntrada/AuditoriaBlindaje y
-         UpdateDownloader usa LimitesEntrada/RutasSeguras. Son piezas portables. -->
+    <!--
+      Blindaje transversal (Visor3D.Seguridad.Blindaje): criptografía, límites de
+      entrada, validación de URL, confinamiento de rutas, lanzamiento de procesos,
+      cabeceras de seguridad, auditoría y política de credenciales de sesión.
+      El núcleo compartido (WebNodo, RedP2P, Chat, actualizador) depende de él:
+      sin estos ficheros el visor Linux no enlaza.
+    -->
     <Compile Include="../Seguridad/Blindaje/*.cs" Link="Comun/Seguridad/Blindaje/%(Filename)%(Extension)" />
   </ItemGroup>
 

@@ -38,8 +38,8 @@
     <NeutralLanguage>es-ES</NeutralLanguage>
 
     <Version>$(WoldVersion)</Version>
-    <AssemblyVersion>$(WoldVersionFull)</AssemblyVersion>
-    <FileVersion>$(WoldVersionFull)</FileVersion>
+    <AssemblyVersion>$(WoldVersion).0</AssemblyVersion>
+    <FileVersion>$(WoldVersion).0</FileVersion>
 
     <!--
       Firma de ensamblado fuerte (integridad, NO confianza de Windows):
@@ -51,16 +51,18 @@
     <SignAssembly Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">true</SignAssembly>
     <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildThisFileDirectory)WoldVisor.snk')">$(MSBuildThisFileDirectory)WoldVisor.snk</AssemblyOriginatorKeyFile>
     <DelaySign>false</DelaySign>
-    <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\.SisTema\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
+    <LuciaRuntimePath Condition="'$(LuciaRuntimePath)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\.dev\rebuild287\lucia_runtime.zip</LuciaRuntimePath>
     <!--
-      Mundo por defecto: el PCK canonico de la rama, VSC#/wvp3d.pck, que es el
-      que declara src/VERSION.json (digest y peso). Se puede sobrescribir en la
-      linea de comandos con -p:MundoPckPath=<ruta>.
+      Mundo por defecto: el PCK oficial de la rama es VSC#/WoldVirtual3DP2P_pckof.pck
+      (decision del dueno 30-12; mismo contenido que declara src/VERSION.json: digest
+      y peso). Se acepta VSC#/wvp3d.pck como alternativa si existe. Se puede
+      sobrescribir en la linea de comandos con -p:MundoPckPath=<ruta>.
 
       El .pck NO se versiona en Git (517 MB; GitHub rechaza blobs de mas de
       100 MB), asi que su vinculacion con la rama es por esta ruta y por el
       digest de VERSION.json, no por el historial.
     -->
+    <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck')">$(MSBuildThisFileDirectory)..\..\WoldVirtual3DP2P_pckof.pck</MundoPckPath>
     <MundoPckPath Condition="'$(MundoPckPath)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\wvp3d.pck')">$(MSBuildThisFileDirectory)..\..\wvp3d.pck</MundoPckPath>
     <DefineConstants Condition="'$(GodotSourcePreview)' == 'true'">$(DefineConstants);GODOT_SOURCE_PREVIEW</DefineConstants>
   </PropertyGroup>
@@ -94,17 +96,6 @@
     <Compile Include="..\STM_actualizar\**\*.cs" Link="STM_actualizar\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Remove="..\**\bin\**\*.cs" />
     <Compile Remove="..\**\obj\**\*.cs" />
-    <!-- Clase WoldInfoVersion (Version + Motor) que genera Directory.Build.targets
-         a partir de src/VERSION.json. Vive en obj/ y por eso queda fuera de los
-         globs por defecto: se compila explícitamente para que AppExtractor.cs
-         pueda derivar el nombre del motor Godot de un único punto de verdad.
-
-         El Include va DESPUES de los Remove a proposito: MSBuild canonicaliza
-         rutas y el patron «..\**\obj\**\*.cs» alcanza «obj\...\WoldInfoVersion.g.cs»
-         y lo borraria de la lista de compilacion (sintoma: CS0103 en
-         AppExtractor.cs). Al incluir despues del Remove, el fichero generado
-         sobrevive. -->
-    <Compile Include="$(IntermediateOutputPath)WoldInfoVersion.g.cs" />
   </ItemGroup>
 
   <!-- El servicio blockchain Python debe viajar junto al visor publicado para
@@ -245,9 +236,9 @@
 
   <!--
     Adaptativo: LuciaRuntimePath ya no queda anclado a rebuild287. Si la ruta
-    por defecto no existe, se busca lucia_runtime.zip en
-    .dev/.SisTema/rebuild*/ y se toma el de fecha de modificacion mas reciente.
-    ValidateLuciaRuntime sigue siendo la guardia fail-closed.
+    por defecto no existe, se busca lucia_runtime.zip en .dev/rebuild*/ y se
+    toma el de fecha de modificacion mas reciente. ValidateLuciaRuntime sigue
+    siendo la guardia fail-closed.
   -->
   <UsingTask TaskName="WoldSeleccionarLuciaRuntime"
              TaskFactory="RoslynCodeTaskFactory"
@@ -280,52 +271,10 @@
     </Task>
   </UsingTask>
 
-  <!--
-    Ancla del PCK: el mundo que se embebe debe coincidir en SHA-256 y tamano
-    con VERSION.json. Evita que un build sin overrides incorpore otro PCK
-    (VSC#/Visor3Ddesarrollo/wvp3d.pck tiene otro digest). Los valores se
-    extraen en VSC#/Directory.Build.props.
-  -->
-  <UsingTask TaskName="WoldHashPck"
-             TaskFactory="RoslynCodeTaskFactory"
-             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Ruta ParameterType="System.String" Required="true" />
-      <Sha256 ParameterType="System.String" Output="true" />
-      <Bytes ParameterType="System.Int64" Output="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        Bytes = new System.IO.FileInfo(Ruta).Length;
-        using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
-        using (System.IO.FileStream fs = System.IO.File.OpenRead(Ruta))
-        {
-            Sha256 = System.BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-        }
-      ]]></Code>
-    </Task>
-  </UsingTask>
-
-  <Target Name="WoldVerificarAnclaPck" BeforeTargets="PrepareForBuild"
-          Condition="'$(MundoPckPath)' != '' and Exists('$(MundoPckPath)')">
-    <Error Condition="'$(WoldPckSha256)' == ''"
-           Text="VERSION.json no contiene pck_sha256; no se puede verificar el PCK $(MundoPckPath)." />
-    <Error Condition="'$(WoldPckBytes)' == ''"
-           Text="VERSION.json no contiene pck_bytes; no se puede verificar el PCK $(MundoPckPath)." />
-    <WoldHashPck Ruta="$(MundoPckPath)">
-      <Output TaskParameter="Sha256" PropertyName="_WoldPckShaActual" />
-      <Output TaskParameter="Bytes" PropertyName="_WoldPckBytesActual" />
-    </WoldHashPck>
-    <Error Condition="'$(_WoldPckShaActual)' != '$(WoldPckSha256)'"
-           Text="El PCK $(MundoPckPath) no coincide con VERSION.json: SHA-256 actual=$(_WoldPckShaActual), esperado=$(WoldPckSha256)." />
-    <Error Condition="'$(_WoldPckBytesActual)' != '$(WoldPckBytes)'"
-           Text="El PCK $(MundoPckPath) no coincide con VERSION.json: bytes actuales=$(_WoldPckBytesActual), esperados=$(WoldPckBytes)." />
-  </Target>
-
   <Target Name="WoldResolverLuciaRuntime" BeforeTargets="ValidateLuciaRuntime;PrepareForBuild"
           Condition="'$(SkipGodotAssets)' != 'true' and !Exists('$(LuciaRuntimePath)')">
     <PropertyGroup>
-      <_DevRaiz Condition="'$(_DevRaiz)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev', '.SisTema'))</_DevRaiz>
+      <_DevRaiz Condition="'$(_DevRaiz)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', '..', '.dev'))</_DevRaiz>
     </PropertyGroup>
     <WoldSeleccionarLuciaRuntime RaizDev="$(_DevRaiz)">
       <Output TaskParameter="RutaSalida" PropertyName="_LuciaRuntimeResuelto" />

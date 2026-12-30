@@ -6,7 +6,7 @@ $dev = [System.IO.Path]::GetFullPath((Join-Path $baseDir "..\..\..\..\..\.dev"))
 $cs = Join-Path $dev "CS"
 $godot = Join-Path $cs "runtime\Godot\Godot_v4.7.2-stable_win64.exe"
 if (-not (Test-Path $godot)) {
-    $godot = Join-Path $dev ".SisTema\rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
+    $godot = Join-Path $dev "rebuild287\runtime\Servidor3D\Godot_v4.7.2-stable_win64.exe"
 }
 $serverExe = Join-Path $baseDir "Servidor\bin\Debug\net8.0\WoldVirtualP2P3D.Servidor.exe"
 if (-not (Test-Path $serverExe)) {
@@ -21,7 +21,7 @@ $env:WVP_SERVER_EXE = $serverExe
 $env:WVP_LAUNCH_SERVER = "1"
 $env:WVP_PORT = "8765"
 $env:CLOUDFLARED_EXE = $cloudflared
-$env:WVP_TUNNEL_PROVIDER = "cloudflare"
+$env:WVP_TUNNEL_PROVIDER = "ssh"
 
 New-Item -ItemType Directory -Force -Path @($env:WVP_IPC_DIR, $env:WVP_DATA_DIR) | Out-Null
 
