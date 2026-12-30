@@ -121,8 +121,6 @@ public sealed class PsnrlModule : IAsyncDisposable
             _sesionId = JsonUtil.Texto(datos, "sesion_id") ?? "";
             if (_sesionId.Length == 0 && datos.TryGetProperty("sesion", out var sesion) && sesion.ValueKind == JsonValueKind.Object)
                 _sesionId = JsonUtil.Texto(sesion, "sesion_id") ?? "";
-            if (_sesionId.Length == 0 && datos.TryGetProperty("marca", out var marca) && marca.ValueKind == JsonValueKind.String)
-                _sesionId = "";
             _archivos = datos.TryGetProperty("archivos", out var archivos) && archivos.ValueKind == JsonValueKind.Array
                 ? archivos.GetArrayLength()
                 : 0;
