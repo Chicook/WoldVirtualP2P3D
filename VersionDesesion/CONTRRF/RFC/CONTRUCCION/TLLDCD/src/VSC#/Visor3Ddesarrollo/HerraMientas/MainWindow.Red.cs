@@ -172,20 +172,39 @@ namespace Visor3D
 
                 string nuevo = File.ReadAllText(path).Trim();
                 if (string.IsNullOrWhiteSpace(nuevo)) return;
-                if (nuevo.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase)) return;
-                // Si el archivo apunta a nuestro propio portal, somos el anfitrión.
-                if (!string.IsNullOrEmpty(_urlPublica) &&
-                    nuevo.Equals(_urlPublica, StringComparison.OrdinalIgnoreCase)) return;
+                string limpio = NormalizarUrlSesion(nuevo, out _, out _);
+                if (string.IsNullOrWhiteSpace(limpio)) return;
 
-                _hostSesionUrl = nuevo;
+                // Godot anuncia aquí al anfitrión de la sesión. Si el anuncio es este
+                // mismo equipo (nuestro túnel público) tras migrar o reiniciar el
+                // túnel, el anfitrión raíz somos nosotros: el enlace deja de apuntar
+                // al anfitrión anterior. Si es una IP LAN propia (o loopback) se
+                // ignora: un anfitrión local no puede migrar a cliente de sí mismo
+                // o se queda sin isla.
+                if (EsTunelPublicoPropio(limpio, _urlPublica))
+                {
+                    if (!_urlPublica.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _hostSesionUrl = _urlPublica;
+                        _enlaceCompartible = EnlaceInvitacion(_urlPublica);
+                        AjustarBarraResponsive();
+                        TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{_urlPublica}\n\nTu portal: {_urlPublica}";
+                        Log($"[Migracion] Este nodo es el anfitrión de la sesión: {_urlPublica}");
+                    }
+                    return;
+                }
+                if (EsHostLocalPropio(limpio, _urlPublica)) return;
+                if (limpio.Equals(_hostSesionUrl, StringComparison.OrdinalIgnoreCase)) return;
+
+                _hostSesionUrl = limpio;
                 // Sólo se actualiza el enlace de invitación. _urlAmigoPendiente no se
                 // toca: eso decide el rol con el que arranca Godot y un anfitrión no
                 // debe arrancar como cliente de su propio túnel.
                 if (!string.IsNullOrEmpty(_urlPublica))
                     _enlaceCompartible = EnlaceInvitacion(_urlPublica);
                 AjustarBarraResponsive();
-                TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{nuevo}\n\nTu portal: {_urlPublica}";
-                Log($"[Migracion] Nuevo anfitrión de sesión: {nuevo}");
+                TxtUrlP2P.ToolTip = $"Anfitrión actual de la sesión:\n{limpio}\n\nTu portal: {_urlPublica}";
+                Log($"[Migracion] Nuevo anfitrión de sesión: {limpio}");
             }
             catch { }
         }
@@ -425,6 +444,76 @@ namespace Visor3D
                 if (!byte.TryParse(p, out _)) return false;
             }
             return true;
+        }
+
+        /// <summary>True si el host es loopback (127.x, localhost, ::1): nunca es un par remoto.</summary>
+        internal static bool EsLoopback(string? host)
+        {
+            string h = (host ?? "").Trim().Trim('"', '\'');
+            if (h.Length == 0) return false;
+            return h.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                   h.Equals("::1", StringComparison.OrdinalIgnoreCase) ||
+                   h.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
+                   h.StartsWith("127.", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// True si el host es el de nuestro propio túnel público: tras una migración o un
+        /// reinicio del túnel, este nodo ES el anfitrión raíz y no un cliente de sí mismo.
+        /// </summary>
+        internal static bool EsTunelPublicoPropio(string? host, string? urlPublicaPropia)
+        {
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(urlPublicaPropia)) return false;
+            if (!TryParseConnectionTarget(urlPublicaPropia, out string hostPropio, out _) ||
+                string.IsNullOrEmpty(hostPropio))
+                return false;
+            return host.Trim().Equals(hostPropio, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True si el valor (URL, host o ip:puerto) apunta a esta misma máquina: loopback,
+        /// una IP LAN propia o nuestro túnel público. Lo que un anfitrión local anuncia
+        /// sobre sí mismo nunca es una migración ni un destino remoto.
+        /// </summary>
+        internal static bool EsHostLocalPropio(string? valor, string? urlPublicaPropia, IEnumerable<string>? ipsPropias = null)
+        {
+            if (string.IsNullOrWhiteSpace(valor)) return false;
+            string host = valor.Trim();
+            if (TryParseConnectionTarget(host, out string parseado, out _) && !string.IsNullOrEmpty(parseado))
+                host = parseado;
+            if (EsLoopback(host)) return true;
+            if (EsTunelPublicoPropio(host, urlPublicaPropia)) return true;
+            foreach (string ip in ipsPropias ?? IpsLanCompartibles())
+            {
+                if (!string.IsNullOrWhiteSpace(ip) && host.Equals(ip.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Decide el destino que se escribe en <c>p2p_session.json</c> para que Godot
+        /// resuelva su rol. Sin invitación explícita este visor es el anfitrión local y
+        /// nunca se escribe un destino que lo convierta en cliente (de su propia IP LAN
+        /// o de su propio túnel): Godot no degrada a servidor un cliente explícito y el
+        /// mundo se quedaría sin isla. Con invitación el destino es remoto, salvo
+        /// loopback o nuestro propio túnel público (nodo promovido a anfitrión).
+        /// </summary>
+        internal static (string PeerUrl, string RemoteIp, int RemotePort, bool EsClienteRemoto) ResolverDestinoSesion(
+            string? hostSesionUrl, string? urlAmigoPendiente, string? urlPublicaPropia)
+        {
+            const int puertoPorDefecto = 8911;
+            string invitacion = (urlAmigoPendiente ?? "").Trim();
+            if (invitacion.Length == 0) return ("", "", puertoPorDefecto, false);
+
+            string peerUrl = !string.IsNullOrWhiteSpace(hostSesionUrl)
+                ? hostSesionUrl.Trim()
+                : invitacion;
+            if (!TryParseConnectionTarget(peerUrl, out string host, out int port) || string.IsNullOrEmpty(host))
+                return ("", "", puertoPorDefecto, false);
+            if (EsLoopback(host) || EsTunelPublicoPropio(host, urlPublicaPropia))
+                return ("", "", puertoPorDefecto, false);
+            return (peerUrl, host, port, true);
         }
 
         /// <summary>
