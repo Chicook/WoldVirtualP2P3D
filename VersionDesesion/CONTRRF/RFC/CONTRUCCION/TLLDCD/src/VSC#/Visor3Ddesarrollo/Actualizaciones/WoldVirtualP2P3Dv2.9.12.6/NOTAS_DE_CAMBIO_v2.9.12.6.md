@@ -47,13 +47,34 @@ Tests nuevos en `Tests/RotacionTunelesTests.cs`: `Gestor_cloudflare_dns_pendient
 WebNodo/Túnel/Rotación **79/79**. `SupervisorRotacion` no se toca (solo lo usan los tests; en producción el gestor es
 `P2PTunnelManager`); el Servidor Unificado no compila `P2PTunnelManager.cs`, así que su exe/zip no cambian.
 
+### Recompilación 30-12 (cuarta pasada: `dns-pendiente` en SupervisorRotacion y WebNodo)
+
+El mismo `dns-pendiente` que hacía relanzar `P2PTunnelManager` en bucle también se trataba como fallo en el
+supervisor de rotación (`SupervisorRotacion`, usado por los tests) y en la validación/vigilancia del WebNodo de
+`MainWindow.Red.cs`. Se aplica en ambos la misma protección: en Cloudflare, `dns-pendiente` no cuenta como fallo
+mientras el proceso del túnel siga vivo.
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| `RedP2P/Tuneles/SupervisorRotacion.cs` · `SaludInicialConGraciaAsync` | Gracia acotada a 45 s; al caducar, `health-inicial:dns-pendiente` descartaba el proveedor y rotaba | Mientras el motivo sea `dns-pendiente`, el proceso viva y el proveedor sea Cloudflare, se reintenta (aviso cada 60 s) sin descartar el túnel; si el proceso muere, devuelve el resultado y rota. Espera entre reintentos ajustable en pruebas (`IntervaloGraciaDns`, 5 s por defecto) |
+| `RedP2P/Tuneles/SupervisorRotacion.cs` · `VigilarAsync` | `dns-pendiente` sumaba fallos y a los 3 rotaba el proveedor | En Cloudflare no suma fallos mientras el proceso viva (aviso cada 60 s); OK los limpia; 429, muerte del proceso y fallos no-DNS rotan igual |
+| `HerraMientas/MainWindow.Red.cs` · `UrlPublicaSirvePortalAsync` | 45 s fijos desde el inicio para `*.trycloudflare.com`; al caducar, «URL pública no accesible» y descarte del proveedor | Mientras la espera sea de DNS (`HostNotFound`/`TryAgain`), el proveedor sea Cloudflare y el proceso viva, se sigue intentando (aviso cada 60 s) y la espera de DNS no consume el margen de 45 s de fallos reales; si el proceso muere, se descarta. Con DNS resuelto pero sin portal se mantiene el margen de 45 s (SSH: 3 intentos) |
+| `HerraMientas/MainWindow.Red.cs` · `VigilarSaludTunelWebNodoAsync` | `dns-pendiente` sumaba fallos (`Health-check 1/3…`) y a los 3 mataba el proceso para reconectar (nuevo subdominio → mismo retraso) | En Cloudflare no suma fallos mientras el proceso viva (aviso cada 60 s); 429, muerte del proceso y fallos no-DNS siguen reconectando |
+
+Tests nuevos en `Tests/RotacionTunelesTests.cs`: `Supervisor_cloudflare_dns_pendiente_tras_publicar_no_relanza_el_tunel`
+(más de 3 comprobaciones en `dns-pendiente` tras publicar → una sola URL, sin `TunelCaido`, sin fallos en el rotador) y
+`Supervisor_cloudflare_dns_pendiente_inicial_reintenta_y_solo_rota_si_muere_el_proceso` (proceso `cmd` real con `ping`
+breve: reintenta sin fallos mientras vive y rota con `health-inicial:dns-pendiente` al morir). `dotnet test` filtrado
+WebNodo/Túnel/Rotación **81/81**. `MainWindow.Red.cs` compila dentro del visor (métodos privados de red, sin test
+unitario); el Servidor Unificado no compila estos archivos, así que su exe/zip no cambian.
+
 ## Artefacto
 
 | Dato | Valor |
 |---|---|
 | Asset público | `WoldVirtualP2P3Dv2.9.12.6.exe` |
-| Tamaño | 828 468 704 B (790,1 MiB) |
-| SHA-256 | `273deba814e3dc9e18e9b7b0ca6580af0798d5dc11d791e06e78ec533b9d1d71` (recompilación 30-12, 3.ª pasada; builds previos `65cc9959…` y `8421013a…` ya reemplazados) |
+| Tamaño | 828 472 800 B (790,1 MiB) |
+| SHA-256 | `12f39b08d56dc4719e760dcd357fb9b2987b9cd5660044089b6c14cf9dcf765c` (recompilación 30-12, 4.ª pasada; builds previos `65cc9959…`, `8421013a…` y `273deba8…` ya reemplazados) |
 | PE `FileVersion` / `ProductVersion` | `2.9.12.6` / `2.9.12.6` |
 | PE `ProductName` / `OriginalFilename` | `DAOLCDMWoldVirtualP2P3Dv2.9.12.6` / `DAOLCDMWoldVirtualP2P3Dv2.9.12.6.dll` |
 | PE `CompanyName` | `WoldVirtualP2P3D` |
@@ -100,4 +121,4 @@ Resultado: exit 0, 0 errores, 18 advertencias preexistentes (CS0105/CS0168/CS016
 
 ## English summary
 
-Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 468 704 B, SHA-256 `273deba814e3dc9e18e9b7b0ca6580af0798d5dc11d791e06e78ec533b9d1d71` (rebuilt on 30-12 after the owner's first tests; earlier builds were `65cc9959…` and `8421013a…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuilds add the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable), the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`, and the RedP2P `P2PTunnelManager` fix: for Cloudflare, `dns-pendiente` no longer counts as a failure while the cloudflared process is alive (it waits and logs a notice every 60 s instead of relaunching the tunnel in a ~90 s loop with a new URL each time); process death, 429 and non-DNS failures still relaunch. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.
+Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 472 800 B, SHA-256 `12f39b08d56dc4719e760dcd357fb9b2987b9cd5660044089b6c14cf9dcf765c` (rebuilt on 30-12 after the owner's first tests; earlier builds were `65cc9959…`, `8421013a…` and `273deba8…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuilds add the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable), the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`, and the `dns-pendiente` protection: for Cloudflare, `dns-pendiente` no longer counts as a failure while the cloudflared process is alive — in RedP2P `P2PTunnelManager`, in `SupervisorRotacion` (initial check and watch loop), and in the WebNodo validation/watch of `MainWindow.Red.cs` (`UrlPublicaSirvePortalAsync`, `VigilarSaludTunelWebNodoAsync`): it waits and logs a notice every 60 s instead of relaunching the tunnel in a ~90 s loop with a new URL each time; process death, 429 and non-DNS failures still relaunch/rotate. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.
