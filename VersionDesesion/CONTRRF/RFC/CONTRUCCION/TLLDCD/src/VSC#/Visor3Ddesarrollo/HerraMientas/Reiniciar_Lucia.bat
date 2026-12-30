@@ -11,9 +11,8 @@ set "PYTHONPYCACHEPREFIX=%DEV_DIR%\pycache"
 set "PYW="
 if exist "%DEV_DIR%\.python\pythonw.exe" set "PYW=%DEV_DIR%\.python\pythonw.exe"
 if not defined PYW if exist "%DEV_DIR%\venv\Scripts\pythonw.exe" set "PYW=%DEV_DIR%\venv\Scripts\pythonw.exe"
-if not defined PYW set "PYW=%SRC%\LC_STM\python\pythonw.exe"
-if not exist "%PYW%" set "PYW=%WVP_LEGACY_SRC%\LC_STM\python\pythonw.exe"
-if not exist "%PYW%" set "PYW=E:\WoldVirtualP2P3D\VersionDesesion\CONTRRF\RFC\CONTRUCCION\.dev\.python\pythonw.exe"
+if not defined PYW if exist "%DEV_DIR%\.python\python.exe" set "PYW=%DEV_DIR%\.python\python.exe"
+if not defined PYW if exist "%DEV_DIR%\venv\Scripts\python.exe" set "PYW=%DEV_DIR%\venv\Scripts\python.exe"
 set "SRV=%SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 if not exist "%SRV%" set "SRV=%WVP_LEGACY_SRC%\MTBGT\WoldVirtualP2P3D\lucia3D\GLTF_lucIA\celebro_3D\puente_3D\servidor_lucia.py"
 
@@ -21,6 +20,10 @@ echo Cerrando servidores de LucIA anteriores...
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*servidor_lucia.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
 
 echo Arrancando LucIA en 127.0.0.1:8765...
+if not defined PYW (
+  echo ERROR: No se encontro Python 3.15.2 en .dev\.python ni en .dev\venv.
+  exit /b 1
+)
 start "LucIA 8765" /min "%PYW%" "%SRV%" --modelo qwen2.5:7b --puerto 8765
 timeout /t 4 /nobreak >nul
 
