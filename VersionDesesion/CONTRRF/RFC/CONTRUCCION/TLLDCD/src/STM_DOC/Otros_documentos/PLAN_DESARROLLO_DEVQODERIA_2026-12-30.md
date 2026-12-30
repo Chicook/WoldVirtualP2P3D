@@ -258,7 +258,7 @@ Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de fu
 
 ## 10. Plan de respaldo y limpieza — «separa el polvo de la paja» → release v2.9.12.5
 
-> **ESTADO: PROPUESTO, NO EJECUTADO.** Comprimir, subir a la release y borrar del directorio son acciones destructivas/externas que **requieren la confirmación explícita del dueño sobre esta lista exacta** (regla de la casa). La release v2.9.12.5 ya está publicada (23-12) con `release.json`, `SHA256SUMS` y `WoldVirtualP2P3Dv2.9.12.5.exe`; los assets nuevos se **añaden**, no se reemplaza ninguno.
+> **ESTADO: EJECUTADO 30-12-2026** tras la confirmación del dueño («adelante con el plan de desarrollo»). Respaldo verificado en la release v2.9.12.5 (19/19 partes con digest remoto == `SHA256SUMS` local) y polvo borrado del directorio; resultado en §13.1. La release ya estaba publicada (23-12) con `release.json`, `SHA256SUMS` y `WoldVirtualP2P3Dv2.9.12.5.exe`; los assets nuevos se **añadieron**, no se reemplazó ninguno.
 
 ### 10.1 Criterio de separación
 
@@ -278,18 +278,20 @@ Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de fu
 | `WoldVirtual3DP2P3D/` exes antiguos (`v2.9.5` 708 M, `v2.9.4` 482 M + 482 M) y `*.pdb` (244 K) | ≈ 1,7 GiB | Ejecutables antiguos y símbolos; `Visor/` y `webnodo/` fuente se quedan; `cloudflared.exe` 53 M → consulta |
 | `Tests/bin|obj` | ≈ 2,6 GiB | Salidas de compilación; los `.cs` se quedan |
 | `VisorLinux/bin` (876 M) + `VisorLinux/obj` (582 M) | ≈ 1,4 GiB | Salidas de compilación; fuentes (`Vistas/`, `Linux/`, `.csproj`, `Program.cs`) se quedan |
-| `CopiaDeSeguridad/` | 981 MiB | Copia interna (`wvp3d.pck` 486 M, `actualizacion_v2.8.4.zip` 413 M, `godot_exe.zip` 83 M, `constructor_godot.zip` 4 K) |
+| ~~`CopiaDeSeguridad/`~~ | 981 MiB | **RECLASIFICADO 30-12 → se queda (insumo activo de build)**: `Visor3D.csproj:193,206,215` embebe `godot_exe.zip`, `constructor_godot.zip`, `actualizacion_v2.8.4.zip` desde ahí; `GodotConfig.cs:308-313` y `DeltaPackManager.cs:87-93` lo usan como fuente en árbol de desarrollo; `empaquetar_actualizacion.ps1:33,37` escribe ahí. **NO se borra** |
+| `.export_tmp/` | 1,4 GiB (medido 30-12: 1.509.464.920 B / 3 ficheros) | PCK temporales de exportación (`wvp3d_baseline.pck`, `wvp3d_refactor.pck`, `wvp3d_refactor2.pck`); no referenciados por `VERSION.json` |
 | `capturas/` | 6,6 MiB | Capturas de pantalla |
 
 **Polvo — raíz `VSC#/` y restos (≈ 1,1 GiB):**
 
 | Ruta | Tamaño | Por qué es polvo |
 |---|---:|---|
-| `VSC#/wvp3d.pck` | 494 MiB | PCK duplicado en la raíz → **cotejar con `VERSION.json` antes de borrar** (el PCK anclado no se toca) |
-| `VSC#/WoldVirtual3DP2P_pckof.pck` | 494 MiB | Ídem duplicado → cotejar |
-| `VSC#/godot_linux.zip` | 75 MiB | ZIP de terceros |
+| `VSC#/wvp3d.pck` | 517.086.644 B | **Decisión del dueño 30-12**: el PCK oficial es `WoldVirtual3DP2P_pckof.pck`; `wvp3d.pck` (mismo contenido, sha `6ad8f0e6…` idéntico) se **respalda y se borra** |
+| ~~`VSC#/WoldVirtual3DP2P_pckof.pck`~~ | 517.086.644 B | **PCK oficial (decisión del dueño 30-12) → SE QUEDA**. Mismo sha256 que el anclado en `VERSION.json` (`6ad8f0e6…`) |
+| ~~`VSC#/Visor3Ddesarrollo/godot_linux.zip`~~ | 77.860.424 B | **RECLASIFICADO 30-12 → se queda (insumo activo de build)**: `VisorLinux.csproj:64-65` lo embebe sin condición de existencia (`SkipGodotAssets != true`); borrarlo rompería la build del visor Linux |
 | `SBSTM/STM_CH/PSNRL/pesos_runtime_lucia_*.json` | 32 KiB (7 ficheros, 17-11 y 28-11) | PSNRL obsoleto fuera del canónico; ya no se usa y con la regla efímera menos |
 | `lucia3D/_pruebas/` | 19 MiB | Material de pruebas de LucIA → consulta |
+| `VSC#/Visor3Ddesarrollo/wvp3d.pck` | 517.091.524 B | **Consulta → se queda** (difiere del anclado, sha `ce040262…`; además `VisorLinux.csproj:66-67` lo embebe como recurso activo) |
 
 **Resultado del juicio sobre lo dudoso (propuesta):**
 
@@ -301,10 +303,14 @@ Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de fu
 | `STMIPFS/ipfs.exe` | 88 MiB | **Consulta** (binario de terceros; descargable) |
 | `WoldVirtual3DP2P3D/cloudflared.exe` | 53 MiB | **Consulta** (herramienta de túneles en uso) |
 | `lucia3D/_pruebas/` | 19 MiB | **Consulta** |
+| `WoldVirtual3DP2P_pckof.pck` | 494 MiB | **Se queda — PCK oficial** (decisión del dueño 30-12) |
+| `Visor3Ddesarrollo/CopiaDeSeguridad/` | 981 MiB | **Se queda — insumo activo de build y herramientas** (`Visor3D.csproj:193-216`, `GodotConfig.cs:313`, `DeltaPackManager.cs:90-91`, `empaquetar_actualizacion.ps1:33,37`) |
+| `Visor3Ddesarrollo/godot_linux.zip` | 74 MiB | **Se queda — insumo activo** (`VisorLinux.csproj:64-65`, sin condición de existencia) |
+| `Visor3Ddesarrollo/wvp3d.pck` | 494 MiB | **Se queda — insumo activo** (`VisorLinux.csproj:66-67`) |
 
 **PAJA explícita (no se toca):** `MTBGT/WoldVirtualP2P3D/avatares` (711 MiB, **protegido**), `STM_DOC` (20 MiB), `LC_STM`, `STM_HRTS`, `STMGNRL`, `STM_CH`, `STM_BKCH`, `STM_IA`, `SBSTM/SistemasLC/STM_SBTM_{1,2,3}`, `tests`, `STMIPFS/{SBSTMPYIPFS,nodo,STM_BAT_IPFS}`, resto de fuentes `.cs/.xaml/.csproj/.gd/.py`, `Directory.Build.*`, `Visor3D.sln`.
 
-**Total polvo propuesto ≈ 29,4 GiB** (≈ 28,3 en `Visor3Ddesarrollo` + ≈ 1,1 en raíz `VSC#`/restos).
+**Total polvo propuesto ≈ 29,4 GiB** (≈ 28,3 en `Visor3Ddesarrollo` + ≈ 1,1 en raíz `VSC#`/restos). **Medición exacta 30-12 de la lista revisada: 29.169.041.113 B (≈ 27,2 GiB)** = lista inicial 30.274.723.246 B − `CopiaDeSeguridad` (1.027.821.709 B, insumo activo) − `godot_linux.zip` (77.860.424 B, insumo activo); incluye `.export_tmp` (1,4 GiB) y el `VSC#/wvp3d.pck` no oficial (517.086.644 B); excluye `WoldVirtual3DP2P_pckof.pck` (oficial), `Visor3Ddesarrollo/wvp3d.pck` y `Actualizaciones/README.md` (se conservan).
 
 ### 10.3 Procedimiento gated (no ejecutado hoy)
 
@@ -312,9 +318,9 @@ Solo stdlib en el nivel de módulo (numpy/torch/cupy son opcionales dentro de fu
 2. **Manifiesto**: generar `polvo_20261230_MANIFIESTO.txt` con ruta relativa, bytes y SHA-256 de cada fichero/grupo a retirar.
 3. **Compresión en volúmenes ≤ 2 GiB**: límite de GitHub = 1 GiB «soportado», 2 GiB máximo por asset. Script Python (stdlib, mismo venv) que empaqueta por grupos (`actualizaciones`, `herramientas_build`, `exes_antiguos`, `tests_build`, `visorlinux_build`, `copiadeseguridad`, `pcK_duplicados`, `restos`) en partes `polvo_20261230_<grupo>_partNN.zip` de ≤ 1,9 GB cada una (un ZIP estándar por parte, legible sin herramientas de spanning).
 4. **Huellas**: `polvo_20261230_SHA256SUMS.txt` con SHA-256 y tamaño de todas las partes.
-5. **Subida a la release** (acción externa → solo con confirmación): `gh release upload v2.9.12.5 polvo_20261230_* --repo Chicook/WoldVirtualP2P3D`. No modifica `release.json`, `SHA256SUMS` ni el `.exe` existentes. Nota: si el ancho de banda/límite de subida de GitHub lo impide, alternativa de respaldo local `E:\Backups\polvo_20261230\` (fuera de `src`, decidir con el dueño).
+5. **Subida a la release** (acción externa → solo con confirmación): `gh release upload v2.9.12.5 polvo_20261230_* --repo Chicook/WoldVirtualP2P3D`. No modifica `release.json`, `SHA256SUMS` ni el `.exe` existentes. **Staging local (corregido 30-12 por instrucción del dueño de no salir de `src`)**: los zips y el manifiesto se generan en `TLLDCD/src/_polvo_20261230_zip/` (dentro de `src`, nunca en una carpeta externa); esa carpeta es staging no rastreado y se elimina tras verificar la subida.
 6. **Verificación remota**: `gh release view v2.9.12.5 --json assets` → comprobar nombres, tamaños y `digest` contra `SHA256SUMS` local.
-7. **Solo tras verificar**: borrar del directorio **únicamente** las rutas confirmadas de la lista exacta (nunca `avatares`, nunca `.dev`, nunca fuentes/docs/tests). Los PCK duplicados solo si `VERSION.json` demuestra que el anclado no es el borrado.
+7. **Solo tras verificar**: borrar del directorio **únicamente** las rutas confirmadas de la lista exacta (nunca `avatares`, nunca `.dev`, nunca fuentes/docs/tests). **PCK (decisión del dueño 30-12)**: `VSC#/WoldVirtual3DP2P_pckof.pck` es el oficial y se conserva; se respalda y borra `VSC#/wvp3d.pck`; `Visor3Ddesarrollo/wvp3d.pck` se queda (insumo de `VisorLinux.csproj`). Como el `.csproj` de Windows resolvía el mundo por defecto en `VSC#/wvp3d.pck`, `HerraMientas/Visor3D.csproj` (`MundoPckPath`) pasa a preferir `WoldVirtual3DP2P_pckof.pck` con `wvp3d.pck` como alternativa. **No se borran** `CopiaDeSeguridad/` ni `Visor3Ddesarrollo/godot_linux.zip`: son recursos embebidos activos (`Visor3D.csproj:193-216`, `VisorLinux.csproj:64-67`, `GodotConfig.cs:313`, `DeltaPackManager.cs:90-91`, `empaquetar_actualizacion.ps1:33,37`).
 8. **Registro**: añadir a §13 los bytes liberados y las rutas retiradas; subir el manifiesto al repositorio de la jornada siguiente si el dueño quiere.
 
 **Marcha atrás**: todo lo retirado se recupera descargando la parte correspondiente de la release y descomprimiéndola; nada se pierde de forma permanente.
@@ -390,4 +396,19 @@ cd E:/WoldVirtualP2P3D/VersionDesesion/CONTRRF/RFC/CONTRUCCION/TLLDCD/src
 - Modificados: `STM_BKCH/stm_bkch1/BKSVCB.py`, `STMGNRL/SistemaGeneral/mainLCSTM.py`, `STMGNRL/SistemaGeneral/STMMDL/MDstm2.py`, `SBSTM/SistemasLC/STM_SBTM_2/snsbstnprb_utils.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/nucleo/orquestador_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/puente_3D/servidor_lucia.py`, `MTBGT/WoldVirtualP2P3D/lucia3D/GLTF_lucIA/celebro_3D/refuerzo/aprendizaje.py`, `tests/STM_test1/test_h1_contencion.py`.
 - Ampliación del 30-12 (§7-bis): este mismo plan se actualizó en un segundo commit de la jornada; la rama `DevTraeIA_rebase_test` (`2c73a338`) se eliminó de remoto, local y worktree temporal, sin merge.
 
-**Pendiente de confirmación explícita del dueño:** ejecución de §10 (zip → subida de assets a v2.9.12.5 → borrado del polvo listado) y, si se desea, comentario bilingüe de cierre en PR #190 / discussion nueva.
+**Pendiente de confirmación explícita del dueño:** comentario bilingüe de cierre en PR #190 / discussion nueva (no ejecutado).
+
+### 13.1 Ejecución de §10 — «separa el polvo de la paja» (30-12-2026)
+
+| Paso | Resultado medido |
+|---|---|
+| Empaquetado | 19 volúmenes zip (`polvo_20261230_<grupo>_partNN.zip`), **0 errores**, **534 s**, 6.200 ficheros, **29.169.041.113 B** (≈ 27,2 GiB) de entrada; el mayor zip 1.747.668.811 B (< 2 GiB). Staging **dentro de `src`** (`_polvo_20261230_zip/`, no rastreado), retirado tras verificar la subida; no se usó ninguna carpeta externa |
+| Manifiesto y sumas | `polvo_20261230_MANIFIESTO.tsv` (6.200 filas: grupo, bytes, sha256, ruta relativa), `polvo_20261230_SHA256SUMS.txt` (19 líneas), `polvo_20261230_RESUMEN.json` |
+| Verificación del manifiesto | sin `avatares`, `CopiaDeSeguridad`, `godot_linux.zip`, `Visor3Ddesarrollo/wvp3d.pck` ni `VSC#/WoldVirtual3DP2P_pckof.pck`; incluye `VSC#/wvp3d.pck` (sha256 `6ad8f0e6…` = `VERSION.json`), capturas y 7 JSON PSNRL obsoletos de `SBSTM/STM_CH/PSNRL` |
+| Subida a release v2.9.12.5 | 19 zips + `MANIFIESTO.tsv` + `SHA256SUMS.txt` + `RESUMEN.json` añadidos con `gh release upload`; **verificación remota 19/19**: nombre, tamaño y `digest sha256:` idénticos a `SHA256SUMS` local; los 3 assets previos (`release.json`, `SHA256SUMS`, `WoldVirtualP2P3Dv2.9.12.5.exe`) intactos |
+| Borrado | ejecutado solo tras la verificación: dirs `Actualizaciones` (conservando `README.md`), `HerraMientas/{bin,obj}`, `WoldVirtual3DP2P3D/DAOLCDMWoldVirtualP2P3Dv2.9.4`, `Tests/{bin,obj}`, `VisorLinux/{bin,obj}`, `.export_tmp`, `capturas`; ficheros `DAOLCDM…v2.9.3.exe`, `DAOLCDM…v2.9.4.exe` (HerraMientas), `DAOLCDM…v2.9.4.exe`/`.pdb`/`…v2.9.5.exe` (WoldVirtual3DP2P3D), `VSC#/wvp3d.pck`, 7 JSON PSNRL de `SBSTM`. **Total liberado: 29.169.041.113 B** (2.º pase: 517.091.470 B). Incidencia: el 1.er pase abortó en el guardián antes de tocar el pck por una constante mal escrita (`PERMITIDO`), corregida y relanzada; los dirs y 5 exes ya borrados no se repitieron |
+| Decisiones del dueño aplicadas | `VSC#/WoldVirtual3DP2P_pckof.pck` = **PCK oficial, se conserva**; `VSC#/wvp3d.pck` = respaldado y borrado. `HerraMientas/Visor3D.csproj` (`MundoPckPath`) pasa a preferir `..\..\WoldVirtual3DP2P_pckof.pck` con `..\..\wvp3d.pck` como alternativa para que la build de distribución no pierda el mundo |
+| Reclasificados (NO se borraron) | `CopiaDeSeguridad/` (insumo embebido en `Visor3D.csproj:193-216`; usado por `GodotConfig.cs:308-313`, `DeltaPackManager.cs:87-93`, `empaquetar_actualizacion.ps1:33,37`) y `Visor3Ddesarrollo/{godot_linux.zip,wvp3d.pck}` (embebidos sin condición de existencia por `VisorLinux.csproj:64-67`) |
+| Protegidos verificados presentes | `WoldVirtual3DP2P_pckof.pck`, `Visor3Ddesarrollo/wvp3d.pck`, `godot_linux.zip`, `CopiaDeSeguridad/` (4 ficheros), `Actualizaciones/README.md`, `HerraMientas/Visor3D.csproj`, `MTBGT/WoldVirtualP2P3D/avatares`; `VSC#/wvp3d.pck` ausente (borrado OK) |
+| Rastreados afectados en git | 284 borrados (`D`): 258 `Actualizaciones/`, 19 `capturas/`, 7 `SBSTM/STM_CH/PSNRL/pesos_runtime_lucia_*.json`; 2 modificados: `Visor3D.csproj`, este plan. Liberado en disco: `E:` pasó de 77 G a 104 G libres (neto +27 G tras retirar los 25,5 G de staging) |
+| Reversión | descargar de la release las partes necesarias y descomprimirlas en `TLLDCD/src` (rutas relativas del manifiesto); los 284 rastreados también están en el historial de git |
