@@ -14,10 +14,10 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 
 | Fichero | Tamaño | SHA-256 | En Git |
 |---|---|---|---|
-| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 472 800 B | `12f39b08d56dc4719e760dcd357fb9b2987b9cd5660044089b6c14cf9dcf765c` | ignorado (`*.exe`) |
+| `WoldVirtualP2P3Dv2.9.12.6.exe` | 828 472 800 B | `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6.exe` | 96 717 478 B | `cafadb7d53da2bc7557bd1c331f6e0cae7a45db1a7662af03600ebb5a59242bd` | ignorado (`*.exe`) |
 | `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip` | 41 697 272 B | `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99` | ignorado (`*.zip`) |
-| `release.json` | 604 B | `722b482f5f92e533d6bf2602b57009f35c60502c398f42279df5a1285cb97085` | ignorado (`**/release.json`) |
+| `release.json` | 604 B | `a0b5680bc34faad6b2dd4319de6fe8b4dd445dfd1e09c3fb93b8337f1773721e` | ignorado (`**/release.json`) |
 | `SHA256SUMS` | 292 B | — | ignorado (`**/SHA256SUMS`) |
 | `NOTAS_DE_CAMBIO_v2.9.12.6.md` | — | — | versionado |
 | `README.md` (este) | — | — | versionado |
@@ -83,6 +83,18 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
   `Supervisor_cloudflare_dns_pendiente_tras_publicar_no_relanza_el_tunel` y
   `Supervisor_cloudflare_dns_pendiente_inicial_reintenta_y_solo_rota_si_muere_el_proceso` (suite filtrada
   WebNodo/Túnel/Rotación **81/81**). Solo visor; servidor unificado sin cambios.
+- **Recompilación (30-12, isla ausente):** «sigue desapareciendo la isla en lugar de crearse». El anfitrión
+  Godot escribía su IP LAN en `session_host.txt`; `ComprobarHostMigrado` la adoptaba como anfitrión ajeno y
+  `GuardarP2PSessionConfig` guardaba `p2p_session.json` como `cliente_remoto` hacia la propia IP, así que
+  el siguiente arranque de Godot fallaba como cliente explícito sin degradar a servidor local. Arreglo:
+  `ChunkManager.gd` escribe solo `_mi_url`; `ComprobarHostMigrado` ignora loopback/IP LAN propia y adopta
+  el propio túnel; `ResolverDestinoSesion` en `GuardarP2PSessionConfig` guarda anfitrión local sin destino
+  remoto real; `IniciarGodotMain` rama anfitrión si la invitación pendiente es el propio túnel;
+  `TryParseConnectionTarget` acepta `ws://`/`wss://`; `LimpiarHistorialSesion` borra también
+  `session_host.txt` y el `p2p_session.json` del proyecto Godot. Tests nuevos
+  `Tests/HostPropioSesionTests.cs` (11); filtradas **116/116**, suite completa **261/262** (único fallo:
+  `AppExtractorTests.CacheValida_SeReutilizaSinExtraer`, preexistente con `SkipGodotAssets=true`).
+  GDScript no ejecutado en motor (no hay Godot en `src`); UI no probada a mano.
 - Servidor unificado publicado (single-file): prueba de humo aislada OK (`/` 200 `version 2.9.12.6`
   con 12 módulos, `/api/health ok:true`, `/api/cadena/estado` y `/api/cadena/verificar` válidos).
 
@@ -91,7 +103,7 @@ Detalle de cambios y verificación: [`NOTAS_DE_CAMBIO_v2.9.12.6.md`](NOTAS_DE_CA
 | Insumo | Origen | SHA-256 |
 |---|---|---|
 | PCK oficial | `Actualizaciones/WoldVirtual3DP2P_pckof.pck` (referencia del dueño; idéntico a `VSC#/WoldVirtual3DP2P_pckof.pck`) | `6ad8f0e6a5c3d83564f491cb9c50465d5e7f9d483c1c0a0045ba81584ddd4a8c` |
-| `lucia_runtime.zip` | Extraído íntegro del exe de referencia local `2.9.12.3` (copia en `CONTRUCCION/CelebroLC/STMPY/.../Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`); es el runtime `703d112f…` de 2.9.12.4/2.9.12.5, con `src/STM_BKCH/stm_bkch1/servidor_oficial.py`. El runtime del exe de referencia `Actualizaciones/WoldVirtualP2P3Dv2.9.7.exe` es anterior (2107 entradas, sin `servidor_oficial.py`) y no se usó para embeber | `703d112fe370e03b74969b86d5cfde1d00d21678792ef4cc15b948ed465f78e9` |
+| `lucia_runtime.zip` | Extraído íntegro del exe de referencia local `2.9.12.3` (copia en `CONTRUCCION/CelebroLC/STMPY/.../Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`); es el runtime `703d112f…` de 2.9.12.4/2.9.12.5, con `src/STM_BKCH/stm_bkch1/servidor_oficial.py`. El runtime del exe de referencia `Actualizaciones/WoldVirtualP2P3Dv2.9.7.exe` es anterior (2107 entradas, sin `servidor_oficial.py`) y no se usó para embeber. En la recompilación final (isla ausente) se re-extrajo del recurso `Visor3D.lucia_runtime.zip` del propio exe local `2.9.12.6`: mismo hash `703d112f…` | `703d112fe370e03b74969b86d5cfde1d00d21678792ef4cc15b948ed465f78e9` |
 | `godot_exe.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/godot_exe.zip` | `ef472613f249c1123f17655417aeade55a628c59994be0c4befd508bb9ca6137` |
 | `constructor_godot.zip` | `Visor3Ddesarrollo/CopiaDeSeguridad/constructor_godot.zip` | `dff13c8968dc6b22b2b07a06f2979e14ee3ec66cf9a7fc3e3463e7e87d495f40` |
 
@@ -105,11 +117,16 @@ ES+EN, y verificar el digest del asset en GitHub. **No ejecutado.**
 
 Local-only staging folder for **WoldVirtualP2P3D v2.9.12.6** (release **not uploaded** until owner
 testing and approval). Contains the self-contained single-file visor exe (828 472 800 B, SHA-256
-`12f39b08…`, PE 2.9.12.6; rebuilt three times after the owner's first tests: WebNodo `HEAD` health-check
+`7def6b65…`, PE 2.9.12.6; rebuilt four times after the owner's tests: WebNodo `HEAD` health-check
 fix, Cloudflare Quick Tunnel DNS grace window, RedP2P `P2PTunnelManager` no longer relaunching
-the tunnel in a loop while Cloudflare reports `dns-pendiente` and the process is alive, and the same
+the tunnel in a loop while Cloudflare reports `dns-pendiente` and the process is alive, the same
 `dns-pendiente` protection applied to `SupervisorRotacion` and to the WebNodo validation/watch in
-`MainWindow.Red.cs`) built from
+`MainWindow.Red.cs`, and the "island disappears instead of being created" fix: the Godot host no
+longer writes its LAN IP to `session_host.txt`, `ComprobarHostMigrado` ignores loopback/own LAN IP
+and adopts its own public tunnel, `GuardarP2PSessionConfig` (`ResolverDestinoSesion`) no longer saves
+the host as `cliente_remoto` toward itself, `IniciarGodotMain` takes the host branch when the pending
+invite resolves to its own tunnel, `TryParseConnectionTarget` accepts `ws://`/`wss://`, and
+`LimpiarHistorialSesion` purges Godot `session_host.txt` and the project-dir `p2p_session.json`) built from
 `DevQoderIA` with
 today's unified C# server (F7), ephemeral
 tunnel chain (F8), Cloudflare-only tunnels, ephemeral `cloudflared` session profiles with purge on

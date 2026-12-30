@@ -68,13 +68,49 @@ breve: reintenta sin fallos mientras vive y rota con `health-inicial:dns-pendien
 WebNodo/Túnel/Rotación **81/81**. `MainWindow.Red.cs` compila dentro del visor (métodos privados de red, sin test
 unitario); el Servidor Unificado no compila estos archivos, así que su exe/zip no cambian.
 
+### Recompilación 30-12 (quinta pasada: la isla desaparecía en lugar de crearse)
+
+Tras la cuarta pasada el dueño reportó que «sigue desapareciendo la isla en lugar de crearse»: el visor
+arrancaba y se quedaba en la pantalla de carga del motor (25 s de timeout) sin isla. Cadena de causa
+probada en los logs (`godot.log`, `visor-20261230.log`):
+
+1. El anfitrión Godot (`_iniciar_como_servidor`) escribía `_mi_ip` (su IP LAN, p. ej. `192.168.1.103`) en
+   `user://session_host.txt` cuando todavía no había URL de túnel.
+2. El C# `ComprobarHostMigrado` (temporizador de 4 s) la adoptaba como anfitrión ajeno:
+   `[Migracion] Nuevo anfitrión de sesión: 192.168.1.103`.
+3. Cualquier `GuardarP2PSessionConfig()` posterior (eventos `UrlTunnelLista`, reinicio del motor con
+   `ReiniciarMotor3D`…) escribía `p2p_session.json` con `peerUrl:"192.168.1.103", esCliente:true,
+   rolEfectivo:"cliente_remoto", remoteIp:"192.168.1.103", esPrimerUsuario:false`.
+4. El siguiente arranque de Godot leía ese JSON, entraba como `CLIENTE FORZADO / CLIENTE_REMOTO ->
+   192.168.1.103`, el WebSocket fallaba (nada escuchando) y el cliente explícito no se degrada a
+   servidor local (`_on_connected_fail`): `_iniciar_como_servidor`/`_spawn_island_for_player`/
+   `_activar_mi_isla` nunca se ejecutaban.
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| `MTBGT/WoldVirtualP2P3D/gdscrip/ChunkManager.gd` · `_iniciar_como_servidor`, `_promover_a_servidor`, `_actualizar_mi_url` | `_escribir_host_sesion(_mi_url if not _mi_url.is_empty() else _mi_ip)` | `_escribir_host_sesion(_mi_url)` (si aún no hay URL no escribe nada; el uso de `_mi_ip` en el roster queda igual, fuera de alcance) |
+| `HerraMientas/MainWindow.Red.cs` · `ComprobarHostMigrado` | Adoptaba cualquier valor de `session_host.txt`, incluida la propia IP LAN o el propio túnel | Ignora loopback y la IP LAN propia (`EsHostLocalPropio`); si el valor es el propio túnel público (`EsTunelPublicoPropio`) fija `_hostSesionUrl = _urlPublica` (anfitrión) |
+| `HerraMientas/MainWindow.Red.cs` · `GuardarP2PSessionConfig` | Escribía `esCliente:true` siempre que hubiera `_hostSesionUrl`, aunque fuese la máquina propia | Nuevo `ResolverDestinoSesion(hostSesionUrl, urlAmigoPendiente, urlPublicaPropia)`: sin destino remoto real guarda `esCliente:false, rolEfectivo:"servidor_local", hostResuelto:"127.0.0.1", remoteIp:""`; una invitación explícita a la propia IP LAN sigue siendo cliente (flujo multinstancia «Usar este nodo»); loopback o el propio túnel → anfitrión |
+| `HerraMientas/MainWindow.Red.cs` · `TryParseConnectionTarget` | No reconocía `ws://` / `wss://` | Los quita antes de `woldvirtual://` |
+| `HerraMientas/MainWindow.Mundo.cs` · `IniciarGodotMain` | Toda invitación pendiente lanzaba Godot como `--client` | Si la invitación pendiente resuelve al propio túnel público, rama anfitrión (`MostrarDireccionAnfitrion` + `EstablecerTunelEfimeroAsync`) |
+| `RedP2P/Tuneles/EstadoSesionTunel.cs` · `LimpiarHistorialSesion` | No borraba `session_host.txt` ni el `p2p_session.json` del directorio del proyecto Godot | Los borra también al cerrar sesión |
+
+Tests nuevos en `Tests/HostPropioSesionTests.cs` (11): loopback, túnel propio, IP LAN propia anunciada en
+`session_host.txt`, anfitrión ajeno, anfitrión sin invitación (ni de su IP ni de su túnel) → servidor
+local, invitado conserva destino remoto, invitación a la propia IP LAN sigue siendo cliente, invitado
+promovido a anfitrión apunta a su túnel, invitación loopback → servidor local. Compilación 0 errores;
+`dotnet test` filtrado (Host/Red/Túneles/Rotación/Conexión) **116/116**; suite completa **261/262**, el
+único fallo es el preexistente `AppExtractorTests.CacheValida_SeReutilizaSinExtraer` (ambiental con
+`SkipGodotAssets=true`, `AppExtractor` no se tocó). Cambio GDScript trivial no ejecutado en motor
+(no hay Godot dentro de `src`); flujo de UI no probado a mano.
+
 ## Artefacto
 
 | Dato | Valor |
 |---|---|
 | Asset público | `WoldVirtualP2P3Dv2.9.12.6.exe` |
 | Tamaño | 828 472 800 B (790,1 MiB) |
-| SHA-256 | `12f39b08d56dc4719e760dcd357fb9b2987b9cd5660044089b6c14cf9dcf765c` (recompilación 30-12, 4.ª pasada; builds previos `65cc9959…`, `8421013a…` y `273deba8…` ya reemplazados) |
+| SHA-256 | `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68` (recompilación 30-12, 5.ª pasada; builds previos `12f39b08…`, `65cc9959…`, `8421013a…` y `273deba8…` ya reemplazados) |
 | PE `FileVersion` / `ProductVersion` | `2.9.12.6` / `2.9.12.6` |
 | PE `ProductName` / `OriginalFilename` | `DAOLCDMWoldVirtualP2P3Dv2.9.12.6` / `DAOLCDMWoldVirtualP2P3Dv2.9.12.6.dll` |
 | PE `CompanyName` | `WoldVirtualP2P3D` |
@@ -93,7 +129,7 @@ unitario); el Servidor Unificado no compila estos archivos, así que su exe/zip 
 
 Origen de los insumos:
 - PCK: `Actualizaciones/WoldVirtual3DP2P_pckof.pck` (indicado por el responsable).
-- `lucia_runtime.zip`: extraído íntegro del exe de referencia local `2.9.12.3` (copia en `CONTRUCCION/CelebroLC/.../Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`), que es el mismo runtime `703d112f…` que embebieron 2.9.12.4/2.9.12.5. El runtime incrustado en `Actualizaciones/WoldVirtualP2P3Dv2.9.7.exe` (visor de referencia) es más antiguo (2107 entradas, sin `src/STM_BKCH/stm_bkch1/servidor_oficial.py`, que la blockchain local del visor necesita); por eso se usa el de la línea 2.9.12.x.
+- `lucia_runtime.zip`: extraído íntegro del exe de referencia local `2.9.12.3` (copia en `CONTRUCCION/CelebroLC/.../Actualizaciones/WoldVirtualP2P3Dv2.9.12.3.exe`), que es el mismo runtime `703d112f…` que embebieron 2.9.12.4/2.9.12.5. El runtime incrustado en `Actualizaciones/WoldVirtualP2P3Dv2.9.7.exe` (visor de referencia) es más antiguo (2107 entradas, sin `src/STM_BKCH/stm_bkch1/servidor_oficial.py`, que la blockchain local del visor necesita); por eso se usa el de la línea 2.9.12.x. En la 5.ª pasada se re-extrajo del recurso `Visor3D.lucia_runtime.zip` del propio exe local del paquete `2.9.12.6` (mismo hash `703d112f…`, 59 844 384 B).
 - `godot_exe.zip` y `constructor_godot.zip`: `Visor3Ddesarrollo/CopiaDeSeguridad/` (mismos hashes que el exe 2.9.12.3).
 
 ### Compilación
@@ -121,4 +157,4 @@ Resultado: exit 0, 0 errores, 18 advertencias preexistentes (CS0105/CS0168/CS016
 
 ## English summary
 
-Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 472 800 B, SHA-256 `12f39b08d56dc4719e760dcd357fb9b2987b9cd5660044089b6c14cf9dcf765c` (rebuilt on 30-12 after the owner's first tests; earlier builds were `65cc9959…`, `8421013a…` and `273deba8…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuilds add the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable), the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`, and the `dns-pendiente` protection: for Cloudflare, `dns-pendiente` no longer counts as a failure while the cloudflared process is alive — in RedP2P `P2PTunnelManager`, in `SupervisorRotacion` (initial check and watch loop), and in the WebNodo validation/watch of `MainWindow.Red.cs` (`UrlPublicaSirvePortalAsync`, `VigilarSaludTunelWebNodoAsync`): it waits and logs a notice every 60 s instead of relaunching the tunnel in a ~90 s loop with a new URL each time; process death, 429 and non-DNS failures still relaunch/rotate. Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.
+Local-only build of **WoldVirtualP2P3D v2.9.12.6** (not uploaded to GitHub until the owner tests and approves). It packages today's work on `DevQoderIA`: the unified C# server (F7), the ephemeral tunnel chain WVP-CADENA-V1 (F8), Cloudflare-only quick tunnels, per-session ephemeral `cloudflared` profiles with full session-history purge on close (include node identity rotation), and ephemeral PSNRL weights. Built self-contained single-file (`win-x64`) with the official `WoldVirtual3DP2P_pckof.pck` (SHA-256 `6ad8f0e6…`), `lucia_runtime.zip` `703d112f…` taken intact from the local 2.9.12.3 reference exe (newer than the 2.9.7 reference runtime and containing `servidor_oficial.py`), and Godot assets from `CopiaDeSeguridad`. Artifact: `WoldVirtualP2P3Dv2.9.12.6.exe`, 828 472 800 B, SHA-256 `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68` (rebuilt on 30-12 after the owner's tests; earlier builds were `12f39b08…`, `65cc9959…`, `8421013a…` and `273deba8…`), PE FileVersion/ProductVersion `2.9.12.6`. The rebuilds add the WebNodo `HEAD` health-check fix (HttpListener no longer answers 500 to tunnel health checks, which previously made the tunnel rotate as unstable), the Cloudflare Quick Tunnel DNS propagation grace window (~45 s) in `UrlPublicaSirvePortalAsync`, the `dns-pendiente` protection: for Cloudflare, `dns-pendiente` no longer counts as a failure while the cloudflared process is alive — in RedP2P `P2PTunnelManager`, in `SupervisorRotacion` (initial check and watch loop), and in the WebNodo validation/watch of `MainWindow.Red.cs` (`UrlPublicaSirvePortalAsync`, `VigilarSaludTunelWebNodoAsync`): it waits and logs a notice every 60 s instead of relaunching the tunnel in a ~90 s loop with a new URL each time; process death, 429 and non-DNS failures still relaunch/rotate — and the "island disappears instead of being created" fix: the Godot host no longer writes its LAN IP to `session_host.txt` (`ChunkManager.gd` writes only `_mi_url`), `ComprobarHostMigrado` ignores loopback/own LAN IP and adopts its own public tunnel, `GuardarP2PSessionConfig` uses `ResolverDestinoSesion` so a host with no real remote destination saves `esCliente:false, rolEfectivo:"servidor_local", remoteIp:""` instead of a `cliente_remoto` pointing at itself, `IniciarGodotMain` takes the host branch when the pending invite resolves to its own tunnel, `TryParseConnectionTarget` accepts `ws://`/`wss://`, and `LimpiarHistorialSesion` also purges Godot `session_host.txt` and the project-dir `p2p_session.json` (`Tests/HostPropioSesionTests.cs`, 11 tests; filtered suite 116/116). Includes the published unified server (`WoldVirtualServidorUnificado_v2.9.12.6.exe` + portable zip). Selftests: update 4/4, security 25/25 and webnodo 0 failures when run unrenamed; run renamed in this folder they reproduce only the 3 pre-existing 2.9.12.3 environmental failures. Server smoke test green. Upload remains pending owner testing.
