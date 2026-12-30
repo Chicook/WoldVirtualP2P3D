@@ -155,6 +155,7 @@ namespace Visor3D.Services.P2PIPFS
             // Detener el gestor de túnel unificado: al morir, la URL pública deja de funcionar
             try { _tunel.Detener(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             try { _tunel.Dispose(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
+            try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch (Exception exFallo) { VisorLog.FalloMudo(exFallo); }
             lock (_senalSync) { _urlTunel = null; _senalActual = null; }
             Interlocked.Exchange(ref _esperaUrlTunel, null)?.TrySetResult(null);
 

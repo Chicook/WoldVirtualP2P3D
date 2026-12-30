@@ -527,6 +527,7 @@ namespace Visor3D.RedP2P
             Tunel.Dispose();
             Nodo.Dispose();
             try { _ctsSync?.Dispose(); } catch { }
+            try { Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
         }
     }
 }

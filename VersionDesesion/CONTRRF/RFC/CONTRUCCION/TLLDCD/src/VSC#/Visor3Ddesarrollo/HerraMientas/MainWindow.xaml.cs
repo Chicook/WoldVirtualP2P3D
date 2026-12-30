@@ -165,6 +165,7 @@ namespace Visor3D
                 _timerLucia?.Stop();
                 _timerBlockchain?.Stop();
                 try { _webNodoHelper?.Kill(entireProcessTree: true); } catch { }
+                try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             };
 
             // Navegación de bienvenida oficial (Lucía 3D)
@@ -525,6 +526,7 @@ namespace Visor3D
             _p2pServicio?.Dispose();
             _p2pServicio = null;
             DetenerTunelWebNodo();
+            try { Visor3D.RedP2P.Tuneles.EstadoSesionTunel.LimpiarHistorialSesion(); } catch { }
             BannerP2P.Visibility = Visibility.Collapsed;
             TxtUrlP2P.Text = "";
             _urlPublica = "";
