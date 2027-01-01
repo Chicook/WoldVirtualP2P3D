@@ -2,14 +2,14 @@
 
 ### 3D DAO and desktop viewer with P2P connectivity in validation
 
-[![Release](https://img.shields.io/badge/release-v2.9.12.2-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.2)
+[![Release](https://img.shields.io/badge/release-v2.9.12.6-2ea043?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/WoldVirtualP2P3Dv2.9.12.6)
 [![.NET 8](https://img.shields.io/badge/.NET-8-512bd4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 [![MIT License](https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge)](LICENSE)
 
-**[Download v2.9.12.2](https://github.com/Chicook/WoldVirtualP2P3D/releases/download/v2.9.12.2/WoldVirtualP2P3Dv2.9.12.2.exe)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discussions](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
+**[Download v2.9.12.6](https://github.com/Chicook/WoldVirtualP2P3D/releases/download/WoldVirtualP2P3Dv2.9.12.6/WoldVirtualP2P3Dv2.9.12.6.exe)** · **[Releases](https://github.com/Chicook/WoldVirtualP2P3D/releases)** · **[Issues](https://github.com/Chicook/WoldVirtualP2P3D/issues)** · **[Discussions](https://github.com/Chicook/WoldVirtualP2P3D/discussions)**
 
-> **Status updated December 14, 2026.** The latest published version is **v2.9.12.2** (December 14, 2026). It is a test build: the P2P chain across several viewers and the shared DAO are included, but connections between two independent machines on different networks still require validation. This README distinguishes the published release from development-branch work and decisions that remain under discussion.
+> **Status updated January 1, 2027.** The latest published version is **v2.9.12.6** (December 30, 2026). It is a test build with a unified C# server, ephemeral tunnel chain, Cloudflare-only tunnels, history-free sessions, and runtime checks. End-to-end validation between two independent machines on different networks is still open.
 
 ## What the project is
 
@@ -17,17 +17,17 @@ WoldVirtualP2P3D is a 3D/DAO world prototype with a C#/.NET desktop viewer that 
 
 **It is not yet a stable metaverse or a decentralized network without authority:** the session uses a meeting point, and real user-to-user validation remains open. The implemented features described here are limited to those documented in the release and in the linked public reports; development branches do not represent features included in the installer.
 
-## Available version: v2.9.12.2
+## Available version: v2.9.12.6
 
 - **Published asset platform:** Windows x64, self-contained executable (single-file).
-- **Size:** 827,588,511 bytes (approximately 789 MiB); on first launch it extracts the runtime into `%LOCALAPPDATA%`.
-- **SHA-256:** `16e451b21ed8b9bcc48452f1f0c44dfd4bff0bde85776066b25e2ffc5fe7f0ae`.
-- **Main changes:** hardened public tunnels (a 429 is never treated as a healthy tunnel: immediate quarantine and provider rotation; a single tunnel-process engine); fixed LAN/UDP chain (camelCase contract, signal over HTTP and world over WebSocket, invitation token redacted in logs); fail-closed presence admission (LucIA) and trusted identity in the presence ledger. Avatars verified inside the exported PCK (8/8). On top of v2.9.12.1: P2P chain (1 → 2 → 3 → N), early world opening (8911), shared DAO and Cloudflare Quick Tunnel preference.
-- **Other release assets:** Linux package `WoldVirtualP2P3Dv2.9.12.2-linux.tar.gz` (517,976,488 B, SHA-256 `5b8e2a8f28232e275aadb8bef7b84c6c2672225923aacda2b2552fbf8ac75ede`; self-contained viewer embedding the official Godot 4.7.2 Linux engine and the same world; **no execution test on a real Linux machine**) and the day's backup zip `Respaldo_DevDAO_2026-12-14_v2.9.12.2.zip` (1,362,881 B).
-- **Same-day fix:** the first publication shipped a PCK with an empty `project.binary` (the viewer opened Godot's Project Manager). The assets were replaced on Dec 14 with binaries rebuilt from the healthy PCK; the fingerprints above are the final ones. If you downloaded the assets before the fix, download them again.
-- **Pending validation:** connectivity and discovery between two installations on different networks have not yet been demonstrated end to end; shared registration requires a common host.
+- **Size:** 828,472,800 bytes (approximately 790 MiB); on first launch it extracts the runtime to `%LOCALAPPDATA%\WoldVirtualP2P3D\runtime\2.9.12.6\`.
+- **SHA-256:** `7def6b65f3d3d88e5cc740a46e917d58b69924974c97343265460d8aece67e68`.
+- **Main changes:** unified C# server with 12 modules; ephemeral WVP-CADENA-V1 tunnel chain with ECDSA P-256 signed and verified links; Cloudflare Quick Tunnel-only mode; history-free sessions and node identity rotation; WebNodo `HEAD` health checks, 45-second DNS grace and `dns-pendiente` protection; host-self fix preventing the island from disappearing.
+- **Published server:** `WoldVirtualServidorUnificado_v2.9.12.6_win-x64.zip`, 41,697,272 bytes, SHA-256 `bd1cf0747d32786bf0939a466471cfcb377e22116491570d4ea7efeba634dc99`.
+- **Verification performed:** Release win-x64 build completed with no errors; unified server 157/157; tunnel/WebNodo/chain/session filters 116/116; C# suite 261/262 with one pre-existing/environmental failure. UI and end-to-end tests between two machines were not run for this publication.
+- **Pending validation:** two independent machines on different networks; tunnel persistence across reconnections; real Linux compatibility; final branch integration and green CI deployment.
 
-The release also documents P2P authorization limits and pending packaging/rebuild issues. Consult the [complete v2.9.12.2 release notes](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.2) and [technical debt #214](https://github.com/Chicook/WoldVirtualP2P3D/issues/214).
+**Download:** [WoldVirtualP2P3Dv2.9.12.6.exe](https://github.com/Chicook/WoldVirtualP2P3D/releases/download/WoldVirtualP2P3Dv2.9.12.6/WoldVirtualP2P3Dv2.9.12.6.exe) · [Full release notes](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/WoldVirtualP2P3Dv2.9.12.6) · [Technical debt #279](https://github.com/Chicook/WoldVirtualP2P3D/issues/279).
 
 ## Team and AI-assisted development workflow
 
@@ -52,7 +52,7 @@ Development, prototyping, and validation of **WoldVirtualP2P3D** are coordinated
 
 ## Code and branch status
 
-The repository's default branch is [`WoldVirtualP2P3D`](https://github.com/Chicook/WoldVirtualP2P3D/tree/WoldVirtualP2P3D). Recent development is also organized into `Dev*` branches, including `DevDAO`, `DevCursorIA`, `DevDeepSeekHarnessIA`, `DevAntigravityIDEIA`, `DevTraeIA`, and `DevDevinIA`, with changes and integration proposals that **must not be considered included in v2.9.12.2**.
+The repository's default branch is [`WoldVirtualP2P3D`](https://github.com/Chicook/WoldVirtualP2P3D/tree/WoldVirtualP2P3D). Recent development is also organized into `Dev*` branches, including `DevDAO`, `DevCursorIA`, `DevDeepSeekHarnessIA`, `DevAntigravityIDEIA`, `DevTraeIA`, and `DevDevinIA`, with changes and integration proposals that **must not be considered included in v2.9.12.6**.
 
 The [December 10 development synthesis (#212)](https://github.com/Chicook/WoldVirtualP2P3D/discussions/212) describes differences between the default branch and those lines. The integration PRs listed below remain open; GitHub reporting **Able to merge** only means that it detects no text conflicts, not that the integration has been approved or validated.
 
@@ -74,7 +74,7 @@ This summary reflects open project issues and reports, not an independent code a
 - **DevDeepSeekHarnessIA → DevAntigravityIDEIA:** [PR #210](https://github.com/Chicook/WoldVirtualP2P3D/pull/210), conditional on the findings in [#211](https://github.com/Chicook/WoldVirtualP2P3D/issues/211).
 - **DevTraeIA → DevCursorIA:** [PR #203](https://github.com/Chicook/WoldVirtualP2P3D/pull/203), integration proposal pending review.
 - **Synthesis and change acceptance:** [Discussion #212](https://github.com/Chicook/WoldVirtualP2P3D/discussions/212) invites participants to indicate **“accept”**, **“accept with conditions”**, or **“reject”**, with supporting evidence.
-- **Community testing of v2.9.12.2:** consult the [release](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.2) and report results or blockers in [technical debt #214](https://github.com/Chicook/WoldVirtualP2P3D/issues/214); include the operating system, network type, and reproducible steps.
+- **Community testing of v2.9.12.6:** consult the [release](https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/WoldVirtualP2P3Dv2.9.12.6) and report results or blockers in [technical debt #279](https://github.com/Chicook/WoldVirtualP2P3D/issues/279); include the operating system, network type, and reproducible steps.
 
 **Voting:** the linked threads contain debates and request decisions, but they are not a formal survey with binding options and a count. To make a position clear, respond in the relevant thread with your option, conditions, and evidence. For merge proposals, add the corresponding review to the PR. Do not interpret a comment, reaction, or **Able to merge** status as automatic technical approval.
 
@@ -84,90 +84,40 @@ To propose architecture or contribute, consult the [community guide #153](https:
 
 This project is distributed under the [MIT License](LICENSE).
 
-## Development log and merge rotations under discussion (5 weeks)
+## 2027 Work Calendar
 
-This calendar organizes reviews and comparisons between branches. Weeks 1 through 4 show the general rotation; **week 5 (December 28, 2026–January 1, 2027)** is limited to debates already open and uses combinations that differ from earlier weeks. The **Merge under discussion** column indicates which branch is being reviewed, not authorization to merge: every integration requires review and testing. January 1 is a holiday, and no merges are scheduled.
+This plan turns the open technical debt into measurable monthly objectives. These are development targets, not release promises. No branch debate by itself authorizes a merge: every change must retain review, run tests, and pass the integration gate.
 
-## Week 1
+### Weekly cadence
 
-| Day | Main branch | Merge under discussion (review/comparison) |
+| Day | Focus | Expected result |
 | :--- | :--- | :--- |
-| **Monday** | `DevAntigravityIDEIA` | `DevDevinIA` |
-| **Tuesday** | `DevChatGPTIA` | `DevCursorIA` |
-| **Wednesday** | `DevCursorIA` | `DevQoderIA` |
-| **Thursday** | `DevDeepSeekHarnessIA` | `DevDAO` |
-| **Friday** | `DevOpenCodeIA` | `DevTraeIA` |
+| **Monday** | Integration and PR review | Updated blockers, observations, and evidence |
+| **Tuesday** | P2P, tunnels, and presence | Reproducible test or documented regression |
+| **Wednesday** | Viewer, Godot, and packaging | Clean build and artifacts with verified fingerprints |
+| **Thursday** | CI, security, and automation | Executable checks with traceable results |
+| **Friday** | Community validation and decisions | Test report, recorded decision, and next priority |
 
-## Week 2
+### Monthly milestones
 
-| Day | Main branch | Merge under discussion (review/comparison) |
+| Month | Main objective | Exit criterion |
 | :--- | :--- | :--- |
-| **Monday** | `DevCursorIA` | `DevOpenCodeIA` |
-| **Tuesday** | `DevDevinIA` | `DevDeepSeekHarnessIA` |
-| **Wednesday** | `DevTraeIA` | `DevChatGPTIA` |
-| **Thursday** | `DevQoderIA` | `DevAntigravityIDEIA` |
-| **Friday** | `DevAntigravityIDEIA` | `DevDAO` |
+| **January** | Reproduce v2.9.12.6 and organize the backlog | Two machines tested with a network matrix; baseline CI recorded |
+| **February** | P2P end-to-end: connection, presence, reconnection | 2 machines on different networks complete a session and reconnection without silent loss |
+| **March** | Identity and tunnel security | Signing, admission, revocation, and fail-closed behavior covered by repeatable tests |
+| **April** | CI and reproducible packaging | Green pipeline, defined artifacts, and release reproducible from an approved branch |
+| **May** | DevDAO and unified-server consolidation | Candidate branch merged only after review and a green suite |
+| **June** | Viewer and Godot world stability | Startup, island, movement, and session tested in a clean environment |
+| **July** | 3-to-N networking and basic scale | Three nodes maintain presence, chain state, and documented recovery |
+| **August** | Persistence and recovery | Ledger, session, and configuration survive restarts without unexpected residual data |
+| **September** | Linux and Windows portability | Main build and tests run on both systems; differences documented |
+| **October** | Full security and audit | Dependencies, secrets, P2P surfaces, and packaging reviewed |
+| **November** | Community beta | Candidate installed by third parties with findings and blockers classified |
+| **December** | Closure and 2028 release preparation | Final release assessed, debt prioritized, and next calendar published |
 
-## Week 3
+### Mandatory quarterly close
 
-| Day | Main branch | Merge under discussion (review/comparison) |
-| :--- | :--- | :--- |
-| **Monday** | `DevDAO` | `DevCursorIA` |
-| **Tuesday** | `DevOpenCodeIA` | `DevQoderIA` |
-| **Wednesday** | `DevDeepSeekHarnessIA` | `DevAntigravityIDEIA` |
-| **Thursday** | `DevChatGPTIA` | `DevDevinIA` |
-| **Friday** | `DevTraeIA` | `DevOpenCodeIA` |
-
-## Week 4
-
-| Day | Main branch | Merge under discussion (review/comparison) |
-| :--- | :--- | :--- |
-| **Monday** | `DevQoderIA` | `DevDeepSeekHarnessIA` |
-| **Tuesday** | `DevAntigravityIDEIA` | `DevChatGPTIA` |
-| **Wednesday** | `DevDevinIA` | `DevTraeIA` |
-| **Thursday** | `DevDAO` | `DevOpenCodeIA` |
-| **Friday** | `DevCursorIA` | `DevDeepSeekHarnessIA` |
-
-## Week 5 · December 28, 2026 to January 1, 2027
-
-The combinations for this week are unique compared with weeks 1 through 4 and correspond to proposals that are already open; no duplicate debates are created. The goal is to review and resolve observations and leave a documented decision. It is not assumed that PRs are approved or should be merged.
-
-<table>
-<thead>
-<tr>
-<th>Date</th>
-<th>Main branch</th>
-<th>Merge under discussion (review/comparison)</th>
-<th>Goal</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Monday, Dec. 28</strong></td>
-<td><code>DevDeepSeekHarnessIA</code></td>
-<td><code>DevChatGPTIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/213">PR #213</a>)</td>
-<td>Split and review the broad scope and its checks; no merge until the #214 debt is validated.</td>
-</tr>
-<tr>
-<td><strong>Tuesday, Dec. 29</strong></td>
-<td><code>DevTraeIA</code></td>
-<td><code>DevCursorIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/203">PR #203</a>)</td>
-<td>Address requested changes and rerun verification checks.</td>
-</tr>
-<tr>
-<td><strong>Wednesday, Dec. 30</strong></td>
-<td><code>DevQoderIA</code></td>
-<td><code>DevOpenCodeIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/190">PR #190</a>)</td>
-<td>Confirm which changes remain current and whether the PR requires integration or should remain only as a report.</td>
-</tr>
-<tr>
-<td><strong>Thursday, Dec. 31</strong></td>
-<td><code>DevOpenCodeIA</code></td>
-<td><code>DevDevinIA</code> (<a href="https://github.com/Chicook/WoldVirtualP2P3D/pull/188">PR #188</a>)</td>
-<td>Resolve pending observations and leave a decision/evidence trail; do not force a merge for the end of the year.</td>
-</tr>
-<tr>
-<td colspan="4"><strong>Friday, Jan. 1 — New Year's Day:</strong> Invite people to test the metaverse release <a href="https://github.com/Chicook/WoldVirtualP2P3D/releases/tag/v2.9.12.2">v2.9.12.2</a>, verify whether it works as expected, and share results or blockers in <a href="https://github.com/Chicook/WoldVirtualP2P3D/issues/214">technical debt #214</a>; the experience will help guide development when work resumes.</td>
-</tr>
-</tbody>
-</table>
+- **Q1:** one documented and reproducible two-machine P2P test.
+- **Q2:** stable pipeline and candidate integration with no unreviewed changes.
+- **Q3:** three nodes, recovery, and portability with comparable evidence.
+- **Q4:** audit, community beta, and release with verifiable assets and hashes.
